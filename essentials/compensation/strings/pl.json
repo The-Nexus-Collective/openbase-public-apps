@@ -753,5 +753,17 @@
   "viaCouncilHint": "Rada zakładowa przekaże wniosek bez Twojego nazwiska i przekaże Ci odpowiedź. Jeśli firma jest związana układem zbiorowym, a zakład ma ponad 200 osób, wnioski zawsze idą tą drogą.",
   "payListOnce": "Płatności jednorazowe",
   "indicatorAHourly": "(a) Luka w całym wynagrodzeniu, średnia, za godzinę",
-  "indicatorCHourly": "(c) Luka w całym wynagrodzeniu, mediana, za godzinę"
+  "indicatorCHourly": "(c) Luka w całym wynagrodzeniu, mediana, za godzinę",
+  "perMonthFullTime": "miesięcznie na pełny etat",
+  "answerYearDe": "Wynagrodzenie porównawcze dotyczy roku kalendarzowego {year}: mediana przeciętnego miesięcznego wynagrodzenia brutto, w przeliczeniu na pełny etat.",
+  "answerComponentLine": "{component}, rok kalendarzowy {year} – {who}: {amount}",
+  "comparisonJobOptional": "Stanowisko porównawcze (opcjonalnie)",
+  "ownJob": "Moje stanowisko",
+  "componentFirst": "Składnik wynagrodzenia (opcjonalnie)",
+  "componentSecond": "Drugi składnik wynagrodzenia (opcjonalnie)",
+  "componentNone": "Brak",
+  "componentsHint": "Każdy z maksymalnie dwóch składników, np. premia lub samochód służbowy, otrzymuje osobną odpowiedź.",
+  "requestNamed": "Stanowisko porównawcze: {job}",
+  "requestComponents": "Składniki wynagrodzenia: {components}",
+  "answerComponentNone": "{component}, rok kalendarzowy {year}: {reason}"
 }

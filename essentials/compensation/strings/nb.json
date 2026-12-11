@@ -753,5 +753,17 @@
   "viaCouncilHint": "Bedriftsutvalget sender forespørselen videre uten navnet ditt og gir deg svaret. Er selskapet bundet av tariffavtale og virksomheten har over 200 ansatte, går forespørsler alltid slik.",
   "payListOnce": "Engangsutbetalinger",
   "indicatorAHourly": "(a) Forskjell i all lønn, gjennomsnitt, per time",
-  "indicatorCHourly": "(c) Forskjell i all lønn, median, per time"
+  "indicatorCHourly": "(c) Forskjell i all lønn, median, per time",
+  "perMonthFullTime": "i måneden i full stilling",
+  "answerYearDe": "Sammenligningslønnen gjelder kalenderåret {year}: medianen av gjennomsnittlig månedlig bruttolønn, regnet om til full stilling.",
+  "answerComponentLine": "{component}, kalenderåret {year} – {who}: {amount}",
+  "comparisonJobOptional": "Sammenligningsstilling (valgfritt)",
+  "ownJob": "Min egen stilling",
+  "componentFirst": "Lønnselement (valgfritt)",
+  "componentSecond": "Andre lønnselement (valgfritt)",
+  "componentNone": "Ingen",
+  "componentsHint": "Opptil to elementer, for eksempel bonus eller firmabil, besvares hver for seg.",
+  "requestNamed": "Sammenligningsstilling: {job}",
+  "requestComponents": "Lønnselementer: {components}",
+  "answerComponentNone": "{component}, kalenderåret {year}: {reason}"
 }

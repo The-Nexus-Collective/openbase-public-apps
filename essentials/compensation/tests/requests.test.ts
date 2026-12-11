@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { addMonths, comparedSexes, figureOf, lockedUntil, type Member } from '../shared/requests'
+import { addMonths, comparedSexes, componentsIssue, figureOf, lockedUntil, statisticOf, type Member } from '../shared/requests'
+import { averageMonth } from '../shared/year-pay'
 
 const m = (sex: Member['sex'], yearly: number, hourly: number | null = null): Member => ({ sex, yearly, hourly })
 
@@ -20,10 +21,36 @@ describe('pay information: due dates and figures', () => {
     expect(comparedSexes('entgtranspg', 'diverse')).toEqual(['female', 'male'])
     expect(comparedSexes('directive', 'female')).toEqual(['female', 'male'])
   })
+
+  it('[S58] averages a person’s month of a calendar year at full time, with each component kind', () => {
+    const eur = (amount: string) => ({ amount, currency: 'EUR' })
+    const monthly = (amount: string, validFrom: string, validTo: string | null = null) => ({ amount: eur(amount), interval: 'month' as const, paymentsPerYear: 12, validFrom, validTo })
+    const full = [{ weeklyHours: 40, fullTimeHours: 40, validFrom: '2024-01-01' }]
+    const allowance = { kind: 'allowance', amount: eur('100'), recurrence: 'monthly', validFrom: '2024-01-01' }
+    const bonus = { kind: 'bonus', amount: eur('1200'), recurrence: 'once', validFrom: '2025-03-15' }
+    const target = { kind: 'target-bonus', amount: eur('9000'), recurrence: 'yearly', validFrom: '2024-01-01' }
+    const year = { year: 2025, currency: 'EUR', start: '2024-01-01', exit: null }
+    // A rise in July: six months of 4,000 and six of 5,000.
+    expect(averageMonth({ ...year, pay: [monthly('4000', '2024-01-01', '2025-06-30'), monthly('5000', '2025-07-01')], time: full, components: [allowance, bonus, target] })).toEqual({ months: 12, base: 450000, total: 470000, components: { allowance: 10000, bonus: 10000 } })
+    // Half time counts at full time, its allowance too.
+    expect(averageMonth({ ...year, pay: [monthly('2500', '2024-01-01')], time: [{ weeklyHours: 20, fullTimeHours: 40, validFrom: '2024-01-01' }], components: [{ ...allowance, amount: eur('50') }] })).toMatchObject({ base: 500000, components: { allowance: 10000 } })
+    // Joined in July: six months, the bonus paid in August spread over them.
+    expect(averageMonth({ ...year, start: '2025-07-01', pay: [monthly('5000', '2025-07-01')], time: full, components: [{ ...bonus, amount: eur('600'), validFrom: '2025-08-01' }] })).toEqual({ months: 6, base: 500000, total: 510000, components: { bonus: 10000 } })
+    // Left at the end of March: three months.
+    expect(averageMonth({ ...year, exit: '2025-03-31', pay: [monthly('5000', '2024-01-01')], time: full, components: [] })).toMatchObject({ months: 3, base: 500000 })
+    expect(averageMonth({ ...year, pay: [{ ...monthly('5000', '2024-01-01'), amount: { amount: '5000', currency: 'PLN' } }], time: full, components: [] })).toBeNull()
+    expect(averageMonth({ ...year, start: '2026-01-01', pay: [monthly('5000', '2024-01-01')], time: full, components: [] })).toBeNull()
+    expect(statisticOf([100, 300, 200], 'median', 3)).toBe(200)
+    expect(statisticOf([100, 300], 'mean', 3)).toBeNull()
+    expect(componentsIssue(['bonus', 'allowance'])).toBeNull()
+    expect(componentsIssue(['bonus', 'allowance', 'benefit'])).not.toBeNull()
+    expect(componentsIssue(['bonus', 'bonus'])).not.toBeNull()
+    expect(componentsIssue(['target-bonus'])).not.toBeNull()
+  })
 })
 
 const status = (call: Promise<unknown>) => call.then(() => 200, (err: { status?: number }) => err.status)
-type Req = { id: string; kind: string; state: string; receivedOn: string; dueOn: string; channel: string; requester: string; answer?: { statistic: string; min: number; figures: Record<string, { count: number; yearly: number } | null>; own: { yearly: number } }; answerText?: string; answeredOn?: string }
+type Req = { id: string; kind: string; state: string; receivedOn: string; dueOn: string; channel: string; requester: string; comparisonJob?: string | null; components?: string[] | null; answer?: { statistic: string; min: number; year: number; figures: Record<string, { count: number; yearly: number } | null>; components: Record<string, Record<string, number | null>>; own: { yearly: number } }; answerText?: string; answeredOn?: string }
 type List = { hr: boolean; requests: (Req & { late: boolean })[] }
 
 describe('pay information requests', () => {
@@ -77,6 +104,39 @@ describe('pay information requests', () => {
     const seen = (await as('employee').action<List>('requestList', {})).requests.find((r) => r.id === asked.id)
     expect(seen?.answerText?.endsWith('HR')).toBe(true)
     expect(await status(hrClient.action('draftAnswer', { request: asked.id }))).toBe(409)
+  })
+
+  it('[S59] a person names a comparison job and up to two pay components; the answer gives each component among those who receive it', async () => {
+    const { hr: hrClient, as, hrCore, people } = await import('./helpers')
+    const { fakeHolder } = await import('@openbase/app-sdk/testing')
+    const monthly = (amount: string) => ({ amount: { amount, currency: 'EUR' }, interval: 'month', paymentsPerYear: 12 })
+    const full = { weeklyHours: 40, fullTimeHours: 40 }
+    const staff = [
+      { first: 'Erik', last: unique('Parts'), job: 1, account: people.employee.id, pay: monthly('5000'), hours: full },
+      ...['4000', '5000', '6000', '4000', '6000'].map((a, i) => ({ first: `Frau${i}`, last: 'W', job: 0, pay: monthly(a), hours: full })),
+    ]
+    const core = await hrCore(staff)
+    await fakeHolder('personal-details@1', { records: core.employees.map((employee, i) => ({ employee, gender: i === 0 ? 'male' : 'female' })) })
+    const erik = as('employee')
+    expect(await status(erik.action('askPayInfo', { components: ['bonus', 'allowance', 'benefit'] }))).toBe(400)
+    expect(await status(erik.action('askPayInfo', { components: ['bonus', 'bonus'] }))).toBe(400)
+    expect(await status(erik.action('askPayInfo', { components: ['target-bonus'] }))).toBe(400)
+    const asked = await erik.action<Req>('askPayInfo', { comparisonJob: core.jobs[0], components: ['allowance', 'bonus'] })
+    expect(asked).toMatchObject({ comparisonJob: core.jobs[0], components: ['allowance', 'bonus'] })
+    const last = Number(asked.receivedOn.slice(0, 4)) - 1
+    const women = core.employments.slice(1)
+    await fakeHolder('pay-component@1', {
+      records: [
+        ...women.map((employment) => ({ employment, kind: 'allowance', amount: { amount: '100', currency: 'EUR' }, recurrence: 'monthly', validFrom: `${last}-01-01` })),
+        ...women.slice(0, 3).map((employment) => ({ employment, kind: 'bonus', amount: { amount: '1200', currency: 'EUR' }, recurrence: 'once', validFrom: `${last}-03-15` })),
+      ],
+    })
+    const draft = await hrClient.action<Req>('draftAnswer', { request: asked.id })
+    // Nine people are not over 200: the Directive's mean, a year at full time, minimum five.
+    expect(draft.answer).toMatchObject({ statistic: 'mean', year: last, components: { allowance: { female: 120000, male: null }, bonus: { female: null, male: null } } })
+    expect(draft.answerText).toContain(`rok kalendarzowy ${last}`)
+    // No figure for either sex: one line for the bonus, not one per sex.
+    expect(draft.answerText!.split(`Premia, rok kalendarzowy ${last}`).length - 1).toBe(1)
   })
 
   it('[S28] HR tells everyone of a legal entity of their right once a year and keeps when and how many; sent again it updates the same year', async () => {

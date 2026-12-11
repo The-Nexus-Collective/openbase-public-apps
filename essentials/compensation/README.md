@@ -215,11 +215,14 @@ Each legal entity has **two band settings**, both off by default (C12). The pay 
 **Pay information requests** (C14).
 
 - **Who asks.** Everyone with an account and a running employment asks on the same page. HR can also record a request that a representative, the equality body or the works council passes on with the person's consent.
+- **What they name.** A comparison job of HR Core's catalog (else their own job) and up to two pay components, such as an allowance or a bonus (§ 10(1) EntgTranspG).
 - **Due day.** It is the shortest answer period of the country packs that may apply: two months under the Directive, three under the EntgTranspG. In Germany, a new request within two years of an answered one needs a reason from HR.
 - **Drafting the answer.** HR drafts it as themselves, from pay and gender HR Core shows them. Gender is never stored, only the figures (C4). The draft contains:
   - the person's pay, as a year at full time and per hour;
   - the group they are compared with: the job's confirmed pay category, else its grade, else the job;
-  - for each sex: the mean under the Directive, or under the EntgTranspG (more than 200 people) the median of the other sex. A sex with fewer people than the pack's minimum gets no figure (Germany: 6; elsewhere our default: 5);
+  - for each sex: the mean under the Directive, of pay a year at full time and per hour. Under the EntgTranspG (more than 200 people) it is the median of the other sex, of the average monthly gross pay of the last calendar year at full time (§ 11(3));
+  - each named component the same way, among the people of the group who receive it;
+  - a sex with fewer people than the pack's minimum gets no figure (Germany: 6; elsewhere our default: 5);
   - the published criteria and the use restriction.
 
   The text is written in the person's language.
@@ -228,8 +231,6 @@ Each legal entity has **two band settings**, both off by default (C12). The pay 
 **The yearly notice** (Art. 7(3)). Once a year, HR tells everyone of a legal entity that they may ask. The day and the number of people told are kept for each legal entity and year.
 
 Not yet built:
-- the works council receiving requests in Germany (§ 14 EntgTranspG);
-- extra pay components named in a German request;
 - the reminder before a due day;
 - a PDF of the answer.
 

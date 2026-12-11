@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useAction, useMe, useReadAction } from '@openbase/app-sdk/react'
-import { Banner, Button, Dialog, EmptyState, Form, Section, Stack, Switch, Table, Text, TextField } from '@openbase/app-sdk/ui'
+import { Banner, Button, Dialog, EmptyState, Form, Section, Select, Stack, Switch, Table, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import type { Key } from '../../shared/strings'
 import { Help } from '../help'
@@ -20,9 +20,15 @@ type Request = {
   answeredOn: string | null
   late: boolean
   requester: string
+  comparisonJob: string | null
+  components: string[] | null
 }
 type Notice = { id: string; legalEntity: string; year: number; sentOn: string; people: number }
-type Requests = { councilRoutes: boolean; hr: boolean; today: string; requests: Request[]; notices: Notice[]; entities: { ref: string; name: string; country: string | null }[] }
+type Job = { ref: string; name: string }
+type Requests = { jobs: Job[]; componentKinds: string[]; councilRoutes: boolean; hr: boolean; today: string; requests: Request[]; notices: Notice[]; entities: { ref: string; name: string; country: string | null }[] }
+
+/** A pay component kind in the reader's language. */
+const kindName = (t: (k: Key) => string, k: string) => t(k === 'other' ? 'kindOtherPay' : (`kind_${k}` as Key))
 
 const STATE_TONES = { open: 'info', drafted: 'warning', answered: 'success', withdrawn: 'neutral', late: 'danger' } as const
 
@@ -106,22 +112,30 @@ export function RequestSections() {
           />
         </Section>
       ) : null}
-      <AskDialog open={asking} council={d.councilRoutes} onClose={() => setAsking(false)} />
-      <RequestDialog request={open} hr={d.hr && open?.requester !== me} onClose={() => setOpen(null)} />
+      <AskDialog open={asking} council={d.councilRoutes} jobs={d.jobs} kinds={d.componentKinds} onClose={() => setAsking(false)} />
+      <RequestDialog request={open} hr={d.hr && open?.requester !== me} jobs={d.jobs} onClose={() => setOpen(null)} />
       <NoticeDialog entity={notice} onClose={() => setNotice(null)} />
     </>
   )
 }
 
-function AskDialog({ open, council, onClose }: { open: boolean; council: boolean; onClose: () => void }) {
+function AskDialog({ open, council, jobs, kinds, onClose }: { open: boolean; council: boolean; jobs: Job[]; kinds: string[]; onClose: () => void }) {
   const { t } = useT()
   const ask = useAction(app, 'askPayInfo')
   const [question, setQuestion] = useState('')
   const [viaCouncil, setViaCouncil] = useState(false)
+  const [job, setJob] = useState('')
+  const [first, setFirst] = useState('')
+  const [second, setSecond] = useState('')
+  const kindOptions = (except: string) => [{ value: '', label: t('componentNone') }, ...kinds.filter((k) => k !== except).map((k) => ({ value: k, label: kindName(t, k) }))]
   async function submit() {
-    if (await attempt(t, () => ask.run({ question: question.trim() || null, viaCouncil }))) {
+    const components = [...new Set([first, second].filter(Boolean))]
+    if (await attempt(t, () => ask.run({ question: question.trim() || null, viaCouncil, comparisonJob: job || null, components }))) {
       setQuestion('')
       setViaCouncil(false)
+      setJob('')
+      setFirst('')
+      setSecond('')
       onClose()
     }
   }
@@ -142,6 +156,10 @@ function AskDialog({ open, council, onClose }: { open: boolean; council: boolean
       <Form onSubmit={() => void submit()}>
         <Stack gap="md">
           <TextField label={t('questionOptional')} multiline value={question} onChange={setQuestion} placeholder={t('questionExample')} />
+          <Select label={t('comparisonJobOptional')} value={job} searchable={jobs.length > 12} options={[{ value: '', label: t('ownJob') }, ...jobs.map((j) => ({ value: j.ref, label: j.name }))]} onChange={setJob} />
+          <Select label={t('componentFirst')} value={first} options={kindOptions(second)} onChange={setFirst} />
+          <Select label={t('componentSecond')} value={second} options={kindOptions(first)} onChange={setSecond} />
+          <Text tone="muted" size="sm">{t('componentsHint')}</Text>
           {council ? <Switch label={t('viaCouncil')} description={t('viaCouncilHint')} checked={viaCouncil} onChange={setViaCouncil} /> : null}
         </Stack>
       </Form>
@@ -149,7 +167,7 @@ function AskDialog({ open, council, onClose }: { open: boolean; council: boolean
   )
 }
 
-function RequestDialog({ request, hr, onClose }: { request: Request | null; hr: boolean; onClose: () => void }) {
+function RequestDialog({ request, hr, jobs, onClose }: { request: Request | null; hr: boolean; jobs: Job[]; onClose: () => void }) {
   const { t, date } = useT()
   const draft = useAction(app, 'draftAnswer')
   const send = useAction(app, 'sendAnswer')
@@ -181,6 +199,8 @@ function RequestDialog({ request, hr, onClose }: { request: Request | null; hr: 
       <Stack gap="md">
         <Text tone="muted">{t(`requestKind_${r.kind}` as Key)} · {t(`channel_${r.channel}` as Key)}</Text>
         {r.question ? <Text>{r.question}</Text> : null}
+        {r.comparisonJob ? <Text>{t('requestNamed', { job: jobs.find((j) => j.ref === r.comparisonJob)?.name ?? '' })}</Text> : null}
+        {r.components?.length ? <Text>{t('requestComponents', { components: r.components.map((k) => kindName(t, k)).join(', ') })}</Text> : null}
         {hr && r.state === 'drafted' && editing ? (
           <TextField label={t('answer')} description={t('answerCheckHint')} multiline value={text} onChange={setText} />
         ) : (hr && r.state === 'drafted') || (r.answerText && (r.state === 'answered' || hr)) ? (

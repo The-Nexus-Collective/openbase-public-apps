@@ -2,10 +2,12 @@ import { defineAction } from '@openbase/app-sdk/server'
 import { f, type Money } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { rowsFor, valuesFor } from '../rules/registry'
-import { cents, fromCents } from '../shared/pay'
-import { addMonths, asksCouncil, comparedSexes, figureOf, lockedUntil, type Figure, type Member, type RequestKind, type Sex } from '../shared/requests'
+import type { Component } from '../shared/gap'
+import { cents, fromCents, type PayInterval } from '../shared/pay'
+import { averageMonth, type MonthPay } from '../shared/year-pay'
+import { addMonths, asksCouncil, comparedSexes, componentsIssue, figureOf, lockedUntil, REQUEST_COMPONENTS, statisticOf, type Figure, type Member, type RequestKind, type Sex } from '../shared/requests'
 import { strings, type Key } from '../shared/strings'
-import { companyDay, everyOf, formats, inEffect, jobsOf, placesOf, quietly, text, type Item } from './hr'
+import { companyDay, everyOf, formats, inEffect, jobsOf, num, placesOf, quietly, text, type Item } from './hr'
 import { askCouncil, councilFor } from './council'
 import { headcountAround } from './establishments'
 import { personLanguage } from './letters'
@@ -36,6 +38,7 @@ export const askPayInfo = defineAction(
     input: {
       question: f.text({ maxLength: 2000, label: 'Question' }),
       comparisonJob: f.string({ maxLength: 300, label: 'Comparison job', description: 'A job@1 ref; empty: the person’s own job.' }),
+      components: f.json<string[]>({ label: 'Pay components', description: 'Up to two pay component kinds to be answered on their own: allowance, benefit, company-car, bonus, commission, special-payment, other.' }),
       employee: f.string({ maxLength: 300, label: 'Person', description: 'HR only: the employee@1 ref of the person a representative asks for.' }),
       channel: f.enum(['self', 'representative', 'equalityBody', 'worksCouncil'] as const, { label: 'Through' }),
       lockLiftedBecause: f.text({ maxLength: 1000, label: 'Why within two years', description: 'HR only: conditions changed substantially (§ 10(2) EntgTranspG).' }),
@@ -61,6 +64,9 @@ export const askPayInfo = defineAction(
     const months = [directive, german].filter((m): m is number => m !== null)
     if (!months.length) throw invalid('No pay transparency rules apply to this legal entity yet', ['legalEntity'])
     const kind: RequestKind = german !== null ? 'entgtranspg' : 'directive'
+    const componentProblem = componentsIssue(input.components)
+    if (componentProblem) throw invalid(componentProblem, ['components'])
+    const components = input.components ?? []
     if (input.comparisonJob && !(await jobsOf(ctx)).some((j) => j.ref === input.comparisonJob)) throw invalid('That is no job of HR Core’s catalog', ['comparisonJob'])
     if (kind === 'entgtranspg') {
       const years = packValue<number>(country, 'de.pay.request.everyYears', day) ?? 2
@@ -76,7 +82,7 @@ export const askPayInfo = defineAction(
     const threshold = packValue<number>(country, 'de.pay.request.threshold', day) ?? 200
     const germanRight = kind === 'entgtranspg' && council.length > 0 && (await headcountAround(ctx, places, employment, day)) > threshold
     if (legalEntity && asksCouncil(council.length > 0, germanRight, input.viaCouncil === true)) {
-      const routed = await askCouncil(ctx, council, { kind: germanRight ? 'entgtranspg' : 'directive', requester, employee: person.ref, legalEntity, employment, question: trimmed(input.question), comparisonJob: input.comparisonJob || null, day })
+      const routed = await askCouncil(ctx, council, { kind: germanRight ? 'entgtranspg' : 'directive', requester, employee: person.ref, legalEntity, employment, question: trimmed(input.question), comparisonJob: input.comparisonJob || null, components, day })
       if (routed) return { ...routed, routed: true }
     }
     return ctx.db.collection('requests').insert({
@@ -87,6 +93,7 @@ export const askPayInfo = defineAction(
       kind,
       channel: input.channel ?? 'self',
       comparisonJob: input.comparisonJob || null,
+      components,
       question: trimmed(input.question),
       receivedOn: day,
       dueOn: addMonths(day, Math.min(...months)),
@@ -119,7 +126,7 @@ export const requestList = defineAction(
     // Whether any works council takes requests today: the request dialog then offers the route; askPayInfo checks the person's own.
     const bound = new Set(places.entities.filter((e) => e.collectiveBinding !== 'none').map((e) => e.ref))
     const councilRoutes = bound.size > 0 && (await everyOf(ctx, 'works-council@1')).some((c) => bound.has(text(c.legalEntity) ?? '') && inEffect([c], day) && Array.isArray(c.members) && c.members.length > 0)
-    return { hr, today: day, requests: rows, council, councilRoutes, jobs: council.some((c) => c.member) ? (await jobsOf(ctx)).map((j) => ({ ref: j.ref, name: j.name })) : [], notices, entities: hr ? places.entities.map((e) => ({ ref: e.ref, name: e.name, country: e.country })) : [] }
+    return { hr, today: day, requests: rows, council, councilRoutes, jobs: (await jobsOf(ctx)).map((j) => ({ ref: j.ref, name: j.name })), componentKinds: REQUEST_COMPONENTS, notices, entities: hr ? places.entities.map((e) => ({ ref: e.ref, name: e.name, country: e.country })) : [] }
   },
 )
 
@@ -136,12 +143,40 @@ async function groupOf(ctx: Ctx, job: string, t: (k: Key, v?: Record<string, str
   return { label: t('groupJob', { name: jobs.find((j) => j.ref === job)?.name ?? '' }), jobs: new Set([job]) }
 }
 
+/**
+ * The people of a group in a calendar year (§ 11(3) EntgTranspG): every employment of the legal entity in one of the
+ * group's jobs, but the person's own, with their average month at full time; read as the HR person, kept nowhere.
+ */
+async function groupYear(ctx: Ctx, legalEntity: string | null, jobs: Set<string>, except: string | null, year: number, currency: string, sexOf: Map<string, Sex | null>): Promise<{ sex: Sex | null; pay: MonthPay }[]> {
+  const [employments, pay, time, components] = await Promise.all([
+    everyOf(ctx, 'employment@1', legalEntity ? { legalEntity } : undefined),
+    everyOf(ctx, 'compensation@1'),
+    everyOf(ctx, 'working-time@1'),
+    everyOf(ctx, 'pay-component@1'),
+  ])
+  const of = (items: Item[], employment: string) => items.filter((i) => text(i.employment) === employment)
+  return employments
+    .filter((e) => jobs.has(text(e.job) ?? '') && text(e.employee) !== except)
+    .flatMap((e) => {
+      const month = averageMonth({
+        year,
+        currency,
+        start: text(e.startDate),
+        exit: text(e.exitDate),
+        pay: of(pay, e.ref).flatMap((i) => (i.amount && text(i.interval) && text(i.validFrom) ? [{ amount: i.amount as Money, interval: text(i.interval) as PayInterval, paymentsPerYear: num(i.paymentsPerYear), validFrom: text(i.validFrom) as string, validTo: text(i.validTo) }] : [])),
+        time: of(time, e.ref).flatMap((i) => (text(i.validFrom) ? [{ weeklyHours: num(i.weeklyHours), fullTimeHours: num(i.fullTimeHours), validFrom: text(i.validFrom) as string, validTo: text(i.validTo) }] : [])),
+        components: of(components, e.ref) as unknown as Component[],
+      })
+      return month ? [{ sex: sexOf.get(text(e.employee) ?? '') ?? null, pay: month }] : []
+    })
+}
+
 export const draftAnswer = defineAction(
   app,
   {
     title: 'Draft the answer',
     description:
-      'Drafts the answer to a pay information request as the HR person: the person’s own pay level (a year at full time and per hour), the group compared (the confirmed pay category of the job, else its grade, else the job) and, for each sex compared, the mean (Directive) or the median of the other sex (EntgTranspG) in the same legal entity and currency. Gender is read from HR Core’s personal details as the HR person and kept nowhere; a sex with fewer people than the pack’s minimum gets no figure. Under the EntgTranspG it checks the 200-person test and otherwise answers under the Directive. Also the published criteria. HR (compensation) with the pay and personal-details rights in HR Core.',
+      'Drafts the answer to a pay information request as the HR person: the person’s own pay level (a year at full time and per hour), the group compared (the confirmed pay category of the job, else its grade, else the job) and, for each sex compared, in the same legal entity and currency: under the Directive the mean of pay a year at full time and per hour; under the EntgTranspG the median of the average monthly gross pay of the last calendar year at full time, of the other sex (§ 11(3)). Each named pay component the same way, among those of the group who receive it. Gender is read from HR Core’s personal details as the HR person and kept nowhere; a sex with fewer people than the pack’s minimum gets no figure. Under the EntgTranspG it checks the 200-person test and otherwise answers under the Directive. Also the published criteria. HR (compensation) with the pay and personal-details rights in HR Core.',
     effect: 'write',
     input: { request: f.ref('requests', { required: true, label: 'Request' }) },
   },
@@ -184,8 +219,24 @@ export const draftAnswer = defineAction(
     const asking = anonymous ? ((r.askerSex as Sex | undefined) ?? null) : (sexOf.get(r.employee ?? '') ?? null)
     const sexes = comparedSexes(kind, asking)
     const figures = Object.fromEntries(sexes.map((s) => [s, figureOf(members, s, statistic, min)])) as Record<string, Figure>
+    // § 11(3) EntgTranspG: the median of the average monthly gross pay of the last calendar year, at full time; the
+    // named components (§ 10(1)) for both kinds, among those of the group who receive them.
+    const named = (r.components ?? []) as string[]
+    const year = Number(r.receivedOn.slice(0, 4)) - 1
+    const german = kind === 'entgtranspg'
+    const inYear = german || named.length ? await groupYear(ctx, r.legalEntity ?? null, group.jobs, r.employee ?? null, year, currency, sexOf) : []
+    const ofSex = (s: 'female' | 'male') => inYear.filter((m) => m.sex === s)
+    const monthly = Object.fromEntries(sexes.map((s) => [s, statisticOf(ofSex(s).map((m) => m.pay.total), statistic, min)])) as Record<string, number | null>
+    const componentFigures = Object.fromEntries(
+      named.map((k) => [k, Object.fromEntries(sexes.map((s) => {
+        const values = ofSex(s).flatMap((m) => (m.pay.components[k] ? [german ? m.pay.components[k]! : m.pay.components[k]! * 12] : []))
+        return [s, statisticOf(values, statistic, min)]
+      }))]),
+    ) as Record<string, Record<string, number | null>>
     const money = (c: number | null) => (c === null ? null : { amount: fromCents(c), currency })
-    const amount = (m: Money | null, per: 'year' | 'hour') => (m ? `${new Intl.NumberFormat(language, { style: 'currency', currency: m.currency }).format(Number(m.amount))} ${t(per === 'year' ? 'perYearFullTime' : 'perHour')}` : '')
+    const amount = (m: Money | null, per: 'year' | 'hour' | 'month') => (m ? `${new Intl.NumberFormat(language, { style: 'currency', currency: m.currency }).format(Number(m.amount))} ${t(per === 'year' ? 'perYearFullTime' : per === 'month' ? 'perMonthFullTime' : 'perHour')}` : '')
+    const kindName = (k: string) => t(k === 'other' ? 'kindOtherPay' : (`kind_${k}` as Key))
+    const whoOf = (s: 'female' | 'male') => t(s === 'female' ? (statistic === 'median' ? 'answerMedianWomen' : 'answerMeanWomen') : statistic === 'median' ? 'answerMedianMen' : 'answerMeanMen')
     const ownYearly = own?.pay ? cents(own.pay.amount) : null
     const policy = r.legalEntity ? (await listAll(ctx, 'policies', { legalEntity: r.legalEntity }))[0] : undefined
     const lines = [
@@ -193,11 +244,20 @@ export const draftAnswer = defineAction(
       t(kind === 'entgtranspg' ? 'answerIntroDe' : 'answerIntro', { date: new Intl.DateTimeFormat(language, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${r.receivedOn}T00:00:00Z`)) }),
       ...(ownYearly === null ? [] : [hourly(ownYearly) === null ? t('answerOwnYearly', { yearly: amount(money(ownYearly), 'year') }) : t('answerOwn', { yearly: amount(money(ownYearly), 'year'), hourly: amount(money(hourly(ownYearly)), 'hour') })]),
       t('answerGroup', { group: group.label }),
+      ...(german ? [t('answerYearDe', { year })] : []),
       ...sexes.map((s) => {
+        if (german) return `${whoOf(s)}: ${monthly[s] !== null && monthly[s] !== undefined ? amount(money(monthly[s]!), 'month') : t('answerTooFew', { min })}`
         const fig = figures[s]
-        const who = t(s === 'female' ? (statistic === 'median' ? 'answerMedianWomen' : 'answerMeanWomen') : statistic === 'median' ? 'answerMedianMen' : 'answerMeanMen')
-        return fig ? `${who}: ${amount(money(fig.yearly), 'year')}${fig.hourly !== null ? `, ${amount(money(fig.hourly), 'hour')}` : ''}` : `${who}: ${t('answerTooFew', { min })}`
+        return fig ? `${whoOf(s)}: ${amount(money(fig.yearly), 'year')}${fig.hourly !== null ? `, ${amount(money(fig.hourly), 'hour')}` : ''}` : `${whoOf(s)}: ${t('answerTooFew', { min })}`
       }),
+      ...named.flatMap((k) =>
+        sexes.every((s) => (componentFigures[k]?.[s] ?? null) === null)
+          ? [t('answerComponentNone', { component: kindName(k), year, reason: t('answerTooFew', { min }) })]
+          : sexes.map((s) => {
+              const c = componentFigures[k]?.[s] ?? null
+              return t('answerComponentLine', { component: kindName(k), year, who: whoOf(s), amount: c === null ? t('answerTooFew', { min }) : amount(money(c), german ? 'month' : 'year') })
+            }),
+      ),
       policy?.published && policy.criteria ? t('answerCriteria', { criteria: policy.criteria }) : t('answerNoCriteria'),
       t('answerUse'),
     ]
@@ -205,7 +265,7 @@ export const draftAnswer = defineAction(
       kind,
       state: 'drafted',
       draftedBy: ctx.user.id,
-      answer: { statistic, min, group: group.label, own: ownYearly === null ? null : { yearly: ownYearly, hourly: hourly(ownYearly), currency }, figures },
+      answer: { statistic, min, group: group.label, own: ownYearly === null ? null : { yearly: ownYearly, hourly: hourly(ownYearly), currency }, figures, year, ...(german ? { monthly } : {}), components: componentFigures },
       answerText: lines.join('\n\n'),
     })
   },

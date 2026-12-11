@@ -753,5 +753,17 @@
   "viaCouncilHint": "The works council passes your request on without your name and passes the answer back. Where a collective agreement binds your company and your site has more than 200 people, requests always go this way.",
   "payListOnce": "One-time payments",
   "indicatorAHourly": "(a) Gap in all pay, mean, per hour",
-  "indicatorCHourly": "(c) Gap in all pay, median, per hour"
+  "indicatorCHourly": "(c) Gap in all pay, median, per hour",
+  "perMonthFullTime": "a month at full time",
+  "answerYearDe": "The comparison pay is for the calendar year {year}: the median of the average monthly gross pay, counted at full time.",
+  "answerComponentLine": "{component}, calendar year {year} – {who}: {amount}",
+  "comparisonJobOptional": "Comparison job (optional)",
+  "ownJob": "My own job",
+  "componentFirst": "Pay component (optional)",
+  "componentSecond": "Second pay component (optional)",
+  "componentNone": "None",
+  "componentsHint": "Up to two components, such as a bonus or a company car, are answered on their own.",
+  "requestNamed": "Comparison job: {job}",
+  "requestComponents": "Pay components: {components}",
+  "answerComponentNone": "{component}, calendar year {year}: {reason}"
 }

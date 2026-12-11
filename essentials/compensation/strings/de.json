@@ -753,5 +753,17 @@
   "viaCouncilHint": "Der Betriebsrat gibt dein Verlangen ohne deinen Namen weiter und reicht dir die Antwort weiter. Ist dein Unternehmen tarifgebunden und hat dein Betrieb mehr als 200 Beschäftigte, laufen Verlangen immer so.",
   "payListOnce": "Einmalzahlungen",
   "indicatorAHourly": "(a) Gefälle der Gesamtvergütung, Mittelwert, je Stunde",
-  "indicatorCHourly": "(c) Gefälle der Gesamtvergütung, Median, je Stunde"
+  "indicatorCHourly": "(c) Gefälle der Gesamtvergütung, Median, je Stunde",
+  "perMonthFullTime": "im Monat in Vollzeit",
+  "answerYearDe": "Das Vergleichsentgelt bezieht sich auf das Kalenderjahr {year}: der Median des durchschnittlichen monatlichen Bruttoentgelts, auf Vollzeit hochgerechnet.",
+  "answerComponentLine": "{component}, Kalenderjahr {year} – {who}: {amount}",
+  "comparisonJobOptional": "Vergleichstätigkeit (optional)",
+  "ownJob": "Meine eigene Tätigkeit",
+  "componentFirst": "Entgeltbestandteil (optional)",
+  "componentSecond": "Zweiter Entgeltbestandteil (optional)",
+  "componentNone": "Keiner",
+  "componentsHint": "Bis zu zwei Bestandteile, etwa ein Bonus oder ein Dienstwagen, werden einzeln beantwortet.",
+  "requestNamed": "Vergleichstätigkeit: {job}",
+  "requestComponents": "Entgeltbestandteile: {components}",
+  "answerComponentNone": "{component}, Kalenderjahr {year}: {reason}"
 }

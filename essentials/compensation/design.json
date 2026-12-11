@@ -1149,6 +1149,11 @@
           "label": "Comparison job",
           "description": "The job@1 ref the person named; empty: their own."
         },
+        "components": {
+          "type": "json",
+          "label": "Pay components",
+          "description": "Up to two pay component kinds the person named (§ 10(1) EntgTranspG), answered on their own."
+        },
         "question": {
           "type": "text",
           "maxLength": 2000,
@@ -1821,6 +1826,11 @@
           "maxLength": 300,
           "label": "Comparison job"
         },
+        "components": {
+          "type": "json",
+          "label": "Pay components",
+          "description": "Up to two pay component kinds the person named."
+        },
         "kind": {
           "type": "enum",
           "values": [
@@ -2372,22 +2382,24 @@
     },
     {
       "id": "R22",
-      "text": "Everyone with a running employment and an account asks for pay information about themselves (C14); HR records a request a representative, the equality body or the works council passes on with the person's consent. The due day is the receipt plus the shortest answer period of the country packs that may apply (the Directive's two months, Germany's three). Under the EntgTranspG a new request within two years of an answered one needs a reason HR gives. The person reads only their own requests and withdraws an unanswered one; HR reads all and sees which are late.",
+      "text": "Everyone with a running employment and an account asks for pay information about themselves (C14), naming a comparison job of the catalog if they want and up to two pay component kinds, each once (§ 10(1) EntgTranspG); HR records a request a representative, the equality body or the works council passes on with the person's consent. The due day is the receipt plus the shortest answer period of the country packs that may apply (the Directive's two months, Germany's three). Under the EntgTranspG a new request within two years of an answered one needs a reason HR gives. The person reads only their own requests and withdraws an unanswered one; HR reads all and sees which are late.",
       "enforcedBy": [
         "askPayInfo",
         "requestList",
-        "withdrawRequest",
-        "requests.access"
+        "requests.access",
+        "requests.components",
+        "withdrawRequest"
       ]
     },
     {
       "id": "R23",
-      "text": "HR drafts the answer as themselves (C4): the person's pay a year at full time and per hour, the group compared (the job's confirmed pay category, else its grade, else the job; a job the person named instead of their own), and for each sex compared the mean (Directive) or, under the EntgTranspG with more than 200 people, the median of the other sex, from people of the same legal entity and currency. Gender is read from HR Core's personal details and kept nowhere; a sex with fewer people than the pack's minimum (Germany 6, else our default 5) gets no figure. The text is in the person's language with the published criteria and the use restriction (Art. 7(6)). HR checks and sends it; the person is told; the day is kept.",
+      "text": "HR drafts the answer as themselves (C4): the person's pay a year at full time and per hour, the group compared (the job's confirmed pay category, else its grade, else the job; a job the person named instead of their own), and for each sex compared the mean (Directive) or, under the EntgTranspG with more than 200 people, the median of the other sex, from people of the same legal entity and currency; under the EntgTranspG that median is of the average monthly gross pay of the last calendar year at full time (§ 11(3)). Each named component gets the same statistic among those of the group who receive it. Gender is read from HR Core's personal details and kept nowhere; a sex with fewer people than the pack's minimum (Germany 6, else our default 5) gets no figure. The text is in the person's language with the published criteria and the use restriction (Art. 7(6)). HR checks and sends it; the person is told; the day is kept.",
       "enforcedBy": [
         "draftAnswer",
-        "sendAnswer",
         "requests.answer",
-        "requests.answerText"
+        "requests.answerText",
+        "requests.components",
+        "sendAnswer"
       ]
     },
     {
@@ -3152,6 +3164,29 @@
       "given": "Ada and Ben as Software Engineers, Ben with a monthly allowance",
       "when": "HR makes the pay list; a member asks for it",
       "then": "two rows, woman and man, with base pay, the allowance as its own column and the gross total, no names; the member is refused"
+    },
+    {
+      "id": "S58",
+      "rule": "R23",
+      "covers": [
+        "draftAnswer"
+      ],
+      "expect": "allowed",
+      "given": "A year of monthly pay with a pay rise in July, a monthly allowance, a one-time bonus, a part-time person, a person who joined in July and pay in another currency",
+      "when": "Compensation averages each person's month of the calendar year at full time",
+      "then": "the base pay averages over the months employed, recurring components count by their share of a month and one-time ones in their month, part-time counts at full time, a target bonus and pay in another currency are left out"
+    },
+    {
+      "id": "S59",
+      "rule": "R22",
+      "covers": [
+        "askPayInfo",
+        "draftAnswer"
+      ],
+      "expect": "refused",
+      "given": "Erik and five women as Software Engineers, three of the women with a bonus and all five with an allowance last year",
+      "when": "Erik asks naming the comparison job and the allowance and the bonus; HR drafts the answer",
+      "then": "the request keeps the job and both components; the answer gives the women's mean allowance a year at full time and no bonus figure as fewer than five receive it; three components, an unknown kind or the same kind twice are refused"
     }
   ],
   "answers": {},

@@ -36,7 +36,7 @@ export async function councilFor(ctx: Ctx, places: { entities: readonly Place[];
 export async function askCouncil(
   ctx: Ctx,
   council: string[],
-  ask: { kind: 'directive' | 'entgtranspg'; requester: string; employee: string; legalEntity: string; employment: Item; question: string | null; comparisonJob: string | null; day: string },
+  ask: { kind: 'directive' | 'entgtranspg'; requester: string; employee: string; legalEntity: string; employment: Item; question: string | null; comparisonJob: string | null; components: string[]; day: string },
 ): Promise<Rec<'councilRequests'> | null> {
   if (!council.length) return null
   const made = await ctx.db.collection('councilRequests').insert({
@@ -46,6 +46,7 @@ export async function askCouncil(
     council,
     question: ask.question,
     comparisonJob: ask.comparisonJob ?? text(ask.employment.job),
+    components: ask.components,
     kind: ask.kind,
     receivedOn: ask.day,
     state: 'atCouncil',
@@ -87,6 +88,7 @@ export const forwardCouncilRequest = defineAction(
       kind: c.kind,
       channel: 'worksCouncil',
       comparisonJob: job,
+      components: c.components ?? [],
       question: c.question,
       receivedOn: c.receivedOn,
       dueOn: addMonths(c.receivedOn, months),

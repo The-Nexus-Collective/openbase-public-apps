@@ -28,6 +28,25 @@ export function lockedUntil(lastAnswered: string | null, years: number): string 
   return lastAnswered ? addMonths(lastAnswered, years * 12) : null
 }
 
+/** The pay component kinds a person may name, up to two (§ 10(1) EntgTranspG); a target bonus is a promise, not pay. */
+export const REQUEST_COMPONENTS = ['allowance', 'benefit', 'company-car', 'bonus', 'commission', 'special-payment', 'other'] as const
+export const MAX_REQUEST_COMPONENTS = 2
+
+/** The named components, or the reason they are refused: at most two, each once, each a kind of pay. */
+export function componentsIssue(components: unknown): string | null {
+  if (components === null || components === undefined) return null
+  if (!Array.isArray(components) || components.some((c) => typeof c !== 'string' || !(REQUEST_COMPONENTS as readonly string[]).includes(c))) return 'Name pay components by their kind'
+  if (components.length > MAX_REQUEST_COMPONENTS) return `Name at most ${MAX_REQUEST_COMPONENTS} pay components`
+  if (new Set(components).size !== components.length) return 'Name each pay component once'
+  return null
+}
+
+/** The mean or median of a sex's values in cents; null when fewer than `min` people have one, so no one's pay can be read from it. */
+export function statisticOf(values: readonly number[], statistic: 'mean' | 'median', min: number): number | null {
+  if (values.length < Math.max(1, min)) return null
+  return (statistic === 'median' ? median : mean)([...values])
+}
+
 export type Member = { sex: Sex | null; yearly: number; hourly: number | null }
 export type Figure = { count: number; yearly: number | null; hourly: number | null } | null
 
