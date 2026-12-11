@@ -50,6 +50,8 @@ From that, Compensation shows:
 - the **compa-ratio**: pay against the midpoint;
 - whether the pay is below, within or above the band.
 
+HR **exports pay** from the same page: per person FTE, base pay a year as paid and at full time, the hourly rate at full time, recurring components a year, one-time payments and bonuses this year, the target bonus, on-target earnings, the total payout, and the band with position and compa-ratio. Overtime payouts are Time's and not in it.
+
 Under the list, **Outside the band** shows per job who is below or above their band, and the cost to lift everyone below to the minimum, a year at full time, per currency.
 
 When there is no position, the page says why:

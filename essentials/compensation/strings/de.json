@@ -947,5 +947,14 @@
   "gapWidensTitle": "Ein Gefälle wird größer",
   "gapWidensHint": "Sieh dir die Vorschläge in diesen Gruppen an, bevor du die Runde abschließt; Vergütung darf sich nur aus objektiven, geschlechtsneutralen Gründen unterscheiden.",
   "gapCheckNone": "In dieser Runde gibt es keine Frauen und Männer zum Vergleichen.",
-  "gapCheckFirst": "Prüfe, wann immer sich Vorschläge ändern."
+  "gapCheckFirst": "Prüfe, wann immer sich Vorschläge ändern.",
+  "exportPay": "Vergütung exportieren",
+  "payExportName": "Vergütung",
+  "payAsPaid": "Grundvergütung im Jahr wie gezahlt",
+  "hourlyFullTime": "Stundensatz in Vollzeit",
+  "recurringYear": "Wiederkehrende Bestandteile im Jahr",
+  "oneTimeYear": "Einmalzahlungen in diesem Jahr",
+  "bonusYear": "Boni in diesem Jahr",
+  "targetYear": "Zielbonus im Jahr",
+  "totalPayout": "Gesamtauszahlung"
 }

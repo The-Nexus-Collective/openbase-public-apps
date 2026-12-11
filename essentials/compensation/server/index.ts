@@ -5,7 +5,7 @@ import { deleteCategory, evaluationData, saveCategory, saveEvaluation, saveWeigh
 import { askSignOff, closeCycle, completeCycle, cycleApproved, cycleGapCheck, cycleList, cycleRejected, deleteCycle, deleteGuideline, importRatings, launchCycle, propose, saveCycle, saveGuideline, saveWorksheetColumns, submitWorksheet, worksheet, writeBack } from './cycles'
 import { askChangeApproval, changeCandidates, changeList, requestChange, withdrawChange, writeChange } from './changes'
 import { fileLetters, letterMade, makeLetters } from './letters'
-import { personPositions, positions } from './positions'
+import { payReport, personPositions, positions } from './positions'
 import { ownBandsNightly, ownBandsOnBandAdded, ownBandsOnBandDeleted, ownBandsOnBandSaved, ownBandsOnEmployment, ownBandsOnEnd, ownBandsOnErased, ownBandsOnLeft, ownBandsOnNewSetting, ownBandsOnReduced, ownBandsOnSetting, ownBandsOnStart } from './ownbands'
 import { letterTemplateOptions, previewLetter, receiptCancelled, receiptDeclined, receiptSigned, saveLetterTemplate, sendForReceipt } from './letter-templates'
 import { answerGapQuestion, askGapQuestion, askReportSignOff, confirmGapReport, gapData, gapAnalysis, makeMethodDocument, makeReportPdf, methodMade, pairwiseCheck, reportPdfMade, runGapReport, saveGapFinding, saveGapReport } from './gap'
@@ -25,6 +25,7 @@ export default createWorker(app, {
     deleteBand,
     positions,
     personPositions,
+    payReport,
     evaluationData,
     saveWeights,
     saveEvaluation,

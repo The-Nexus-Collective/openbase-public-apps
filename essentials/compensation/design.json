@@ -2191,6 +2191,10 @@
       "effect": "read",
       "description": "The positions of one person's running employments, for the tab on HR Core's person page. HR (compensation)."
     },
+    "payReport": {
+      "effect": "read",
+      "description": "Everyone running today with what they are paid this year, for HR's export."
+    },
     "evaluationData": {
       "effect": "read",
       "description": "The job catalog with each job's points, total and category, the weights and the categories. HR (compensation)."
@@ -2861,6 +2865,13 @@
       "text": "Before a cycle completes, HR checks whether its proposals widen the gap between women and men in base pay at full time in a pay category (§ 7 EntgTranspG): per category, and per currency where pay is in more than one, the mean gap before and after; a category with fewer than the largest pack minimum of the cycle's legal entities shows no figure. Gender is read from HR Core as the HR person and kept nowhere (C4); managers never see it. Only HR (compensation).",
       "enforcedBy": [
         "cycleGapCheck"
+      ]
+    },
+    {
+      "id": "R38",
+      "text": "HR exports everyone running today (or of one legal entity) with what they are paid this year, as HR Core lets them read it: FTE, base pay a year as paid and at full time, the hourly rate at full time, recurring components a year, one-time payments and bonuses paid this year, the target bonus a year, on-target earnings, the total payout, and the band with position and compa-ratio. Never added across currencies; overtime payouts are Time's. Only HR (compensation).",
+      "enforcedBy": [
+        "payReport"
       ]
     }
   ],
@@ -3832,6 +3843,17 @@
       "given": "A launched cycle with Pia paid in PLN",
       "when": "a manager and HR check it",
       "then": "the manager is refused; HR sees Pia's category compared on its own in PLN, and no figure for groups under the minimum"
+    },
+    {
+      "id": "S83",
+      "rule": "R38",
+      "covers": [
+        "payReport"
+      ],
+      "expect": "refused",
+      "given": "A half-time person at 2,500 a month with a monthly allowance, bonuses paid this year and last, a target bonus and an allowance in PLN; Erik at 5,000 a month",
+      "when": "the attributes are computed and a member and HR export",
+      "then": "FTE 50 %, 30,000 as paid, 28.85 an hour at full time, recurring 1,200, one-time and bonus 1,000 this year, target 3,000, on-target 33,000, total payout 32,200, the PLN allowance left out; the member is refused, HR gets Erik at 60,000"
     }
   ],
   "answers": {},

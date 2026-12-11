@@ -947,5 +947,14 @@
   "gapWidensTitle": "Luka rośnie",
   "gapWidensHint": "Przejrzyj propozycje w tych kategoriach przed zakończeniem rundy; wynagrodzenie może się różnić tylko z obiektywnych, neutralnych płciowo powodów.",
   "gapCheckNone": "W tej rundzie nie ma kobiet i mężczyzn do porównania.",
-  "gapCheckFirst": "Sprawdzaj za każdym razem, gdy zmieniają się propozycje."
+  "gapCheckFirst": "Sprawdzaj za każdym razem, gdy zmieniają się propozycje.",
+  "exportPay": "Eksportuj wynagrodzenia",
+  "payExportName": "Wynagrodzenia",
+  "payAsPaid": "Wynagrodzenie zasadnicze rocznie, jak wypłacane",
+  "hourlyFullTime": "Stawka godzinowa na pełny etat",
+  "recurringYear": "Składniki stałe rocznie",
+  "oneTimeYear": "Wypłaty jednorazowe w tym roku",
+  "bonusYear": "Premie w tym roku",
+  "targetYear": "Premia docelowa rocznie",
+  "totalPayout": "Łączna wypłata"
 }

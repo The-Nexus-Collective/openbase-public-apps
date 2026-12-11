@@ -1,6 +1,7 @@
 import { defineAction } from '@openbase/app-sdk/server'
 import { f, type Money } from '@openbase/app-sdk'
 import app from '../openbase.app'
+import { payAttributesOf, type PayAttributes } from '../shared/pay-report'
 import { bandFor, fullTimeYearly, positionIn, type PayInterval, type Standing } from '../shared/pay'
 import { shownBand } from './bands'
 import { companyDay, everyOf, inEffect, jobsOf, nameOf, num, placesOf, text, type Item } from './hr'
@@ -10,6 +11,8 @@ import { listAll, requireHr, type Ctx } from './model'
 export type Gap = 'noJob' | 'noBand' | 'noPay' | 'otherCurrency'
 
 export type Position = {
+  /** With `attributes`: what the person is paid this year, for HR's export. */
+  attributes?: PayAttributes
   employment: string
   employee: string
   name: string
@@ -34,17 +37,18 @@ const runsOn = (e: Item, day: string) => (text(e.startDate) ?? '9999') <= day &&
  * with HR who may read it (C7), so everyone else's pay stays empty and shows as "no pay". Pay is compared as a year at
  * full time (C17); a band in another currency is not converted (C9).
  */
-export async function positionsOf(ctx: Ctx, filter: { employee?: string; legalEntity?: string } = {}): Promise<{ day: string; positions: Position[] }> {
+export async function positionsOf(ctx: Ctx, filter: { employee?: string; legalEntity?: string } = {}, attributes = false): Promise<{ day: string; positions: Position[] }> {
   const [places, jobs, bands] = await Promise.all([placesOf(ctx), jobsOf(ctx), listAll(ctx, 'bands')])
   const day = companyDay(places.entities)
   const where: Record<string, string> | undefined = filter.employee ? { employee: filter.employee } : filter.legalEntity ? { legalEntity: filter.legalEntity } : undefined
   const employments = (await everyOf(ctx, 'employment@1', where)).filter((e) => runsOn(e, day))
   if (!employments.length) return { day, positions: [] }
   const one = employments.length === 1 ? { employment: employments[0]!.ref } : undefined
-  const [people, pay, time] = await Promise.all([
+  const [people, pay, time, components] = await Promise.all([
     filter.employee ? everyOf(ctx, 'employee@1').then((all) => all.filter((p) => p.ref === filter.employee)) : everyOf(ctx, 'employee@1'),
     everyOf(ctx, 'compensation@1', one),
     everyOf(ctx, 'working-time@1', one),
+    attributes ? everyOf(ctx, 'pay-component@1', one) : Promise.resolve([] as Item[]),
   ])
   const person = new Map(people.map((p) => [p.ref, p]))
   const job = new Map(jobs.map((j) => [j.ref, j]))
@@ -58,6 +62,7 @@ export async function positionsOf(ctx: Ctx, filter: { employee?: string; legalEn
   }
   const payBy = group(pay)
   const timeBy = group(time)
+  const partsBy = group(components)
   const positions = employments.map((e): Position => {
     const jobRef = text(e.job)
     const j = jobRef ? job.get(jobRef) : undefined
@@ -88,6 +93,9 @@ export async function positionsOf(ctx: Ctx, filter: { employee?: string; legalEn
       pay: fullTime,
       band,
       ...place,
+      ...(attributes
+        ? { attributes: payAttributesOf({ base: amount && interval ? { amount, interval, paymentsPerYear: num(base?.paymentsPerYear) } : null, weeklyHours: num(hours?.weeklyHours), fullTimeHours: num(hours?.fullTimeHours), components: (partsBy.get(e.ref) ?? []).map((p) => ({ kind: text(p.kind) ?? 'other', amount: p.amount as Money, recurrence: text(p.recurrence) ?? 'once', validFrom: text(p.validFrom) ?? '', validTo: text(p.validTo) })), day }) }
+        : {}),
     }
   })
   return { day, positions: positions.sort((a, b) => a.name.localeCompare(b.name)) }
@@ -126,5 +134,19 @@ export const personPositions = defineAction(
   async (input, ctx) => {
     await requireHr(ctx)
     return positionsOf(ctx, { employee: input.employee })
+  },
+)
+
+export const payReport = defineAction(
+  app,
+  {
+    title: 'Export pay attributes',
+    description: 'Everyone running today with what they are paid this year, for HR’s export: FTE, base pay a year as paid (prorated) and at full time, the hourly rate at full time, recurring components a year, one-time payments and bonuses paid this year, the target bonus a year, on-target earnings, the total payout, and the band with position and compa-ratio. Optionally for one legal entity. HR (compensation); pay only as HR Core lets the caller read it. Overtime payouts are Time’s and not in it.',
+    effect: 'read',
+    input: { legalEntity: f.string({ maxLength: 300, label: 'Legal entity' }) },
+  },
+  async (input, ctx) => {
+    await requireHr(ctx)
+    return positionsOf(ctx, input.legalEntity ? { legalEntity: input.legalEntity } : {}, true)
   },
 )

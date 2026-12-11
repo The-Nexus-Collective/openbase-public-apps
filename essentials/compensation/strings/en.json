@@ -947,5 +947,14 @@
   "gapWidensTitle": "A gap widens",
   "gapWidensHint": "Look at the proposals in these categories before you complete the cycle; pay may differ only for objective, gender-neutral reasons.",
   "gapCheckNone": "No women and men to compare in this cycle.",
-  "gapCheckFirst": "Check whenever proposals change."
+  "gapCheckFirst": "Check whenever proposals change.",
+  "exportPay": "Export pay",
+  "payExportName": "Pay",
+  "payAsPaid": "Base pay a year as paid",
+  "hourlyFullTime": "Hourly at full time",
+  "recurringYear": "Recurring components a year",
+  "oneTimeYear": "One-time payments this year",
+  "bonusYear": "Bonuses this year",
+  "targetYear": "Target bonus a year",
+  "totalPayout": "Total payout"
 }

@@ -947,5 +947,14 @@
   "gapWidensTitle": "Et gap øker",
   "gapWidensHint": "Se på forslagene i disse gruppene før du fullfører runden; lønn kan bare være ulik av objektive, kjønnsnøytrale grunner.",
   "gapCheckNone": "Ingen kvinner og menn å sammenligne i denne runden.",
-  "gapCheckFirst": "Sjekk hver gang forslagene endres."
+  "gapCheckFirst": "Sjekk hver gang forslagene endres.",
+  "exportPay": "Eksporter lønn",
+  "payExportName": "Lønn",
+  "payAsPaid": "Grunnlønn i året slik den utbetales",
+  "hourlyFullTime": "Timesats i full stilling",
+  "recurringYear": "Faste elementer i året",
+  "oneTimeYear": "Engangsutbetalinger i år",
+  "bonusYear": "Bonuser i år",
+  "targetYear": "Målbonus i året",
+  "totalPayout": "Total utbetaling"
 }
