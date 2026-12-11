@@ -2,8 +2,10 @@
 import { describe, expect, it } from 'vitest'
 import {
   addMonths,
+  HISTORY_LIMIT,
   answerValues,
   addWorkingDays,
+  blockChange,
   blockingOpen,
   checkTemplate,
   copyTemplate,
@@ -23,6 +25,7 @@ import {
   parseTemplateSteps,
   parseTexts,
   pickTemplate,
+  withEvent,
   progress,
   reminderDue,
   reminderKey,
@@ -400,5 +403,20 @@ describe('parsing what HR sends', () => {
       'steps[1].step: a step of the library',
       'steps[1].deadline: { anchor, offset, unit } or { fixed }',
     ])
+  })
+})
+
+describe('a step that stops blocking (O10)', () => {
+  it('a legal step stops blocking only with a reason; other changes need none; the history keeps the last changes', () => {
+    const legal = { legal: 'pl.OP1.contract', blocks: true }
+    expect(blockChange(legal, false, '  ')).toMatchObject({ what: 'blocksOff', issue: expect.stringContaining('reason') })
+    expect(blockChange(legal, false, ' Courier ')).toEqual({ what: 'blocksOff', reason: 'Courier', issue: null })
+    expect(blockChange(legal, true, null)).toEqual({ what: null, reason: null, issue: null })
+    expect(blockChange({ legal: null, blocks: true }, false, null)).toEqual({ what: 'blocksOff', reason: null, issue: null })
+    expect(blockChange({ legal: 'pl.OP1.contract', blocks: false }, true, null)).toEqual({ what: 'blocksOn', reason: null, issue: null })
+    const event = { at: '2027-01-04T10:00:00.000Z', by: null, step: 's', key: 'k', what: 'blocksOff' as const, reason: 'r' }
+    const full = Array.from({ length: HISTORY_LIMIT }, () => event)
+    expect(withEvent(full, { ...event, reason: 'last' })).toHaveLength(HISTORY_LIMIT)
+    expect(withEvent(null, event)).toEqual([event])
   })
 })

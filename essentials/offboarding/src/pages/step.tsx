@@ -49,7 +49,7 @@ function ItemField({ item, value, locked, uploads, onChange, onUpload }: { item:
 
 export function StepPage({ params }: { params: Record<string, string> }) {
   const { t, tx, date } = useT()
-  const res = useReadAction<{ step: StepView; uploads: Upload[] }>(app, 'getStep', { step: params.id }, { collections: ['steps', 'uploads'] })
+  const res = useReadAction<{ step: StepView & { germanReference?: boolean }; uploads: Upload[] }>(app, 'getStep', { step: params.id }, { collections: ['steps', 'uploads'] })
   const save = useAction(app, 'saveAnswers')
   const complete = useAction(app, 'completeStep')
   const send = useAction(app, 'sendMail')
@@ -88,7 +88,8 @@ export function StepPage({ params }: { params: Record<string, string> }) {
             </Stack>
           )
         )}
-        {step.kind === 'reference' && hr && !locked && (
+        {step.kind === 'reference' && hr && !locked && step.germanReference === false && <Text tone="muted">{t('referenceHintNoStatute')}</Text>}
+        {step.kind === 'reference' && hr && !locked && step.germanReference !== false && (
           step.answers.reference ? (
             <Banner tone="info">{t('referenceAsked')}</Banner>
           ) : (

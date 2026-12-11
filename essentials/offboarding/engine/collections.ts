@@ -123,6 +123,7 @@ export function engineCollections<R extends Record<string, AnyField>>(o: {
       closedAt: f.datetime({ label: 'Closed at' }),
       closedBy: f.person({ label: 'Closed by' }),
       reason: f.text({ maxLength: 2000, label: 'Reason', description: 'Why it was cancelled, or closed with legal steps open (O10).' }),
+      history: f.json({ label: 'History', access: { read: [...o.access.close], write: [...o.access.close] }, description: '[{ at, by, step, key, what, reason }]: what HR changed on the run that the law cares about, oldest first; a legal step that stops holding the run up names why (O10). HR only.' }),
       ...o.runFields,
     },
   })

@@ -768,5 +768,13 @@
   "help_repeat_example": "Eksempel: Annas sikkerhetsopplæring forfaller igjen i mars: i februar får hun en onboarding «Anna · gjentakelse» med det ene steget.",
   "csv_state": "Status",
   "csv_steps": "Steg",
-  "csv_finished": "Fullført eller hoppet over"
+  "csv_finished": "Fullført eller hoppet over",
+  "history": "Endringer for denne personen",
+  "historyHint": "Det HR har endret i dette forløpet som har rettslig betydning, med begrunnelse. Bare HR ser det.",
+  "historyOn": "Dato",
+  "historyChange": "Endring",
+  "historyReason": "Begrunnelse",
+  "historyBy": "Av",
+  "blocksStartOff": "Blokkerer ikke lenger «Klar til start»",
+  "blocksStartOn": "Blokkerer nå «Klar til start»"
 }

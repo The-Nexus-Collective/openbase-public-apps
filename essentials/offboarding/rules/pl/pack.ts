@@ -88,7 +88,12 @@ function noticePeriod({ contractKind, served, trialEnd, on }: { contractKind: st
   return { n: p.n, unit: p.unit, end: endOf(on, p.n, p.unit) }
 }
 
-/** § 2 of the regulation on the work certificate [SW]: what the certificate states, in the model's order. */
+/**
+ * § 2 of the regulation on the work certificate [SW]: what the certificate states, in the model's order. The model
+ * carries the employer's NIP or REGON-PKD, which HR Core does not keep yet, so HR fills it; a temporary work agency
+ * also lists each user employer (§ 2 ust. 2); the protection of art. 186⁸ § 1 pkt 2 KP (reduced working time instead of
+ * parental leave) is a period HR states.
+ */
 const WORK_CERTIFICATE: ExitDocument = {
   kind: 'pl.workCertificate',
   obligation: 'OP24',
@@ -96,12 +101,14 @@ const WORK_CERTIFICATE: ExitDocument = {
   part: 'c',
   fields: [
     { key: 'employer', type: 'text', source: { from: 'entity', key: 'name' } },
+    { key: 'employerId', type: 'text', source: HR, required: true },
     { key: 'person', type: 'text', source: { from: 'employee', key: 'name' } },
     { key: 'birthDate', type: 'date', source: HR, required: true },
     { key: 'from', type: 'date', source: { from: 'employment', key: 'startDate' } },
     { key: 'to', type: 'date', source: { from: 'employment', key: 'exitDate' } },
     { key: 'fte', type: 'number', source: { from: 'workingTime', key: 'fte' }, required: true },
     { key: 'posts', type: 'text', source: { from: 'employment', key: 'jobTitle' }, required: true },
+    { key: 'userEmployers', type: 'text', source: HR, multiline: true },
     { key: 'exitMode', type: 'text', source: { from: 'employment', key: 'exitMode' }, required: true },
     { key: 'exitLegalBasis', type: 'text', source: { from: 'employment', key: 'exitLegalBasis' }, required: true },
     { key: 'shortenedNotice', type: 'text', source: HR },
@@ -124,6 +131,7 @@ const WORK_CERTIFICATE: ExitDocument = {
     { key: 'childcareLeave', type: 'number', source: LEAVE('pl.childcareLeaveDays') },
     { key: 'childcareLeaveParts', type: 'number', source: LEAVE('pl.childcareLeaveParts') },
     { key: 'children', type: 'text', source: { from: 'payroll', key: 'children' }, multiline: true },
+    { key: 'protection1868', type: 'text', source: HR },
     { key: 'childcare188', type: 'number', source: LEAVE('pl.childcare188Used') },
     { key: 'remoteWork', type: 'number', source: LEAVE('pl.remoteWorkDays') },
     { key: 'sickPay', type: 'number', source: LEAVE('pl.sickPayDays'), health: true },

@@ -776,5 +776,13 @@
   "help_repeat_example": "Przykład: szkolenie BHP Anny przypada znów w marcu: w lutym dostaje onboarding „Anna · powtórzenie” z tym jednym krokiem.",
   "csv_state": "Stan",
   "csv_steps": "Kroki",
-  "csv_finished": "Wykonane lub pominięte"
+  "csv_finished": "Wykonane lub pominięte",
+  "history": "Zmiany dla tej osoby",
+  "historyHint": "Co HR zmienił w tym procesie, a co ma znaczenie prawne, wraz z powodem. Widzi to tylko HR.",
+  "historyOn": "Dnia",
+  "historyChange": "Zmiana",
+  "historyReason": "Powód",
+  "historyBy": "Kto",
+  "blocksStartOff": "Nie blokuje już „Gotowy do startu”",
+  "blocksStartOn": "Blokuje teraz „Gotowy do startu”"
 }

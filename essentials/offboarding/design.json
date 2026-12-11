@@ -353,6 +353,21 @@
           "label": "Reason",
           "description": "Why it was cancelled, or closed with legal steps open (O10)."
         },
+        "history": {
+          "type": "json",
+          "label": "History",
+          "access": {
+            "read": [
+              "role:hr",
+              "app"
+            ],
+            "write": [
+              "role:hr",
+              "app"
+            ]
+          },
+          "description": "[{ at, by, step, key, what, reason }]: what HR changed on the run that the law cares about, oldest first; a legal step that stops holding the run up names why (O10). HR only."
+        },
         "supervisor": {
           "type": "person",
           "label": "Manager",
@@ -1460,7 +1475,7 @@
     },
     {
       "id": "R28",
-      "text": "Every country template has a reference step. HR asks the References app for the final reference through reference@1 in their own call; the step remembers it and is done when References issues it; a cancelled one is forgotten and HR told. Without References (and for a Polish opinia, OP31) HR writes the text into the step.",
+      "text": "Every country template has a reference step. HR asks the References app for the final reference through reference@1 in their own call; the step remembers it and is done when References issues it; a cancelled one is forgotten and HR told. Without References HR writes the text into the step. Poland has no statutory reference (OP31): a Polish run never asks References (the call is refused) and its step takes the optional opinia as text.",
       "enforcedBy": [
         "askReference",
         "seedCountryPack",
@@ -1568,6 +1583,23 @@
       "text": "Settings shows HR a setup checklist in order (templates, the legal steps of the countries, groups, HR per legal entity and a clean setup check), each step with when it is needed and when to skip it, until HR marks the setup done; HR can show it again. Only HR (offboarding) marks it (Till, 2026-12-09).",
       "enforcedBy": [
         "finishSetup"
+      ]
+    },
+    {
+      "id": "R41",
+      "text": "A legal step stops blocking \"Dismissal sent\" for one person only with HR's reason (O10): HR then lets the run go on with a legal duty open. Every change of blocking is kept in the run's history with when, who and why, which only HR reads and the run page shows.",
+      "enforcedBy": [
+        "editRunStep",
+        "runs.history",
+        "getRun"
+      ]
+    },
+    {
+      "id": "R42",
+      "text": "The Polish work certificate states what § 2 of the regulation [SW] and its model ask beyond HR Core's facts (OP24): the employer's NIP or REGON-PKD, which HR fills before it is issued, the user employers of a temporary work agency (§ 2 ust. 2) and the period of protection under art. 186⁸ § 1 pkt 2 KP.",
+      "enforcedBy": [
+        "draftDocument",
+        "issueDocument"
       ]
     }
   ],
@@ -1984,7 +2016,7 @@
       "expect": "refused",
       "given": "a Polish exit by the employee's notice, half time, Leave giving leave due and used, remote work and art. 92 days but not its sick details, and HR Core giving a monthly base pay",
       "when": "HR drafts the work certificate, issues it, saves a wrong date, saves the date of birth, a garnishment and the sick pay days, and issues it",
-      "then": "the draft is in Polish with the share of full time, the mode and the figures, the sick pay days left out, the base pay only offered because pay goes on the certificate on request, and the date of birth missing; the first issue and the wrong date are refused; after saving nothing is missing, the sick pay days and the pay HR took over are on it; the certificate is filed in part C and its step is done"
+      "then": "the draft is in Polish with the share of full time, the mode and the figures, the sick pay days left out, the base pay only offered because pay goes on the certificate on request, and the date of birth missing; the first issue and the wrong date are refused; after saving nothing is missing, the sick pay days and the pay HR took over are on it; the certificate is filed in part C and its step is done; it also waits for the employer's NIP or REGON-PKD, which HR fills (OP24)"
     },
     {
       "id": "S35",
@@ -2431,6 +2463,41 @@
       "given": "HR who reads OpenBase.one in English, with three open offboardings",
       "when": "HR exports the list, and again with \"Only with late steps\"",
       "then": "the file is named \"Offboardings, <day>\" in HR’s language and opens as a table: Person, Exit, Last working day, State, Steps, Done or skipped, Late; with the filter it holds what the list shows"
+    },
+    {
+      "id": "S73",
+      "rule": "R41",
+      "covers": [
+        "editRunStep",
+        "getRun"
+      ],
+      "expect": "refused",
+      "given": "a Polish offboarding whose notice step (pl.OP19.notice) HR made blocking",
+      "when": "HR switches the blocking off without a reason, the manager tries it with one, and HR switches it off with a reason",
+      "then": "the first two are refused; HR's change goes through, and the run's history shows both changes with who made them and HR's reason (O10)"
+    },
+    {
+      "id": "S74",
+      "rule": "R28",
+      "covers": [
+        "askReference",
+        "getStep"
+      ],
+      "expect": "refused",
+      "given": "a Polish offboarding with its reference step",
+      "when": "HR asks HR References for the reference",
+      "then": "it is refused: Polish law has no job reference (OP31); the step says to write the optional opinia here"
+    },
+    {
+      "id": "S75",
+      "rule": "R42",
+      "covers": [
+        "draftDocument"
+      ],
+      "expect": "allowed",
+      "given": "the Polish work certificate of the pack",
+      "when": "HR drafts it in English, German, Polish and Norwegian",
+      "then": "it asks for the employer's NIP or REGON-PKD after the employer's name, lists the user employers after the posts and the art. 186⁸ § 1 pkt 2 KP protection before the art. 188 release, each labelled in every language (OP24)"
     }
   ],
   "answers": {},

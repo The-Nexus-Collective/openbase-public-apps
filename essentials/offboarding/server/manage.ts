@@ -1,7 +1,7 @@
 import { defineAction } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
-import { copyStep, dueDate, isDay, legalOpen, parseDeadline, parseResponsible, resolveResponsible, templateChange, type Anchors, type Mail, type RunStep } from '../engine'
+import { blockChange, copyStep, dueDate, isDay, legalOpen, parseDeadline, parseResponsible, resolveResponsible, templateChange, withEvent, type Anchors, type Mail, type RunStep } from '../engine'
 import { ANCHORS, EXTRA_ROLES } from '../shared/offboarding'
 import { conflict, invalid, notFound, requireHr, type Ctx } from './model'
 import { finishMail } from './notices'
@@ -59,9 +59,9 @@ export const editRunStep = defineAction(
   app,
   {
     title: 'Change a step for one person',
-    description: 'Changes one open step of one run: who is responsible, the deadline, or whether it blocks "Dismissal sent". The step is then this person’s own and template changes pass it by (O9). HR (offboarding) only.',
+    description: 'Changes one open step of one run: who is responsible, the deadline, or whether it blocks "Dismissal sent". A legal step that stops blocking needs `reason` (O10); every change of blocking is kept in the run’s history with its reason and who made it. The step is then this person’s own and template changes pass it by (O9). HR (offboarding) only.',
     effect: 'write',
-    input: { step: f.string({ required: true, maxLength: 80 }), responsible: f.json({ description: '[{ "role": "hr" }]: roles person, manager, dottedLineManager, hr; or { "role": "team" | "group" | "named", "ref": "…" }' }), deadline: f.json({ description: '{ "anchor": "exit" | "lastWorkingDay" | "notice", "offset": -7, "unit": "days" | "weeks" | "months" | "workingDays" } or { "fixed": "2027-03-31" }' }), blocks: f.boolean() },
+    input: { step: f.string({ required: true, maxLength: 80 }), responsible: f.json({ description: '[{ "role": "hr" }]: roles person, manager, dottedLineManager, hr; or { "role": "team" | "group" | "named", "ref": "…" }' }), deadline: f.json({ description: '{ "anchor": "exit" | "lastWorkingDay" | "notice", "offset": -7, "unit": "days" | "weeks" | "months" | "workingDays" } or { "fixed": "2027-03-31" }' }), blocks: f.boolean(), reason: f.text({ maxLength: 2000, description: 'Why: required when a legal step stops blocking (O10).' }) },
     output: { id: f.string({ required: true }) },
   },
   async (input, ctx) => {
@@ -72,13 +72,18 @@ export const editRunStep = defineAction(
     const run = await requireRun(ctx, step.run)
     const responsible = input.responsible === undefined ? null : parseResponsible(input.responsible, 'responsible', EXTRA_ROLES)
     const deadline = input.deadline === undefined ? null : parseDeadline(input.deadline, 'deadline', ANCHORS)
-    const issues = [...(responsible?.issues ?? []), ...(deadline?.issues ?? [])]
+    const change = blockChange(step, input.blocks, input.reason)
+    const issues = [...(responsible?.issues ?? []), ...(deadline?.issues ?? []), ...(change.issue ? [change.issue] : [])]
     if (issues.length) throw invalid('The change is incomplete', issues)
     const people = await peopleOf(ctx, run)
     const rs: RunStep = { ...toRunStep(step), ...(responsible ? { responsible: responsible.value } : {}), ...(deadline ? { deadline: deadline.value } : {}), ...(input.blocks == null ? {} : { blocks: input.blocks }) }
     const due = dueDate(rs.deadline, (run.anchors ?? {}) as Anchors)
     const who = resolveResponsible(rs.responsible, people)
     const saved = await ctx.db.collection('steps').update(step.id, { responsible: rs.responsible, deadline: rs.deadline, blocks: rs.blocks ?? false, due, people: who.people, teams: who.teams, own: true }, { expectedVersion: step.version })
+    if (change.what) {
+      const event = { at: new Date().toISOString(), by: ctx.user.id ?? null, step: step.id, key: step.key, what: change.what, reason: change.reason }
+      await updateRun(ctx, run.id, (r) => ({ history: withEvent(r.history, event) }))
+    }
     await scheduleMail(ctx, saved)
     return { id: saved.id }
   },

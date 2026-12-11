@@ -49,15 +49,15 @@ describe('exit documents (O12, OD22, OP23–OP26)', () => {
     await fakeHolder('compensation@1', { records: [{ employment: core.refs[0], validFrom: '2020-01-01', amount: { amount: '6500.00', currency: 'PLN' }, interval: 'month', paymentsPerYear: 12, reason: 'hire' }] })
     const step = steps.find((s) => s.key === 'pl-workCertificate')!
     const { document } = await hr.action<{ document: Doc }>('draftDocument', { step: step.id })
-    expect(document).toMatchObject({ language: 'pl', sickDetails: false, missing: ['birthDate'] })
+    expect(document).toMatchObject({ language: 'pl', sickDetails: false, missing: ['employerId', 'birthDate'] })
     expect([value(document, 'fte'), value(document, 'exitMode'), value(document, 'leaveDueDays'), value(document, 'remoteWork'), value(document, 'sickPay')]).toEqual([0.5, 'notice-by-employee', 26, 5, null])
     // Pay goes on the certificate only on request: HR Core's base pay is offered, not filled in.
     const pay = document.fields.find((f) => f.key === 'payOnRequest')!
     expect(pay).toMatchObject({ onRequest: true, value: null })
     expect(String(pay.auto)).toContain('6')
-    await expect(hr.action('issueDocument', { document: document.id })).rejects.toMatchObject({ status: 400, issues: ['birthDate'] })
+    await expect(hr.action('issueDocument', { document: document.id })).rejects.toMatchObject({ status: 400, issues: ['employerId', 'birthDate'] })
     await expect(hr.action('saveDocument', { document: document.id, fields: { birthDate: 'yesterday' } })).rejects.toMatchObject({ status: 400 })
-    const saved = await hr.action<{ document: Doc }>('saveDocument', { document: document.id, fields: { birthDate: '1990-04-02', garnishment: 'Komornik Jan Nowak, Km 123/27, 1 200 PLN', sickPay: 9, payOnRequest: String(pay.auto) } })
+    const saved = await hr.action<{ document: Doc }>('saveDocument', { document: document.id, fields: { employerId: 'NIP 525-000-00-00', birthDate: '1990-04-02', garnishment: 'Komornik Jan Nowak, Km 123/27, 1 200 PLN', sickPay: 9, payOnRequest: String(pay.auto) } })
     expect(saved.document).toMatchObject({ missing: [] })
     expect(value(saved.document, 'sickPay')).toBe(9)
     expect(value(saved.document, 'payOnRequest')).toBe(pay.auto)

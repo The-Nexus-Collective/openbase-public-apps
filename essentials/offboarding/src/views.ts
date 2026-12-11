@@ -1,4 +1,4 @@
-import type { Item, StepStatus, Texts } from '../engine'
+import type { Item, RunEvent, StepStatus, Texts } from '../engine'
 
 /** A step as `getRun`, `getStep` and `myTasks` answer it. */
 export type StepView = {
@@ -50,6 +50,8 @@ export type RunView = {
   dismissal: { sentOn: string; form?: 'paper' | 'qualified'; deliveredOn: string | null; how: string; claimEnd: string | null; reasons: Record<string, string> } | null
   values: Record<string, string | null>
   reason: string | null
+  /** What HR changed that the law cares about, with the reason (HR only). */
+  history: RunEvent[]
   closedAt: string | null
   /** The time zone the person's days count in, as the server counts them. */
   zone: string

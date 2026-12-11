@@ -285,3 +285,23 @@ describe('working-time values from Time (OP17)', () => {
     await settle()
   })
 })
+
+describe('a legal step that stops blocking (O10, OPEN-286)', () => {
+  it('[S101] HR stops a legal step blocking "Ready to start" only with a reason; the run keeps the change in its history for HR', async () => {
+    const seeded = await pack('PL')
+    const core = await hrCore([{ start: day(16), country: 'PL' }])
+    await hr.action('startOnboarding', { employment: core.refs[0]!, template: seeded.template })
+    const [run] = await hr.collection('runs').list({ where: { employment: core.refs[0]! }, limit: 1 })
+    const contract = legalOf(await hr.action<Detail>('getRun', { run: run!.id }), 'pl.OP1.contract')
+    expect(contract).toMatchObject({ blocks: true })
+    await expect(hr.action('editRunStep', { step: contract.id, blocks: false })).rejects.toMatchObject({ status: 400, issues: [expect.stringContaining('reason')] })
+    await expect(hr.action('editRunStep', { step: contract.id, blocks: false, reason: '   ' })).rejects.toMatchObject({ status: 400 })
+    await hr.action('editRunStep', { step: contract.id, blocks: false, reason: 'Signed contract arrives by courier; the start goes ahead' })
+    const after = await hr.action<Detail & { run: { history: { step: string; what: string; reason: string | null; by: string | null }[] } }>('getRun', { run: run!.id })
+    expect(legalOf(after, 'pl.OP1.contract')).toMatchObject({ blocks: false })
+    expect(after.run.history).toEqual([expect.objectContaining({ step: contract.id, what: 'blocksOff', reason: 'Signed contract arrives by courier; the start goes ahead', by: people.admin.id })])
+    // Blocking again needs no reason and is kept too.
+    await hr.action('editRunStep', { step: contract.id, blocks: true })
+    expect((await hr.collection('runs').get(run!.id))!.history).toHaveLength(2)
+  })
+})

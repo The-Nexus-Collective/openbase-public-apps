@@ -17,7 +17,7 @@ export const askReference = defineAction(
   {
     title: 'Ask HR References for the reference',
     description:
-      'Asks the HR References app for the final job reference of the person leaving (O12, O27), due on the exit; the step is done once HR References issues it, and HR is told if it is cancelled there. Answers whether HR References took it; without HR References, HR writes the reference or the Polish opinia into the step instead. HR (offboarding) only, and the HR role of HR References for it to take the request.',
+      'Asks the HR References app for the final job reference of the person leaving (O12, O27), due on the exit; the step is done once HR References issues it, and HR is told if it is cancelled there. Answers whether HR References took it; without HR References, HR writes the reference into the step instead. German legal entities only: in Poland there is no statutory reference (OP31), so the call is refused and HR writes the optional opinia into the step. HR (offboarding) only, and the HR role of HR References for it to take the request.',
     effect: 'write',
     input: { step: f.string({ required: true, maxLength: 80 }) },
     output: { asked: f.boolean({ required: true }), reference: f.string() },
@@ -30,6 +30,7 @@ export const askReference = defineAction(
     if (step.state !== 'open') throw conflict('The step is done or skipped')
     const run = await ctx.db.collection('runs').get(step.run)
     if (!run) throw notFound('Run')
+    if (!referencesFor(run.country ?? null)) throw invalid('step: Polish law has no job reference (OP31); write the optional opinia into the step')
     const due = ((run.anchors ?? {}) as Anchors).exit ?? null
     const res = await quietly(() => formats(ctx).call('reference@1', 'request', { employment: run.employment, kind: 'final', ...(due ? { due } : {}), reference: step.id }), { status: 'none' as const })
     if (res.status !== 'ok' || typeof res.result.id !== 'string') return { asked: false }
@@ -38,6 +39,9 @@ export const askReference = defineAction(
     return { asked: true, reference: res.result.id }
   },
 )
+
+/** HR References writes German job references (§ 109 GewO); a run of a legal entity in another country writes its opinia here (OP31). */
+export const referencesFor = (country: string | null): boolean => !country || country.toUpperCase() === 'DE'
 
 async function stepsAsking(ctx: Ctx, ref: string) {
   return (await listAll(ctx, 'steps', { kind: 'reference', state: 'open' })).filter((s) => (s.answers as Answers | null)?.reference === ref)

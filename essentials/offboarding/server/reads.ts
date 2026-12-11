@@ -1,10 +1,11 @@
 import { defineAction } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
-import { blockingOpen, legalOpen, stepStatus, waitingFor, type Anchors, type Mail } from '../engine'
+import { blockingOpen, historyOf, legalOpen, stepStatus, waitingFor, type Anchors, type Mail } from '../engine'
 import { localDay, type Zones } from '../shared/day'
 import { isHr, isPerson, listAll, notFound, type Ctx } from './model'
 import { formats, quietly } from './hr'
+import { referencesFor } from './reference'
 import { adoptNotice, stepsOf, toRunStep, type RunRec, type StepRec } from './runs'
 import { myScope } from './scopes'
 import { zoneOfRun, zonesOf } from './zones'
@@ -73,6 +74,8 @@ function runView(r: RunRec, zones: Zones) {
     dismissal: r.dismissal ?? null,
     values: r.values ?? {},
     reason: r.reason ?? null,
+    // HR only: the field's access leaves it empty for everyone else.
+    history: historyOf(r.history),
     closedAt: r.closedAt ?? null,
     zone: zoneOfRun(zones, r),
   }
@@ -165,7 +168,7 @@ export const getStep = defineAction(
     // A responsible person who may not read the run sees the step on the company's day.
     const run = await ctx.db.collection('runs').get(step.run)
     const day = localDay(zoneOfRun(await zonesOf(ctx), run ?? {}))
-    return { step: stepView(step, await stepsOf(ctx, step.run), day), uploads: uploads.map((u) => ({ id: u.id, item: u.item, file: u.file ?? null, by: u.by ?? null, filed: Boolean(u.filed) })) }
+    return { step: { ...stepView(step, await stepsOf(ctx, step.run), day), germanReference: referencesFor(run?.country ?? null) }, uploads: uploads.map((u) => ({ id: u.id, item: u.item, file: u.file ?? null, by: u.by ?? null, filed: Boolean(u.filed) })) }
   },
 )
 

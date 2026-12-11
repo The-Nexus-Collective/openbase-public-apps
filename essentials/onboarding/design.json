@@ -354,6 +354,21 @@
           "label": "Reason",
           "description": "Why it was cancelled, or closed with legal steps open (O10)."
         },
+        "history": {
+          "type": "json",
+          "label": "History",
+          "access": {
+            "read": [
+              "role:hr",
+              "app"
+            ],
+            "write": [
+              "role:hr",
+              "app"
+            ]
+          },
+          "description": "[{ at, by, step, key, what, reason }]: what HR changed on the run that the law cares about, oldest first; a legal step that stops holding the run up names why (O10). HR only."
+        },
         "buddy": {
           "type": "person",
           "label": "Buddy",
@@ -1815,6 +1830,15 @@
       "enforcedBy": [
         "finishSetup"
       ]
+    },
+    {
+      "id": "R53",
+      "text": "A legal step stops blocking \"Ready to start\" for one person only with HR's reason (O10): HR then lets the person start with a legal duty open. Every change of blocking is kept in the run's history with when, who and why, which only HR reads and the run page shows.",
+      "enforcedBy": [
+        "editRunStep",
+        "runs.history",
+        "getRun"
+      ]
     }
   ],
   "scenarios": [
@@ -2974,6 +2998,18 @@
       "given": "HR who reads OpenBase.one in English, with open onboardings",
       "when": "HR exports the list",
       "then": "the file is named \"Onboardings, <day>\" in HR’s language and opens as a table: Person, Start, State, Steps, Done or skipped, Late steps, the state in words, never a code"
+    },
+    {
+      "id": "S101",
+      "rule": "R53",
+      "covers": [
+        "editRunStep",
+        "getRun"
+      ],
+      "expect": "refused",
+      "given": "a Polish onboarding whose contract step (pl.OP1.contract) blocks \"Ready to start\"",
+      "when": "HR switches the blocking off without a reason or with only spaces, then with a reason, then on again",
+      "then": "the first two are refused; the change with the reason goes through and the run's history keeps both changes with who made them (O10)"
     }
   ],
   "answers": {},

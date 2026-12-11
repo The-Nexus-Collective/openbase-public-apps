@@ -26,6 +26,7 @@ roles on a run.
 | `deadlines.ts` | Due days from an anchor in days, weeks, months or working days, or a fixed day; moving open steps when an anchor moves (O8) |
 | `status.ts` | Late, on time, skipped, done; answers a step still needs; progress; blocking and legal steps still open (O10) |
 | `templates.ts` | Choosing a template by rules, first match wins (O7); copying it into a run; what applying a new revision changes (O9); the setup check (§1.1) |
+| `history.ts` | A run's history of changes the law cares about; a legal step stops blocking only with a reason (O10) |
 | `responsible.ts` | Relative roles (the person, manager, dotted-line manager, HR, the app's own roles), teams, groups, named people; HR when nobody is left |
 | `notices.ts` | Reminders before and after the deadline per template, overdue steps leaving after three months except legal ones, the Monday digest (O14) |
 | `texts.ts` | Texts per language, placeholders, and the answers of other steps a mail may name (`{{step.item}}`) |
@@ -120,6 +121,11 @@ its mails.
   responsible for their own steps; `left` cancels an open run. A template
   change reaches open runs only when HR applies it, and never done steps or
   steps changed for one person (O9).
+- **A legal step that stops blocking** (`editRunStep`, O10): HR may let one
+  person's run go on without a legal step that blocks "Ready to start" only
+  with a reason. Every change of blocking goes into the run's history (when,
+  who, why), which only HR reads and the run page shows under "Changes for
+  this person".
 - **Mails** (§3): on the due day (a timer), when earlier steps are finished,
   or by hand. The new hire gets a mail at the work email HR Core holds; the
   app sends it from a shared mailbox an admin gave it (Admin, Mail), and HR

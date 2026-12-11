@@ -1,7 +1,7 @@
 import { defineAction } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
-import { blockingOpen, legalOpen, stepStatus, waitingFor, type Mail } from '../engine'
+import { blockingOpen, historyOf, legalOpen, stepStatus, waitingFor, type Mail } from '../engine'
 import { localDay, type Zones } from '../shared/day'
 import { isHr, isPerson, listAll, notFound, type Ctx } from './model'
 import { formats, quietly } from './hr'
@@ -72,6 +72,8 @@ function runView(r: RunRec, zones: Zones) {
     invitedAt: r.invitedAt ?? null,
     values: r.values ?? {},
     reason: r.reason ?? null,
+    // HR only: the field's access leaves it empty for everyone else.
+    history: historyOf(r.history),
     closedAt: r.closedAt ?? null,
     zone: zoneOfRun(zones, r),
   }

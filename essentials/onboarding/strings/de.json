@@ -768,5 +768,13 @@
   "help_repeat_example": "Beispiel: Annas Sicherheitsunterweisung ist im März wieder fällig: Im Februar bekommt sie ein Onboarding „Anna · Wiederholung“ mit diesem einen Schritt.",
   "csv_state": "Status",
   "csv_steps": "Schritte",
-  "csv_finished": "Erledigt oder übersprungen"
+  "csv_finished": "Erledigt oder übersprungen",
+  "history": "Änderungen für diese Person",
+  "historyHint": "Was HR an diesem Ablauf geändert hat, worauf es rechtlich ankommt, mit dem Grund. Nur HR sieht es.",
+  "historyOn": "Am",
+  "historyChange": "Änderung",
+  "historyReason": "Grund",
+  "historyBy": "Von",
+  "blocksStartOff": "Blockiert „Startklar“ nicht mehr",
+  "blocksStartOn": "Blockiert jetzt „Startklar“"
 }

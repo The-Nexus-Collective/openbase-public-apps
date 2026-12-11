@@ -8,6 +8,7 @@ import { Help } from '../help'
 import { attempt, useAccess, useT } from '../i18n'
 import { legalBasis } from '../legal'
 import type { RunDetail, RunView, StepView } from '../views'
+import { HistorySection } from './history'
 import { STATUS_TONE } from '../views'
 import { DismissalSection } from './dismissal'
 
@@ -134,6 +135,7 @@ export function RunPage({ params }: { params: Record<string, string> }) {
         <Section title={t('steps', { count: d.steps.length })} description={t('runStepsHint')}>
           <StepsTable steps={d.steps} />
         </Section>
+        {hr && run.history.length > 0 && <HistorySection run={run} steps={d.steps} />}
         {hr && open && (
           <Stack direction="horizontal" gap="sm">
             <Button variant="secondary" onPress={() => setEnding('close')}>{t('closeRun')}</Button>

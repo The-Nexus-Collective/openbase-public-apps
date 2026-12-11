@@ -170,7 +170,10 @@ yet (CP1).
 HR adds a country's document steps under Setup (`seedDocuments`) and puts
 them into templates: Germany the leave certificate (OD22, § 6 (2) BUrlG),
 Poland the work certificate (OP23, OP24) and the notice of the retention
-period (OP26). Each document is a record of its own (`documents`, HR only):
+period (OP26). The work certificate also asks HR for what HR Core does not
+keep: the employer's NIP or REGON-PKD (required, as the model of the
+regulation carries it), the user employers of a temporary work agency
+(§ 2 ust. 2) and the period of protection under art. 186⁸ § 1 pkt 2 KP. Each document is a record of its own (`documents`, HR only):
 
 - **Draft** (`draftDocument`): filled from HR Core (person, employment,
   legal entity), the working time (share of full time on the last day),
@@ -207,6 +210,11 @@ reason), and nothing else holds it back: the Polish certificate is issued on
 the last day whatever is still open (art. 97 § 1³ KP).
 
 ## Legal steps of the country packs (O10, §16, §17)
+
+A legal step that blocks "Dismissal sent" stops blocking for one person
+(`editRunStep`) only with HR's reason. Every change of blocking goes into the
+run's history (when, who, why), which only HR reads and the run page shows
+under "Changes for this person".
 
 HR creates a country's template under Settings, "Template for a country"
 (`seedCountryPack`): its legal steps, the hand-over to HR Payroll data, the
@@ -253,8 +261,10 @@ Every country template has a reference step. Where the optional
 final reference (`askReference`, `reference@1` `request`, in HR's own call):
 HR References drafts, prints and files it, and the step is done when its
 `issued` event arrives; a `cancelled` one is forgotten and HR is told.
-Without HR References, and for a Polish *opinia* (no statutory reference in
-Poland, OP31), HR writes the text into the step.
+Without HR References HR writes the text into the step. Poland has no
+statutory reference (OP31): a Polish run never asks HR References (the call
+is refused, and HR References takes German legal entities only), and its step
+takes the optional *opinia* as text.
 
 ## Retention (O20)
 

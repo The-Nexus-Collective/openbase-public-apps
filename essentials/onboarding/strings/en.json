@@ -768,5 +768,13 @@
   "help_repeat_example": "Example: Anna’s safety instruction is due again in March: in February she gets an onboarding “Anna · repeat” with that one step.",
   "csv_state": "State",
   "csv_steps": "Steps",
-  "csv_finished": "Done or skipped"
+  "csv_finished": "Done or skipped",
+  "history": "Changes for this person",
+  "historyHint": "What HR changed on this run that the law cares about, with the reason. Only HR sees it.",
+  "historyOn": "On",
+  "historyChange": "Change",
+  "historyReason": "Reason",
+  "historyBy": "By",
+  "blocksStartOff": "No longer blocks “Ready to start”",
+  "blocksStartOn": "Now blocks “Ready to start”"
 }
