@@ -102,8 +102,9 @@ budget is slow on the platform as in tests. `scripts/essentials/call-budgets.jso
 lists the actions and triggers that were already over it, each with the most
 calls a run made. One not on that list fails the run once it makes more than
 60, and a listed one once it makes more than twice its listed calls (at least
-60): trigger runs vary a little with timing. One that is back within 40 is
-reported; take it off the list. This list only shrinks too: an action over the
+60): trigger runs vary a little with timing. One that is back within 40 in a
+run of all the app's test files is reported (a CI job that ran only some of
+them says nothing); take it off the list. This list only shrinks too: an action over the
 budget is fixed (`packages/reference/guide/performance.md`), never added.
 
 An app that uses calendars, contacts or meetings is skipped here: those OS

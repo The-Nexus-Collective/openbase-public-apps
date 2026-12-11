@@ -3,7 +3,7 @@ import app from '../openbase.app'
 import { employeeContract } from '../contract'
 import { employeeSteps, employeeTarget } from '../shared/hr'
 import { RETENTION_NOTICE_DAYS, plannedOn, polishFileYears, remindsToday, retentionAction, retentionOf } from '../shared/retention'
-import { addDays } from '../shared/dates'
+import { addDays, todayIn } from '../shared/dates'
 import { dropErased, followRetention } from '../server/retention'
 import type { Ctx } from '../server/model'
 import { as, day, erased, hire, hr, settle, today, unique, week, type Hired } from './helpers'
@@ -114,7 +114,7 @@ describe('retention and deletion', () => {
     await hr.action('deletePerson', { employee: old.employee })
     // Kept with the name only until the next daily run, so apps may still read whom erased names (the platform passes no event for a record they cannot read).
     const left = await hr.collection('employees').get(old.employee)
-    expect(left).toMatchObject({ state: 'erased', firstName: 'Eli', erasedOn: today })
+    expect(left).toMatchObject({ state: 'erased', firstName: 'Eli', erasedOn: todayIn('Europe/Berlin') })
     expect(left?.workEmail ?? null).toBeNull()
     const steps = (await hr.collection('employees').history(old.employee)).map((h) => h.changes.transition)
     expect(steps).toContain('erase')
@@ -187,7 +187,7 @@ describe('retention and deletion', () => {
       await settle()
     }
     await fire()
-    for (const id of [mid.employee, old.employee]) expect(await hr.collection('employees').get(id)).toMatchObject({ state: 'former', retentionNoticeOn: today })
+    for (const id of [mid.employee, old.employee]) expect(await hr.collection('employees').get(id)).toMatchObject({ state: 'former', retentionNoticeOn: todayIn('Europe/Berlin') })
     expect((await hr.collection('employees').get(mid.employee))?.retentionStep).toBe('reduce')
     expect((await hr.collection('employees').get(old.employee))?.retentionStep).toBe('delete')
     // HR hears it in one notice, not one per person.

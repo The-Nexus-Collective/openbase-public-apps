@@ -6,10 +6,14 @@ const status = (call: Promise<unknown>) => call.then(() => 200, (err: { status?:
 
 async function werke(a: 'colleague' | 'employee', b: 'member' | 'manager') {
   const entity = await hr.action<Id>('saveLegalEntity', { name: unique('Acme Werke GmbH'), country: 'DE' })
-  const nord = await hr.action<Id>('saveLocation', { name: unique('Nord'), country: 'DE', legalEntity: entity.id })
-  const sued = await hr.action<Id>('saveLocation', { name: unique('Süd'), country: 'DE', legalEntity: entity.id })
-  const ada = await hire({ firstName: 'Ada', lastName: unique('Rat'), account: people[a].id, legalEntity: entity.id, location: nord.id, startDate: day(-400) })
-  const ben = await hire({ firstName: 'Ben', lastName: unique('Rat'), account: people[b].id, legalEntity: entity.id, location: sued.id, startDate: day(-400) })
+  const [nord, sued] = await Promise.all([
+    hr.action<Id>('saveLocation', { name: unique('Nord'), country: 'DE', legalEntity: entity.id }),
+    hr.action<Id>('saveLocation', { name: unique('Süd'), country: 'DE', legalEntity: entity.id }),
+  ])
+  const [ada, ben] = await Promise.all([
+    hire({ firstName: 'Ada', lastName: unique('Rat'), account: people[a].id, legalEntity: entity.id, location: nord.id, startDate: day(-400) }),
+    hire({ firstName: 'Ben', lastName: unique('Rat'), account: people[b].id, legalEntity: entity.id, location: sued.id, startDate: day(-400) }),
+  ])
   return { entity: entity.id, nord: nord.id, sued: sued.id, ada, ben }
 }
 const flag = async (entity: string) => Boolean((await hr.collection('legalEntities').get(entity))?.worksCouncil)
