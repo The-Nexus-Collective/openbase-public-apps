@@ -22,6 +22,11 @@ type Request = {
   requester: string
   comparisonJob: string | null
   components: string[] | null
+  followUpOf: string | null
+  substituteJob: string | null
+  substituteReason: string | null
+  delayToldOn: string | null
+  delayReason: string | null
 }
 type Notice = { id: string; legalEntity: string; year: number; sentOn: string; people: number }
 type Job = { ref: string; name: string }
@@ -172,35 +177,76 @@ function RequestDialog({ request, hr, jobs, onClose }: { request: Request | null
   const draft = useAction(app, 'draftAnswer')
   const send = useAction(app, 'sendAnswer')
   const withdraw = useAction(app, 'withdrawRequest')
+  const ask = useAction(app, 'askPayInfo')
+  const delay = useAction(app, 'tellDelay')
   const [text, setText] = useState('')
   const [editing, setEditing] = useState(false)
+  // null while closed: the follow-up question of the person, HR's reason for a delay.
+  const [followUp, setFollowUp] = useState<string | null>(null)
+  const [delayReason, setDelayReason] = useState<string | null>(null)
+  const [substitute, setSubstitute] = useState('')
+  const [substituteReason, setSubstituteReason] = useState('')
   useEffect(() => {
     setText(request?.answerText ?? '')
     setEditing(false)
+    setFollowUp(null)
+    setDelayReason(null)
+    setSubstitute(request?.substituteJob ?? '')
+    setSubstituteReason(request?.substituteReason ?? '')
     // Filled when another request is opened or its draft arrives.
   }, [request?.id ?? null, request?.answerText ?? null])
   if (!request) return null
   const r = request
   const closed = r.state === 'answered' || r.state === 'withdrawn'
+  const jobName = (ref: string | null) => jobs.find((j) => j.ref === ref)?.name ?? ''
+  const runDraft = () => attempt(t, () => draft.run({ request: r.id, substituteJob: substitute || null, substituteReason: substitute ? substituteReason.trim() || null : null })).then((ok) => ok && onClose())
   const actions = hr ? (
     <Stack direction="horizontal" gap="sm" justify="end">
       <Button variant="secondary" onPress={onClose}>{t('close')}</Button>
-      {closed ? null : <Button variant="secondary" loading={draft.loading} onPress={() => void attempt(t, () => draft.run({ request: r.id })).then((ok) => ok && onClose())}>{t(r.state === 'drafted' ? 'draftAgain' : 'draftAnswer')}</Button>}
-      {r.state === 'drafted' ? <Button variant="primary" loading={send.loading} disabled={!text.trim()} onPress={() => void attempt(t, () => send.run({ request: r.id, answerText: text })).then((ok) => ok && onClose())}>{t('sendAnswer')}</Button> : null}
+      {delayReason !== null ? (
+        <>
+          <Button variant="secondary" onPress={() => setDelayReason(null)}>{t('cancel')}</Button>
+          <Button variant="primary" loading={delay.loading} disabled={!delayReason.trim()} onPress={() => void attempt(t, () => delay.run({ request: r.id, reason: delayReason.trim() })).then((ok) => ok && onClose())}>{t('sendDelay')}</Button>
+        </>
+      ) : (
+        <>
+          {closed ? null : <Button variant="secondary" onPress={() => setDelayReason('')}>{t('tellDelay')}</Button>}
+          {closed ? null : <Button variant="secondary" loading={draft.loading} disabled={Boolean(substitute) && !substituteReason.trim()} onPress={() => void runDraft()}>{t(r.state === 'drafted' ? 'draftAgain' : 'draftAnswer')}</Button>}
+          {r.state === 'drafted' ? <Button variant="primary" loading={send.loading} disabled={!text.trim()} onPress={() => void attempt(t, () => send.run({ request: r.id, answerText: text })).then((ok) => ok && onClose())}>{t('sendAnswer')}</Button> : null}
+        </>
+      )}
     </Stack>
   ) : (
     <Stack direction="horizontal" gap="sm" justify="end">
       {closed ? null : <Button variant="danger" loading={withdraw.loading} onPress={() => void attempt(t, () => withdraw.run({ request: r.id })).then((ok) => ok && onClose())}>{t('withdraw')}</Button>}
-      <Button variant="primary" onPress={onClose}>{t('close')}</Button>
+      {r.state === 'answered' && followUp === null ? <Button variant="secondary" onPress={() => setFollowUp('')}>{t('askFollowUp')}</Button> : null}
+      {followUp !== null ? (
+        <>
+          <Button variant="secondary" onPress={() => setFollowUp(null)}>{t('cancel')}</Button>
+          <Button variant="primary" loading={ask.loading} disabled={!followUp.trim()} onPress={() => void attempt(t, () => ask.run({ followUpOf: r.id, question: followUp.trim() })).then((ok) => ok && onClose())}>{t('sendFollowUp')}</Button>
+        </>
+      ) : (
+        <Button variant="primary" onPress={onClose}>{t('close')}</Button>
+      )}
     </Stack>
   )
   return (
     <Dialog open size="lg" title={hr ? t('requestOf', { name: r.employeeName ?? t('viaWorksCouncil') }) : t('myRequest')} description={t('requestDates', { received: date(r.receivedOn), due: date(r.dueOn) })} onClose={onClose} actions={actions}>
       <Stack gap="md">
         <Text tone="muted">{t(`requestKind_${r.kind}` as Key)} · {t(`channel_${r.channel}` as Key)}</Text>
+        {r.followUpOf ? <Text tone="muted">{t('isFollowUp')}</Text> : null}
+        {r.delayToldOn && !closed ? <Banner tone="warning">{t('delayTold', { date: date(r.delayToldOn), reason: r.delayReason ?? '' })}</Banner> : null}
         {r.question ? <Text>{r.question}</Text> : null}
-        {r.comparisonJob ? <Text>{t('requestNamed', { job: jobs.find((j) => j.ref === r.comparisonJob)?.name ?? '' })}</Text> : null}
+        {r.comparisonJob ? <Text>{t('requestNamed', { job: jobName(r.comparisonJob) })}</Text> : null}
         {r.components?.length ? <Text>{t('requestComponents', { components: r.components.map((k) => kindName(t, k)).join(', ') })}</Text> : null}
+        {delayReason !== null ? <TextField label={t('delayReason')} multiline value={delayReason} onChange={setDelayReason} /> : null}
+        {followUp !== null ? <TextField label={t('followUpQuestion')} multiline value={followUp} onChange={setFollowUp} /> : null}
+        {hr && !closed && r.comparisonJob && delayReason === null ? (
+          <Stack gap="sm">
+            <Select label={t('substituteJob')} value={substitute} searchable={jobs.length > 12} options={[{ value: '', label: t('substituteNone') }, ...jobs.filter((j) => j.ref !== r.comparisonJob).map((j) => ({ value: j.ref, label: j.name }))]} onChange={setSubstitute} />
+            {substitute ? <TextField label={t('substituteReason')} multiline value={substituteReason} onChange={setSubstituteReason} /> : null}
+          </Stack>
+        ) : null}
         {hr && r.state === 'drafted' && editing ? (
           <TextField label={t('answer')} description={t('answerCheckHint')} multiline value={text} onChange={setText} />
         ) : (hr && r.state === 'drafted') || (r.answerText && (r.state === 'answered' || hr)) ? (

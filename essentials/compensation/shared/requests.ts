@@ -86,3 +86,24 @@ export function comparedSexes(kind: RequestKind, asking: Sex | null): ('female' 
 export function asksCouncil(hasRoute: boolean, germanRight: boolean, chosen: boolean): boolean {
   return hasRoute && (germanRight || chosen)
 }
+
+/** How many days before the due day HR is reminded of an unanswered request (Art. 7(4) Directive, § 15(3) EntgTranspG). */
+export const REMIND_DAYS_BEFORE = 14
+
+/** The day `days` days after `day`. */
+export function addDays(day: string, days: number): string {
+  const d = new Date(`${day}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + days)
+  return d.toISOString().slice(0, 10)
+}
+
+/** The unanswered requests HR has not been reminded of whose due day is at most `REMIND_DAYS_BEFORE` days away, or past. */
+export function dueSoon<T extends { state: string; dueOn: string; remindedOn?: string | null }>(requests: readonly T[], today: string): T[] {
+  const until = addDays(today, REMIND_DAYS_BEFORE)
+  return requests.filter((r) => (r.state === 'open' || r.state === 'drafted') && !r.remindedOn && r.dueOn <= until)
+}
+
+/** Whether a group is done mainly by one sex (§ 15(4) EntgTranspG): more than half of everyone in it. */
+export function mainlyBy(sexes: readonly (Sex | null)[], sex: 'female' | 'male'): boolean {
+  return sexes.length > 0 && sexes.filter((s) => s === sex).length * 2 > sexes.length
+}

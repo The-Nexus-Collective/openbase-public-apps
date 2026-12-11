@@ -11,7 +11,7 @@ import { letterTemplateOptions, previewLetter, receiptCancelled, receiptDeclined
 import { confirmGapReport, gapData, runGapReport, saveGapFinding, saveGapReport } from './gap'
 import { deleteContribution, makeStatements, saveContribution, statementData, statementMade } from './statements'
 import { forwardCouncilRequest, passOnCouncilAnswer, payList } from './council'
-import { askPayInfo, draftAnswer, requestList, sendAnswer, sendNotice, withdrawRequest } from './requests'
+import { askPayInfo, draftAnswer, remindDue, requestList, sendAnswer, sendNotice, tellDelay, withdrawRequest } from './requests'
 import { savePolicy, saveRangeApps, transparencyData } from './transparency'
 import { finishSetup, myAccess, setupState } from './setup'
 
@@ -55,6 +55,7 @@ export default createWorker(app, {
     savePolicy,
     saveRangeApps,
     askPayInfo,
+    tellDelay,
     forwardCouncilRequest,
     passOnCouncilAnswer,
     payList,
@@ -78,6 +79,7 @@ export default createWorker(app, {
     writeBack,
   },
   triggers: {
+    remindDue,
     askSignOff,
     askChangeApproval,
     cycleApproved,

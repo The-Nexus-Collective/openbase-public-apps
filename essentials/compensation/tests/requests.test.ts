@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addMonths, comparedSexes, componentsIssue, figureOf, lockedUntil, statisticOf, type Member } from '../shared/requests'
+import { addDays, addMonths, comparedSexes, componentsIssue, dueSoon, figureOf, lockedUntil, mainlyBy, statisticOf, type Member } from '../shared/requests'
 import { averageMonth } from '../shared/year-pay'
 
 const m = (sex: Member['sex'], yearly: number, hourly: number | null = null): Member => ({ sex, yearly, hourly })
@@ -47,10 +47,21 @@ describe('pay information: due dates and figures', () => {
     expect(componentsIssue(['bonus', 'bonus'])).not.toBeNull()
     expect(componentsIssue(['target-bonus'])).not.toBeNull()
   })
+
+  it('[S61][S62] reminds HR once of unanswered requests due within two weeks; the comparison job is done mainly by a sex when more than half are of it', () => {
+    const r = (dueOn: string, state = 'open', remindedOn: string | null = null) => ({ dueOn, state, remindedOn })
+    const today = '2026-12-07'
+    expect(dueSoon([r('2026-12-21'), r('2026-12-22'), r('2026-12-01'), r('2026-12-10', 'answered'), r('2026-12-10', 'drafted'), r('2026-12-10', 'open', '2026-12-01')], today)).toEqual([r('2026-12-21'), r('2026-12-01'), r('2026-12-10', 'drafted')])
+    expect(addDays('2026-12-25', 14)).toBe('2027-01-08')
+    expect(mainlyBy(['male', 'male', 'female'], 'male')).toBe(true)
+    expect(mainlyBy(['male', 'female'], 'male')).toBe(false)
+    expect(mainlyBy(['male', 'female', 'diverse', null], 'female')).toBe(false)
+    expect(mainlyBy([], 'female')).toBe(false)
+  })
 })
 
 const status = (call: Promise<unknown>) => call.then(() => 200, (err: { status?: number }) => err.status)
-type Req = { id: string; kind: string; state: string; receivedOn: string; dueOn: string; channel: string; requester: string; comparisonJob?: string | null; components?: string[] | null; answer?: { statistic: string; min: number; year: number; figures: Record<string, { count: number; yearly: number } | null>; components: Record<string, Record<string, number | null>>; own: { yearly: number } }; answerText?: string; answeredOn?: string }
+type Req = { id: string; kind: string; state: string; receivedOn: string; dueOn: string; channel: string; requester: string; comparisonJob?: string | null; components?: string[] | null; followUpOf?: string | null; substituteJob?: string | null; delayToldOn?: string | null; delayReason?: string | null; remindedOn?: string | null; answer?: { statistic: string; min: number; year: number; figures: Record<string, { count: number; yearly: number } | null>; components: Record<string, Record<string, number | null>>; own: { yearly: number } }; answerText?: string; answeredOn?: string }
 type List = { hr: boolean; requests: (Req & { late: boolean })[] }
 
 describe('pay information requests', () => {
@@ -137,6 +148,48 @@ describe('pay information requests', () => {
     expect(draft.answerText).toContain(`rok kalendarzowy ${last}`)
     // No figure for either sex: one line for the bonus, not one per sex.
     expect(draft.answerText!.split(`Premia, rok kalendarzowy ${last}`).length - 1).toBe(1)
+  })
+
+  it('[S60] a person asks HR to clarify an answer, linked to it; HR tells of a delay with a reason and answers for a comparable job instead of the one named, saying why', async () => {
+    const { hr: hrClient, as, hrCore, people } = await import('./helpers')
+    const { fakeHolder } = await import('@openbase/app-sdk/testing')
+    const monthly = (amount: string) => ({ amount: { amount, currency: 'EUR' }, interval: 'month', paymentsPerYear: 12 })
+    const full = { weeklyHours: 40, fullTimeHours: 40 }
+    const core = await hrCore([{ first: 'Erik', last: unique('Clarify'), job: 0, account: people.employee.id, pay: monthly('5000'), hours: full }])
+    await fakeHolder('personal-details@1', { records: [{ employee: core.employees[0], gender: 'male' }] })
+    const erik = as('employee')
+    const asked = await erik.action<Req>('askPayInfo', { comparisonJob: core.jobs[1] })
+    // Clarifying needs an answered request of one's own and a question.
+    expect(await status(erik.action('askPayInfo', { followUpOf: asked.id, question: 'Why?' }))).toBe(409)
+    expect(await status(as('member').action('tellDelay', { request: asked.id, reason: 'Busy' }))).toBe(403)
+    expect(await status(hrClient.action('tellDelay', { request: asked.id, reason: ' ' }))).toBe(400)
+    const late = await hrClient.action<Req>('tellDelay', { request: asked.id, reason: 'The pay data of the year is checked first.' })
+    expect(late).toMatchObject({ delayToldOn: asked.receivedOn, delayReason: 'The pay data of the year is checked first.' })
+    expect(await status(hrClient.action('draftAnswer', { request: asked.id, substituteJob: core.jobs[2] }))).toBe(400)
+    expect(await status(hrClient.action('draftAnswer', { request: asked.id, substituteJob: 'not-a-job', substituteReason: 'x' }))).toBe(400)
+    const draft = await hrClient.action<Req>('draftAnswer', { request: asked.id, substituteJob: core.jobs[2], substituteReason: 'It leads a team.' })
+    expect(draft).toMatchObject({ substituteJob: core.jobs[2], substituteReason: 'It leads a team.' })
+    expect(draft.answerText).toContain('It leads a team.')
+    expect(draft.answerText).toContain('Senior Software Engineer')
+    await hrClient.action('sendAnswer', { request: asked.id, answerText: draft.answerText })
+    expect(await status(hrClient.action('tellDelay', { request: asked.id, reason: 'Late' }))).toBe(409)
+    expect(await status(erik.action('askPayInfo', { followUpOf: asked.id }))).toBe(400)
+    // Within two years and still no lock: it clarifies the answer, it is no new request.
+    const again = await erik.action<Req>('askPayInfo', { followUpOf: asked.id, question: 'Which jobs are in the group?' })
+    expect(again).toMatchObject({ followUpOf: asked.id, kind: draft.kind, state: 'open' })
+    expect(await status(as('member').action('askPayInfo', { followUpOf: asked.id, question: 'x' }))).toBe(400)
+  })
+
+  it('[S61] the daily run reminds HR of no request due later than two weeks', async () => {
+    const { hr: hrClient, as, hrCore, people } = await import('./helpers')
+    await hrCore([{ first: 'Erik', last: unique('Due'), job: 0, account: people.employee.id, pay: { amount: { amount: '5000', currency: 'EUR' }, interval: 'month', paymentsPerYear: 12 }, hours: { weeklyHours: 40, fullTimeHours: 40 } }])
+    const asked = await as('employee').action<Req>('askPayInfo', {})
+    await hrClient.triggers.fire('remindDue')
+    await hrClient.triggers.settle()
+    const [run] = await hrClient.triggers.runs({ trigger: 'remindDue', limit: 1 })
+    expect(run).toMatchObject({ status: 'done', error: null })
+    // Due in two months: the run leaves it; the days a reminder falls on are S61's pure part above.
+    expect((await hrClient.action<List>('requestList', {})).requests.find((r) => r.id === asked.id)?.remindedOn ?? null).toBeNull()
   })
 
   it('[S28] HR tells everyone of a legal entity of their right once a year and keeps when and how many; sent again it updates the same year', async () => {

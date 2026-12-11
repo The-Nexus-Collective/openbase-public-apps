@@ -216,12 +216,15 @@ Each legal entity has **two band settings**, both off by default (C12). The pay 
 
 - **Who asks.** Everyone with an account and a running employment asks on the same page. HR can also record a request that a representative, the equality body or the works council passes on with the person's consent.
 - **What they name.** A comparison job of HR Core's catalog (else their own job) and up to two pay components, such as an allowance or a bonus (§ 10(1) EntgTranspG).
-- **Due day.** It is the shortest answer period of the country packs that may apply: two months under the Directive, three under the EntgTranspG. In Germany, a new request within two years of an answered one needs a reason from HR.
+- **Due day.** It is the shortest answer period of the country packs that may apply: two months under the Directive, three under the EntgTranspG. In Germany, a new request within two years of an answered one needs a reason from HR. HR is reminded once, two weeks before the due day, of every request not yet answered. When the due day is at risk, HR tells the person why (§ 15(3)).
+- **Follow-ups.** The person asks HR to clarify an answer (Art. 7(2)). The follow-up is linked to the answered request and has no two-year lock.
 - **Drafting the answer.** HR drafts it as themselves, from pay and gender HR Core shows them. Gender is never stored, only the figures (C4). The draft contains:
   - the person's pay, as a year at full time and per hour;
   - the group they are compared with: the job's confirmed pay category, else its grade, else the job;
   - for each sex: the mean under the Directive, of pay a year at full time and per hour. Under the EntgTranspG (more than 200 people) it is the median of the other sex, of the average monthly gross pay of the last calendar year at full time (§ 11(3));
   - each named component the same way, among the people of the group who receive it;
+  - under the EntgTranspG, whether the comparison job is done mainly by the other sex (§ 15(4));
+  - when the named job is not comparable, HR answers for another job and the answer says why;
   - a sex with fewer people than the pack's minimum gets no figure (Germany: 6; elsewhere our default: 5);
   - the published criteria and the use restriction.
 
@@ -231,7 +234,6 @@ Each legal entity has **two band settings**, both off by default (C12). The pay 
 **The yearly notice** (Art. 7(3)). Once a year, HR tells everyone of a legal entity that they may ask. The day and the number of people told are kept for each legal entity and year.
 
 Not yet built:
-- the reminder before a due day;
 - a PDF of the answer.
 
 **Gender pay gap report** (C15, page Entgeltgefälle). HR sees which legal entities must report and when, according to the country packs.

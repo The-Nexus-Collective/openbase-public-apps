@@ -1154,6 +1154,38 @@
           "label": "Pay components",
           "description": "Up to two pay component kinds the person named (§ 10(1) EntgTranspG), answered on their own."
         },
+        "followUpOf": {
+          "type": "string",
+          "maxLength": 100,
+          "label": "Follow-up of",
+          "description": "The id of the answered request this one asks to clarify (Art. 7(2) Directive)."
+        },
+        "substituteJob": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Compared instead",
+          "description": "The job@1 ref HR answered for when the named job is not comparable (§ 15(4) EntgTranspG)."
+        },
+        "substituteReason": {
+          "type": "text",
+          "maxLength": 2000,
+          "label": "Why the named job is not comparable"
+        },
+        "delayToldOn": {
+          "type": "date",
+          "label": "Told of a delay on",
+          "description": "The day HR told the person the due day is at risk (§ 15(3) EntgTranspG)."
+        },
+        "delayReason": {
+          "type": "text",
+          "maxLength": 2000,
+          "label": "Why the answer is late"
+        },
+        "remindedOn": {
+          "type": "date",
+          "label": "HR reminded on",
+          "description": "The day HR was reminded the request is due soon."
+        },
         "question": {
           "type": "text",
           "maxLength": 2000,
@@ -2037,6 +2069,10 @@
       "effect": "write",
       "description": "A request for pay information by the person, or recorded by HR for a representative, the equality body or the works council with the person's consent; due by the shortest period of the country pack; in Germany locked for two years after an answered one unless HR gives a reason."
     },
+    "tellDelay": {
+      "effect": "write",
+      "description": "HR tells the person asking that the answer cannot come by the due day and why; the day and the reason are kept and the person is told."
+    },
     "requestList": {
       "effect": "read",
       "description": "The caller's own requests with answers; for HR every request with its due day, whether it is late, and the yearly notices."
@@ -2382,24 +2418,31 @@
     },
     {
       "id": "R22",
-      "text": "Everyone with a running employment and an account asks for pay information about themselves (C14), naming a comparison job of the catalog if they want and up to two pay component kinds, each once (§ 10(1) EntgTranspG); HR records a request a representative, the equality body or the works council passes on with the person's consent. The due day is the receipt plus the shortest answer period of the country packs that may apply (the Directive's two months, Germany's three). Under the EntgTranspG a new request within two years of an answered one needs a reason HR gives. The person reads only their own requests and withdraws an unanswered one; HR reads all and sees which are late.",
+      "text": "Everyone with a running employment and an account asks for pay information about themselves (C14), naming a comparison job of the catalog if they want and up to two pay component kinds, each once (§ 10(1) EntgTranspG); HR records a request a representative, the equality body or the works council passes on with the person's consent. The due day is the receipt plus the shortest answer period of the country packs that may apply (the Directive's two months, Germany's three). Under the EntgTranspG a new request within two years of an answered one needs a reason HR gives. The person asks HR to clarify an answered request of their own in a follow-up linked to it, without the two-year lock (Art. 7(2)). The person reads only their own requests and withdraws an unanswered one; HR reads all, sees which are late and is reminded once of each unanswered request two weeks before its due day.",
       "enforcedBy": [
         "askPayInfo",
         "requestList",
         "requests.access",
         "requests.components",
+        "requests.followUpOf",
+        "requests.remindedOn",
         "withdrawRequest"
       ]
     },
     {
       "id": "R23",
-      "text": "HR drafts the answer as themselves (C4): the person's pay a year at full time and per hour, the group compared (the job's confirmed pay category, else its grade, else the job; a job the person named instead of their own), and for each sex compared the mean (Directive) or, under the EntgTranspG with more than 200 people, the median of the other sex, from people of the same legal entity and currency; under the EntgTranspG that median is of the average monthly gross pay of the last calendar year at full time (§ 11(3)). Each named component gets the same statistic among those of the group who receive it. Gender is read from HR Core's personal details and kept nowhere; a sex with fewer people than the pack's minimum (Germany 6, else our default 5) gets no figure. The text is in the person's language with the published criteria and the use restriction (Art. 7(6)). HR checks and sends it; the person is told; the day is kept.",
+      "text": "HR drafts the answer as themselves (C4): the person's pay a year at full time and per hour, the group compared (the job's confirmed pay category, else its grade, else the job; a job the person named instead of their own) and per sex compared the mean (Directive) or, under the EntgTranspG with more than 200 people, the median of the other sex's average monthly gross pay of the last calendar year at full time (§ 11(3)), from the same legal entity and currency; each named component likewise, among those receiving it. Gender is read from HR Core and kept nowhere; a sex under the pack's minimum (Germany 6, else 5) gets no figure. Under the EntgTranspG it says whether the job is done mainly by the other sex (§ 15(4)). A named job that is not comparable is replaced by another, with the reason; a due day at risk is told with the reason (§ 15(3)). The text is in the person's language with the published criteria and the use restriction (Art. 7(6)); HR sends it, the person is told.",
       "enforcedBy": [
         "draftAnswer",
         "requests.answer",
         "requests.answerText",
         "requests.components",
-        "sendAnswer"
+        "requests.delayReason",
+        "requests.delayToldOn",
+        "requests.substituteJob",
+        "requests.substituteReason",
+        "sendAnswer",
+        "tellDelay"
       ]
     },
     {
@@ -3187,6 +3230,41 @@
       "given": "Erik and five women as Software Engineers, three of the women with a bonus and all five with an allowance last year",
       "when": "Erik asks naming the comparison job and the allowance and the bonus; HR drafts the answer",
       "then": "the request keeps the job and both components; the answer gives the women's mean allowance a year at full time and no bonus figure as fewer than five receive it; three components, an unknown kind or the same kind twice are refused"
+    },
+    {
+      "id": "S60",
+      "rule": "R22",
+      "covers": [
+        "askPayInfo",
+        "tellDelay",
+        "draftAnswer"
+      ],
+      "expect": "refused",
+      "given": "Erik asked naming the Senior Software Engineer job",
+      "when": "HR tells of a delay with a reason, drafts for the Financial Analyst job saying why, sends it; Erik asks to clarify it",
+      "then": "the delay day and reason are kept; the answer names the job asked for and the reason; the follow-up is linked to the answered request and not locked; clarifying an unanswered request, without a question or someone else's is refused, as is a delay without a reason or by a member"
+    },
+    {
+      "id": "S61",
+      "rule": "R22",
+      "covers": [
+        "requestList"
+      ],
+      "expect": "allowed",
+      "given": "Unanswered requests due in two weeks, later, past, answered and already reminded",
+      "when": "the daily run reminds HR",
+      "then": "only the unanswered ones due within two weeks or past and not yet reminded are reminded, once; a request due in two months is left"
+    },
+    {
+      "id": "S62",
+      "rule": "R23",
+      "covers": [
+        "draftAnswer"
+      ],
+      "expect": "allowed",
+      "given": "Groups of men and women of different sizes",
+      "when": "the German answer says whether the comparison job is done mainly by the other sex",
+      "then": "it is when more than half of everyone in the group is of that sex"
     }
   ],
   "answers": {},

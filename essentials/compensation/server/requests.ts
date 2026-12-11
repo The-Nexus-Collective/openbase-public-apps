@@ -1,11 +1,11 @@
-import { defineAction } from '@openbase/app-sdk/server'
+import { defineAction, defineTrigger } from '@openbase/app-sdk/server'
 import { f, type Money } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { rowsFor, valuesFor } from '../rules/registry'
 import type { Component } from '../shared/gap'
 import { cents, fromCents, type PayInterval } from '../shared/pay'
 import { averageMonth, type MonthPay } from '../shared/year-pay'
-import { addMonths, asksCouncil, comparedSexes, componentsIssue, figureOf, lockedUntil, REQUEST_COMPONENTS, statisticOf, type Figure, type Member, type RequestKind, type Sex } from '../shared/requests'
+import { addMonths, asksCouncil, comparedSexes, componentsIssue, dueSoon, figureOf, lockedUntil, mainlyBy, REQUEST_COMPONENTS, statisticOf, type Figure, type Member, type RequestKind, type Sex } from '../shared/requests'
 import { strings, type Key } from '../shared/strings'
 import { companyDay, everyOf, formats, inEffect, jobsOf, num, placesOf, quietly, text, type Item } from './hr'
 import { askCouncil, councilFor } from './council'
@@ -42,6 +42,7 @@ export const askPayInfo = defineAction(
       employee: f.string({ maxLength: 300, label: 'Person', description: 'HR only: the employee@1 ref of the person a representative asks for.' }),
       channel: f.enum(['self', 'representative', 'equalityBody', 'worksCouncil'] as const, { label: 'Through' }),
       lockLiftedBecause: f.text({ maxLength: 1000, label: 'Why within two years', description: 'HR only: conditions changed substantially (§ 10(2) EntgTranspG).' }),
+      followUpOf: f.string({ maxLength: 100, label: 'Clarifies', description: 'The id of an answered request of the same person this one asks to clarify (Art. 7(2) Directive): no two-year lock, straight to HR.' }),
       viaCouncil: f.boolean({ label: 'Through the works council', description: 'Ask the works council, which passes the request on without the name (Art. 7(1) Directive); required anyway where § 14 EntgTranspG applies.' }),
     },
   },
@@ -63,19 +64,25 @@ export const askPayInfo = defineAction(
     const german = country === 'DE' ? packValue<number>(country, 'de.pay.request.answerMonths', day) : null
     const months = [directive, german].filter((m): m is number => m !== null)
     if (!months.length) throw invalid('No pay transparency rules apply to this legal entity yet', ['legalEntity'])
-    const kind: RequestKind = german !== null ? 'entgtranspg' : 'directive'
+    const first = input.followUpOf ? await ctx.db.collection('requests').get(input.followUpOf) : null
+    if (input.followUpOf) {
+      if (!first || first.employee !== person.ref) throw notFound('Request')
+      if (first.state !== 'answered') throw conflict('Only an answered request can be clarified')
+      if (!trimmed(input.question)) throw invalid('Say what you would like clarified', ['question'])
+    }
+    const kind: RequestKind = first?.kind ?? (german !== null ? 'entgtranspg' : 'directive')
     const componentProblem = componentsIssue(input.components)
     if (componentProblem) throw invalid(componentProblem, ['components'])
     const components = input.components ?? []
     if (input.comparisonJob && !(await jobsOf(ctx)).some((j) => j.ref === input.comparisonJob)) throw invalid('That is no job of HR Core’s catalog', ['comparisonJob'])
-    if (kind === 'entgtranspg') {
+    if (kind === 'entgtranspg' && !first) {
       const years = packValue<number>(country, 'de.pay.request.everyYears', day) ?? 2
       const last = (await listAll(ctx, 'requests', { employee: person.ref })).filter((r) => r.kind === 'entgtranspg' && r.state === 'answered').map((r) => r.answeredOn ?? r.receivedOn).sort().at(-1) ?? null
       const until = lockedUntil(last, years)
       if (until && day < until && !trimmed(input.lockLiftedBecause)) throw conflict(`A new request under the EntgTranspG is possible from ${until}, unless conditions changed substantially`, ['lockLiftedBecause'])
     }
     // § 14(1) EntgTranspG: bound by or applying a collective agreement with a works council, the person asks the works council.
-    const self = (input.channel ?? 'self') === 'self' && !input.employee
+    const self = (input.channel ?? 'self') === 'self' && !input.employee && !first
     const council = self ? await councilFor(ctx, places, employment, day) : []
     if (input.viaCouncil && !council.length) throw invalid('Your legal entity has no works council requests go through', ['viaCouncil'])
     // The German right exists only where the person's establishment has more than 200 people (§ 12(1)).
@@ -94,6 +101,7 @@ export const askPayInfo = defineAction(
       channel: input.channel ?? 'self',
       comparisonJob: input.comparisonJob || null,
       components,
+      followUpOf: first?.id ?? null,
       question: trimmed(input.question),
       receivedOn: day,
       dueOn: addMonths(day, Math.min(...months)),
@@ -178,13 +186,21 @@ export const draftAnswer = defineAction(
     description:
       'Drafts the answer to a pay information request as the HR person: the person’s own pay level (a year at full time and per hour), the group compared (the confirmed pay category of the job, else its grade, else the job) and, for each sex compared, in the same legal entity and currency: under the Directive the mean of pay a year at full time and per hour; under the EntgTranspG the median of the average monthly gross pay of the last calendar year at full time, of the other sex (§ 11(3)). Each named pay component the same way, among those of the group who receive it. Gender is read from HR Core’s personal details as the HR person and kept nowhere; a sex with fewer people than the pack’s minimum gets no figure. Under the EntgTranspG it checks the 200-person test and otherwise answers under the Directive. Also the published criteria. HR (compensation) with the pay and personal-details rights in HR Core.',
     effect: 'write',
-    input: { request: f.ref('requests', { required: true, label: 'Request' }) },
+    input: {
+      request: f.ref('requests', { required: true, label: 'Request' }),
+      substituteJob: f.string({ maxLength: 300, label: 'Compare instead with', description: 'A job@1 ref, when the job the person named is not comparable (§ 15(4) EntgTranspG); needs the reason.' }),
+      substituteReason: f.text({ maxLength: 2000, label: 'Why the named job is not comparable' }),
+    },
   },
   async (input, ctx) => {
     await requireHr(ctx)
     const r = await ctx.db.collection('requests').get(input.request)
     if (!r) throw notFound('Request')
     if (r.state === 'answered' || r.state === 'withdrawn') throw conflict('This request is closed')
+    const substituteReason = trimmed(input.substituteReason)
+    if (input.substituteJob && !substituteReason) throw invalid('Say why the named job is not comparable', ['substituteReason'])
+    const catalog = input.substituteJob ? await jobsOf(ctx) : []
+    if (input.substituteJob && !catalog.some((j) => j.ref === input.substituteJob)) throw invalid('That is no job of HR Core’s catalog', ['substituteJob'])
     const places = await placesOf(ctx)
     const day = companyDay(places.entities)
     const entity = places.entities.find((e) => e.ref === r.legalEntity)
@@ -206,7 +222,7 @@ export const draftAnswer = defineAction(
     }
     const statistic: 'mean' | 'median' = kind === 'entgtranspg' ? 'median' : 'mean'
     const min = (kind === 'entgtranspg' ? packValue<number>(country, 'de.pay.request.minOtherSex', day) : packValue<number>(country, 'eu.pay.request.minGroup', day)) ?? 5
-    const job = r.comparisonJob ?? own?.job ?? null
+    const job = input.substituteJob || r.comparisonJob || own?.job || null
     const group = job ? await groupOf(ctx, job, t) : { label: t('groupJob', { name: own?.jobTitle ?? '' }), jobs: new Set<string>() }
     const currency = own?.pay?.currency ?? positions.find((p) => p.pay && p.job && group.jobs.has(p.job))?.pay?.currency ?? entity?.currency ?? 'EUR'
     const details = await everyOf(ctx, 'personal-details@1')
@@ -233,6 +249,8 @@ export const draftAnswer = defineAction(
         return [s, statisticOf(values, statistic, min)]
       }))]),
     ) as Record<string, Record<string, number | null>>
+    // § 15(4): under the EntgTranspG the answer says whether the comparison job is done mainly by the other sex.
+    const mainly = german && sexes.length === 1 ? mainlyBy(inYear.map((m) => m.sex), sexes[0]!) : null
     const money = (c: number | null) => (c === null ? null : { amount: fromCents(c), currency })
     const amount = (m: Money | null, per: 'year' | 'hour' | 'month') => (m ? `${new Intl.NumberFormat(language, { style: 'currency', currency: m.currency }).format(Number(m.amount))} ${t(per === 'year' ? 'perYearFullTime' : per === 'month' ? 'perMonthFullTime' : 'perHour')}` : '')
     const kindName = (k: string) => t(k === 'other' ? 'kindOtherPay' : (`kind_${k}` as Key))
@@ -243,6 +261,7 @@ export const draftAnswer = defineAction(
       anonymous ? t('answerHelloCouncil') : t('answerHello', { name: r.employeeName ?? '' }),
       t(kind === 'entgtranspg' ? 'answerIntroDe' : 'answerIntro', { date: new Intl.DateTimeFormat(language, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${r.receivedOn}T00:00:00Z`)) }),
       ...(ownYearly === null ? [] : [hourly(ownYearly) === null ? t('answerOwnYearly', { yearly: amount(money(ownYearly), 'year') }) : t('answerOwn', { yearly: amount(money(ownYearly), 'year'), hourly: amount(money(hourly(ownYearly)), 'hour') })]),
+      ...(input.substituteJob ? [t('answerSubstitute', { job: catalog.find((j) => j.ref === r.comparisonJob)?.name ?? '', reason: substituteReason ?? '' })] : []),
       t('answerGroup', { group: group.label }),
       ...(german ? [t('answerYearDe', { year })] : []),
       ...sexes.map((s) => {
@@ -250,6 +269,7 @@ export const draftAnswer = defineAction(
         const fig = figures[s]
         return fig ? `${whoOf(s)}: ${amount(money(fig.yearly), 'year')}${fig.hourly !== null ? `, ${amount(money(fig.hourly), 'hour')}` : ''}` : `${whoOf(s)}: ${t('answerTooFew', { min })}`
       }),
+      ...(mainly === null ? [] : [t(sexes[0] === 'male' ? (mainly ? 'answerMainlyMen' : 'answerNotMainlyMen') : mainly ? 'answerMainlyWomen' : 'answerNotMainlyWomen')]),
       ...named.flatMap((k) =>
         sexes.every((s) => (componentFigures[k]?.[s] ?? null) === null)
           ? [t('answerComponentNone', { component: kindName(k), year, reason: t('answerTooFew', { min }) })]
@@ -265,7 +285,9 @@ export const draftAnswer = defineAction(
       kind,
       state: 'drafted',
       draftedBy: ctx.user.id,
-      answer: { statistic, min, group: group.label, own: ownYearly === null ? null : { yearly: ownYearly, hourly: hourly(ownYearly), currency }, figures, year, ...(german ? { monthly } : {}), components: componentFigures },
+      substituteJob: input.substituteJob || null,
+      substituteReason: input.substituteJob ? substituteReason : null,
+      answer: { statistic, min, group: group.label, own: ownYearly === null ? null : { yearly: ownYearly, hourly: hourly(ownYearly), currency }, figures, year, ...(german ? { monthly, mainlyOtherSex: mainly } : {}), components: componentFigures },
       answerText: lines.join('\n\n'),
     })
   },
@@ -313,6 +335,51 @@ export const withdrawRequest = defineAction(
     return ctx.db.collection('requests').update(r.id, { state: 'withdrawn' })
   },
 )
+
+export const tellDelay = defineAction(
+  app,
+  {
+    title: 'Tell the person the answer is late',
+    description: 'HR tells the person asking, in text form, that the answer cannot come by the due day and why (§ 15(3) EntgTranspG); the day and the reason are kept and the person is told. HR (compensation).',
+    effect: 'write',
+    input: {
+      request: f.ref('requests', { required: true, label: 'Request' }),
+      reason: f.text({ required: true, maxLength: 2000, label: 'Why the answer is late' }),
+    },
+  },
+  async (input, ctx) => {
+    await requireHr(ctx)
+    const r = await ctx.db.collection('requests').get(input.request)
+    if (!r) throw notFound('Request')
+    if (r.state === 'answered' || r.state === 'withdrawn') throw conflict('This request is closed')
+    const reason = trimmed(input.reason)
+    if (!reason) throw invalid('Say why the answer is late', ['reason'])
+    const places = await placesOf(ctx)
+    const day = companyDay(places.entities)
+    const saved = await ctx.db.collection('requests').update(r.id, { delayToldOn: day, delayReason: reason })
+    const words = everyLanguage('notifyDelay')
+    await quietly(() => ctx.notify({ to: [r.requester], title: words.title, translations: words.translations, path: '/transparency', key: `delay:${r.id}:${day}`, record: { collection: 'requests', id: r.id } }), null)
+    return saved
+  },
+)
+
+/** Reminds HR once of every unanswered request due within two weeks, in one notification; returns how many. */
+export async function remindDueRequests(ctx: Ctx): Promise<number> {
+  const places = await placesOf(ctx)
+  const day = companyDay(places.entities)
+  const due = dueSoon(await listAll(ctx, 'requests'), day)
+  if (!due.length) return 0
+  const [holders, everyone] = await Promise.all([ctx.access.members('hr'), ctx.people.list({ limit: 500 })])
+  const to = [...new Set([...holders.map((h) => h.userId), ...everyone.filter((p) => p.role === 'admin').map((p) => p.id)])]
+  await ctx.db.atomic({ operations: due.map((r) => ({ op: 'update' as const, collection: 'requests', id: r.id, patch: { remindedOn: day }, expectedVersion: r.version })) })
+  const words = everyLanguage('notifyDueSoon', { count: due.length })
+  if (to.length) await quietly(() => ctx.notify({ to: to.slice(0, 500), title: words.title, translations: words.translations, path: '/transparency', key: `due:${day}`, record: { collection: 'requests', id: due[0]!.id } }), null)
+  return due.length
+}
+
+export const remindDue = defineTrigger(app, { on: { schedule: 'daily', at: '07:00' }, as: 'app', description: 'Reminds HR (compensation) once of each pay information request due within two weeks and not answered' }, async (_event, ctx) => {
+  await remindDueRequests(ctx)
+})
 
 export const sendNotice = defineAction(
   app,
