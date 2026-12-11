@@ -60,9 +60,9 @@ The calendars of all your OpenBase.one workspaces in one place. Plan with guests
 **Description**
 
 ```
-Calendar is the calendar app of OpenBase.one. See the calendars of all your workspaces in one place, or one workspace at a time.
+Calendar is the calendar app of OpenBase.one. See the calendars of all your workspaces in one place; show or hide each one, or display just one.
 
-See your day, week or month, or a list of what is coming. Plan events with a place, notes, repeats, reminders and a color. Add guests by email and see right away who is busy.
+See the days ahead as a list or one day as a timeline, and pick a day from the week strip or jump to any date. Plan events with a place, notes, repeats, reminders and a color. Add guests by email and see right away who is busy.
 
 Events with guests get a video meeting. Answer invitations with Accept, Maybe or Decline, and join the meeting from the event.
 
@@ -88,9 +88,9 @@ Die Kalender all deiner OpenBase.one-Workspaces an einem Ort. Plane mit Gästen,
 **Description**
 
 ```
-Kalender ist die Kalender-App von OpenBase.one. Sieh die Kalender all deiner Workspaces an einem Ort oder einen Workspace nach dem anderen.
+Kalender ist die Kalender-App von OpenBase.one. Sieh die Kalender all deiner Workspaces an einem Ort; blende jeden einzeln ein oder aus oder zeig nur einen.
 
-Sieh deinen Tag, deine Woche oder deinen Monat oder eine Liste dessen, was kommt. Plane Termine mit Ort, Notizen, Wiederholung, Erinnerungen und Farbe. Lade Gäste per E-Mail ein und sieh sofort, wer beschäftigt ist.
+Sieh die kommenden Tage als Liste oder einen Tag als Zeitleiste, und wähle einen Tag in der Wochenleiste oder spring zu jedem Datum. Plane Termine mit Ort, Notizen, Wiederholung, Erinnerungen und Farbe. Lade Gäste per E-Mail ein und sieh sofort, wer beschäftigt ist.
 
 Termine mit Gästen bekommen ein Videomeeting. Beantworte Einladungen mit Zusagen, Vielleicht oder Absagen und nimm direkt aus dem Termin am Meeting teil.
 
@@ -116,9 +116,9 @@ Kalendarze ze wszystkich Twoich workspace OpenBase.one w jednym miejscu. Planuj 
 **Description**
 
 ```
-Kalendarz to aplikacja kalendarza OpenBase.one. Przeglądaj kalendarze ze wszystkich swoich workspace w jednym miejscu albo po jednym workspace.
+Kalendarz to aplikacja kalendarza OpenBase.one. Przeglądaj kalendarze ze wszystkich swoich workspace w jednym miejscu; każdy możesz pokazać lub ukryć albo wyświetlić tylko jeden.
 
-Przeglądaj dzień, tydzień lub miesiąc albo listę tego, co nadchodzi. Planuj wydarzenia z miejscem, notatkami, powtarzaniem, przypomnieniami i kolorem. Dodawaj gości przez e-mail i od razu sprawdzaj, kto jest zajęty.
+Przeglądaj nadchodzące dni jako listę albo jeden dzień na osi czasu, wybierz dzień z paska tygodnia lub przejdź do dowolnej daty. Planuj wydarzenia z miejscem, notatkami, powtarzaniem, przypomnieniami i kolorem. Dodawaj gości przez e-mail i od razu sprawdzaj, kto jest zajęty.
 
 Wydarzenia z gośćmi dostają spotkanie wideo. Odpowiadaj na zaproszenia przyciskami Akceptuj, Może lub Odrzuć i dołączaj do spotkania prosto z wydarzenia.
 
@@ -144,9 +144,9 @@ Kalenderne fra alle OpenBase.one-arbeidsområdene dine på ett sted. Planlegg me
 **Description**
 
 ```
-Kalender er kalenderappen i OpenBase.one. Se kalenderne fra alle arbeidsområdene dine på ett sted, eller ett arbeidsområde om gangen.
+Kalender er kalenderappen i OpenBase.one. Se kalenderne fra alle arbeidsområdene dine på ett sted; vis eller skjul hver av dem, eller vis bare én.
 
-Se dagen, uken eller måneden, eller en liste over det som kommer. Planlegg avtaler med sted, notater, gjentakelse, påminnelser og farge. Legg til gjester med e-post og se med en gang hvem som er opptatt.
+Se dagene som kommer som en liste eller én dag som en tidslinje, og velg en dag i ukestripen eller gå til en hvilken som helst dato. Planlegg avtaler med sted, notater, gjentakelse, påminnelser og farge. Legg til gjester med e-post og se med en gang hvem som er opptatt.
 
 Avtaler med gjester får et videomøte. Svar på invitasjoner med Godta, Kanskje eller Avslå, og bli med i møtet rett fra avtalen.
 
@@ -192,22 +192,48 @@ Not localized; Apple reads English.
 
 - **Contact:** first name, last name, phone and email of the person Apple calls about the review. Entered in App Store Connect only, never here.
 - **Sign-in required:** yes, with the same demo account as Mail and Meet. Its email and password go into App Store Connect only, never into the repository. Before submitting, check in that workspace:
-  - **Calendar is installed**, and the account has a few events this week, some with guests. Otherwise the reviewer sees an empty calendar.
+  - **Calendar is installed**, and the account has events this week, among them one with guests (so it has a video meeting) and an invitation from a colleague still to answer. Otherwise the reviewer sees an empty calendar and nothing to accept.
+  - **Meet is installed** too, so "Join meeting" works.
   - **Password sign-in is on** for the workspace (admins can switch it off) and the demo password works on openbase.one.
-- **Review notes:**
+- **Review notes:** the answers to App Review's questions for a new app (guideline 2.1, "Information Needed"), numbered as Apple asks them. Apple asks for them in the reply in App Store Connect and in this field, for every later submission. The field takes at most 4000 characters.
 
 ```
-Calendar is the calendar app of OpenBase.one, a business workspace. A company's workspace admin creates the accounts; the app cannot create accounts or workspaces, so there is nothing to delete in the app (guideline 5.1.1(v)). Signing in with an address that has no workspace shows "You are not in a workspace yet".
+1. SCREEN RECORDING
+Attached to our reply in App Store Connect: recorded on an iPhone with the latest iOS, starting at launch: sign-in with the demo account, the week strip and the list and day views, creating an event with a guest (it gets a video meeting), answering an invitation with Accept, opening an event's location in Maps, joining its video meeting, settings and sign-out.
+- Account registration and deletion: the app has no registration. Accounts belong to a company's OpenBase.one workspace; the company creates it on openbase.one and its admin invites people. The app cannot create accounts or workspaces: signing in with an address that has no workspace shows "You are not in a workspace yet", so there is nothing to delete in the app (guideline 5.1.1(v)). Admins remove people in the workspace's Admin > People.
+- User content: the app has no public content, feed or messaging. It shows the person's own events and invitations from colleagues and from people they invite. Any invitation can be declined ("Not going"); declined events are hidden unless the person turns on "Show declined events".
+- Paid content: none.
 
-To sign in: tap "Sign in with OpenBase.one", then "Continue with email", then "Sign in with a workspace password", and enter the demo email and password.
+2. PURPOSE AND AUDIENCE
+Calendar is the calendar app of OpenBase.one, a workspace platform any company can sign up for on openbase.one (mail, calendars, files, chat and other business apps). It is for the people who work in such a workspace. It shows their own and their shared calendars from one or several workspaces in one place, lets them plan events with guests and see right away who is busy, answer invitations, and join the video meeting every event with guests gets. The events stay in the company's calendars (CalDAV), so the web, desktop calendar programs and other phones show the same.
 
-The Google and Microsoft buttons sign in with an existing work account, so there is no Sign in with Apple (guideline 4.8, business apps).
+3. SETUP
+Use the demo account in Sign-In Information. Launch the app, tap "Sign in with OpenBase.one"; the sign-in page opens in the system sheet. Tap "Continue with email", then "Sign in with a workspace password", and enter the demo email and password. The app returns signed in and shows what is coming. The week strip at the top picks a day, and the switch below it shows the events as a list or as the day's timeline; on iPad the event opens beside them. "New event" (+) creates an event: add a title, time, location and guests; an event with guests gets a video meeting. Tap an event to see it, answer an invitation (Accept, Maybe, Decline), open the location in Maps or tap "Join meeting", which opens the call in our Meet app (a separate App Store app, "Meet - OpenBase"). The "Calendars" button opens the calendars to show, Settings (time zone, first day of the week, default duration and notification) and Sign out. No sample files are needed.
+
+4. EXTERNAL SERVICES
+- OpenBase.one, our own platform (hosted on DigitalOcean): accounts, sign-in, calendars, contacts and video meetings (LiveKit, run by us on our own servers).
+- Amazon SES: sends the email invitations to guests from outside the workspace.
+- Apple Push Notification service: event reminders.
+- Sign-in page: email code or password, or Google or Microsoft sign-in with an existing work account where the company uses them, so there is no Sign in with Apple (guideline 4.8, business apps); Cloudflare Turnstile protects the form against bots.
+- Apple Maps: opens an event's location when the person taps it.
+- No AI, no advertising, no analytics, no tracking. Public holidays come from a list built into our platform.
+
+5. REGIONS
+The app works the same in every region where it is offered (all but China mainland), in English, German, Polish and Norwegian. Only the public holidays shown differ, by the workspace's country.
+
+6. REGULATED INDUSTRY
+Not applicable. The app shows no protected third-party material.
+
+7. IN-APP PURCHASE
+None. The app is free and offers nothing to buy. Companies pay for their workspace with OpenBase.one directly, outside the app.
 ```
+
+The recording is made by hand on an iPhone with the TestFlight build and the demo account, in the order the notes list. Apple wants it to start with launching the app.
 
 ### Review risks
 
-- **Account deletion (guideline 5.1.1(v)).** Answered in the review notes: since #2016 a sign-in from the app only reaches workspaces that already exist; an address without one gets "You are not in a workspace yet" instead of a new workspace. **Submit only after #2016 is deployed.**
-- **Sign in with Apple (guideline 4.8).** Answered in the review notes above. If App Review insists, the app needs Sign in with Apple on the sign-in page.
+- **Account deletion (guideline 5.1.1(v)).** Answered in point 1 of the review notes: since #2016 a sign-in from the app only reaches workspaces that already exist; an address without one gets "You are not in a workspace yet" instead of a new workspace. **Submit only after #2016 is deployed.**
+- **Sign in with Apple (guideline 4.8).** Answered in point 4 of the review notes. If App Review insists, the app needs Sign in with Apple on the sign-in page.
 
 ## Screenshots
 
