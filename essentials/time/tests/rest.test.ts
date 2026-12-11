@@ -100,16 +100,20 @@ describe('the remaining rows', () => {
     const day = daysAgo(13)
     await as('employee').action('saveEntry', { start: berlin(day, '20:00'), end: berlin(day, '20:30') })
     await settle()
-    const mine = (await as('employee').action<{ items: { month: string; state: string; worked: number; target: number | null; overtime: number }[] }>('monthHistory', {})).items
+    const [{ items: mine }, { items: managed }, { items: hrs }, refused] = await Promise.all([
+      as('employee').action<{ items: { month: string; state: string; worked: number; target: number | null; overtime: number }[] }>('monthHistory', {}),
+      as('manager').action<{ items: { month: string }[] }>('monthHistory', { person: people.employee.id }),
+      hr.action<{ items: unknown[] }>('monthHistory', { person: people.employee.id }),
+      as('colleague').action('monthHistory', { person: people.employee.id }).then(() => 200, (err: { status?: number }) => err.status),
+    ])
     expect(mine.length).toBeGreaterThan(0)
     expect(mine.length).toBeLessThanOrEqual(12)
     expect(mine.map((m) => m.month)).toEqual([...mine.map((m) => m.month)].sort().reverse())
     expect(mine.find((m) => m.month === day.slice(0, 7))).toMatchObject({ worked: expect.any(Number), overtime: expect.any(Number) })
     // The manager reads through the months' own readers; who manages whom depends on the teams other files keep.
-    const managed = (await as('manager').action<{ items: { month: string }[] }>('monthHistory', { person: people.employee.id })).items
-    expect((await hr.action<{ items: unknown[] }>('monthHistory', { person: people.employee.id })).items.length).toBe(mine.length)
+    expect(hrs.length).toBe(mine.length)
     expect(managed.every((m) => mine.some((x) => x.month === m.month))).toBe(true)
-    await expect(as('colleague').action('monthHistory', { person: people.employee.id })).rejects.toMatchObject({ status: 403 })
+    expect(refused).toBe(403)
   })
 
   it('[S101] HR Core\'s age bands become the flags the country rules read', () => {

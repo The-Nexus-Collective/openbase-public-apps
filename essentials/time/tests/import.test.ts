@@ -63,19 +63,28 @@ describe('import of opening overtime balances (T11, ADR 0014)', () => {
     expect(parseHours('acht')).toBeNull()
   })
 
-  it('[S152] HR imports the overtime balances of a synthetic Personio export in German: the columns map on their own, a person without an account waits, the run books opening balances and is undone', async () => {
-    const checked = await dryRun(hr, 'ueberstunden-de.csv')
+  let checked: Run
+  it('[S152] HR imports the overtime balances of a synthetic Personio export in German: the columns map on their own, a person without an account waits', async () => {
+    checked = await dryRun(hr, 'ueberstunden-de.csv')
     expect(checked.state).toBe('checked')
     expect(Object.keys(checked.mapping).sort()).toEqual(['hours', 'person'])
     expect(checked.counts).toMatchObject({ create: 2, failed: 1 })
     expect(checked.rows.find((r) => r.status === 'failed')?.reason).toMatch(/no Openbase account yet/)
     expect(await hr.collection('account').list({ where: { employment: jobs[0]!, kind: 'opening' }, limit: 5 })).toEqual([])
+  })
+
+  it('[S152] the run books the opening balances', async () => {
     const done = await runIt(hr, checked.id)
     expect(done.counts).toMatchObject({ created: 2, failed: 1 })
-    const [juergen] = await hr.collection('account').list({ where: { employment: jobs[0]!, kind: 'opening' }, limit: 5 })
-    const [malgorzata] = await hr.collection('account').list({ where: { employment: jobs[1]!, kind: 'opening' }, limit: 5 })
+    const [[juergen], [malgorzata]] = await Promise.all([
+      hr.collection('account').list({ where: { employment: jobs[0]!, kind: 'opening' }, limit: 5 }),
+      hr.collection('account').list({ where: { employment: jobs[1]!, kind: 'opening' }, limit: 5 }),
+    ])
     expect(juergen).toMatchObject({ person: people.employee.id, hours: 12.5 })
     expect(malgorzata).toMatchObject({ person: people.colleague.id, hours: -3.25 })
+  })
+
+  it('[S152] undoing the run reverses what it booked', async () => {
     await hr.action('importUndo', { run: checked.id })
     await settle()
     const after = (await hr.collection('account').list({ where: { employment: jobs[0]!, kind: 'opening' }, limit: 5 })) as { reverses?: string | null }[]
