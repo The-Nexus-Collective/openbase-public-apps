@@ -15,6 +15,7 @@ export type CycleSettings = {
   rates: Record<string, string>
   budgetPercent: number
   budgetAmount?: string | null
+  hiddenColumns?: string[] | null
   filters?: { relationships?: string[]; teams?: string[]; locations?: string[]; startedBy?: string | null; unchangedSince?: string | null } | null
   budgetBasis: string
   effectiveDate: string | null

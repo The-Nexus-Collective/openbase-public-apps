@@ -356,6 +356,11 @@
           "label": "Budget as an amount",
           "description": "A total in the cycle’s currency, e.g. \"120000.00\"; set, it is the budget and the percent is not used. Shared out to each worksheet by base pay."
         },
+        "hiddenColumns": {
+          "type": "json",
+          "label": "Worksheet columns left out",
+          "description": "The worksheet columns HR or a cycle manager hid for everyone in this cycle."
+        },
         "budgetBase": {
           "type": "number",
           "min": 0,
@@ -710,6 +715,11 @@
           "type": "money",
           "label": "Band maximum"
         },
+        "bandMid": {
+          "type": "money",
+          "label": "Band midpoint",
+          "description": "The midpoint HR set; empty: halfway between minimum and maximum."
+        },
         "position": {
           "type": "number",
           "label": "Position in band"
@@ -730,6 +740,11 @@
         "newBase": {
           "type": "money",
           "label": "New base pay"
+        },
+        "noChange": {
+          "type": "boolean",
+          "label": "No change",
+          "description": "The manager decided on no change for this person; every row needs a proposal or this before a worksheet is submitted."
         },
         "proposedBy": {
           "type": "person",
@@ -2218,6 +2233,10 @@
       "effect": "write",
       "description": "Hands the rows the caller holds to the next manager up, from the top to HR."
     },
+    "saveWorksheetColumns": {
+      "effect": "write",
+      "description": "HR or a cycle manager chooses which worksheet columns everyone in a cycle sees."
+    },
     "closeCycle": {
       "effect": "write",
       "description": "Closes an open cycle: rows left go to HR, managers no longer read it. HR or a cycle manager."
@@ -2537,19 +2556,22 @@
     },
     {
       "id": "R11",
-      "text": "While a cycle is open, everyone in a person's manager chain reads their row with its pay; the manager holding the row and those above them change the proposal (C6); HR and the cycle managers change any row not yet approved until the cycle is completed. A proposal never lowers base pay and is in the person's pay currency; a promotion names another job of HR Core's catalog (C18). The budget each one sees counts the rows they read in the cycle's currency. Each row shows where the proposal puts the person in today's band. HR and cycle managers see each manager's share of the budget, what they proposed and what is left, over budget first.",
+      "text": "While a cycle is open, everyone in a person's manager chain reads their row with its pay; the manager holding the row and those above them change the proposal (C6); HR and the cycle managers change any row not yet approved until the cycle is completed. A proposal never lowers base pay and is in the person's pay currency; a promotion names another job of HR Core's catalog (C18). The budget each one sees counts the rows they read in the cycle's currency. Each row shows where the proposal puts the person in today's band. HR and cycle managers see each manager's share of the budget, what they proposed and what is left, over budget first. HR or a cycle manager picks the columns everyone sees (each reader may hide more); rows also carry the budget impact, FTE, band, compa-ratio, last change and on-target earnings with the base share.",
       "enforcedBy": [
-        "worksheet",
+        "cycles.hiddenColumns",
+        "participants.access",
         "propose",
-        "participants.access"
+        "saveWorksheetColumns",
+        "worksheet"
       ]
     },
     {
       "id": "R12",
-      "text": "Submitting hands the rows a manager holds to the next manager up, from the top of the chain to HR; the manager who submitted reads them but changes them no more, and the next one is told.",
+      "text": "Submitting hands the rows a manager holds to the next manager up, from the top of the chain to HR; the manager who submitted reads them but changes them no more, and the next one is told. A worksheet is submitted only once every row has a proposal or no change; no change clears the proposal and is not written back.",
       "enforcedBy": [
-        "submitWorksheet",
-        "participants.holder"
+        "participants.holder",
+        "participants.noChange",
+        "submitWorksheet"
       ]
     },
     {
@@ -3680,6 +3702,19 @@
       "given": "A cycle with a budget of 12,000 EUR and a second cycle for those who started by 31 December 2023",
       "when": "HR launches both and the manager reads their worksheet",
       "then": "the budget is 12,000; the manager's share is the same in HR's overview and on their worksheet; the shares add up to the total; the second cycle has nobody; a negative amount is refused"
+    },
+    {
+      "id": "S76",
+      "rule": "R11",
+      "covers": [
+        "propose",
+        "saveWorksheetColumns",
+        "worksheet"
+      ],
+      "expect": "refused",
+      "given": "Erik at 60,000 EUR with a target bonus of 6,000 in a band of 50,000 to 70,000",
+      "when": "his manager proposes 5,150 a month, then no change, then a one-time payment; a manager and HR choose columns",
+      "then": "the row shows FTE 100 %, compa-ratio 100 %, on-target earnings 66,000 (base 90.9 %), an impact of 1,800 and new on-target earnings of 67,800; no change clears the proposal and any proposal ends it; the manager may not choose columns, HR does"
     }
   ],
   "answers": {},

@@ -161,6 +161,26 @@ describe('review cycles', () => {
     expect((await sheet(late.id)).rows).toEqual([])
   })
 
+  it('[S76] a manager decides no change for a person, which clears the proposal; HR chooses the worksheet columns for everyone; each row carries its budget impact, FTE, compa-ratio and on-target earnings', async () => {
+    const core = await company()
+    await hr.action('saveBand', { job: core.jobs[0], legalEntity: core.entities[0], min: eur('50000'), max: eur('70000'), validFrom: '2024-01-01' })
+    const c = await hr.action<{ id: string }>('saveCycle', { name: `Review ${crypto.randomUUID().slice(0, 8)}`, currency: 'EUR', rates: {}, budgetPercent: 3, budgetBasis: 'fullTime', effectiveDate: '2027-04-01' })
+    await hr.action('launchCycle', { cycle: c.id })
+    type Wide = Row & { decided: boolean; noChange: boolean; impact: { amount: string } | null; fte: number | null; compaRatio: number | null; ote: { amount: string } | null; newOte: { amount: string } | null; baseShare: number | null }
+    const erik = rowOf(await sheet(c.id, as('manager')), 'Erik Example') as Wide
+    expect(erik).toMatchObject({ decided: false, fte: 100, compaRatio: 100, ote: { amount: '66000.00' }, baseShare: 90.9 })
+    const proposed = await as('manager').action<Wide>('propose', { participant: erik.id, newBase: eur('5150') })
+    expect(proposed).toMatchObject({ decided: true, noChange: false, impact: { amount: '1800.00' }, newOte: { amount: '67800.00' } })
+    const none = await as('manager').action<Wide>('propose', { participant: erik.id, noChange: true })
+    expect(none).toMatchObject({ decided: true, noChange: true, newBase: null, impact: null })
+    const again = await as('manager').action<Wide>('propose', { participant: erik.id, oneTime: eur('500') })
+    expect(again).toMatchObject({ noChange: false, decided: true })
+    expect(await status(as('manager').action('saveWorksheetColumns', { cycle: c.id, hidden: ['fte'] }))).toBe(403)
+    expect(await status(hr.action('saveWorksheetColumns', { cycle: c.id, hidden: 'fte' }))).toBe(400)
+    await hr.action('saveWorksheetColumns', { cycle: c.id, hidden: ['fte', 'compa'] })
+    expect(((await sheet(c.id, as('manager'))).cycle as unknown as { hiddenColumns: string[] }).hiddenColumns).toEqual(['fte', 'compa'])
+  })
+
   it('[S73] the worksheet shows where a proposal puts the person in their band', async () => {
     const core = await company()
     await hr.action('saveBand', { job: core.jobs[0], legalEntity: core.entities[0], min: eur('50000'), max: eur('70000'), validFrom: '2024-01-01' })
@@ -192,12 +212,16 @@ describe('review cycles', () => {
   it('[S13] submitting hands the rows to the next manager up, who may change them, and from the top to HR; the one who submitted only reads them', async () => {
     const { cycle } = await launched()
     const erik = rowOf(await sheet(cycle, as('manager')), 'Erik Example')
+    // Every row needs a decision first: a proposal or no change.
+    expect(await status(as('manager').action('submitWorksheet', { cycle }))).toBe(409)
+    for (const r of (await sheet(cycle, as('manager'))).rows.filter((x) => x.holder === people.manager.id)) await as('manager').action('propose', { participant: r.id, noChange: true })
     await as('manager').action('submitWorksheet', { cycle })
     expect(rowOf(await sheet(cycle, as('manager')), 'Erik Example')).toMatchObject({ holder: people.colleague.id, editable: false })
     expect(await status(as('manager').action('propose', { participant: erik.id, newBase: eur('5200') }))).toBe(403)
     const top = await sheet(cycle, as('colleague'))
     expect(top.rows.map((r) => r.name).sort()).toEqual(['Ada Analyst', 'Erik Example', 'Mara Manager', 'Pia Polska'])
     await as('colleague').action('propose', { participant: erik.id, newBase: eur('5250') })
+    await as('colleague').action('propose', { participant: rowOf(top, 'Mara Manager').id, noChange: true })
     await as('colleague').action('submitWorksheet', { cycle })
     expect(rowOf(await sheet(cycle), 'Erik Example')).toMatchObject({ state: 'submitted', holder: null })
     expect(await status(as('manager').action('submitWorksheet', { cycle }))).toBe(409)

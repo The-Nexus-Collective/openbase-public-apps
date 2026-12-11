@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { useAction, useClient, useReadAction } from '@openbase/app-sdk/react'
-import { Banner, Button, Dialog, EmptyState, Form, Grid, Page, Section, Select, Skeleton, Stack, Stat, Switch, Table, Text, TextField, notify, saveFileDialog } from '@openbase/app-sdk/ui'
+import { useAction, useClient, useMe, useReadAction } from '@openbase/app-sdk/react'
+import { Banner, Button, Dialog, EmptyState, Form, Grid, Page, Section, SegmentedControl, Select, Skeleton, Stack, Stat, Switch, Table, Text, TextField, notify, saveFileDialog } from '@openbase/app-sdk/ui'
 import type { Money } from '@openbase/app-sdk'
 import app from '../../openbase.app'
 import { cents, fromCents } from '../../shared/pay'
@@ -31,6 +31,17 @@ type Row = {
   newBase: Money | null
   raisePercent: number | null
   newPosition: number | null
+  decided: boolean
+  noChange: boolean
+  impact: Money | null
+  fte: number | null
+  compaRatio: number | null
+  lastChange: string | null
+  ote: Money | null
+  newOte: Money | null
+  baseShare: number | null
+  bandMin: Money | null
+  bandMax: Money | null
   newJob: string | null
   targetBonus: Money | null
   newTargetBonus: Money | null
@@ -52,6 +63,7 @@ const ANY = 'any'
 /** One review cycle: its budget, guidelines and the worksheet the caller may see, with what the caller may do in its state. */
 export function CyclePage({ params }: { params: Record<string, string> }) {
   const { t, money, percent, date, locale } = useT()
+  const me = useMe(app).user?.id ?? null
   const sheet = useReadAction<Sheet>(app, 'worksheet', params.id ? { cycle: params.id } : null, { collections: ['cycles', 'participants', 'guidelines'] })
   const [editing, setEditing] = useState(false)
   const [row, setRow] = useState<Row | null>(null)
@@ -87,6 +99,7 @@ export function CyclePage({ params }: { params: Record<string, string> }) {
       void notify({ message: t('exportDone', { name: target.name }), tone: 'success' })
     })
   }
+  const undecided = s.rows.filter((r) => r.state === 'proposing' && r.holder === me && !r.decided).length
   const actions = s.manages ? (
     <Stack direction="horizontal" gap="sm" wrap>
       {exportButton}
@@ -104,7 +117,7 @@ export function CyclePage({ params }: { params: Record<string, string> }) {
   ) : (
     <Stack direction="horizontal" gap="sm" wrap>
       {exportButton}
-      {s.mine.count ? <Button variant="primary" icon="send" loading={run.submit.loading} onPress={() => go('submit')}>{t('submitWorksheet', { n: s.mine.count })}</Button> : null}
+      {s.mine.count ? <Button variant="primary" icon="send" disabled={undecided > 0} loading={run.submit.loading} onPress={() => go('submit')}>{t('submitWorksheet', { n: s.mine.count })}</Button> : null}
     </Stack>
   )
   const b = s.manages ? s.budget : s.mine.count ? s.mine.budget : s.budget
@@ -113,7 +126,7 @@ export function CyclePage({ params }: { params: Record<string, string> }) {
   return (
     <Page title={c.name} subtitle={state} breadcrumbs={[{ label: t('cycles'), path: '/cycles' }, { label: c.name }]} width="wide" actions={actions}>
       <Stack gap="lg">
-        <Section title={t('budgetTitle')} description={t(s.manages ? 'budgetHint' : 'budgetHintSupervisor', { percent: percent(c.budgetPercent) })} actions={<Help terms={['budget']} />}>
+        <Section title={t('budgetTitle')} description={c.budgetAmount ? t(s.manages ? 'budgetAmountShown' : 'budgetAmountShownSupervisor', { amount: money({ amount: c.budgetAmount, currency: c.currency }) }) : t(s.manages ? 'budgetHint' : 'budgetHintSupervisor', { percent: percent(c.budgetPercent) })} actions={<Help terms={['budget']} />}>
           {c.state === 'draft' ? (
             <Text tone="muted">{t('budgetAfterLaunch')}</Text>
           ) : (
@@ -132,6 +145,7 @@ export function CyclePage({ params }: { params: Record<string, string> }) {
           {s.rows.some((r) => r.letter === 'pending') ? <Banner tone="info" title={t('lettersPendingTitle')}>{t('lettersPendingHint')}</Banner> : null}
           {c.writtenAt ? <Banner tone="success" title={t('writtenTitle')}>{t('writtenHint', { date: date(c.writtenAt.slice(0, 10)) })}</Banner> : null}
           {problems ? <Banner tone="warning" title={t('problemsTitle', { n: problems })}>{t('problemsHint')}</Banner> : null}
+          {!s.manages && undecided ? <Banner tone="info" title={t('undecidedTitle', { n: undecided })}>{t('undecidedHint')}</Banner> : null}
         </Section>
         {s.manages && (c.state === 'draft' || c.state === 'open') ? (
           <Section title={t('guidelinesTitle')} description={t('guidelinesHint')} actions={<Stack direction="horizontal" gap="sm" align="center"><Help terms={['guideline']} /><Button icon="add" onPress={() => setGuide('new')}>{t('newGuideline')}</Button></Stack>}>
@@ -147,42 +161,7 @@ export function CyclePage({ params }: { params: Record<string, string> }) {
           {c.state === 'draft' ? (
             <EmptyState icon="users" title={t('worksheetDraftTitle')} description={t('worksheetDraftHint')} />
           ) : s.rows.length ? (
-            <Table
-              columns={[
-                { key: 'name', label: t('person') },
-                { key: 'job', label: t('job'), type: 'subtitle' },
-                ...(s.rows.some((r) => r.rating) ? [{ key: 'rating', label: t('rating'), width: 'sm' as const }] : []),
-                { key: 'current', label: t('payFullTime'), type: 'number' },
-                { key: 'position', label: t('position'), type: 'number' },
-                { key: 'suggestion', label: t('suggestion'), type: 'number' },
-                { key: 'raise', label: t('raise'), type: 'number' },
-                { key: 'newBase', label: t('newFullTime'), type: 'number' },
-                // What else is proposed and where the row stands go in a second line, so a manager's screen keeps every column.
-                { key: 'extra', label: t('alsoProposed'), type: 'subtitle' },
-                ...(s.rows.some((r) => r.newPosition !== null) ? [{ key: 'newPosition', label: t('newPosition'), type: 'number' as const, width: 'sm' as const }] : []),
-                { key: 'holder', label: t('heldBy'), type: 'person' },
-                { key: 'state', label: t('state'), type: 'subtitle', wrap: true },
-                ...(s.rows.some((r) => r.letter) ? [{ key: 'letter', label: t('letter'), width: 'sm' as const }] : []),
-              ]}
-              rows={s.rows.map((r) => ({
-                id: r.id,
-                name: r.name,
-                job: r.jobTitle ?? '',
-                rating: r.rating ?? '',
-                current: amount(r.fullTime),
-                position: percent(r.position),
-                suggestion: r.state === 'ineligible' ? '' : percent(r.suggestion),
-                raise: percent(r.raisePercent),
-                // The list compares everyone as a year at full time, like the current pay; the dialog keeps the amount as paid.
-                newBase: r.newBase && r.base && r.fullTime && cents(r.base.amount) > 0 ? amount({ amount: fromCents(Math.round((cents(r.fullTime.amount) * cents(r.newBase.amount)) / cents(r.base.amount))), currency: r.fullTime.currency }) : '',
-                newPosition: percent(r.newPosition),
-                extra: [r.newJob ? t('promotion') : null, r.newTargetBonus ? t('targetBonusShort', { amount: amount(r.newTargetBonus) }) : null, r.oneTime ? t('oneTimeShort', { amount: amount(r.oneTime) }) : null].filter(Boolean).join(' · '),
-                holder: r.holder ?? '',
-                letter: r.letter ? t(`letterState_${r.letter}` as Key) : '',
-                state: r.state === 'ineligible' ? t(`reason_${r.reason ?? 'noPay'}` as Key) : r.problem ? t(`problem_${r.problem}` as Key) : t(`rowState_${r.state}` as Key),
-              }))}
-              onRowPress={(id) => setRow(s.rows.find((r) => r.id === id) ?? null)}
-            />
+            <Worksheet sheet={s} onOpen={setRow} />
           ) : (
             <EmptyState icon="users" title={t('noRowsTitle')} description={t('noRowsHint')} />
           )}
@@ -312,6 +291,7 @@ function ProposalDialog({ row, effective, onClose }: { row: Row | null; effectiv
       actions={
         <Stack direction="horizontal" gap="sm" justify="end">
           <Button variant="secondary" onPress={onClose}>{t(ro ? 'close' : 'cancel')}</Button>
+          {ro ? null : <Button variant="secondary" onPress={() => void attempt(t, () => save.run({ participant: row.id, noChange: true })).then((ok) => ok && onClose())}>{t('noChange')}</Button>}
           {ro ? null : <Button variant="primary" loading={save.loading} onPress={() => void submit()}>{t('save')}</Button>}
         </Stack>
       }
@@ -346,6 +326,13 @@ function worksheetColumns(t: ReturnType<typeof useT>['t']): CsvColumn<Row>[] {
     { header: t('suggestion'), value: (r) => r.suggestion },
     { header: t('raise'), value: (r) => r.raisePercent },
     { header: t('newBase'), value: (r) => num(r.newBase) },
+    { header: t('budgetImpact'), value: (r) => num(r.impact) },
+    { header: t('ote'), value: (r) => num(r.ote) },
+    { header: t('newOte'), value: (r) => num(r.newOte) },
+    { header: t('fte'), value: (r) => r.fte },
+    { header: t('compaRatio'), value: (r) => r.compaRatio },
+    { header: t('lastChange'), value: (r) => (r.lastChange ? { day: r.lastChange } : null) },
+    { header: t('noChange'), value: (r) => (r.noChange ? t('yes') : null) },
     { header: t('newPosition'), value: (r) => r.newPosition },
     { header: t('per'), value: (r) => (r.interval ? t(`per_${r.interval}` as Key) : null) },
     { header: t('promotion'), value: (r) => (r.newJob ? t('yes') : null) },
@@ -415,5 +402,129 @@ function HoldersSection({ holders }: { holders: NonNullable<Sheet['holders']> })
         rows={shown.map((h) => ({ id: h.holder, holder: h.holder, people: String(h.people), budget: amount(h.budget.budget, h.budget.currency), spent: amount(h.budget.spent, h.budget.currency), left: amount(h.budget.left, h.budget.currency), state: t(over(h) ? 'overBudget' : 'withinBudget') }))}
       />
     </Section>
+  )
+}
+
+type ColumnKey = 'job' | 'rating' | 'current' | 'fte' | 'band' | 'position' | 'compa' | 'lastChange' | 'suggestion' | 'raise' | 'newBase' | 'extra' | 'newPosition' | 'impact' | 'ote' | 'newOte' | 'split' | 'effective' | 'holder' | 'state' | 'letter'
+/** Columns a new cycle leaves out until someone shows them. */
+const HIDDEN_BY_DEFAULT: ColumnKey[] = ['fte', 'band', 'compa', 'lastChange', 'impact', 'ote', 'newOte', 'split', 'effective']
+const FILTERS = ['all', 'undecided', 'decided', 'below', 'above', 'promotion'] as const
+
+/**
+ * The worksheet: every row with the columns HR chose for the cycle (each reader may hide more), sortable, searchable,
+ * filtered by decision or band, amounts as a year or a month at full time. A row opens the proposal.
+ */
+function Worksheet({ sheet: s, onOpen }: { sheet: Sheet; onOpen: (row: Row) => void }) {
+  const { t, money, percent, date } = useT()
+  const columnsSave = useAction(app, 'saveWorksheetColumns')
+  const [search, setSearch] = useState('')
+  const [filter, setFilter] = useState<(typeof FILTERS)[number]>('all')
+  const [per, setPer] = useState<'year' | 'month'>('year')
+  const [sort, setSort] = useState<{ key: string; direction: 'asc' | 'desc' }>({ key: 'name', direction: 'asc' })
+  const [mineHidden, setMineHidden] = useState<string[] | null>(null)
+  const cycleHidden = s.cycle.hiddenColumns ?? HIDDEN_BY_DEFAULT
+  const hidden = new Set(s.manages ? cycleHidden : (mineHidden ?? cycleHidden))
+  const scale = (m: Money | null) => (m && per === 'month' ? { amount: fromCents(Math.round(cents(m.amount) / 12)), currency: m.currency } : m)
+  const amount = (m: Money | null) => (m ? money(scale(m)) : '')
+  const newFull = (r: Row) => (r.newBase && r.base && r.fullTime && cents(r.base.amount) > 0 ? { amount: fromCents(Math.round((cents(r.fullTime.amount) * cents(r.newBase.amount)) / cents(r.base.amount))), currency: r.fullTime.currency } : null)
+  const all: { key: ColumnKey; label: string; type?: 'number' | 'subtitle' | 'person'; width?: 'sm' | 'md'; wrap?: boolean; sortable?: boolean; show?: boolean }[] = [
+    { key: 'job', label: t('job'), type: 'subtitle' },
+    { key: 'rating', label: t('rating'), width: 'sm', sortable: true, show: s.rows.some((r) => r.rating) },
+    { key: 'current', label: t(per === 'year' ? 'payFullTime' : 'payFullTimeMonth'), type: 'number', sortable: true },
+    { key: 'fte', label: t('fte'), type: 'number', width: 'sm', sortable: true },
+    { key: 'band', label: t('band') },
+    { key: 'position', label: t('position'), type: 'number', sortable: true },
+    { key: 'compa', label: t('compaRatio'), type: 'number', width: 'sm', sortable: true },
+    { key: 'lastChange', label: t('lastChange'), width: 'sm', sortable: true },
+    { key: 'suggestion', label: t('suggestion'), type: 'number', sortable: true },
+    { key: 'raise', label: t('raise'), type: 'number', sortable: true },
+    { key: 'newBase', label: t(per === 'year' ? 'newFullTime' : 'newFullTimeMonth'), type: 'number', sortable: true },
+    // What else is proposed goes in a second line under the new pay, so a manager's screen keeps every column.
+    { key: 'extra', label: t('alsoProposed'), type: 'subtitle' },
+    { key: 'newPosition', label: t('newPosition'), type: 'number', width: 'sm', sortable: true },
+    { key: 'impact', label: t('budgetImpact'), type: 'number', sortable: true },
+    { key: 'ote', label: t('ote'), type: 'number', sortable: true },
+    { key: 'newOte', label: t('newOte'), type: 'number', sortable: true },
+    { key: 'split', label: t('baseBonusSplit'), type: 'number', width: 'sm' },
+    { key: 'effective', label: t('effectiveFrom'), width: 'sm' },
+    { key: 'holder', label: t('heldBy'), type: 'person' },
+    { key: 'state', label: t('state'), type: 'subtitle', wrap: true },
+    { key: 'letter', label: t('letter'), width: 'sm', show: s.rows.some((r) => r.letter) },
+  ]
+  const columns = [{ key: 'name', label: t('person'), sortable: true }, ...all.filter((c) => c.show !== false).map(({ show: _show, ...c }) => ({ ...c, hidden: hidden.has(c.key) }))]
+  const value = (r: Row, key: string): number | string => {
+    if (key === 'name') return r.name
+    if (key === 'rating') return r.rating ?? ''
+    if (key === 'current') return r.fullTime ? cents(r.fullTime.amount) : -1
+    if (key === 'newBase') return newFull(r) ? cents(newFull(r)!.amount) : -1
+    if (key === 'impact') return r.impact ? cents(r.impact.amount) : -1
+    if (key === 'ote') return r.ote ? cents(r.ote.amount) : -1
+    if (key === 'newOte') return r.newOte ? cents(r.newOte.amount) : -1
+    if (key === 'lastChange') return r.lastChange ?? ''
+    const n = { fte: r.fte, position: r.position, compa: r.compaRatio, suggestion: r.suggestion, raise: r.raisePercent, newPosition: r.newPosition }[key as 'fte']
+    return n ?? -1
+  }
+  const q = search.trim().toLocaleLowerCase()
+  const rows = s.rows
+    .filter((r) => !q || r.name.toLocaleLowerCase().includes(q) || (r.jobTitle ?? '').toLocaleLowerCase().includes(q))
+    .filter((r) => {
+      if (filter === 'undecided') return r.state === 'proposing' && !r.decided
+      if (filter === 'decided') return r.decided
+      if (filter === 'promotion') return Boolean(r.newJob)
+      if (filter === 'below') return r.position !== null && r.position < 0
+      if (filter === 'above') return r.position !== null && r.position > 100
+      return true
+    })
+    .sort((a, b) => {
+      const x = value(a, sort.key)
+      const y = value(b, sort.key)
+      const d = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y))
+      return sort.direction === 'asc' ? d : -d
+    })
+  return (
+    <Stack gap="md">
+      <Stack direction="horizontal" gap="sm" align="end" wrap>
+        <TextField label={t('search')} placeholder={t('searchWorksheet')} value={search} onChange={setSearch} />
+        <Select label={t('show')} value={filter} options={FILTERS.map((f) => ({ value: f, label: t(`worksheetFilter_${f}` as Key) }))} onChange={(v) => setFilter(v as (typeof FILTERS)[number])} />
+        <SegmentedControl label={t('amountsPer')} value={per} options={[{ value: 'year', label: t('perYearShort') }, { value: 'month', label: t('perMonthShort') }]} onChange={(v) => setPer(v as 'year' | 'month')} />
+      </Stack>
+      <Table
+        columns={columns}
+        columnsEditable
+        onColumnsChange={(keys) => (s.manages ? void attempt(t, () => columnsSave.run({ cycle: s.cycle.id, hidden: keys })) : setMineHidden(keys))}
+        sort={sort}
+        onSortChange={setSort}
+        rows={rows.map((r) => ({
+          id: r.id,
+          name: r.name,
+          job: r.jobTitle ?? '',
+          rating: r.rating ?? '',
+          current: amount(r.fullTime),
+          fte: percent(r.fte),
+          band: r.bandMin && r.bandMax ? `${money(scale(r.bandMin))} – ${money(scale(r.bandMax))}` : '',
+          position: percent(r.position),
+          compa: percent(r.compaRatio),
+          lastChange: r.lastChange ? date(r.lastChange) : '',
+          suggestion: r.state === 'ineligible' ? '' : percent(r.suggestion),
+          raise: r.noChange ? t('noChange') : percent(r.raisePercent),
+          // The list compares everyone as a year at full time, like the current pay; the dialog keeps the amount as paid.
+          newBase: amount(newFull(r)),
+          extra: [r.newJob ? t('promotion') : null, r.newTargetBonus ? t('targetBonusShort', { amount: money(r.newTargetBonus) }) : null, r.oneTime ? t('oneTimeShort', { amount: money(r.oneTime) }) : null].filter(Boolean).join(' · '),
+          newPosition: percent(r.newPosition),
+          impact: amount(r.impact),
+          ote: amount(r.ote),
+          newOte: amount(r.newOte),
+          split: r.baseShare === null ? '' : `${percent(r.baseShare)} / ${percent(Math.round((100 - r.baseShare) * 10) / 10)}`,
+          effective: r.effectiveDate ? date(r.effectiveDate) : '',
+          holder: r.holder ?? '',
+          letter: r.letter ? t(`letterState_${r.letter}` as Key) : '',
+          state: r.state === 'ineligible' ? t(`reason_${r.reason ?? 'noPay'}` as Key) : r.problem ? t(`problem_${r.problem}` as Key) : t(`rowState_${r.state}` as Key),
+        }))}
+        onRowPress={(id) => {
+          const r = s.rows.find((x) => x.id === id)
+          if (r) onOpen(r)
+        }}
+      />
+    </Stack>
   )
 }

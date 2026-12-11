@@ -1,8 +1,8 @@
 import { defineAction, defineTrigger } from '@openbase/app-sdk/server'
 import { f, type Money } from '@openbase/app-sdk'
 import app from '../openbase.app'
-import { BUDGET_BASES, budgetOf, difference, filtersIssue, mayEdit, nextHolder, passes, percentOf, rateIssues, ratingLines, shareOf, suggestionOf, type BudgetBasis, type CycleFilters, type Ineligible, type Rates } from '../shared/cycles'
-import { amountIssue, bandFor, cents, fromCents, fullTimeYearly, positionBetween, positionIn, effectiveYearly, type PayInterval, type Standing } from '../shared/pay'
+import { BUDGET_BASES, budgetOf, difference, filtersIssue, mayEdit, nextHolder, passes, percentOf, rateIssues, ratingLines, shareOf, suggestionOf, toMain, type BudgetBasis, type CycleFilters, type Ineligible, type Rates } from '../shared/cycles'
+import { amountIssue, bandFor, cents, fromCents, fullTimeYearly, midOf, positionBetween, positionIn, effectiveYearly, type PayInterval, type Standing } from '../shared/pay'
 import { strings, type Key } from '../shared/strings'
 import { companyDay, everyOf, formats, inEffect, nameOf, num, quietly, text, type Item } from './hr'
 import { pending, writeAgreed, type Agreed, type Written } from './writeback'
@@ -313,6 +313,7 @@ export const launchCycle = defineAction(
         targetBonusRef: target?.ref ?? null,
         targetRecurrence: text(target?.recurrence),
         bandMin: band?.min ?? null,
+        bandMid: band?.mid ?? null,
         bandMax: band?.max ?? null,
         position: place?.position ?? null,
         standing: place?.standing ?? null,
@@ -347,6 +348,47 @@ function mayPropose(c: Rec<'cycles'>, r: Rec<'participants'>, me: string, manage
   return c.state === 'open' && r.state === 'proposing' && mayEdit(r.chain ?? [], r.holder ?? null, me)
 }
 
+/** Whether a manager decided on a row: a proposal of any kind, or no change. */
+const decided = (r: Rec<'participants'>) => Boolean(r.noChange || r.newBase || r.newJob || r.newTargetBonus || r.oneTime)
+
+const TIMES_A_YEAR: Record<string, number> = { monthly: 12, quarterly: 4, 'half-yearly': 2, yearly: 1 }
+
+/**
+ * What else a worksheet row shows: whether it is decided, the budget it takes in the cycle's currency, the FTE, the
+ * band and compa-ratio, the day base pay last changed, and on-target earnings (full-time base and target bonus a
+ * year) with the base share, today and as proposed.
+ */
+function worksheetFigures(r: Rec<'participants'>, c: Rec<'cycles'>, newFullTime: Money | null) {
+  const fullTime = money(r.fullTime)
+  const min = money(r.bandMin)
+  const max = money(r.bandMax)
+  const mid = money(r.bandMid)
+  const basis = (c.budgetBasis ?? 'fullTime') as BudgetBasis
+  const base = money(basis === 'fullTime' ? r.fullTime : r.effective)
+  const newBase = money(r.newBase)
+  const hours = { weeklyHours: r.weeklyHours ?? null, fullTimeHours: r.fullTimeHours ?? null }
+  const yearly = newBase && r.interval ? (basis === 'fullTime' ? fullTimeYearly : effectiveYearly)({ amount: newBase, interval: r.interval as PayInterval, paymentsPerYear: r.paymentsPerYear ?? null }, hours) : null
+  const increase = base && yearly ? difference(base, yearly) : null
+  const inMain = increase ? toMain(increase, c.currency, (c.rates ?? {}) as Rates) : null
+  const yearOf = (m: Money | null) => (m ? cents(m.amount) * (TIMES_A_YEAR[r.targetRecurrence ?? 'yearly'] ?? 1) : 0)
+  const ote = (pay: Money | null, target: Money | null) => (pay ? cents(pay.amount) + yearOf(target) : null)
+  const oteNow = ote(fullTime, money(r.targetBonus))
+  const oteNew = newFullTime || r.newTargetBonus ? ote(newFullTime ?? fullTime, money(r.newTargetBonus) ?? money(r.targetBonus)) : null
+  const currency = fullTime?.currency ?? c.currency
+  return {
+    decided: decided(r),
+    noChange: Boolean(r.noChange),
+    impact: inMain === null ? null : { amount: fromCents(inMain), currency: c.currency },
+    fte: r.weeklyHours && r.fullTimeHours ? Math.round((r.weeklyHours / r.fullTimeHours) * 1000) / 10 : null,
+    bandMid: mid,
+    compaRatio: fullTime && min && max ? Math.round((cents(fullTime.amount) / midOf({ min, mid, max })) * 1000) / 10 : null,
+    lastChange: r.payFrom ?? null,
+    ote: oteNow === null ? null : { amount: fromCents(oteNow), currency },
+    newOte: oteNew === null ? null : { amount: fromCents(oteNew), currency },
+    baseShare: oteNow && fullTime ? Math.round((cents(fullTime.amount) / oteNow) * 1000) / 10 : null,
+  }
+}
+
 function rowView(r: Rec<'participants'>, c: Rec<'cycles'>, me: string, manages: boolean) {
   const base = money(r.base)
   const newBase = money(r.newBase)
@@ -379,6 +421,7 @@ function rowView(r: Rec<'participants'>, c: Rec<'cycles'>, me: string, manages: 
     newFullTime,
     // Where the proposal puts the person in the band they are in today.
     newPosition: newFullTime && r.bandMin && r.bandMax ? positionBetween(cents(newFullTime.amount), cents((r.bandMin as Money).amount), cents((r.bandMax as Money).amount)) : null,
+    ...worksheetFigures(r, c, newFullTime),
     newJob: r.newJob ?? null,
     targetBonus: money(r.targetBonus),
     newTargetBonus: money(r.newTargetBonus),
@@ -444,7 +487,7 @@ export const worksheet = defineAction(
     const mine = visible.filter((r) => r.holder === ctx.user.id && r.state === 'proposing')
     const guides = manages ? await listAll(ctx, 'guidelines', { cycle: c.id }) : []
     return {
-      cycle: { id: c.id, name: c.name, state: c.state, currency: c.currency, rates: c.rates ?? {}, budgetPercent: c.budgetPercent ?? 0, budgetAmount: c.budgetAmount ?? null, filters: c.filters ?? null, budgetBasis: c.budgetBasis ?? 'fullTime', effectiveDate: c.effectiveDate ?? null, signOff: Boolean(c.signOff), legalEntities: c.legalEntities ?? [], managers: c.managers ?? [], viewers: c.viewers ?? [], snapshotOn: c.snapshotOn ?? null, writtenAt: c.writtenAt ?? null, secondNeeded: Boolean(c.secondNeeded), letterHint: c.letterHint ?? null },
+      cycle: { id: c.id, name: c.name, state: c.state, currency: c.currency, rates: c.rates ?? {}, budgetPercent: c.budgetPercent ?? 0, budgetAmount: c.budgetAmount ?? null, filters: c.filters ?? null, hiddenColumns: c.hiddenColumns ?? null, budgetBasis: c.budgetBasis ?? 'fullTime', effectiveDate: c.effectiveDate ?? null, signOff: Boolean(c.signOff), legalEntities: c.legalEntities ?? [], managers: c.managers ?? [], viewers: c.viewers ?? [], snapshotOn: c.snapshotOn ?? null, writtenAt: c.writtenAt ?? null, secondNeeded: Boolean(c.secondNeeded), letterHint: c.letterHint ?? null },
       templates: manages && c.state === 'completed' ? (await listAll(ctx, 'letterTemplates')).some((x) => x.template) : false,
       manages,
       views,
@@ -475,6 +518,7 @@ export const propose = defineAction(
       oneTime: f.money({ label: 'One-time payment' }),
       effectiveDate: f.date({ label: 'Effective from' }),
       note: f.text({ maxLength: 2000, label: 'Note' }),
+      noChange: f.boolean({ label: 'No change', description: 'true: no change for this person; clears the proposal. Any proposal clears it.' }),
     },
   },
   async (input, ctx) => {
@@ -505,6 +549,8 @@ export const propose = defineAction(
     if (input.oneTime !== undefined) patch.oneTime = checkAmount(input.oneTime as Money | null, currency, 'oneTime')
     if (input.effectiveDate !== undefined) patch.effectiveDate = input.effectiveDate ?? c.effectiveDate
     if (input.note !== undefined) patch.note = trimmed(input.note)
+    if (input.noChange === true) Object.assign(patch, { newBase: null, newJob: null, newJobName: null, newTargetBonus: null, oneTime: null, noChange: true })
+    else if (patch.newBase || patch.newJob || patch.newTargetBonus || patch.oneTime) patch.noChange = false
     const saved = await ctx.db.collection('participants').update(r.id, { ...patch, proposedBy: ctx.user.id })
     return rowView(saved, c, ctx.user.id, manages)
   },
@@ -515,7 +561,7 @@ export const submitWorksheet = defineAction(
   {
     title: 'Submit my worksheet',
     description:
-      'Hands the rows the caller holds in an open cycle to the next manager up, who reviews and may change them; from the top of the chain they go to HR. The caller then reads them but changes them no more. The next managers are told.',
+      'Hands the rows the caller holds in an open cycle to the next manager up, once each has a proposal or no change, who reviews and may change them; from the top of the chain they go to HR. The caller then reads them but changes them no more. The next managers are told.',
     effect: 'write',
     api: true,
     input: { cycle: f.ref('cycles', { required: true, label: 'Cycle' }) },
@@ -525,6 +571,8 @@ export const submitWorksheet = defineAction(
     if (c.state !== 'open') throw conflict('Worksheets are submitted while the cycle is open')
     const mine = (await listAll(ctx, 'participants', { cycle: c.id })).filter((r) => r.holder === ctx.user.id && r.state === 'proposing')
     if (!mine.length) throw conflict('You hold no rows in this cycle')
+    const open = mine.filter((r) => !decided(r)).length
+    if (open) throw conflict(`Decide every row first: ${open} without a proposal or no change`, ['decide'])
     const next = new Set<string>()
     for (const r of mine) {
       const up = nextHolder(r.chain ?? [], ctx.user.id)
@@ -751,5 +799,23 @@ export const writeBack = defineAction(
     }
     if (!problems) await ctx.db.collection('cycles').update(c.id, { writtenAt: new Date().toISOString() })
     return { written, problems }
+  },
+)
+
+export const saveWorksheetColumns = defineAction(
+  app,
+  {
+    title: 'Choose the worksheet columns',
+    description: 'Sets which worksheet columns everyone in a cycle sees: the keys of the columns left out. HR and the cycle managers.',
+    effect: 'write',
+    input: { cycle: f.ref('cycles', { required: true, label: 'Cycle' }), hidden: f.json<string[]>({ required: true, label: 'Columns left out', description: 'Column keys, e.g. ["fte", "compa"].' }) },
+  },
+  async (input, ctx) => {
+    const c = await cycleOf(ctx, input.cycle)
+    if (!(await managesCycle(ctx, c))) throw forbidden('HR and the cycle managers choose the columns')
+    const hidden = input.hidden
+    if (!Array.isArray(hidden) || hidden.some((k) => typeof k !== 'string' || k.length > 40) || hidden.length > 40) throw invalid('Columns are a list of column keys', ['hidden'])
+    if (JSON.stringify([...(c.hiddenColumns ?? [])].sort()) === JSON.stringify([...hidden].sort())) return c
+    return ctx.db.collection('cycles').update(c.id, { hiddenColumns: hidden })
   },
 )

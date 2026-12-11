@@ -2,7 +2,7 @@ import { createWorker } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
 import { bandData, deleteBand, saveBand } from './bands'
 import { deleteCategory, evaluationData, saveCategory, saveEvaluation, saveWeights, suggestCategories } from './evaluation'
-import { askSignOff, closeCycle, completeCycle, cycleApproved, cycleList, cycleRejected, deleteCycle, deleteGuideline, importRatings, launchCycle, propose, saveCycle, saveGuideline, submitWorksheet, worksheet, writeBack } from './cycles'
+import { askSignOff, closeCycle, completeCycle, cycleApproved, cycleList, cycleRejected, deleteCycle, deleteGuideline, importRatings, launchCycle, propose, saveCycle, saveGuideline, saveWorksheetColumns, submitWorksheet, worksheet, writeBack } from './cycles'
 import { askChangeApproval, changeCandidates, changeList, requestChange, withdrawChange, writeChange } from './changes'
 import { fileLetters, letterMade, makeLetters } from './letters'
 import { personPositions, positions } from './positions'
@@ -40,6 +40,7 @@ export default createWorker(app, {
     worksheet,
     propose,
     submitWorksheet,
+    saveWorksheetColumns,
     importRatings,
     changeList,
     changeCandidates,

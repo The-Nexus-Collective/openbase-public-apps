@@ -120,6 +120,8 @@ A review cycle collects proposals from the managers, up HR Core's reporting line
    - the effective date;
    - a note.
 
+   The worksheet sorts, searches and filters (without a decision, decided, below or above the band, with a promotion) and shows amounts per year or per month. HR or a cycle manager picks the columns everyone sees: besides pay, position and the proposal, the budget impact, FTE, band, compa-ratio, last change and on-target earnings with the base share. A worksheet is submitted only once every row has a proposal or *No change*.
+
    Each row shows where the proposal puts the person in today's band (the new position). HR and cycle managers see each manager's share of the budget, what they proposed and what is left, over budget first.
 
    A proposal never lowers base pay. Each manager sees the budget for the people below them and what the proposals spend of it. **Submitting** hands the manager's rows to the next manager up; from the top of the chain they go to HR.
