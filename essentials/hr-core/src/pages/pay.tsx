@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useAction, useReadAction } from '@openbase/app-sdk/react'
 import { Banner, Button, Dialog, EmptyState, FileLink, Form, List, ListItem, Section, Select, Skeleton, Stack, Stat, Switch, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import { COMPONENT_KINDS, type PayForManagers, MAX_PAYMENTS, MAX_PERCENT, MIN_PAYMENTS, MIN_PERCENT, PAY_INTERVALS, PAY_REASONS, RECURRENCES, type ComponentKind, type PayInterval, type PayReason, type Recurrence } from '../../shared/pay'
+import { bandPosition, yearlyOf, COMPONENT_KINDS, type PayForManagers, MAX_PAYMENTS, MAX_PERCENT, MIN_PAYMENTS, MIN_PERCENT, PAY_INTERVALS, PAY_REASONS, RECURRENCES, type ComponentKind, type PayInterval, type PayReason, type Recurrence } from '../../shared/pay'
 import { attempt, formatDate, formatMoney, formatPercent, formatShare, usePersonDay, type Rec } from '../hr'
 import { useT, type T } from '../i18n'
 
@@ -22,6 +22,10 @@ type EmploymentPay = {
   recurring: Component[]
   oneTime: Component[]
   recurringYearly: Money | null
+  /** For HR who change pay, the band Compensation shares for the job and place, and the hours to compare at full time. */
+  band?: { min: Money; max: Money } | null
+  weeklyHours?: number | null
+  fullTimeHours?: number | null
 }
 type Payslip = { id: string; title: string; date: string; file: Parameters<typeof FileLink>[0]['file'] }
 type PersonPayData = { self: boolean; employments: EmploymentPay[]; payslips?: Payslip[] }
@@ -219,8 +223,17 @@ function amountOf(text: string): string | null {
   return normal && Number.isFinite(n) && n > 0 ? n.toFixed(2) : null
 }
 
+/** A base pay as a year at full time, as Compensation compares it: an hourly wage times the full-time week and 52; else the year scaled by the FTE. */
+function fullTimeOf(pay: { amount: Money; interval: PayInterval; paymentsPerYear?: number | null }, weekly: number | null | undefined, full: number | null | undefined): Money | null {
+  if (pay.interval === 'hour') return yearlyOf(pay, full ?? weekly)
+  const year = yearlyOf(pay)
+  if (!year) return null
+  const factor = weekly && full && weekly > 0 ? full / weekly : 1
+  return { amount: (Number(year.amount) * factor).toFixed(2), currency: year.currency }
+}
+
 function BasePayDialog({ open, today, employment, onClose }: { open: boolean; today: string; employment: EmploymentPay; onClose: () => void }) {
-  const { t } = useT()
+  const { t, locale } = useT()
   const setPay = useAction(app, 'setPay')
   const [validFrom, setValidFrom] = useState('')
   const [amount, setAmount] = useState('')
@@ -241,6 +254,12 @@ function BasePayDialog({ open, today, employment, onClose }: { open: boolean; to
     setNote('')
   }, [open])
   const value = amountOf(amount)
+  // How the new pay moves the person in the band Compensation shares, at full time as Compensation compares it.
+  const band = employment.band ?? null
+  const now = employment.current ? fullTimeOf(employment.current, employment.weeklyHours, employment.fullTimeHours) : null
+  const next = value ? fullTimeOf({ amount: { amount: value, currency: currency.trim().toUpperCase() }, interval, paymentsPerYear: Number(payments) }, employment.weeklyHours, employment.fullTimeHours) : null
+  const from = band && now ? bandPosition(now, band) : null
+  const to = band && next ? bandPosition(next, band) : null
   async function submit() {
     if (!value) return
     const ok = await attempt(() =>
@@ -277,6 +296,7 @@ function BasePayDialog({ open, today, employment, onClose }: { open: boolean; to
           <Select label={t('pay_kindOfPay')} value={interval} options={PAY_INTERVALS.map((i) => ({ value: i, label: t(`pay_interval_${i}`) }))} onChange={(v) => setInterval(v as PayInterval)} />
           <TextField label={t('pay_amount')} description={t('pay_amountHint')} value={amount} onChange={setAmount} required error={amount && !value ? t('pay_amountInvalid') : undefined} />
           <TextField label={t('currency')} value={currency} onChange={setCurrency} required />
+          {band ? <Text tone="muted" size="sm">{to === null ? t('pay_band', { min: formatMoney(band.min, locale), max: formatMoney(band.max, locale) }) : from === null ? t('pay_bandNew', { min: formatMoney(band.min, locale), max: formatMoney(band.max, locale), to: formatShare(to, locale) }) : t('pay_bandMove', { min: formatMoney(band.min, locale), max: formatMoney(band.max, locale), from: formatShare(from, locale), to: formatShare(to, locale) })}</Text> : null}
           {interval === 'month' ? (
             <TextField label={t('pay_paymentsPerYear')} description={t('pay_paymentsHint')} type="number" min={String(MIN_PAYMENTS)} max={String(MAX_PAYMENTS)} step="1" value={payments} onChange={setPayments} />
           ) : null}

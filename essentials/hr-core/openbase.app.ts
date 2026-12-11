@@ -1291,7 +1291,7 @@ export default defineApp({
   collections: { employees, legalEntities, hrTeams, peopleViews, costCenters, jobFamilies, jobLevels, jobTitles, teams, locations, establishments, worksCouncils, employments, orgAssignments, workingTimeTemplates, workingTimes, payEntries, payComponents, companyDays, personalDetails, personalChanges, birthdays, directory, notes, documentCategories, personnelDocuments, copyRequests, fileHolds, termChanges, reminders, chartPlaceholders, teamChanges, templateWeeks, workingTimeWeeks, costShares, readerGrants, teamKeeping, workspaceGroups, groupKeeping, proposals, signings, signingPreviews, genderFigures, figureSettings, accessSettings, retentionSettings, setup, ...importCollections() },
   contracts: {
     defines: CONTRACTS,
-    asks: ['approval@1', 'signature-request@1'],
+    asks: ['approval@1', 'signature-request@1', 'pay-range@1'],
     holds: {
       'employee@1': {
         collection: 'employees',

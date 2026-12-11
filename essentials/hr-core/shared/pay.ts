@@ -114,3 +114,23 @@ export function changePercent(before: { amount: Money; interval: PayInterval } |
   const a = Number(before.amount.amount)
   return a > 0 ? Math.round(((Number(after.amount.amount) - a) / a) * 1000) / 10 : null
 }
+
+/** A salary band Compensation shares through `pay-range@1`: a year's base pay at full time for a job and place. */
+export type PayRange = { job: string; legalEntity: string | null; location: string | null; min: Money; max: Money; validFrom: string }
+
+/**
+ * The band of a job for an employment on a day, as Compensation applies it: one for its location wins over one for its
+ * legal entity, which wins over one for everywhere; among those the latest that started on or before the day.
+ */
+export function bandFor(ranges: readonly PayRange[], job: string, place: { legalEntity: string | null; location: string | null }, day: string): PayRange | null {
+  const started = ranges.filter((r) => r.job === job && r.validFrom <= day)
+  const latest = (list: PayRange[]) => [...list].sort((a, b) => b.validFrom.localeCompare(a.validFrom))[0] ?? null
+  return (place.location ? latest(started.filter((r) => r.location === place.location)) : null) ?? (place.legalEntity ? latest(started.filter((r) => !r.location && r.legalEntity === place.legalEntity)) : null) ?? latest(started.filter((r) => !r.location && !r.legalEntity))
+}
+
+/** Where a year's pay at full time sits in a band, 0 % at the minimum to 100 % at the maximum, one decimal; null in another currency. */
+export function bandPosition(fullTime: Money, band: { min: Money; max: Money }): number | null {
+  if (fullTime.currency !== band.min.currency) return null
+  const [p, min, max] = [Number(fullTime.amount), Number(band.min.amount), Number(band.max.amount)]
+  return max > min ? Math.round(((p - min) / (max - min)) * 1000) / 10 : null
+}

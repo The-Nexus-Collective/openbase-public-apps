@@ -3,7 +3,7 @@ import { f, type Money } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { addDays, inEffect } from '../shared/dates'
 import { CURRENCY, placeEntry, sameDayRefusal } from '../shared/hr'
-import { amountIssue, changePercent, type PayForManagers, COMPONENT_KINDS, componentYearly, dueDayOf, MAX_PAYMENTS, MAX_PERCENT, MIN_PAYMENTS, MIN_PERCENT, monthlyBaseOf, PAY_INTERVALS, PAY_REASONS, percentOf, RECURRENCES, yearlyOf, type PayInterval, type PayReason } from '../shared/pay'
+import { amountIssue, bandFor, changePercent, type PayForManagers, type PayRange, COMPONENT_KINDS, componentYearly, dueDayOf, MAX_PAYMENTS, MAX_PERCENT, MIN_PAYMENTS, MIN_PERCENT, monthlyBaseOf, PAY_INTERVALS, PAY_REASONS, percentOf, RECURRENCES, yearlyOf, type PayInterval, type PayReason } from '../shared/pay'
 import { hrTeamsOf, conflict, covers, forbidden, grantOf, hrOf, hrScope, invalid, listAll, notFound, ownPlaces, patchAll, requireAnyHr, requireHrOf, trimmed, type Check, type Ctx, type HrScope, type Patch, type Rec } from './model'
 import { noteTermChange } from './term-changes'
 import { dayOf, daysOf } from './zones'
@@ -601,6 +601,38 @@ export const personPay = defineAction(
         recurringYearly: currencies.size === 1 ? { amount: running.reduce((s, c) => s + componentYearly(c), 0).toFixed(2), currency: [...currencies][0]! } : null,
       })
     }
+    // HR who change pay see where it sits in the band Compensation shares (pay-range@1), when it is installed.
+    const editable = [...employments].filter((x) => ids.includes(x.id) && hrOf(scope, x, 'pay') && x.job)
+    const ranges = editable.length ? await payRangesOf(ctx) : []
+    for (const row of out) {
+      const e = editable.find((x) => x.id === row.id)
+      const band = e?.job ? bandFor(ranges, e.job, { legalEntity: e.legalEntity, location: e.location ?? null }, days.of(e)) : null
+      const work = inEffect(times.filter((w) => w.employment === row.id), days.of(e ?? employments.find((x) => x.id === row.id)!))
+      Object.assign(row, { band: band ? { min: band.min, max: band.max } : null, weeklyHours: work?.weeklyHours ?? null, fullTimeHours: work?.fullTimeHours ?? null })
+    }
     return { self, employments: out, payslips: await payslipsOf(ctx, person.id) }
   },
 )
+
+type Ranges = { list(format: 'pay-range@1', query: { limit: number; cursor?: string }): Promise<{ items: Record<string, unknown>[]; next: string | null }> }
+
+/** Compensation's bands as `pay-range@1` shares them, read as the caller; none without Compensation or a band the caller may read. */
+async function payRangesOf(ctx: Ctx): Promise<PayRange[]> {
+  const out: PayRange[] = []
+  let cursor: string | undefined
+  // A list reads at most 100 a page and 500 deep.
+  for (let page = 0; page < 5; page++) {
+    const res = await (ctx.formats as unknown as Ranges).list('pay-range@1', { limit: 100, ...(cursor ? { cursor } : {}) }).catch(() => null)
+    if (!res) break
+    for (const i of res.items) {
+      const min = i.min as Money | undefined
+      const max = i.max as Money | undefined
+      // Contract refs name HR Core's own records (job@1:<holder>:<id>); the record id is what an employment holds.
+      const own = (v: unknown) => (typeof v === 'string' && v ? (v.split(':').at(-1) ?? null) : null)
+      if (typeof i.job === 'string' && typeof i.validFrom === 'string' && min && max) out.push({ job: own(i.job)!, legalEntity: own(i.legalEntity), location: own(i.location), min, max, validFrom: i.validFrom })
+    }
+    if (!res.next) break
+    cursor = res.next
+  }
+  return out
+}

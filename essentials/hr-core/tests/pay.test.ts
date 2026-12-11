@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { CONTRACTS } from '../contract'
-import { componentYearly, dueDayOf, monthlyBaseOf, percentOf, RECURRENCES } from '../shared/pay'
+import { bandFor, bandPosition, componentYearly, dueDayOf, monthlyBaseOf, percentOf, RECURRENCES } from '../shared/pay'
 import { as, day, hire, hr, people, personOf, settle, unique, week, type Hired } from './helpers'
 
 type Money = { amount: string; currency: string }
@@ -15,6 +15,7 @@ type EmploymentPay = {
   recurring: Component[]
   oneTime: Component[]
   recurringYearly: Money | null
+  band?: { min: Money; max: Money } | null
 }
 type PersonPay = { self: boolean; employments: EmploymentPay[] }
 type Overview = { payVisible: boolean; payChanges: { date: string; percent: number | null; reason: string | null }[] }
@@ -310,5 +311,36 @@ describe('pay', () => {
     expect(await hr.collection('payEntries').list({ where: { employment: old.id } })).toEqual([])
     expect(await hr.collection('payComponents').list({ where: { employment: old.id } })).toEqual([])
     expect(await hr.collection('employments').get(old.id)).not.toBeNull()
+  })
+})
+
+describe('the band in the pay form', () => {
+  it('[S308] HR changing pay sees the band Compensation shares for the job and place, and where pay sits in it; nobody else gets the band', async () => {
+    const ranges = [
+      { job: 'j1', legalEntity: null, location: null, min: eur('40000'), max: eur('60000'), validFrom: '2025-01-01' },
+      { job: 'j1', legalEntity: 'le', location: null, min: eur('45000'), max: eur('65000'), validFrom: '2025-01-01' },
+      { job: 'j1', legalEntity: 'le', location: null, min: eur('50000'), max: eur('70000'), validFrom: '2027-01-01' },
+      { job: 'j1', legalEntity: null, location: 'berlin', min: eur('48000'), max: eur('68000'), validFrom: '2025-01-01' },
+    ]
+    expect(bandFor(ranges, 'j1', { legalEntity: 'le', location: 'berlin' }, '2026-06-01')?.min).toEqual(eur('48000'))
+    expect(bandFor(ranges, 'j1', { legalEntity: 'le', location: null }, '2026-06-01')?.min).toEqual(eur('45000'))
+    expect(bandFor(ranges, 'j1', { legalEntity: 'other', location: null }, '2026-06-01')?.min).toEqual(eur('40000'))
+    expect(bandFor(ranges, 'j2', { legalEntity: 'le', location: null }, '2026-06-01')).toBeNull()
+    expect(bandPosition(eur('55000'), { min: eur('45000'), max: eur('65000') })).toBe(50)
+    expect(bandPosition({ amount: '55000', currency: 'PLN' }, { min: eur('45000'), max: eur('65000') })).toBeNull()
+
+    const { fakeHolder } = await import('@openbase/app-sdk/testing')
+    const job = await hr.action<{ id: string; name: string }>('saveJobTitle', { name: unique('Band Engineer') })
+    const made = await hire({ firstName: 'Bea', lastName: unique('Band'), startDate: day(-100), jobTitle: job.name })
+    await hr.action('changeJob', { employment: made.id, validFrom: day(-50), job: job.id, key: `band:${made.id}` })
+    await hr.action('setPay', { employment: made.id, validFrom: day(-100), amount: eur('5000'), interval: 'month', paymentsPerYear: 12 })
+    await settle()
+    // Compensation names HR Core's job by its contract ref; its last part is the record the employment holds.
+    const holder = await fakeHolder('pay-range@1', { records: [{ job: `job@1:${crypto.randomUUID()}:${job.id}`, min: eur('50000'), max: eur('70000'), validFrom: day(-365) }] })
+    const pay = (await payOf(made.employee)).employments[0]!
+    expect(pay.band).toEqual({ min: eur('50000'), max: eur('70000') })
+    expect(pay.current?.yearly).toEqual(eur('60000.00'))
+    await holder.remove()
+    expect((await payOf(made.employee)).employments[0]!.band ?? null).toBeNull()
   })
 })

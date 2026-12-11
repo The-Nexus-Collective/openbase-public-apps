@@ -325,7 +325,10 @@ Base pay is a dated entry per employment (`payEntries`, shared as
 `compensation@1`): a monthly salary with 12 to 15 salaries a year, a yearly
 salary or an hourly wage, gross, with a reason. A year of it is a monthly
 salary times its salaries, a yearly one as it is, or an hourly wage times the
-weekly hours of that day times 52. Pay components (`payComponents`, shared as
+weekly hours of that day times 52. When HR Compensation shares salary bands
+(`pay-range@1`, which HR Core asks for and does without), HR changing base pay
+sees the band of the person's job and place (location, else legal entity, else
+everywhere) and where the new pay sits in it at full time. Pay components (`payComponents`, shared as
 `pay-component@1`) are allowances, benefits in kind and a company car paid
 monthly, quarterly, half-yearly or yearly, or a bonus, commission or special
 payment paid once. A target bonus is the bonus agreed for full target

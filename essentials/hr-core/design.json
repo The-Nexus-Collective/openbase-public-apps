@@ -6160,7 +6160,7 @@
     },
     {
       "id": "R87",
-      "text": "Base pay is dated per employment: a monthly salary (12 to 15 salaries a year), a yearly salary or an hourly wage, gross, from its day until the next entry. The first entry is the hire. An entry on the same day today or before corrects it; a second one ahead is refused; only entries that have not started are cancelled. A year of base pay is a monthly salary times its salaries a year, a yearly salary as it is, or an hourly wage times the weekly hours of that day times 52; a change in percent is shown only against an entry with the same interval and currency.",
+      "text": "Base pay is dated per employment: a monthly salary (12 to 15 salaries a year), a yearly salary or an hourly wage, gross, from its day until the next entry. The first entry is the hire. An entry on the same day today or before corrects it; a second one ahead is refused; only entries that have not started are cancelled. A year of base pay is a monthly salary times its salaries a year, a yearly salary as it is, or an hourly wage times the weekly hours of that day times 52; a change in percent is shown only against an entry with the same interval and currency. HR who change it see the band Compensation shares for the job and place (pay-range@1, when installed) and where the new pay sits in it at full time.",
       "enforcedBy": [
         "setPay",
         "removePay",
@@ -9590,6 +9590,17 @@
         "importRun",
         "importStatus"
       ]
+    },
+    {
+      "id": "S308",
+      "rule": "R87",
+      "covers": [
+        "personPay"
+      ],
+      "expect": "allowed",
+      "given": "Bea's job has a band of 50,000 to 70,000 EUR in Compensation, and bands for a location, a legal entity and everywhere",
+      "when": "HR opens her pay, and again once Compensation no longer shares bands",
+      "then": "the band of the location wins over the legal entity's over everywhere's, the latest started; HR gets her band and her pay of 60,000 a year; without Compensation there is no band"
     }
   ],
   "answers": {},
