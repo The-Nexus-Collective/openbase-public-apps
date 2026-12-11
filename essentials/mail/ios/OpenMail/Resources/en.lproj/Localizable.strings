@@ -129,7 +129,6 @@
 "Subject" = "Subject";
 "Table reservation" = "Table reservation";
 "The mail of all your workspaces in one place." = "The mail of all your workspaces in one place.";
-"The signature is added below every new mail you write. Flights, trains, hotels, rental cars, tables and tickets from confirmations show as a card above the mail." = "The signature is added below every new mail you write. Flights, trains, hotels, rental cars, tables and tickets from confirmations show as a card above the mail.";
 "This event was cancelled." = "This event was cancelled.";
 "This mail is larger than 10 MB, too large to show its original here." = "This mail is larger than 10 MB, too large to show its original here.";
 "Ticket" = "Ticket";
@@ -152,3 +151,8 @@
 "Remove %@" = "Remove %@";
 "Search" = "Search";
 "Text" = "Text";
+"Recognise bookings with AI?" = "Recognise bookings with AI?";
+"Mail can find flights, trains, hotels and other bookings in your mail and put them in your calendar. For this, the subject, sender and text of each mail you open are sent to Anthropic’s Claude AI through OpenRouter. You can change this in Settings at any time." = "Mail can find flights, trains, hotels and other bookings in your mail and put them in your calendar. For this, the subject, sender and text of each mail you open are sent to Anthropic’s Claude AI through OpenRouter. You can change this in Settings at any time.";
+"Turn on" = "Turn on";
+"Not now" = "Not now";
+"The signature is added below every new mail you write. Flights, trains, hotels, rental cars, tables and tickets from confirmations show as a card above the mail. With “Recognise bookings with AI” on, the subject, sender and text of other mail you open are sent to Anthropic’s Claude AI through OpenRouter." = "The signature is added below every new mail you write. Flights, trains, hotels, rental cars, tables and tickets from confirmations show as a card above the mail. With “Recognise bookings with AI” on, the subject, sender and text of other mail you open are sent to Anthropic’s Claude AI through OpenRouter.";

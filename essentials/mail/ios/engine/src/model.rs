@@ -240,8 +240,9 @@ pub struct Prefs {
     pub density: Option<String>,
     #[serde(default)]
     pub reading_pane: Option<String>,
+    /// Whether AI may read the mail the person opens for bookings; None until they answered.
     #[serde(default)]
-    pub detect_bookings: Option<bool>,
+    pub ai_bookings: Option<bool>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
@@ -309,4 +310,7 @@ pub struct Bookings {
     pub calendar: Option<String>,
     #[serde(default)]
     pub hidden: bool,
+    /// The person has not yet said whether AI may read their mail.
+    #[serde(default)]
+    pub ask: bool,
 }

@@ -129,7 +129,6 @@
 "Subject" = "Betreff";
 "Table reservation" = "Tischreservierung";
 "The mail of all your workspaces in one place." = "Die E-Mails all deiner Workspaces an einem Ort.";
-"The signature is added below every new mail you write. Flights, trains, hotels, rental cars, tables and tickets from confirmations show as a card above the mail." = "Die Signatur steht unter jeder neuen Mail, die du schreibst. Flüge, Züge, Hotels, Mietwagen, Tische und Tickets aus Bestätigungen erscheinen als Karte über der Mail.";
 "This event was cancelled." = "Dieser Termin wurde abgesagt.";
 "This mail is larger than 10 MB, too large to show its original here." = "Diese Mail ist größer als 10 MB und zu groß, um sie hier im Original zu zeigen.";
 "Ticket" = "Ticket";
@@ -152,3 +151,8 @@
 "Remove %@" = "%@ entfernen";
 "Search" = "Suchen";
 "Text" = "Text";
+"Recognise bookings with AI?" = "Buchungen mit KI erkennen?";
+"Mail can find flights, trains, hotels and other bookings in your mail and put them in your calendar. For this, the subject, sender and text of each mail you open are sent to Anthropic’s Claude AI through OpenRouter. You can change this in Settings at any time." = "Mail kann Flüge, Züge, Hotels und andere Buchungen in deinen Mails finden und in deinen Kalender eintragen. Dafür gehen Betreff, Absender und Text jeder Mail, die du öffnest, über OpenRouter an die KI Claude von Anthropic. Du kannst das jederzeit in den Einstellungen ändern.";
+"Turn on" = "Einschalten";
+"Not now" = "Nicht jetzt";
+"The signature is added below every new mail you write. Flights, trains, hotels, rental cars, tables and tickets from confirmations show as a card above the mail. With “Recognise bookings with AI” on, the subject, sender and text of other mail you open are sent to Anthropic’s Claude AI through OpenRouter." = "Die Signatur steht unter jeder neuen Mail, die du schreibst. Flüge, Züge, Hotels, Mietwagen, Tische und Tickets aus Bestätigungen erscheinen als Karte über der Mail. Ist „Buchungen mit KI erkennen“ an, gehen Betreff, Absender und Text anderer Mails, die du öffnest, über OpenRouter an die KI Claude von Anthropic.";

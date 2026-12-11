@@ -218,11 +218,11 @@ fn settings_change_on_the_phone_and_the_signature_goes_below_new_mail() {
     until("the inboxes", || engine.list().items.len() == 8);
     until("the settings", || engine.settings().workspaces.len() == 2);
     assert_eq!(engine.settings().undo_seconds, 5);
-    engine.set_workspace_settings("acme".into(), "Anna Berg\nAcme".into(), false);
+    engine.set_workspace_settings("acme".into(), "Anna Berg\nAcme".into());
     engine.set_preferences(10, Density::Compact, ReadingPane::List);
     until("changed", || engine.settings().undo_seconds == 10 && engine.settings().density == Density::Compact);
     let acme = engine.settings().workspaces.into_iter().find(|w| w.workspace == "acme").unwrap();
-    assert!(!acme.detect_bookings);
+    assert!(!acme.ai_bookings, "AI reads no mail before the person said yes");
     let draft = engine.compose(ComposeMode::New).unwrap();
     assert_eq!(draft.body, "\n\n-- \nAnna Berg\nAcme");
 }
@@ -232,8 +232,13 @@ fn bookings_of_a_mail_go_into_the_calendar_and_can_be_hidden() {
     let engine = demo();
     until("the inboxes", || engine.list().items.len() == 8);
     let trip = engine.list().items.into_iter().find(|r| r.subject.starts_with("Your trip")).unwrap();
+    let workspace = trip.reference.workspace.clone();
     engine.open(trip.reference);
+    until("the question", || engine.message().is_some_and(|m| m.ask_ai_bookings));
+    assert!(engine.message().unwrap().bookings.is_none(), "nothing is recognised before the person said yes");
+    engine.set_ai_bookings(workspace.clone(), true);
     until("the bookings", || engine.message().is_some_and(|m| m.bookings.is_some()));
+    assert!(engine.settings().workspaces.iter().any(|w| w.workspace == workspace && w.ai_bookings));
     let b = engine.message().unwrap().bookings.unwrap();
     assert_eq!(b.groups.iter().map(|g| g.legs.len()).collect::<Vec<_>>(), [2, 1], "outbound with a change, then the return");
     assert_eq!(b.groups[0].title, "Hamburg – Lisbon");
@@ -243,6 +248,24 @@ fn bookings_of_a_mail_go_into_the_calendar_and_can_be_hidden() {
     until("in the calendar", || engine.message().and_then(|m| m.bookings).is_some_and(|b| b.groups[0].legs.iter().all(|l| l.in_calendar)));
     engine.hide_bookings(true);
     until("hidden", || engine.message().and_then(|m| m.bookings).is_some_and(|b| b.hidden));
+}
+
+#[test]
+fn after_a_no_nobody_asks_again_and_nothing_is_recognised() {
+    let engine = demo();
+    until("the inboxes", || engine.list().items.len() == 8);
+    let trip = engine.list().items.into_iter().find(|r| r.subject.starts_with("Your trip")).unwrap();
+    let workspace = trip.reference.workspace.clone();
+    engine.open(trip.reference.clone());
+    until("the question", || engine.message().is_some_and(|m| m.ask_ai_bookings));
+    engine.set_ai_bookings(workspace.clone(), false);
+    until("saved", || engine.settings().workspaces.iter().any(|w| w.workspace == workspace) && !engine.message().unwrap().ask_ai_bookings);
+    engine.close_message();
+    engine.open(trip.reference);
+    until("the mail", || engine.message().is_some_and(|m| !m.loading));
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    let m = engine.message().unwrap();
+    assert!(!m.ask_ai_bookings && m.bookings.is_none());
 }
 
 #[test]

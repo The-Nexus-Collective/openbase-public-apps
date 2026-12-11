@@ -11,8 +11,9 @@ export const settings = defineCollection({
     undoSeconds: f.number({ min: 0, max: 30, integer: true, label: 'Seconds to undo a send' }),
     density: f.enum(['comfortable', 'compact'] as const, { label: 'List density' }),
     readingPane: f.enum(['split', 'list'] as const, { label: 'Reading layout' }),
-    detectBookings: f.boolean({ label: 'Recognise bookings in mail with AI' }),
+    aiBookings: f.boolean({ label: 'Lets AI read the mail they open for bookings; empty until they answered' }),
   },
+  removed: ['detectBookings'],
 })
 
 export const bookings = defineCollection({

@@ -117,7 +117,7 @@
     <string name="sign_out">Logg ut</string>
     <string name="sign_out_question">Logge ut av OpenBase.one på denne enheten?</string>
     <string name="signature">Signatur</string>
-    <string name="signature_detail">Signaturen legges til under hver nye e-post du skriver. Fly, tog, hoteller, leiebiler, bord og billetter fra bekreftelser vises som et kort over e-posten.</string>
+    <string name="signature_detail">Signaturen legges til under hver nye e-post du skriver. Fly, tog, hoteller, leiebiler, bord og billetter fra bekreftelser vises som et kort over e-posten. Når «Gjenkjenn bestillinger med KI» er på, sendes emnet, avsenderen og teksten i annen e-post du åpner, via OpenRouter til KI-en Claude fra Anthropic.</string>
     <string name="signing_in">Logger inn …</string>
     <string name="split_view">Delt visning</string>
     <string name="subject">Emne</string>
@@ -167,4 +167,8 @@
         <item quantity="other">%1$d stopp</item>
     </plurals>
     <string name="attachment_import_failed">Noen filer kunne ikke legges ved. En melding kan ha opptil 25 MB med vedlegg.</string>
+    <string name="ai_bookings_question">Gjenkjenne bestillinger med KI?</string>
+    <string name="ai_bookings_detail">Mail kan finne fly, tog, hotell og andre bestillinger i e-posten din og legge dem i kalenderen. Da sendes emnet, avsenderen og teksten i hver e-post du åpner, via OpenRouter til KI-en Claude fra Anthropic. Du kan endre dette i Innstillinger når som helst.</string>
+    <string name="turn_on">Slå på</string>
+    <string name="not_now">Ikke nå</string>
 </resources>

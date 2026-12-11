@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useAction, useReadAction } from '@openbase/app-sdk/react'
 import { Badge, Button, Card, Disclosure, Divider, Grid, Heading, Icon, Link, List, ListItem, Menu, Stack, Text, notify, type MenuEntry } from '@openbase/app-sdk/ui'
 import appDef from '../../openbase.app'
+import { useSettings } from '../mail'
 import type { BookingItem, BookingKind, Bookings } from '../../shared/mail'
 import type { T } from '../i18n'
 
@@ -249,12 +250,49 @@ function Header({ legs, i18n }: { legs: BookingItem[]; i18n: T }) {
   )
 }
 
+/** Asks once whether AI may read the mail the person opens; either answer is kept in their settings. */
+function AskAi({ i18n, answered }: { i18n: T; answered: () => Promise<void> }) {
+  const { t } = i18n
+  const { save } = useSettings()
+  const [busy, setBusy] = useState(false)
+
+  async function answer(aiBookings: boolean) {
+    setBusy(true)
+    try {
+      await save({ aiBookings })
+      await answered()
+    } catch (err) {
+      void notify({ message: `${t('error')}: ${err instanceof Error ? err.message : String(err)}`, tone: 'danger' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Card padding="md">
+      <Stack gap="sm">
+        <Heading level={3}>{t('aiAskTitle')}</Heading>
+        <Text size="sm">{t('aiAskText')}</Text>
+        <Stack direction="horizontal" gap="sm">
+          <Button variant="primary" size="sm" disabled={busy} onPress={() => void answer(true)}>
+            {t('aiAllow')}
+          </Button>
+          <Button variant="secondary" size="sm" disabled={busy} onPress={() => void answer(false)}>
+            {t('aiNotNow')}
+          </Button>
+        </Stack>
+      </Stack>
+    </Card>
+  )
+}
+
 export function BookingCard({ target, i18n }: { target: Target; i18n: T }) {
   const { t } = i18n
-  const r = useReadAction<Bookings>(appDef, 'bookings', { mailbox: target.mailbox, uid: target.uid }, { collections: ['bookings'] })
+  const r = useReadAction<Bookings>(appDef, 'bookings', { mailbox: target.mailbox, uid: target.uid }, { collections: ['bookings', 'settings'] })
   const hide = useAction(appDef, 'hideBookings')
   const actions = useCalendarActions(target, i18n, r.refresh)
   const data = r.data
+  if (data?.ask) return <AskAi i18n={i18n} answered={r.refresh} />
   if (!data || !data.items.length) return null
 
   async function setHidden(hidden: boolean) {

@@ -689,14 +689,20 @@ function eventUid(key: string): string {
   return `booking-${key}@mail.openbase`
 }
 
-async function detect(ctx: Ctx, raw: RawMessage, role: string): Promise<{ source: 'markup' | 'ai' | 'none'; items: Draft[] } | null> {
+type Found = { source: 'markup' | 'ai' | 'none'; items: Draft[] }
+
+/**
+ * Markup is read without asking. The AI reads a mail only after the person said yes (`aiBookings`);
+ * before they answered it is `ask`, after a no `off`. Neither is kept, so a later yes reads the mail.
+ */
+async function detect(ctx: Ctx, raw: RawMessage, role: string): Promise<Found | 'ask' | 'off' | null> {
   const markup = fromMarkup(raw.html)
   if (Array.isArray(markup)) return { source: 'markup', items: markup }
   if (role === 'junk' || role === 'trash' || role === 'drafts') return { source: 'none', items: [] }
-  const prefs = (await ctx.db.collection('settings').list({ limit: 1 }))[0]
-  if (prefs?.detectBookings === false) return { source: 'none', items: [] }
   const body = (raw.text?.trim() || (raw.html ? htmlToText(raw.html) : '')).slice(0, 14_000)
   if (body.length < 40) return { source: 'none', items: [] }
+  const prefs = (await ctx.db.collection('settings').list({ limit: 1 }))[0]
+  if (prefs?.aiBookings !== true) return prefs?.aiBookings === false ? 'off' : 'ask'
   const links = linksOf(raw.html)
   const prompt = [
     `Subject: ${raw.subject}`,
@@ -715,14 +721,15 @@ async function detect(ctx: Ctx, raw: RawMessage, role: string): Promise<{ source
   }
 }
 
-async function bookingsOf(ctx: Ctx, mailbox: string, uid: number, run: boolean): Promise<{ raw: RawMessage; record: { id: string; hidden: boolean; source: 'markup' | 'ai' | 'none'; items: Draft[] } | null }> {
+async function bookingsOf(ctx: Ctx, mailbox: string, uid: number, run: boolean): Promise<{ raw: RawMessage; record: { id: string; hidden: boolean; source: 'markup' | 'ai' | 'none'; items: Draft[] } | null; ask?: boolean }> {
   const [raw, { folder }] = await Promise.all([ctx.mailboxes.read(mailbox, uid), accountOf(ctx, mailbox)])
   const message = messageKey(raw)
   const kept = (await ctx.db.collection('bookings').list({ where: { message }, limit: 1 }))[0]
   if (kept) return { raw, record: { id: kept.id, hidden: Boolean(kept.hidden), source: kept.source as 'markup' | 'ai' | 'none', items: (kept.items as Draft[] | null) ?? [] } }
   if (!run) return { raw, record: null }
   const found = await detect(ctx, raw, folder.role)
-  if (!found) return { raw, record: null }
+  if (found === 'ask') return { raw, record: null, ask: true }
+  if (!found || found === 'off') return { raw, record: null }
   try {
     const row = await ctx.db.collection('bookings').insert({ person: ctx.user.id, message, source: found.source, items: found.items, hidden: false })
     return { raw, record: { id: row.id, hidden: false, ...found } }
@@ -735,13 +742,13 @@ async function bookingsOf(ctx: Ctx, mailbox: string, uid: number, run: boolean):
 const bookings = defineAction(
   app,
   {
-    description: 'The trips, stays and reservations a mail confirms (flights, trains, hotels, rental cars, tables, tickets), read from its markup or once with AI, and whether each is in the person’s calendar',
+    description: 'The trips, stays and reservations a mail confirms (flights, trains, hotels, rental cars, tables, tickets), read from its markup or once with AI after the person allowed it (`ask` while they have not answered), and whether each is in the person’s calendar',
     effect: 'read',
     input: bookingTarget,
   },
   async (input, ctx): Promise<Bookings> => {
-    const { record } = await bookingsOf(ctx, input.mailbox, input.uid, true)
-    if (!record || !record.items.length) return { items: [], source: record?.source ?? 'none', calendar: null, hidden: record?.hidden ?? false }
+    const { record, ask = false } = await bookingsOf(ctx, input.mailbox, input.uid, true)
+    if (!record || !record.items.length) return { items: [], source: record?.source ?? 'none', calendar: null, hidden: record?.hidden ?? false, ask }
     const calendar = await ownCalendar(ctx)
     const items: BookingItem[] = await Promise.all(
       record.items.map(async (d) => {
@@ -750,7 +757,7 @@ const bookings = defineAction(
         return { ...d, key, inCalendar }
       }),
     )
-    return { items, source: record.source, calendar, hidden: record.hidden }
+    return { items, source: record.source, calendar, hidden: record.hidden, ask: false }
   },
 )
 

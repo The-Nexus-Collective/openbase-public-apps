@@ -117,7 +117,7 @@
     <string name="sign_out">Wyloguj się</string>
     <string name="sign_out_question">Wylogować się z OpenBase.one na tym urządzeniu?</string>
     <string name="signature">Podpis</string>
-    <string name="signature_detail">Podpis jest dodawany pod każdą nową wiadomością. Loty, pociągi, hotele, wynajem aut, stoliki i bilety z potwierdzeń pojawiają się jako karta nad wiadomością.</string>
+    <string name="signature_detail">Podpis jest dodawany pod każdą nową wiadomością. Loty, pociągi, hotele, wynajem aut, stoliki i bilety z potwierdzeń pojawiają się jako karta nad wiadomością. Gdy „Rozpoznawaj rezerwacje za pomocą AI” jest włączone, temat, nadawca i treść innych otwieranych wiadomości są wysyłane przez OpenRouter do AI Claude firmy Anthropic.</string>
     <string name="signing_in">Logowanie …</string>
     <string name="split_view">Widok podzielony</string>
     <string name="subject">Temat</string>
@@ -179,4 +179,8 @@
         <item quantity="other">%1$d przesiadki</item>
     </plurals>
     <string name="attachment_import_failed">Nie udało się dodać niektórych plików. Łączny rozmiar załączników w wiadomości nie może przekraczać 25 MB.</string>
+    <string name="ai_bookings_question">Rozpoznawać rezerwacje za pomocą AI?</string>
+    <string name="ai_bookings_detail">Mail może znajdować w Twojej poczcie loty, pociągi, hotele i inne rezerwacje i dodawać je do kalendarza. W tym celu temat, nadawca i treść każdej otwieranej wiadomości są wysyłane przez OpenRouter do AI Claude firmy Anthropic. Możesz to zmienić w dowolnej chwili w Ustawieniach.</string>
+    <string name="turn_on">Włącz</string>
+    <string name="not_now">Nie teraz</string>
 </resources>

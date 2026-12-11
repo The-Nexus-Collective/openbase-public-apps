@@ -70,8 +70,8 @@ struct WorkspaceSettings: View {
                     .frame(minHeight: 80)
                     .accessibilityLabel(L("Signature"))
             }
-            Toggle(L("Recognise bookings with AI"), isOn: Binding(get: { workspace.detectBookings }, set: { on in
-                model.engine.setWorkspaceSettings(workspace: workspace.workspace, signature: signature, detectBookings: on)
+            Toggle(L("Recognise bookings with AI"), isOn: Binding(get: { workspace.aiBookings }, set: { on in
+                model.engine.setAiBookings(workspace: workspace.workspace, allowed: on)
             }))
             ForEach(accounts, id: \.id) { account in
                 LabeledContent {
@@ -86,7 +86,7 @@ struct WorkspaceSettings: View {
         } header: {
             Text(workspace.name)
         } footer: {
-            Text(L("The signature is added below every new mail you write. Flights, trains, hotels, rental cars, tables and tickets from confirmations show as a card above the mail."))
+            Text(L("The signature is added below every new mail you write. Flights, trains, hotels, rental cars, tables and tickets from confirmations show as a card above the mail. With “Recognise bookings with AI” on, the subject, sender and text of other mail you open are sent to Anthropic’s Claude AI through OpenRouter."))
         }
         .onAppear {
             signature = workspace.signature
@@ -103,7 +103,7 @@ struct WorkspaceSettings: View {
                 try? await Task.sleep(for: .seconds(1))
                 guard !Task.isCancelled else { return }
                 saving = nil
-                model.engine.setWorkspaceSettings(workspace: workspace.workspace, signature: text, detectBookings: workspace.detectBookings)
+                model.engine.setWorkspaceSettings(workspace: workspace.workspace, signature: text)
             }
         }
         .onDisappear {
@@ -111,7 +111,7 @@ struct WorkspaceSettings: View {
             pending.cancel()
             saving = nil
             if signature != workspace.signature {
-                model.engine.setWorkspaceSettings(workspace: workspace.workspace, signature: signature, detectBookings: workspace.detectBookings)
+                model.engine.setWorkspaceSettings(workspace: workspace.workspace, signature: signature)
             }
         }
     }

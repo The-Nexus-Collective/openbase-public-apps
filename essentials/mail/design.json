@@ -39,11 +39,14 @@
           ],
           "label": "Reading layout"
         },
-        "detectBookings": {
+        "aiBookings": {
           "type": "boolean",
-          "label": "Recognise bookings in mail with AI"
+          "label": "Lets AI read the mail they open for bookings; empty until they answered"
         }
       },
+      "removed": [
+        "detectBookings"
+      ],
       "access": {
         "owner": "person",
         "read": [
@@ -226,7 +229,7 @@
     },
     "bookings": {
       "effect": "read",
-      "description": "The trips, stays and reservations a mail confirms, read from its markup or once with AI, and whether each is in the person’s calendar"
+      "description": "The trips, stays and reservations a mail confirms, read from its markup or once with AI after the person allowed it (ask while they have not answered), and whether each is in the person’s calendar"
     },
     "addBooking": {
       "effect": "write",
@@ -290,7 +293,7 @@
     },
     {
       "id": "R7",
-      "text": "Bookings are recognised only in mail the person can read, kept as their own, and reach only their own calendar; the AI reads a mail at most once and not at all when the person turned it off.",
+      "text": "Bookings are recognised only in mail the person can read, kept as their own, and reach only their own calendar; the AI reads a mail at most once and not at all until the person said yes to it.",
       "enforcedBy": [
         "bookings",
         "addBooking",

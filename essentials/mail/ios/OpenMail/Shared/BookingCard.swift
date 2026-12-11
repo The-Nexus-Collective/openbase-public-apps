@@ -362,3 +362,29 @@ private func nights(_ item: BookingLegView) -> String? {
     guard n > 0 else { return nil }
     return n == 1 ? L("1 night") : L("%@ nights", "\(n)")
 }
+
+/// Asks once whether AI may read the mail the person opens in this workspace for bookings; either
+/// answer is kept in their settings, where they change it later.
+struct AskAiBookings: View {
+    @Environment(AppModel.self) private var model
+    let workspace: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(L("Recognise bookings with AI?")).font(.headline)
+            Text(L("Mail can find flights, trains, hotels and other bookings in your mail and put them in your calendar. For this, the subject, sender and text of each mail you open are sent to Anthropic’s Claude AI through OpenRouter. You can change this in Settings at any time."))
+                .font(.subheadline)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 10) {
+                Button(L("Turn on")) { model.engine.setAiBookings(workspace: workspace, allowed: true) }
+                    .buttonStyle(.borderedProminent)
+                Button(L("Not now")) { model.engine.setAiBookings(workspace: workspace, allowed: false) }
+                    .buttonStyle(.bordered)
+                    .tint(.primary)
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Platform.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+}

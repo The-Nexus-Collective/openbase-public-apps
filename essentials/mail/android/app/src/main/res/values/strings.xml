@@ -117,7 +117,7 @@
     <string name="sign_out">Sign out</string>
     <string name="sign_out_question">Sign out of OpenBase.one on this device?</string>
     <string name="signature">Signature</string>
-    <string name="signature_detail">The signature is added below every new mail you write. Flights, trains, hotels, rental cars, tables and tickets from confirmations show as a card above the mail.</string>
+    <string name="signature_detail">The signature is added below every new mail you write. Flights, trains, hotels, rental cars, tables and tickets from confirmations show as a card above the mail. With “Recognise bookings with AI” on, the subject, sender and text of other mail you open are sent to Anthropic’s Claude AI through OpenRouter.</string>
     <string name="signing_in">Signing in …</string>
     <string name="split_view">Split view</string>
     <string name="subject">Subject</string>
@@ -167,4 +167,8 @@
         <item quantity="other">%1$d stops</item>
     </plurals>
     <string name="attachment_import_failed">Some files couldn’t be attached. A message can hold up to 25 MB of attachments.</string>
+    <string name="ai_bookings_question">Recognise bookings with AI?</string>
+    <string name="ai_bookings_detail">Mail can find flights, trains, hotels and other bookings in your mail and put them in your calendar. For this, the subject, sender and text of each mail you open are sent to Anthropic’s Claude AI through OpenRouter. You can change this in Settings at any time.</string>
+    <string name="turn_on">Turn on</string>
+    <string name="not_now">Not now</string>
 </resources>

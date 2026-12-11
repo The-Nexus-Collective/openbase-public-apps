@@ -84,7 +84,8 @@ pub enum Command {
     RemoveBookings(Vec<String>),
     HideBookings(bool),
     Preferences(u32, Density, ReadingPane),
-    WorkspaceSettings(String, String, bool),
+    WorkspaceSettings(String, String),
+    AiBookings(String, bool),
     Browse(Option<String>),
     CloseDrive,
     SaveToDrive(DriveItem, Option<String>),
@@ -174,6 +175,8 @@ struct Space {
     /// A change of the settings is on its way; what changes meanwhile follows it.
     saving: bool,
     pending: Option<Value>,
+    /// The open mail's bookings are read again once the settings are saved: the person answered whether AI may read it.
+    reread_bookings: bool,
 }
 
 impl Space {
@@ -425,6 +428,7 @@ impl Core {
                         person: None,
                         saving: false,
                         pending: None,
+                        reread_bookings: false,
                     });
                 }
             }
@@ -579,9 +583,8 @@ impl Core {
             Command::RemoveBookings(keys) => self.change_bookings(keys, false),
             Command::HideBookings(hidden) => self.hide_bookings(hidden),
             Command::Preferences(undo, density, pane) => self.set_preferences(undo, density, pane),
-            Command::WorkspaceSettings(workspace, signature, detect) => {
-                self.save_prefs(&workspace, json!({ "signature": signature, "detectBookings": detect }));
-            }
+            Command::WorkspaceSettings(workspace, signature) => self.save_prefs(&workspace, json!({ "signature": signature })),
+            Command::AiBookings(workspace, allowed) => self.set_ai_bookings(&workspace, allowed),
             Command::Browse(folder) => self.browse(folder),
             Command::CloseDrive => {
                 self.drive = None;
@@ -1920,8 +1923,10 @@ impl Core {
                         "undoSeconds": full.undo_seconds.unwrap_or(UNDO_SECONDS),
                         "density": full.density.unwrap_or_else(|| "comfortable".into()),
                         "readingPane": full.reading_pane.unwrap_or_else(|| "split".into()),
-                        "detectBookings": full.detect_bookings.unwrap_or(true),
                     });
+                    if let (Value::Object(r), Some(allowed)) = (&mut record, full.ai_bookings) {
+                        r.insert("aiBookings".into(), Value::Bool(allowed));
+                    }
                     if let (Value::Object(r), Value::Object(p)) = (&mut record, patch) {
                         r.extend(p);
                     }
@@ -1930,6 +1935,28 @@ impl Core {
             };
             Done::SettingsSaved { tenant, result }
         });
+    }
+
+    /// Keeps the answer; the card asking goes at once, and after a yes the open mail is read again once it is saved.
+    fn set_ai_bookings(&mut self, tenant: &str, allowed: bool) {
+        if let Some(b) = self.open.as_mut().filter(|o| o.reference.workspace == tenant).and_then(|o| o.bookings.as_mut()) {
+            b.ask = false;
+        }
+        if let Some(space) = self.spaces.iter_mut().find(|s| s.id == tenant) {
+            space.reread_bookings |= allowed;
+        }
+        self.dirty |= MESSAGE;
+        self.save_prefs(tenant, json!({ "aiBookings": allowed }));
+    }
+
+    fn reread_bookings(&mut self, tenant: &str) {
+        let Some(open) = &mut self.open else { return };
+        if open.reference.workspace != tenant || open.message.as_ref().is_some_and(|m| m.invitation.is_some()) {
+            return;
+        }
+        open.bookings = None;
+        let reference = open.reference.clone();
+        self.load_bookings(reference, None, Vec::new());
     }
 
     fn settings_saved(&mut self, tenant: &str, result: Result<Value, ApiError>) {
@@ -1947,10 +1974,13 @@ impl Core {
                 }
                 if space.pending.is_some() {
                     self.run_prefs(tenant);
+                } else if std::mem::take(&mut space.reread_bookings) {
+                    self.reread_bookings(tenant);
                 }
             }
             Err(e) => {
                 space.pending = None;
+                space.reread_bookings = false;
                 self.say(lang::error(&e));
                 self.load_settings(tenant);
             }
@@ -1970,7 +2000,7 @@ impl Core {
                     workspace: s.id.clone(),
                     name: s.name.clone(),
                     signature: s.prefs.as_ref().and_then(|p| p.signature.clone()).unwrap_or_default(),
-                    detect_bookings: s.prefs.as_ref().and_then(|p| p.detect_bookings).unwrap_or(true),
+                    ai_bookings: s.prefs.as_ref().and_then(|p| p.ai_bookings) == Some(true),
                 })
                 .collect(),
         }
@@ -2295,6 +2325,7 @@ impl Core {
                 })
                 .collect(),
             bookings: open.bookings.as_ref().filter(|b| !b.items.is_empty()).map(|b| bookings_view(b, open.bookings_busy)),
+            ask_ai_bookings: open.bookings.as_ref().is_some_and(|b| b.ask),
             link: Some(format!("{}/apps/{}/m/{}/{}", self.web_origin(), backend::SLUG, backend::enc(&r.mailbox), r.uid)),
             flagged: m.summary.flagged,
             seen: m.summary.seen,
@@ -2428,8 +2459,8 @@ fn apply_prefs(prefs: &mut Prefs, patch: &Value) {
     if let Some(v) = text("readingPane") {
         prefs.reading_pane = Some(v);
     }
-    if let Some(v) = patch.get("detectBookings").and_then(Value::as_bool) {
-        prefs.detect_bookings = Some(v);
+    if let Some(v) = patch.get("aiBookings").and_then(Value::as_bool) {
+        prefs.ai_bookings = Some(v);
     }
 }
 

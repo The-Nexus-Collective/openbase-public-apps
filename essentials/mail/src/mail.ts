@@ -149,9 +149,10 @@ export function applyPatches(items: Summary[]): Summary[] {
 
 /* ---------- Reading ---------- */
 
-export type Settings = { signature: string; undoSeconds: number; density: 'comfortable' | 'compact'; readingPane: 'split' | 'list'; detectBookings: boolean }
+/** `aiBookings`: whether AI may read the mail the person opens for bookings; null until they answered. */
+export type Settings = { signature: string; undoSeconds: number; density: 'comfortable' | 'compact'; readingPane: 'split' | 'list'; aiBookings: boolean | null }
 
-export const DEFAULT_SETTINGS: Settings = { signature: '', undoSeconds: 5, density: 'comfortable', readingPane: 'split', detectBookings: true }
+export const DEFAULT_SETTINGS: Settings = { signature: '', undoSeconds: 5, density: 'comfortable', readingPane: 'split', aiBookings: null }
 
 export function useSettings() {
   const { user } = useMe(app)
@@ -162,11 +163,14 @@ export function useSettings() {
     undoSeconds: record?.undoSeconds ?? DEFAULT_SETTINGS.undoSeconds,
     density: record?.density ?? DEFAULT_SETTINGS.density,
     readingPane: record?.readingPane ?? DEFAULT_SETTINGS.readingPane,
-    detectBookings: record?.detectBookings ?? DEFAULT_SETTINGS.detectBookings,
+    aiBookings: record?.aiBookings ?? DEFAULT_SETTINGS.aiBookings,
   }
   async function save(patch: Partial<Settings>) {
     if (record) await c.update(record.id, patch)
-    else if (user) await c.insert({ person: user.id, ...settings, ...patch })
+    else if (user) {
+      const { aiBookings, ...rest } = { ...settings, ...patch }
+      await c.insert({ person: user.id, ...rest, ...(aiBookings === null ? {} : { aiBookings }) })
+    }
   }
   return { settings, save, loading: c.loading, userId: user?.id ?? null }
 }

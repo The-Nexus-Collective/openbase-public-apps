@@ -239,7 +239,7 @@ export function SettingsPage() {
         />
       </Section>
       <Section title={t('bookingsSetting')} description={t('bookingsSettingHint')}>
-        <Switch label={t('bookingsSwitch')} checked={settings.detectBookings} onChange={(on) => void apply({ detectBookings: on })} />
+        <Switch label={t('bookingsSwitch')} checked={settings.aiBookings === true} onChange={(on) => void apply({ aiBookings: on })} />
       </Section>
       <Section title={t('accounts')} description={t('accountsHint')}>
         <Stack gap="xs">

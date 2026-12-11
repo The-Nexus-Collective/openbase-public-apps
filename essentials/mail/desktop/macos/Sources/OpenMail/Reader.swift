@@ -37,6 +37,7 @@ struct Reader: View {
                 ThreadItems(items: Array(message.thread.prefix { !$0.current }), folds: true)
                 if let invitation = message.invitation { InvitationCard(invitation: invitation) }
                 if let bookings = message.bookings { BookingCard(bookings: bookings) }
+                if message.askAiBookings { AskAiBookings(workspace: message.reference.workspace) }
                 Divider()
                 if message.loading && message.text.isEmpty && message.html == nil {
                     ProgressView().frame(maxWidth: .infinity)

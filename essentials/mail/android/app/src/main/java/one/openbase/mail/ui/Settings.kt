@@ -164,7 +164,7 @@ private fun WorkspaceSettings(model: AppModel, workspace: WorkspaceSettingsView,
         known = workspace.signature
     }
     val current by rememberUpdatedState(workspace)
-    val save = { text: String -> model.engine.setWorkspaceSettings(current.workspace, text, current.detectBookings) }
+    val save = { text: String -> model.engine.setWorkspaceSettings(current.workspace, text) }
     LaunchedEffect(signature) {
         if (signature == current.signature) return@LaunchedEffect
         delay(1000)
@@ -192,7 +192,7 @@ private fun WorkspaceSettings(model: AppModel, workspace: WorkspaceSettingsView,
         ListItem(
             headlineContent = { Text(stringResource(R.string.recognise_bookings_with_ai)) },
             trailingContent = {
-                Switch(workspace.detectBookings, { on -> model.engine.setWorkspaceSettings(workspace.workspace, signature, on) })
+                Switch(workspace.aiBookings, { on -> model.engine.setAiBookings(workspace.workspace, on) })
             },
         )
         for (account in accounts) {

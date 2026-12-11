@@ -18,7 +18,7 @@ Mail for every person in the workspace: read, search, sort and answer the mail o
   - Enforced by: files.access, files.writes
 - **R6** Mail is reached only in the mailboxes the person belongs to; a person without a mailbox sees none.
   - Enforced by: overview, messages, message
-- **R7** Bookings are recognised only in mail the person can read, kept as their own, and reach only their own calendar; the AI reads a mail at most once and not at all when the person turned it off.
+- **R7** Bookings are recognised only in mail the person can read, kept as their own, and reach only their own calendar; the AI reads a mail at most once and not at all until the person said yes to it.
   - Enforced by: bookings, addBooking, removeBooking, hideBookings
 
 ## Scenarios

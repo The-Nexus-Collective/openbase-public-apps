@@ -117,7 +117,7 @@
     <string name="sign_out">Abmelden</string>
     <string name="sign_out_question">Auf diesem Gerät von OpenBase.one abmelden?</string>
     <string name="signature">Signatur</string>
-    <string name="signature_detail">Die Signatur steht unter jeder neuen Mail, die du schreibst. Flüge, Züge, Hotels, Mietwagen, Tische und Tickets aus Bestätigungen erscheinen als Karte über der Mail.</string>
+    <string name="signature_detail">Die Signatur steht unter jeder neuen Mail, die du schreibst. Flüge, Züge, Hotels, Mietwagen, Tische und Tickets aus Bestätigungen erscheinen als Karte über der Mail. Ist „Buchungen mit KI erkennen“ an, gehen Betreff, Absender und Text anderer Mails, die du öffnest, über OpenRouter an die KI Claude von Anthropic.</string>
     <string name="signing_in">Anmeldung …</string>
     <string name="split_view">Geteilte Ansicht</string>
     <string name="subject">Betreff</string>
@@ -167,4 +167,8 @@
         <item quantity="other">%1$d Umstiege</item>
     </plurals>
     <string name="attachment_import_failed">Einige Dateien konnten nicht angehängt werden. Eine Nachricht kann bis zu 25 MB an Anhängen enthalten.</string>
+    <string name="ai_bookings_question">Buchungen mit KI erkennen?</string>
+    <string name="ai_bookings_detail">Mail kann Flüge, Züge, Hotels und andere Buchungen in deinen Mails finden und in deinen Kalender eintragen. Dafür gehen Betreff, Absender und Text jeder Mail, die du öffnest, über OpenRouter an die KI Claude von Anthropic. Du kannst das jederzeit in den Einstellungen ändern.</string>
+    <string name="turn_on">Einschalten</string>
+    <string name="not_now">Nicht jetzt</string>
 </resources>

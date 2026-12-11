@@ -247,6 +247,8 @@ pub struct MessageView {
     pub thread: Vec<ThreadItemView>,
     /// Trips, stays and reservations the mail confirms.
     pub bookings: Option<BookingsView>,
+    /// Ask whether AI may read the mail the person opens for bookings: they have not answered yet.
+    pub ask_ai_bookings: bool,
     /// The mail's address in Mail on the web, to share.
     pub link: Option<String>,
     pub flagged: bool,
@@ -459,7 +461,8 @@ pub struct WorkspaceSettingsView {
     pub name: String,
     /// Markdown, below every new mail, answer and forward from this workspace.
     pub signature: String,
-    pub detect_bookings: bool,
+    /// The person allowed AI to read the mail they open for bookings.
+    pub ai_bookings: bool,
 }
 
 /// The person's Mail settings. Undo, density and the reading layout are the same in every

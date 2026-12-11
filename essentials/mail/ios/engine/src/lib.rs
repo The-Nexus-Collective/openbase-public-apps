@@ -337,9 +337,14 @@ impl Engine {
         self.send(Command::Preferences(undo_seconds, density, reading_pane));
     }
 
-    /// The signature and whether bookings are recognised with AI, in one workspace.
-    pub fn set_workspace_settings(&self, workspace: String, signature: String, detect_bookings: bool) {
-        self.send(Command::WorkspaceSettings(workspace, signature, detect_bookings));
+    /// The signature in one workspace.
+    pub fn set_workspace_settings(&self, workspace: String, signature: String) {
+        self.send(Command::WorkspaceSettings(workspace, signature));
+    }
+
+    /// The person's answer whether AI may read the mail they open in one workspace for bookings.
+    pub fn set_ai_bookings(&self, workspace: String, allowed: bool) {
+        self.send(Command::AiBookings(workspace, allowed));
     }
 
     /// Opens a folder of Drive in the open mail's workspace, the person's own files without one.

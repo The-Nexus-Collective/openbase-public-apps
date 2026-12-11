@@ -106,6 +106,7 @@ fun Reader(model: AppModel, back: (() -> Unit)?) {
             Header(model, message)
             message.invitation?.let { InvitationCard(model, it) }
             message.bookings?.let { BookingCard(model, it) }
+            if (message.askAiBookings) AskAiBookings(model, message.reference.workspace)
             HorizontalDivider()
             when {
                 message.loading && message.text.isEmpty() && message.html == null -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }

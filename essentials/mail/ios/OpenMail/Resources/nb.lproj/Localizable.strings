@@ -129,7 +129,6 @@
 "Subject" = "Emne";
 "Table reservation" = "Bordbestilling";
 "The mail of all your workspaces in one place." = "E-posten fra alle arbeidsområdene dine på ett sted.";
-"The signature is added below every new mail you write. Flights, trains, hotels, rental cars, tables and tickets from confirmations show as a card above the mail." = "Signaturen legges til under hver nye e-post du skriver. Fly, tog, hoteller, leiebiler, bord og billetter fra bekreftelser vises som et kort over e-posten.";
 "This event was cancelled." = "Denne hendelsen er avlyst.";
 "This mail is larger than 10 MB, too large to show its original here." = "Denne e-posten er større enn 10 MB, for stor til å vise originalen her.";
 "Ticket" = "Billett";
@@ -152,3 +151,8 @@
 "Remove %@" = "Fjern %@";
 "Search" = "Søk";
 "Text" = "Tekst";
+"Recognise bookings with AI?" = "Gjenkjenne bestillinger med KI?";
+"Mail can find flights, trains, hotels and other bookings in your mail and put them in your calendar. For this, the subject, sender and text of each mail you open are sent to Anthropic’s Claude AI through OpenRouter. You can change this in Settings at any time." = "Mail kan finne fly, tog, hotell og andre bestillinger i e-posten din og legge dem i kalenderen. Da sendes emnet, avsenderen og teksten i hver e-post du åpner, via OpenRouter til KI-en Claude fra Anthropic. Du kan endre dette i Innstillinger når som helst.";
+"Turn on" = "Slå på";
+"Not now" = "Ikke nå";
+"The signature is added below every new mail you write. Flights, trains, hotels, rental cars, tables and tickets from confirmations show as a card above the mail. With “Recognise bookings with AI” on, the subject, sender and text of other mail you open are sent to Anthropic’s Claude AI through OpenRouter." = "Signaturen legges til under hver nye e-post du skriver. Fly, tog, hoteller, leiebiler, bord og billetter fra bekreftelser vises som et kort over e-posten. Når «Gjenkjenn bestillinger med KI» er på, sendes emnet, avsenderen og teksten i annen e-post du åpner, via OpenRouter til KI-en Claude fra Anthropic.";

@@ -129,7 +129,6 @@
 "Subject" = "Temat";
 "Table reservation" = "Rezerwacja stolika";
 "The mail of all your workspaces in one place." = "Poczta ze wszystkich Twoich obszarów roboczych w jednym miejscu.";
-"The signature is added below every new mail you write. Flights, trains, hotels, rental cars, tables and tickets from confirmations show as a card above the mail." = "Podpis jest dodawany pod każdą nową wiadomością. Loty, pociągi, hotele, wynajem aut, stoliki i bilety z potwierdzeń pojawiają się jako karta nad wiadomością.";
 "This event was cancelled." = "To wydarzenie zostało odwołane.";
 "This mail is larger than 10 MB, too large to show its original here." = "Ta wiadomość ma ponad 10 MB i jest za duża, by pokazać tu jej oryginał.";
 "Ticket" = "Bilet";
@@ -152,3 +151,8 @@
 "Remove %@" = "Usuń %@";
 "Search" = "Szukaj";
 "Text" = "Treść";
+"Recognise bookings with AI?" = "Rozpoznawać rezerwacje za pomocą AI?";
+"Mail can find flights, trains, hotels and other bookings in your mail and put them in your calendar. For this, the subject, sender and text of each mail you open are sent to Anthropic’s Claude AI through OpenRouter. You can change this in Settings at any time." = "Mail może znajdować w Twojej poczcie loty, pociągi, hotele i inne rezerwacje i dodawać je do kalendarza. W tym celu temat, nadawca i treść każdej otwieranej wiadomości są wysyłane przez OpenRouter do AI Claude firmy Anthropic. Możesz to zmienić w dowolnej chwili w Ustawieniach.";
+"Turn on" = "Włącz";
+"Not now" = "Nie teraz";
+"The signature is added below every new mail you write. Flights, trains, hotels, rental cars, tables and tickets from confirmations show as a card above the mail. With “Recognise bookings with AI” on, the subject, sender and text of other mail you open are sent to Anthropic’s Claude AI through OpenRouter." = "Podpis jest dodawany pod każdą nową wiadomością. Loty, pociągi, hotele, wynajem aut, stoliki i bilety z potwierdzeń pojawiają się jako karta nad wiadomością. Gdy „Rozpoznawaj rezerwacje za pomocą AI” jest włączone, temat, nadawca i treść innych otwieranych wiadomości są wysyłane przez OpenRouter do AI Claude firmy Anthropic.";

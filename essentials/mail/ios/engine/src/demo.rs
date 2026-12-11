@@ -373,7 +373,11 @@ impl State {
     fn bookings(&self, input: &Value) -> Result<Value> {
         let m = self.find(input)?;
         if !m.summary.subject.starts_with("Your trip") {
-            return Ok(json!({ "items": [], "source": "none", "calendar": null, "hidden": false }));
+            return Ok(json!({ "items": [], "source": "none", "calendar": null, "hidden": false, "ask": false }));
+        }
+        match self.prefs.as_ref().and_then(|p| p.get("aiBookings")).and_then(Value::as_bool) {
+            Some(true) => {}
+            allowed => return Ok(json!({ "items": [], "source": "none", "calendar": null, "hidden": false, "ask": allowed.is_none() })),
         }
         let place = |code: &str, name: &str, city: &str| json!({ "code": code, "name": name, "city": city, "address": null });
         let leg = |key: &str, provider: &str, number: &str, from: Value, to: Value, start: &str, end: &str, local: (&str, &str), seat: &str| {

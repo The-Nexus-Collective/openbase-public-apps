@@ -373,3 +373,19 @@ private fun nights(item: BookingLegView): String? {
     val n = dates.nights(item.startLocal, item.start, item.endLocal, end).toInt()
     return if (n > 0) pluralStringResource(R.plurals.nights, n, n) else null
 }
+
+/** Asks once whether AI may read the mail the person opens in this workspace for bookings; either answer is kept in their settings, where they change it later. */
+@Composable
+fun AskAiBookings(model: AppModel, workspace: String) {
+    Column(
+        Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp)).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(stringResource(R.string.ai_bookings_question), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.ai_bookings_detail), style = MaterialTheme.typography.bodyMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Button(onClick = { model.engine.setAiBookings(workspace, true) }) { Text(stringResource(R.string.turn_on)) }
+            OutlinedButton(onClick = { model.engine.setAiBookings(workspace, false) }) { Text(stringResource(R.string.not_now)) }
+        }
+    }
+}

@@ -195,14 +195,40 @@ No tracking, no advertising, no analytics, no crash reports leave the device.
 
 Not localized; Apple reads English.
 
-- **Sign-in required:** yes, with the same demo account as Calendar and Meet. **Mail must be installed in its workspace** and the mailbox needs some mail, otherwise the reviewer sees an empty inbox.
-- **Review notes:**
+- **Sign-in required:** yes, with the same demo account as Calendar and Meet. **Mail must be installed in its workspace**, and the mailbox needs some mail, among it a meeting invitation and a booking confirmation (a flight or hotel), otherwise the reviewer sees an empty inbox and no booking card. Leave the demo account's answer to "Recognise bookings with AI?" open, so the reviewer sees the question.
+- **Review notes:** the answers to App Review's questions for a new app (guideline 2.1, "Information Needed"), numbered as Apple asks them. Apple asks for them in the reply in App Store Connect and in this field, for every later submission. The field takes at most 4000 characters.
 
 ```
-Mail is the mail app of OpenBase.one, a business workspace. People join a workspace that their company created on openbase.one or that an admin invited them to; the app creates no accounts and no workspaces, so there is no sign-up in the app, and accounts are closed by the workspace's admin.
+1. SCREEN RECORDING
+Attached to our reply in App Store Connect: recorded on an iPhone with the latest iOS, starting at launch: sign-in with the demo account, inbox, reading, the question whether AI may read mail for bookings and the booking card after a yes, answering an invitation, writing and sending a reply with a photo, Report spam, settings and sign-out.
+- Account registration and deletion: the app has no registration. Accounts belong to a company's OpenBase.one workspace; the company creates it on openbase.one and its admin invites people. The sign-in sheet in the app offers sign-in only, and an address without a workspace is sent back to the app with an error, so no account can be created from the app. Admins remove people in the workspace's Admin > People, which also deletes or hands over their mailbox.
+- User content: the app is an email client for the person's own work mailboxes. "Report spam" is in each message's menu, a row's long-press menu and the selection toolbar; it moves the mail to Junk and teaches the workspace's spam filter. Workspace admins block senders and domains for everyone in Admin > Mail > Spam.
+- Paid content: none.
 
-To sign in: tap "Sign in with OpenBase.one". The OpenBase.one sign-in page opens; tap "Continue with email", tap "Sign in with a workspace password", then enter the demo email and password. The app returns signed in and shows the inbox.
+2. PURPOSE AND AUDIENCE
+Mail is the email app of OpenBase.one, a workspace platform any company can sign up for on openbase.one (mail, calendars, files, chat and other business apps). It is for the people who work in such a workspace. It brings their own and their shared mailboxes from one or several workspaces into one inbox, lets them answer meeting invitations inside the mail and puts flights, trains, hotels and other bookings from confirmations into their calendar with one tap. Remote images stay blocked until the person asks. The mail stays in the company's mailboxes, so the web, desktop and other mail programs show the same.
+
+3. SETUP
+Use the demo account in Sign-In Information. Launch the app, tap "Sign in with OpenBase.one"; the sign-in page opens in the system sheet. Tap "Continue with email", then "Sign in with a workspace password", and enter the demo email and password. The app returns signed in and shows the inbox. Open a mail to read it; reply and forward from its toolbar. Swipe or long-press a row to flag, archive, move, mark read or unread, or report spam. The compose button writes a new mail. The mailbox list holds the folders, Settings (signature, booking recognition) and Sign out. No sample files are needed.
+
+4. EXTERNAL SERVICES
+- OpenBase.one, our own platform (hosted on DigitalOcean): accounts, sign-in, mailboxes, calendars and files.
+- Amazon SES: sends and receives email at the internet edge.
+- Apple Push Notification service: new-mail notifications.
+- Sign-in page: email code or password, or Google or Microsoft sign-in where the company uses them; Cloudflare Turnstile protects the form against bots.
+- AI: no mail goes to an AI until the person agrees. The first time they open a mail, the app asks "Recognise bookings with AI?", names Anthropic's Claude and OpenRouter and what is sent, and offers "Turn on" and "Not now". Only after "Turn on" are the subject, sender and text of mail they open sent to Anthropic's Claude Haiku through OpenRouter, to read travel and reservation details. Booking markup in a mail is read without AI. The answer can be changed in Settings. Nothing is used for advertising or tracking.
+
+5. REGIONS
+The app works the same in all regions, in English, German, Polish and Norwegian.
+
+6. REGULATED INDUSTRY
+Not applicable. The app shows no protected third-party material.
+
+7. IN-APP PURCHASE
+None. The app is free and offers nothing to buy. Companies pay for their workspace with OpenBase.one directly, outside the app.
 ```
+
+The recording is made by hand on an iPhone with the TestFlight build and the demo account, in the order the notes list. Apple wants it to start with launching the app.
 
 ## Screenshots
 

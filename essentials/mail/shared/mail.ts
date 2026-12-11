@@ -146,7 +146,8 @@ export type BookingItem = {
   inCalendar: boolean
 }
 
-export type Bookings = { items: BookingItem[]; source: 'markup' | 'ai' | 'none'; calendar: string | null; hidden: boolean }
+/** `ask`: the mail has no booking markup and the person has not yet said whether AI may read their mail. */
+export type Bookings = { items: BookingItem[]; source: 'markup' | 'ai' | 'none'; calendar: string | null; hidden: boolean; ask: boolean }
 
 export type AuthMethod = 'spf' | 'dkim' | 'dmarc'
 
