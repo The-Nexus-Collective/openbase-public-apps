@@ -22,7 +22,7 @@ const hrTeam = () => f.people({ label: 'HR for this legal entity', description: 
  * value the law sets comes from the country pack and is never stored.
  */
 const settings = defineCollection({
-  label: 'Settings',
+  label: 'Settings', titles: strings.byLanguage('settings'),
   classification: 'internal',
   writes: 'actions',
   access: { read: ['members', 'app'], write: [...SETUP] },
@@ -58,7 +58,7 @@ const settings = defineCollection({
  * is withdrawn, and history keeps every old and new value (T3).
  */
 const entries = defineCollection({
-  label: 'Time entries',
+  label: 'Time entries', titles: strings.byLanguage('collection_entries'),
   classification: 'personal',
   writes: 'actions',
   access: {
@@ -93,7 +93,7 @@ const entries = defineCollection({
  * only when the legal entity allows live presence (T18), through `visibleTo`.
  */
 const clocks = defineCollection({
-  label: 'Running clocks',
+  label: 'Running clocks', titles: strings.byLanguage('collection_clocks'),
   classification: 'personal',
   writes: 'actions',
   access: { owner: 'person', read: ['owner', 'field:visibleTo', ...HR], write: ['owner', ...HR] },
@@ -117,7 +117,7 @@ const clocks = defineCollection({
  * and HR read it, a manager never does.
  */
 const flags = defineCollection({
-  label: 'Flags',
+  label: 'Flags', titles: strings.byLanguage('flags'),
   classification: 'personal',
   writes: 'actions',
   access: { owner: 'person', read: ['owner', ...HR], write: [...HR] },
@@ -139,7 +139,7 @@ const flags = defineCollection({
  * `hrFindings`, which the manager never reads.
  */
 const days = defineCollection({
-  label: 'Workdays',
+  label: 'Workdays', titles: strings.byLanguage('collection_days'),
   classification: 'personal',
   writes: 'actions',
   access: { owner: 'person', read: ['owner', 'manager', SCOPED, ...HR], write: ['app'] },
@@ -173,7 +173,7 @@ const days = defineCollection({
  * about (T6). Written only by Time.
  */
 const weeks = defineCollection({
-  label: 'Weeks to approve',
+  label: 'Weeks to approve', titles: strings.byLanguage('collection_weeks'),
   classification: 'personal',
   writes: 'actions',
   access: { owner: 'person', read: ['owner', 'manager', SCOPED, ...HR], write: ['app'] },
@@ -217,7 +217,7 @@ const weeks = defineCollection({
  * follows the last change (T14). Holds `overtime-account@1` for Leave.
  */
 const account = defineCollection({
-  label: 'Overtime account',
+  label: 'Overtime account', titles: strings.byLanguage('account'),
   kind: 'journal',
   classification: 'personal',
   writes: 'actions',
@@ -241,7 +241,7 @@ const account = defineCollection({
 
 /** The apps HR connects: those drawing time off in lieu from the account (`callers` of overtime-account@1), those reading the months for payroll (time-month@1) and those asking the working-time values (time-settings@1). */
 const connections = defineCollection({
-  label: 'Connected apps',
+  label: 'Connected apps', titles: strings.byLanguage('collection_connections'),
   classification: 'internal',
   writes: 'actions',
   access: { read: ['members', 'app'], write: [...HR] },
@@ -257,7 +257,7 @@ const connections = defineCollection({
  * 2026-12-09). One record for the workspace.
  */
 const setup = defineCollection({
-  label: 'Setup',
+  label: 'Setup', titles: strings.byLanguage('collection_setup'),
   classification: 'internal',
   writes: 'actions',
   access: { read: ['members', 'app'], write: [...HR] },
@@ -272,7 +272,7 @@ const setup = defineCollection({
  * are the snapshot at closing; only HR reopens it, with a reason.
  */
 const months = defineCollection({
-  label: 'Months',
+  label: 'Months', titles: strings.byLanguage('months'),
   classification: 'personal',
   writes: 'actions',
   access: { owner: 'person', read: ['owner', 'manager', SCOPED, ...PAYROLL], write: ['app'] },
@@ -310,7 +310,7 @@ const months = defineCollection({
  * the hours first, then the transition, so a reader hearing `closed` finds them.
  */
 const payrollMonths = defineCollection({
-  label: 'Months for payroll',
+  label: 'Months for payroll', titles: strings.byLanguage('collection_payrollMonths'),
   classification: 'personal',
   writes: 'actions',
   access: { read: [SCOPED, ...PAYROLL, 'field:readers'], write: ['app'] },
@@ -364,7 +364,7 @@ const payrollMonths = defineCollection({
  * request (G9, PL31), which the person reads too.
  */
 const exports = defineCollection({
-  label: 'Exports',
+  label: 'Exports', titles: strings.byLanguage('exports'),
   classification: 'personal',
   writes: 'actions',
   access: { read: [...PAYROLL, 'field:person'], write: [...PAYROLL, 'field:person'] },
@@ -387,7 +387,7 @@ const exports = defineCollection({
 
 /** A hold HR puts on a person's records (a dispute): nothing of theirs is deleted while it lasts (T17). */
 const holds = defineCollection({
-  label: 'Retention holds',
+  label: 'Retention holds', titles: strings.byLanguage('collection_holds'),
   classification: 'personal',
   writes: 'actions',
   access: { read: [...HR], write: [...HR] },
@@ -406,7 +406,7 @@ const holds = defineCollection({
  * value the law sets stays the country pack's.
  */
 const policies = defineCollection({
-  label: 'Policies',
+  label: 'Policies', titles: strings.byLanguage('policies'),
   classification: 'internal',
   writes: 'actions',
   access: { read: ['members', 'app'], write: [...SETUP] },
@@ -432,7 +432,7 @@ const policies = defineCollection({
 
 /** Which policy applies to a person from a day, until a day or for good; without one, the legal entity's settings. */
 const assignments = defineCollection({
-  label: 'Policy assignments',
+  label: 'Policy assignments', titles: strings.byLanguage('collection_assignments'),
   classification: 'personal',
   writes: 'actions',
   access: { owner: 'person', read: ['owner', 'manager', ...SETUP], write: [...SETUP] },
@@ -451,7 +451,7 @@ const assignments = defineCollection({
  * for everyone. Kept by Time admins; Time stamps the people on each record.
  */
 const hrScopes = defineCollection({
-  label: 'HR scopes',
+  label: 'HR scopes', titles: strings.byLanguage('collection_hrScopes'),
   classification: 'internal',
   writes: 'actions',
   access: { read: ['members', 'app'], write: [...HR] },
@@ -472,7 +472,7 @@ const hrScopes = defineCollection({
  * working-time record of the employment.
  */
 const leavers = defineCollection({
-  label: 'Ended employments',
+  label: 'Ended employments', titles: strings.byLanguage('collection_leavers'),
   classification: 'personal',
   writes: 'actions',
   access: { read: [...HR], write: ['app'] },
@@ -497,7 +497,7 @@ const leavers = defineCollection({
  * last day kept (OPEN-263). Names no one: only HR Core's reference.
  */
 const erasures = defineCollection({
-  label: 'Erasures',
+  label: 'Erasures', titles: strings.byLanguage('collection_erasures'),
   classification: 'internal',
   writes: 'actions',
   access: { read: [...HR], write: ['app'] },
@@ -520,9 +520,9 @@ export default defineApp({
   color: 'teal',
   category: 'hr',
   roles: {
-    timeAdmin: { label: 'HR Time admin', titles: strings.byLanguage('role_timeAdmin'), description: 'HR: sets up HR Time per legal entity, reads everyone’s time, corrects closed months and runs the exports.', default: 'admin' },
-    timeSetup: { label: 'HR Time setup', titles: strings.byLanguage('role_timeSetup'), description: 'Keeps the settings per legal entity and the policies and who they apply to; reads no one’s time.' },
-    timePayroll: { label: 'HR Time payroll', titles: strings.byLanguage('role_timePayroll'), description: 'Closes and reopens months, books on overtime accounts and runs the exports for payroll.' },
+    timeAdmin: { label: 'HR Time admin', titles: strings.byLanguage('role_timeAdmin'), description: 'HR: sets up HR Time per legal entity, reads everyone’s time, corrects closed months and runs the exports.', descriptions: strings.byLanguage('role_timeAdmin_description'), default: 'admin' },
+    timeSetup: { label: 'HR Time setup', titles: strings.byLanguage('role_timeSetup'), description: 'Keeps the settings per legal entity and the policies and who they apply to; reads no one’s time.', descriptions: strings.byLanguage('role_timeSetup_description') },
+    timePayroll: { label: 'HR Time payroll', titles: strings.byLanguage('role_timePayroll'), description: 'Closes and reopens months, books on overtime accounts and runs the exports for payroll.', descriptions: strings.byLanguage('role_timePayroll_description') },
   },
   collections: { settings, entries, clocks, flags, days, weeks, account, connections, setup, months, payrollMonths, exports, holds, policies, assignments, hrScopes, leavers, erasures, ...importCollections() },
   contracts: {

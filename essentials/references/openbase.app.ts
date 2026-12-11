@@ -15,7 +15,7 @@ const DRAFTERS = [...HR, 'field:manager'] as const
  * (§ 109 (2) GewO). A module from before OPEN-268 has a category instead of a section, and its closing a grade.
  */
 const modules = defineCollection({
-  label: 'Text modules',
+  label: 'Text modules', titles: strings.byLanguage('modules'),
   classification: 'internal',
   writes: 'actions',
   access: { read: [...HR], write: [...HR] },
@@ -38,7 +38,7 @@ const modules = defineCollection({
  * reference's sections, filled with HR's own modules by choice, never by grade. For every legal entity or one.
  */
 const sections = defineCollection({
-  label: 'Own sections',
+  label: 'Own sections', titles: strings.byLanguage('setup_sections'),
   classification: 'internal',
   writes: 'actions',
   access: { read: [...HR], write: [...HR] },
@@ -53,7 +53,7 @@ const sections = defineCollection({
 
 /** Whether HR finished setting HR References up: while `doneAt` is empty, Settings shows HR the setup checklist. One record for the workspace. */
 const setup = defineCollection({
-  label: 'Setup',
+  label: 'Setup', titles: strings.byLanguage('collection_setup'),
   classification: 'internal',
   writes: 'actions',
   access: { read: [...HR], write: [...HR] },
@@ -68,7 +68,7 @@ const setup = defineCollection({
  * reference is issued (`readers`). Drafts and the assessment are deleted when it is issued (O20).
  */
 const references = defineCollection({
-  label: 'References',
+  label: 'References', titles: strings.byLanguage('surfaceTitle'),
   classification: 'personal',
   writes: 'actions',
   // The person writes only through the actions that let them ask for their interim reference or a correction.
@@ -137,7 +137,7 @@ const references = defineCollection({
 
 /** The manager each employment had when References last heard of it, to suggest an interim reference on a change (O26). The app only. */
 const managers = defineCollection({
-  label: 'Managers seen',
+  label: 'Managers seen', titles: strings.byLanguage('collection_managers'),
   classification: 'internal',
   writes: 'actions',
   access: { read: ['app'], write: ['app'] },
@@ -156,7 +156,7 @@ export default defineApp({
   color: 'purple',
   category: 'hr',
   roles: {
-    hr: { label: 'HR (references)', titles: strings.byLanguage('role_hr'), description: 'Keeps the text modules and sections in Settings, sees and finishes every reference, prints, issues and files it. Assignable to a group HR Core keeps per legal entity.', default: 'admin' },
+    hr: { label: 'HR (references)', titles: strings.byLanguage('role_hr'), description: 'Keeps the text modules and sections in Settings, sees and finishes every reference, prints, issues and files it. Assignable to a group HR Core keeps per legal entity.', descriptions: strings.byLanguage('role_hr_description'), default: 'admin' },
   },
   collections: { modules, sections, setup, references, managers },
   contracts: {

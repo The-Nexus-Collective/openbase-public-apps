@@ -24,7 +24,7 @@ export const IDEAS_MODEL = 'openbase:standard'
 const STRATEGISTS: Principal[] = ['role:strategist', 'admin', 'app']
 
 export const settings = defineCollection({
-  label: 'Settings',
+  label: 'Settings', titles: { de: 'Einstellungen', pl: 'Ustawienia', nb: 'Innstillinger' },
   classification: 'internal',
   writes: 'actions',
   access: { read: ['members', 'app'], write: STRATEGISTS },
@@ -41,7 +41,7 @@ export const settings = defineCollection({
 })
 
 export const providers = defineCollection({
-  label: 'Source accounts',
+  label: 'Source accounts', titles: { de: 'Quellkonten', pl: 'Konta źródłowe', nb: 'Kildekontoer' },
   classification: 'personal',
   writes: 'actions',
   access: { read: ['admin', 'app'], write: ['admin'], sensitive: ['admin', 'app'] },
@@ -55,7 +55,7 @@ export const providers = defineCollection({
 })
 
 export const topics = defineCollection({
-  label: 'Topics',
+  label: 'Topics', titles: { de: 'Themen', pl: 'Tematy', nb: 'Emner' },
   classification: 'internal',
   writes: 'actions',
   access: { read: ['members', 'app'], write: STRATEGISTS },
@@ -82,7 +82,7 @@ export const topics = defineCollection({
 })
 
 export const creators = defineCollection({
-  label: 'Creators',
+  label: 'Creators', titles: { de: 'Creator', pl: 'Twórcy', nb: 'Skapere' },
   classification: 'personal',
   writes: 'actions',
   access: { read: ['members', 'app'], write: STRATEGISTS },
@@ -106,7 +106,7 @@ export const creators = defineCollection({
 })
 
 export const posts = defineCollection({
-  label: 'Posts',
+  label: 'Posts', titles: { de: 'Beiträge', pl: 'Posty', nb: 'Innlegg' },
   classification: 'personal',
   writes: 'actions',
   access: { read: ['members', 'app'], write: ['role:strategist', 'role:reviewer', 'admin', 'app'] },
@@ -146,7 +146,7 @@ export const posts = defineCollection({
 })
 
 export const snapshots = defineCollection({
-  label: 'Measurements',
+  label: 'Measurements', titles: { de: 'Messungen', pl: 'Pomiary', nb: 'Målinger' },
   classification: 'personal',
   writes: 'actions',
   access: { read: ['members', 'app'], write: STRATEGISTS },
@@ -163,7 +163,7 @@ export const snapshots = defineCollection({
 })
 
 export const runs = defineCollection({
-  label: 'Runs',
+  label: 'Runs', titles: { de: 'Durchläufe', pl: 'Przebiegi', nb: 'Kjøringer' },
   classification: 'personal',
   writes: 'actions',
   access: { read: ['members', 'app'], write: STRATEGISTS },
@@ -190,7 +190,7 @@ export const runs = defineCollection({
 })
 
 export const jobs = defineCollection({
-  label: 'Provider runs',
+  label: 'Provider runs', titles: { de: 'Anbieterläufe', pl: 'Przebiegi dostawców', nb: 'Leverandørkjøringer' },
   classification: 'internal',
   writes: 'actions',
   // Strategists write only through removing a creator, which takes the creator out of job details.
@@ -217,7 +217,7 @@ export const jobs = defineCollection({
 })
 
 export const budgets = defineCollection({
-  label: 'Spend',
+  label: 'Spend', titles: { de: 'Ausgaben', pl: 'Wydatki', nb: 'Forbruk' },
   classification: 'internal',
   writes: 'actions',
   access: { read: ['members', 'app'], write: STRATEGISTS },
@@ -230,7 +230,7 @@ export const budgets = defineCollection({
 })
 
 export const charges = defineCollection({
-  label: 'Reservations',
+  label: 'Reservations', titles: { de: 'Reservierungen', pl: 'Rezerwacje', nb: 'Reservasjoner' },
   classification: 'internal',
   writes: 'actions',
   access: { read: ['members', 'app'], write: STRATEGISTS },
@@ -247,7 +247,7 @@ export const charges = defineCollection({
 })
 
 export const ideas = defineCollection({
-  label: 'Ideas',
+  label: 'Ideas', titles: { de: 'Ideen', pl: 'Pomysły', nb: 'Ideer' },
   classification: 'personal',
   writes: 'actions',
   access: { read: ['members', 'app'], write: ['role:reviewer', 'admin', 'app'] },
@@ -290,8 +290,8 @@ export default defineApp({
   services: ['ai', 'http'],
   models: [ANALYSIS_MODEL, IDEAS_MODEL],
   roles: {
-    strategist: { label: 'Strategist', titles: { de: 'Strategie', pl: 'Strateg', nb: 'Strategi' }, description: 'Sets topics, sources, watch list and retention; starts runs', default: 'admin' },
-    reviewer: { label: 'Reviewer', titles: { de: 'Prüfung', pl: 'Recenzent', nb: 'Gjennomgang' }, description: 'Approves, edits, dismisses and hands over ideas', default: 'admin' },
+    strategist: { label: 'Strategist', titles: { de: 'Strategie', pl: 'Strateg', nb: 'Strategi' }, description: 'Sets topics, sources, watch list and retention; starts runs', descriptions: { de: 'Legt Themen, Quellen, Beobachtungsliste und Aufbewahrung fest; startet Durchläufe.', pl: 'Ustala tematy, źródła, listę obserwowanych i okres przechowywania; uruchamia przebiegi.', nb: 'Bestemmer emner, kilder, overvåkingsliste og oppbevaring; starter kjøringer.' }, default: 'admin' },
+    reviewer: { label: 'Reviewer', titles: { de: 'Prüfung', pl: 'Recenzent', nb: 'Gjennomgang' }, description: 'Approves, edits, dismisses and hands over ideas', descriptions: { de: 'Gibt Ideen frei, bearbeitet, verwirft und übergibt sie.', pl: 'Zatwierdza, edytuje, odrzuca i przekazuje pomysły.', nb: 'Godkjenner, redigerer, avviser og overleverer ideer.' }, default: 'admin' },
   },
   surfaces: {
     'nav:market@1': { title: SURFACE_TITLES.nav.en, titles: SURFACE_TITLES.nav },

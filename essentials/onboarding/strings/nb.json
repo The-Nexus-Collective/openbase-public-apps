@@ -776,5 +776,18 @@
   "historyReason": "Begrunnelse",
   "historyBy": "Av",
   "blocksStartOff": "Blokkerer ikke lenger «Klar til start»",
-  "blocksStartOn": "Blokkerer nå «Klar til start»"
+  "blocksStartOn": "Blokkerer nå «Klar til start»",
+  "collection_runs": "Kjøringer",
+  "collection_steps": "Steg i kjøringer",
+  "collection_uploads": "Opplastinger",
+  "collection_libraryFiles": "Bibliotekdokumenter",
+  "collection_reminders": "Sendte påminnelser",
+  "collection_guestAddresses": "Gjesteadresser",
+  "collection_connections": "Tilkoblede apper",
+  "collection_stepEvents": "Steg for andre apper",
+  "collection_exports": "Eksporter",
+  "collection_starts": "Tapte starter",
+  "collection_setup": "Oppsett",
+  "collection_payrollEntries": "Innleverte lønnsdata",
+  "role_hr_description": "Holder stegbibliotek, grupper og maler, ser og endrer hver onboarding og avslutter kjøringer."
 }

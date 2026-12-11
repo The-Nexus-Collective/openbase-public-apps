@@ -231,5 +231,10 @@
   "escalatedTo": "{name} (escalation)",
   "when": "When",
   "what": "What happened",
-  "role_approvalAdmin": "Approval admin"
+  "role_approvalAdmin": "Approval admin",
+  "collection_requests": "Requests",
+  "collection_connections": "Connected apps",
+  "collection_kinds": "Kinds of request",
+  "collection_setup": "Setup",
+  "role_approvalAdmin_description": "Sets up policies, roles and which apps may ask, reads every request and withdraws one that is stuck."
 }

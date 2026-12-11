@@ -265,5 +265,8 @@
   "term_ownSections": "Własne sekcje",
   "help_ownSections": "Własna sekcja na akapit, którego pakiet nie ma. Stoi po wybranej sekcji i zawiera twoje własne moduły, które HR wybiera dla każdej opinii.",
   "help_ownSections_example": "Przykład: sekcja „Szkolenia” po zadaniach, z modułem o kursach, w których osoba uczestniczyła.",
-  "role_hr": "HR (opinie)"
+  "role_hr": "HR (opinie)",
+  "collection_setup": "Konfiguracja",
+  "collection_managers": "Odnotowani przełożeni",
+  "role_hr_description": "Prowadzi moduły tekstowe i sekcje w ustawieniach, widzi i kończy każdą opinię, drukuje, wydaje i archiwizuje ją. Można ją przypisać grupie, którą HR Core prowadzi dla każdego podmiotu prawnego."
 }

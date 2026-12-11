@@ -42,7 +42,7 @@ export type UsedDossierFact = {
 export const MODEL = 'anthropic/claude-sonnet-5.5'
 
 export const providerConfig = defineCollection({
-  label: 'InboxKit & transport configuration',
+  label: 'InboxKit & transport configuration', titles: { de: 'InboxKit- & Versandeinstellungen', pl: 'Konfiguracja InboxKit i transportu', nb: 'InboxKit- og transportoppsett' },
   classification: 'internal',
   writes: 'actions',
   access: { read: ['role:operator', 'admin', 'app'], write: ['admin', 'app'] },
@@ -65,7 +65,7 @@ export const providerConfig = defineCollection({
 })
 
 export const domains = defineCollection({
-  label: 'Outbound domains',
+  label: 'Outbound domains', titles: { de: 'Versanddomains', pl: 'Domeny wysyłkowe', nb: 'Utgående domener' },
   classification: 'internal',
   writes: 'actions',
   access: { read: ['members', 'app'], write: ['role:operator', 'admin', 'app'] },
@@ -95,7 +95,7 @@ export const domains = defineCollection({
 })
 
 export const mailboxes = defineCollection({
-  label: 'Sender mailboxes',
+  label: 'Sender mailboxes', titles: { de: 'Absenderpostfächer', pl: 'Skrzynki nadawców', nb: 'Avsenderpostbokser' },
   classification: 'sensitive',
   writes: 'actions',
   access: { read: ['role:operator', 'admin', 'app'], write: ['admin', 'app'], sensitive: ['admin', 'app'] },
@@ -138,7 +138,7 @@ export const mailboxes = defineCollection({
 })
 
 export const sequences = defineCollection({
-  label: 'Sequences',
+  label: 'Sequences', titles: { de: 'Sequenzen', pl: 'Sekwencje', nb: 'Sekvenser' },
   classification: 'internal',
   custom: true,
   writes: 'actions',
@@ -174,7 +174,7 @@ export const sequences = defineCollection({
 })
 
 export const enrollments = defineCollection({
-  label: 'Enrollments',
+  label: 'Enrollments', titles: { de: 'Aufnahmen', pl: 'Zapisy', nb: 'Påmeldinger' },
   classification: 'personal',
   writes: 'actions',
   access: { read: ['role:operator', 'admin', 'app'], write: ['role:operator', 'admin', 'app'] },
@@ -242,7 +242,7 @@ export const enrollments = defineCollection({
 })
 
 export const sendLog = defineCollection({
-  label: 'Send & reply journal',
+  label: 'Send & reply journal', titles: { de: 'Versand- & Antwortjournal', pl: 'Dziennik wysyłek i odpowiedzi', nb: 'Logg over utsendelser og svar' },
   kind: 'journal',
   classification: 'personal',
   amounts: ['units'],
@@ -271,7 +271,7 @@ export const sendLog = defineCollection({
 })
 
 export const draftFacts = defineCollection({
-  label: 'Draft dossier facts',
+  label: 'Draft dossier facts', titles: { de: 'Entwürfe von Dossier-Fakten', pl: 'Szkice faktów dossier', nb: 'Utkast til dossierfakta' },
   classification: 'personal',
   writes: 'actions',
   access: { read: ['role:operator', 'admin', 'app'], write: ['role:operator', 'admin', 'app'] },
@@ -287,7 +287,7 @@ export const draftFacts = defineCollection({
 })
 
 export const inboundReceipts = defineCollection({
-  label: 'Inbound message receipts',
+  label: 'Inbound message receipts', titles: { de: 'Eingangsbestätigungen eingehender Nachrichten', pl: 'Potwierdzenia odebranych wiadomości', nb: 'Kvitteringer for innkommende meldinger' },
   classification: 'personal',
   writes: 'actions',
   access: { read: ['admin', 'app'], write: ['admin', 'app'], sensitive: ['admin', 'app'] },
@@ -371,7 +371,7 @@ export const inboundReceipts = defineCollection({
 })
 
 export const leadDeals = defineCollection({
-  label: 'Deals opened per lead',
+  label: 'Deals opened per lead', titles: { de: 'Eröffnete Deals je Lead', pl: 'Transakcje otwarte na lead', nb: 'Avtaler åpnet per lead' },
   classification: 'internal',
   writes: 'actions',
   access: { read: ['role:operator', 'admin', 'app'], write: ['role:operator', 'admin', 'app'] },
@@ -385,7 +385,7 @@ export const leadDeals = defineCollection({
 })
 
 export const warmMessages = defineCollection({
-  label: 'Warm workspace emails',
+  label: 'Warm workspace emails', titles: { de: 'Warme Workspace-E-Mails', pl: 'Ciepłe e-maile przestrzeni roboczej', nb: 'Varme e-poster fra arbeidsområdet' },
   classification: 'personal',
   writes: 'actions',
   access: { read: ['role:operator', 'admin', 'app'], write: ['role:operator', 'admin', 'app'] },
@@ -416,7 +416,7 @@ export const warmMessages = defineCollection({
 })
 
 export const escalations = defineCollection({
-  label: 'Knowledge-gap escalations',
+  label: 'Knowledge-gap escalations', titles: { de: 'Eskalationen bei Wissenslücken', pl: 'Eskalacje luk w wiedzy', nb: 'Eskaleringer ved kunnskapshull' },
   classification: 'personal',
   writes: 'actions',
   access: { read: ['members', 'app'], write: ['role:operator', 'admin', 'app'] },
@@ -441,7 +441,7 @@ export const escalations = defineCollection({
 })
 
 export const mailboxOrders = defineCollection({
-  label: 'Sending mailbox orders',
+  label: 'Sending mailbox orders', titles: { de: 'Bestellungen von Versandpostfächern', pl: 'Zamówienia skrzynek wysyłkowych', nb: 'Bestillinger av sendepostbokser' },
   classification: 'sensitive',
   writes: 'actions',
   // Only admins and `as: 'app'` follow-up/expiry triggers reach orders; confirm codes are never stored
@@ -528,7 +528,7 @@ export default defineApp({
   roles: {
     operator: {
       label: 'Outreach Operator', titles: { de: 'Outreach-Betrieb', pl: 'Obsługa outreachu', nb: 'Outreach-drift' },
-      description: 'Manages sequences, enrolls leads, pauses mailboxes, answers escalations and sends warm emails.',
+      description: 'Manages sequences, enrolls leads, pauses mailboxes, answers escalations and sends warm emails.', descriptions: { de: 'Verwaltet Sequenzen, nimmt Leads auf, pausiert Postfächer, beantwortet Eskalationen und sendet warme E-Mails.', pl: 'Zarządza sekwencjami, zapisuje leady, wstrzymuje skrzynki, odpowiada na eskalacje i wysyła ciepłe e-maile.', nb: 'Styrer sekvenser, melder på leads, setter postbokser på pause, svarer på eskaleringer og sender varme e-poster.' },
       default: 'admin',
     },
   },

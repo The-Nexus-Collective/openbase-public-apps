@@ -65,7 +65,7 @@ const hours = (label: string) => f.number({ min: 0, max: 24, label, description:
  * current by HR Core, so managers read their reports' records.
  */
 export const employees = defineCollection({
-  label: 'People',
+  label: 'People', titles: { de: 'Personen', pl: 'Osoby', nb: 'Personer' },
   classification: 'personal',
   opens: '/people/:id',
   access: { read: [...TEAM_HR, 'field:account', 'field:managers', 'field:readerApps'], write: [...TEAM_HR] },
@@ -113,7 +113,7 @@ export const employees = defineCollection({
 
 /** Companies of the group people are employed by; every workspace has at least one. */
 export const legalEntities = defineCollection({
-  label: 'Legal entities',
+  label: 'Legal entities', titles: { de: 'Gesellschaften', pl: 'Podmioty prawne', nb: 'Juridiske enheter' },
   classification: 'internal',
   access: { read: ['members', 'app', 'field:readerApps'], write: [...HR] },
   fields: {
@@ -157,7 +157,7 @@ export const legalEntities = defineCollection({
 
 /** Cost centres people and teams are booked to; once there are any, a cost centre must be one of them. */
 export const costCenters = defineCollection({
-  label: 'Cost centres',
+  label: 'Cost centres', titles: { de: 'Kostenstellen', pl: 'Centra kosztów', nb: 'Kostnadssteder' },
   classification: 'internal',
   access: { read: ['members', 'app'], write: [...HR] },
   unique: [['code']],
@@ -175,7 +175,7 @@ function writeKey() {
 
 /** Job families of the job catalog, e.g. Engineering or Sales (Compensation C2, 2026-12-10). */
 export const jobFamilies = defineCollection({
-  label: 'Job families',
+  label: 'Job families', titles: { de: 'Jobfamilien', pl: 'Rodziny stanowisk', nb: 'Stillingsfamilier' },
   classification: 'internal',
   access: { read: ['members', 'app'], write: [...HR] },
   unique: [['name']],
@@ -191,7 +191,7 @@ export const jobFamilies = defineCollection({
  * grade each level has. Bands are Compensation's, keyed by job.
  */
 export const jobLevels = defineCollection({
-  label: 'Job levels',
+  label: 'Job levels', titles: { de: 'Stufen', pl: 'Poziomy stanowisk', nb: 'Stillingsnivåer' },
   classification: 'internal',
   access: { read: ['members', 'app'], write: [...HR] },
   unique: [['track', 'name']],
@@ -209,7 +209,7 @@ export const jobLevels = defineCollection({
  * which names its family and level (job-family@1, job-level@1).
  */
 export const jobTitles = defineCollection({
-  label: 'Job titles',
+  label: 'Job titles', titles: { de: 'Stellenbezeichnungen', pl: 'Stanowiska', nb: 'Stillingstitler' },
   classification: 'internal',
   access: { read: ['members', 'app'], write: [...HR] },
   unique: [['name']],
@@ -223,7 +223,7 @@ export const jobTitles = defineCollection({
 })
 
 export const teams = defineCollection({
-  label: 'Teams',
+  label: 'Teams', titles: { de: 'Teams', pl: 'Zespoły', nb: 'Team' },
   classification: 'internal',
   access: { read: ['members', 'app', 'field:readerApps'], write: [...HR] },
   fields: {
@@ -242,7 +242,7 @@ export const teams = defineCollection({
 
 /** Places people work at, with their address, public holiday calendar and the legal entity running them (none for a shared office). */
 export const locations = defineCollection({
-  label: 'Locations',
+  label: 'Locations', titles: { de: 'Standorte', pl: 'Lokalizacje', nb: 'Lokasjoner' },
   classification: 'internal',
   access: { read: ['members', 'app', 'field:readerApps'], write: [...HR] },
   fields: {
@@ -271,7 +271,7 @@ export const locations = defineCollection({
  * entity without establishments counts as one.
  */
 export const establishments = defineCollection({
-  label: 'Establishments',
+  label: 'Establishments', titles: { de: 'Betriebsstätten', pl: 'Zakłady', nb: 'Driftssteder' },
   classification: 'internal',
   writes: 'actions',
   access: { read: ['members', 'app', 'field:readerApps'], write: [...HR] },
@@ -292,7 +292,7 @@ export const establishments = defineCollection({
  * that day.
  */
 export const worksCouncils = defineCollection({
-  label: 'Works councils',
+  label: 'Works councils', titles: { de: 'Betriebsräte', pl: 'Rady pracowników', nb: 'Arbeidstakerråd' },
   classification: 'internal',
   writes: 'actions',
   access: { read: ['members', 'app', 'field:readerApps'], write: [...HR] },
@@ -315,7 +315,7 @@ export const worksCouncils = defineCollection({
  * managers and the person see the last working day, never the reason.
  */
 export const employments = defineCollection({
-  label: 'Employments',
+  label: 'Employments', titles: { de: 'Beschäftigungen', pl: 'Zatrudnienia', nb: 'Ansettelser' },
   classification: 'personal',
   // Not inherited from the person: managers read only the employments that run, never past ones (data minimisation).
   // Why and how someone leaves (the sensitive fields) is for HR with the exits right only.
@@ -388,7 +388,7 @@ export const employments = defineCollection({
  * onto the employment, on the day it takes effect.
  */
 export const orgAssignments = defineCollection({
-  label: 'Org assignments',
+  label: 'Org assignments', titles: { de: 'Organisationszuordnungen', pl: 'Przypisania organizacyjne', nb: 'Organisasjonstilknytninger' },
   classification: 'personal',
   access: { read: [...HR], write: [...HR], inherit: ['employment'] },
   unique: [['employment', 'validFrom']],
@@ -410,7 +410,7 @@ export const orgAssignments = defineCollection({
 })
 
 export const workingTimeTemplates = defineCollection({
-  label: 'Working-time templates',
+  label: 'Working-time templates', titles: { de: 'Arbeitszeitvorlagen', pl: 'Szablony czasu pracy', nb: 'Arbeidstidsmaler' },
   classification: 'internal',
   access: { read: ['members', 'app'], write: [...HR] },
   fields: {
@@ -432,7 +432,7 @@ export const workingTimeTemplates = defineCollection({
 
 /** Dated working time of an employment: hours per weekday from `validFrom`, repeating over several weeks when `weeks` says so, and the contractual leave days. */
 export const workingTimes = defineCollection({
-  label: 'Working time',
+  label: 'Working time', titles: { de: 'Arbeitszeit', pl: 'Czas pracy', nb: 'Arbeidstid' },
   classification: 'personal',
   access: { read: [...HR], write: [...HR], inherit: ['employment'] },
   unique: [['employment', 'validFrom']],
@@ -474,7 +474,7 @@ const payApps = () => f.apps({ label: 'Apps that read pay', description: 'Apps H
  * only once HR names it among the apps that read pay (`readerGrants.payApps`).
  */
 export const payEntries = defineCollection({
-  label: 'Base pay',
+  label: 'Base pay', titles: { de: 'Grundvergütung', pl: 'Wynagrodzenie zasadnicze', nb: 'Grunnlønn' },
   classification: 'personal',
   access: { read: [...PAY], write: [...HR, 'field:payHr'] },
   unique: [['employment', 'validFrom']],
@@ -503,7 +503,7 @@ export const payEntries = defineCollection({
  * Read like the base pay; shared as `pay-component@1`.
  */
 export const payComponents = defineCollection({
-  label: 'Pay components',
+  label: 'Pay components', titles: { de: 'Vergütungsbestandteile', pl: 'Składniki wynagrodzenia', nb: 'Lønnskomponenter' },
   classification: 'personal',
   access: { read: [...PAY], write: [...HR, 'field:payHr'] },
   fields: {
@@ -527,7 +527,7 @@ export const payComponents = defineCollection({
 
 /** Week 2 and on of a working-time template that repeats over several weeks. */
 export const templateWeeks = defineCollection({
-  label: 'Template weeks',
+  label: 'Template weeks', titles: { de: 'Vorlagewochen', pl: 'Tygodnie wzorcowe', nb: 'Malsuker' },
   classification: 'internal',
   access: { read: ['members', 'app'], write: [...HR] },
   unique: [['template', 'week']],
@@ -546,7 +546,7 @@ export const templateWeeks = defineCollection({
 
 /** Week 2 and on of a working-time entry that repeats over several weeks; read and written like the entry. */
 export const workingTimeWeeks = defineCollection({
-  label: 'Working-time weeks',
+  label: 'Working-time weeks', titles: { de: 'Arbeitszeitwochen', pl: 'Tygodnie czasu pracy', nb: 'Arbeidstidsuker' },
   classification: 'personal',
   access: { read: [...HR], write: [...HR], inherit: ['workingTime'] },
   unique: [['workingTime', 'week']],
@@ -569,7 +569,7 @@ export const workingTimeWeeks = defineCollection({
  * largest share. Read and written like the entry.
  */
 export const costShares = defineCollection({
-  label: 'Cost centre shares',
+  label: 'Cost centre shares', titles: { de: 'Kostenstellenanteile', pl: 'Udziały centrów kosztów', nb: 'Kostnadsstedsandeler' },
   classification: 'personal',
   access: { read: [...HR], write: [...HR], inherit: ['assignment'] },
   unique: [['assignment', 'code']],
@@ -587,7 +587,7 @@ export const costShares = defineCollection({
  * same date from the year of `date` on.
  */
 export const companyDays = defineCollection({
-  label: 'Company days',
+  label: 'Company days', titles: { de: 'Betriebliche Tage', pl: 'Dni firmowe', nb: 'Firmadager' },
   classification: 'internal',
   access: { read: ['members', 'app'], write: [...HR] },
   fields: {
@@ -611,7 +611,7 @@ export const companyDays = defineCollection({
  * `personal-details@1` with the same readers, and every read is logged.
  */
 export const personalDetails = defineCollection({
-  label: 'Personal details',
+  label: 'Personal details', titles: { de: 'Persönliche Daten', pl: 'Dane osobowe', nb: 'Personopplysninger' },
   classification: 'personal',
   // No owner: an owner would default to whoever creates the record, and HR creates it for people without an account yet.
   // The app reads them too: its daily run applies planned address changes and reminds HR of expiring work permits.
@@ -662,7 +662,7 @@ export const personalDetails = defineCollection({
  * rewrites it whenever the person changes.
  */
 export const directory = defineCollection({
-  label: 'Directory',
+  label: 'Directory', titles: { de: 'Verzeichnis', pl: 'Katalog', nb: 'Katalog' },
   classification: 'personal',
   access: { read: ['members', 'app'], write: ['app'] },
   unique: [['employee']],
@@ -686,7 +686,7 @@ export const directory = defineCollection({
  * person or when HR reduces a former person to the small record.
  */
 export const notes = defineCollection({
-  label: 'HR notes',
+  label: 'HR notes', titles: { de: 'HR-Notizen', pl: 'Notatki HR', nb: 'HR-notater' },
   classification: 'personal',
   access: { read: [...TEAM_HR], write: [...TEAM_HR] },
   fields: {
@@ -704,7 +704,7 @@ export const notes = defineCollection({
  * Everyone reads the categories, so the person sees what their file holds.
  */
 export const documentCategories = defineCollection({
-  label: 'Document categories',
+  label: 'Document categories', titles: { de: 'Dokumentkategorien', pl: 'Kategorie dokumentów', nb: 'Dokumentkategorier' },
   classification: 'internal',
   access: { read: ['members', 'app'], write: [...HR] },
   unique: [['system']],
@@ -731,7 +731,7 @@ export const documentCategories = defineCollection({
  * `hr`), so the platform enforces it.
  */
 export const personnelDocuments = defineCollection({
-  label: 'Personnel file',
+  label: 'Personnel file', titles: { de: 'Personalakte', pl: 'Akta osobowe', nb: 'Personalmappe' },
   classification: 'personal',
   writes: 'actions',
   // Readers write only through HR Core's actions, which let the person confirm reading and nothing else.
@@ -770,7 +770,7 @@ export const personnelDocuments = defineCollection({
  * statement; the daily run reminds them. Only HR reads them (`hr`).
  */
 export const termChanges = defineCollection({
-  label: 'Statements owed',
+  label: 'Statements owed', titles: { de: 'Ausstehende Erklärungen', pl: 'Należne oświadczenia', nb: 'Skyldige erklæringer' },
   classification: 'personal',
   writes: 'actions',
   access: { read: [...HR, 'field:hr'], write: [...HR, 'field:hr'] },
@@ -801,7 +801,7 @@ export const termChanges = defineCollection({
  * goes. Only HR of the person reads them (`hr`).
  */
 export const fileHolds = defineCollection({
-  label: 'Proceedings holding a file',
+  label: 'Proceedings holding a file', titles: { de: 'Verfahren mit einer Datei', pl: 'Postępowania z plikiem', nb: 'Saker som holder en fil' },
   classification: 'personal',
   writes: 'actions',
   access: { read: [...HR, 'field:hr'], write: [...HR, 'field:hr'] },
@@ -826,7 +826,7 @@ export const fileHolds = defineCollection({
  * personal-details right (`hr`, kept by HR Core).
  */
 export const reminders = defineCollection({
-  label: 'Reminders',
+  label: 'Reminders', titles: { de: 'Erinnerungen', pl: 'Przypomnienia', nb: 'Påminnelser' },
   classification: 'personal',
   access: { read: [...HR, 'field:hr'], write: [...HR, 'field:hr'] },
   fields: {
@@ -856,7 +856,7 @@ export const reminders = defineCollection({
  * is late. Only HR reads them (`hr`, kept by HR Core).
  */
 export const copyRequests = defineCollection({
-  label: 'Copy requests',
+  label: 'Copy requests', titles: { de: 'Kopieranfragen', pl: 'Prośby o kopię', nb: 'Kopiforespørsler' },
   classification: 'personal',
   writes: 'actions',
   access: { read: [...HR, 'field:hr'], write: [...HR, 'field:hr'] },
@@ -880,7 +880,7 @@ export const copyRequests = defineCollection({
  * or in a team; everyone sees them, HR keeps them.
  */
 export const chartPlaceholders = defineCollection({
-  label: 'Org chart placeholders',
+  label: 'Org chart placeholders', titles: { de: 'Platzhalter im Organigramm', pl: 'Miejsca w schemacie organizacyjnym', nb: 'Plassholdere i organisasjonskartet' },
   classification: 'internal',
   access: { read: ['members', 'app'], write: [...HR] },
   fields: {
@@ -898,7 +898,7 @@ export const chartPlaceholders = defineCollection({
  * that day; until then the org chart shows it to HR for that date.
  */
 export const teamChanges = defineCollection({
-  label: 'Planned team changes',
+  label: 'Planned team changes', titles: { de: 'Geplante Teamänderungen', pl: 'Planowane zmiany zespołów', nb: 'Planlagte teamendringer' },
   classification: 'internal',
   access: { read: [...HR], write: [...HR] },
   unique: [['team', 'validFrom']],
@@ -918,7 +918,7 @@ export const teamChanges = defineCollection({
  * in its history.
  */
 export const readerGrants = defineCollection({
-  label: 'Apps that read people',
+  label: 'Apps that read people', titles: { de: 'Apps, die Personen lesen', pl: 'Aplikacje, które odczytują osoby', nb: 'Apper som leser personer' },
   classification: 'internal',
   access: { read: [...HR], write: [...HR] },
   fields: {
@@ -939,7 +939,7 @@ export const readerGrants = defineCollection({
  * holds, under Admin → Groups.
  */
 export const workspaceGroups = defineCollection({
-  label: 'Workspace groups',
+  label: 'Workspace groups', titles: { de: 'Workspace-Gruppen', pl: 'Grupy przestrzeni roboczej', nb: 'Grupper i arbeidsområdet' },
   classification: 'internal',
   access: { read: [...HR], write: [...HR] },
   writes: 'actions',
@@ -960,7 +960,7 @@ export const workspaceGroups = defineCollection({
  * groups yet.
  */
 export const groupKeeping = defineCollection({
-  label: 'Workspace groups sent',
+  label: 'Workspace groups sent', titles: { de: 'Gesendete Workspace-Gruppen', pl: 'Wysłane grupy przestrzeni roboczej', nb: 'Sendte grupper i arbeidsområdet' },
   classification: 'internal',
   access: { read: [...HR], write: [...HR] },
   writes: 'actions',
@@ -980,7 +980,7 @@ export const groupKeeping = defineCollection({
  * wait for an admin, or HR Core is not chosen to keep them yet.
  */
 export const teamKeeping = defineCollection({
-  label: 'Workspace departments',
+  label: 'Workspace departments', titles: { de: 'Workspace-Abteilungen', pl: 'Działy przestrzeni roboczej', nb: 'Avdelinger i arbeidsområdet' },
   classification: 'internal',
   access: { read: [...HR], write: [...HR] },
   fields: {
@@ -1000,7 +1000,7 @@ export const teamKeeping = defineCollection({
  * member reads them.
  */
 export const birthdays = defineCollection({
-  label: 'Birthdays',
+  label: 'Birthdays', titles: { de: 'Geburtstage', pl: 'Urodziny', nb: 'Bursdager' },
   classification: 'personal',
   access: { read: ['members', 'app'], write: ['app'] },
   unique: [['person']],
@@ -1016,7 +1016,7 @@ export const birthdays = defineCollection({
  * person or their personal details; the entries stay as the history.
  */
 export const personalChanges = defineCollection({
-  label: 'Personal changes',
+  label: 'Personal changes', titles: { de: 'Persönliche Änderungen', pl: 'Zmiany osobowe', nb: 'Personlige endringer' },
   classification: 'personal',
   access: { read: ['field:person', ...HR, 'field:teamHr'], write: ['field:person', ...HR, 'field:teamHr'], sensitive: ['field:person', ...HR, 'field:teamHr'] },
   fields: {
@@ -1044,7 +1044,7 @@ export const personalChanges = defineCollection({
  * of the workspace.
  */
 export const proposals = defineCollection({
-  label: 'Proposed changes',
+  label: 'Proposed changes', titles: { de: 'Vorgeschlagene Änderungen', pl: 'Proponowane zmiany', nb: 'Foreslåtte endringer' },
   classification: 'personal',
   writes: 'actions',
   access: { read: ['field:person', ...HR, 'field:readers', 'field:requestedBy'], write: [...HR, 'field:requestedBy'], sensitive: ['field:person', ...HR, 'field:readers', 'field:requestedBy'] },
@@ -1088,7 +1088,7 @@ export const proposals = defineCollection({
  * there once everyone signed. Read by HR of the person and whoever sent it.
  */
 export const signings = defineCollection({
-  label: 'Sent to sign',
+  label: 'Sent to sign', titles: { de: 'Zum Unterschreiben gesendet', pl: 'Wysłane do podpisu', nb: 'Sendt til signering' },
   classification: 'personal',
   writes: 'actions',
   access: { read: [...HR, 'field:hr', 'field:sentBy'], write: [...HR, 'field:hr', 'field:sentBy'] },
@@ -1115,7 +1115,7 @@ export const signings = defineCollection({
  * person.
  */
 export const signingPreviews = defineCollection({
-  label: 'Previews to sign',
+  label: 'Previews to sign', titles: { de: 'Vorschauen zum Unterschreiben', pl: 'Podglądy do podpisu', nb: 'Forhåndsvisninger til signering' },
   classification: 'personal',
   writes: 'actions',
   access: { read: ['field:sentBy', 'app'], write: ['field:sentBy', 'app'] },
@@ -1142,7 +1142,7 @@ export const signingPreviews = defineCollection({
  * pay counted. Shared as `gender-figures@1`.
  */
 export const genderFigures = defineCollection({
-  label: 'Figures by gender',
+  label: 'Figures by gender', titles: { de: 'Kennzahlen nach Geschlecht', pl: 'Wskaźniki według płci', nb: 'Nøkkeltall etter kjønn' },
   classification: 'personal',
   access: { read: [...HR, 'field:readers'], write: [...HR] },
   fields: {
@@ -1177,7 +1177,7 @@ export const genderFigures = defineCollection({
 /** Settings of the workspace for figures HR Core shares with other apps; one record, kept by HR of the workspace. */
 /** When people's Openbase access ends after their last employment (ADR 0063, Q19). One record. */
 export const accessSettings = defineCollection({
-  label: 'Access settings',
+  label: 'Access settings', titles: { de: 'Zugriffseinstellungen', pl: 'Ustawienia dostępu', nb: 'Tilgangsinnstillinger' },
   classification: 'internal',
   access: { read: [...HR], write: [...HR] },
   fields: {
@@ -1187,7 +1187,7 @@ export const accessSettings = defineCollection({
 
 /** Whether HR Core takes the retention steps itself (OPEN-234): off by default, HR confirms each step; one record, every change in its history. */
 export const retentionSettings = defineCollection({
-  label: 'Retention settings',
+  label: 'Retention settings', titles: { de: 'Aufbewahrungseinstellungen', pl: 'Ustawienia przechowywania', nb: 'Oppbevaringsinnstillinger' },
   classification: 'internal',
   access: { read: [...HR], write: [...HR] },
   fields: {
@@ -1197,7 +1197,7 @@ export const retentionSettings = defineCollection({
 
 /** Whether HR marked the setup of HR Core done (R43): until then Settings shows the setup checklist; one record. */
 export const setup = defineCollection({
-  label: 'Setup',
+  label: 'Setup', titles: { de: 'Einrichtung', pl: 'Konfiguracja', nb: 'Oppsett' },
   classification: 'internal',
   writes: 'actions',
   access: { read: [...HR], write: [...HR] },
@@ -1207,7 +1207,7 @@ export const setup = defineCollection({
 })
 
 export const figureSettings = defineCollection({
-  label: 'Figure settings',
+  label: 'Figure settings', titles: { de: 'Einstellungen der Kennzahlen', pl: 'Ustawienia wskaźników', nb: 'Innstillinger for nøkkeltall' },
   classification: 'internal',
   access: { read: [...HR], write: [...HR] },
   fields: {
@@ -1231,7 +1231,7 @@ export const figureSettings = defineCollection({
  * everything.
  */
 export const hrTeams = defineCollection({
-  label: 'HR teams',
+  label: 'HR teams', titles: { de: 'HR-Teams', pl: 'Zespoły HR', nb: 'HR-team' },
   classification: 'internal',
   access: { read: [...HR, 'field:people'], write: [...HR] },
   fields: {
@@ -1261,7 +1261,7 @@ export const hrTeams = defineCollection({
  * with everyone and make one the default of its list.
  */
 export const peopleViews = defineCollection({
-  label: 'Saved views',
+  label: 'Saved views', titles: { de: 'Gespeicherte Ansichten', pl: 'Zapisane widoki', nb: 'Lagrede visninger' },
   classification: 'internal',
   access: { read: ['members', 'app'], write: [...HR, 'field:owner'] },
   fields: {
@@ -1286,7 +1286,7 @@ export default defineApp({
   // ADR 0063: once an admin lets it, HR invites accounts; a second HR person confirms a held end of many memberships.
   keepsMembers: { confirmsHeldEnds: 'hr' },
   roles: {
-    hr: { label: 'HR', titles: { de: 'HR', pl: 'HR', nb: 'HR' }, description: 'HR of the whole company with every right, and sets up HR Core. HR for only some legal entities or locations, or without some rights, belongs to an HR team instead.', default: 'admin' },
+    hr: { label: 'HR', titles: { de: 'HR', pl: 'HR', nb: 'HR' }, description: 'HR of the whole company with every right, and sets up HR Core. HR for only some legal entities or locations, or without some rights, belongs to an HR team instead.', descriptions: { de: 'HR des ganzen Unternehmens mit allen Rechten, richtet HR Core ein. HR nur für einige Gesellschaften oder Standorte, oder ohne einige Rechte, gehört stattdessen in ein HR-Team.', pl: 'HR całej firmy ze wszystkimi uprawnieniami, konfiguruje HR Core. HR tylko dla niektórych podmiotów prawnych lub lokalizacji albo bez części uprawnień należy zamiast tego do zespołu HR.', nb: 'HR for hele selskapet med alle rettigheter, setter opp HR Core. HR bare for noen juridiske enheter eller lokasjoner, eller uten noen rettigheter, hører i stedet til et HR-team.' }, default: 'admin' },
   },
   collections: { employees, legalEntities, hrTeams, peopleViews, costCenters, jobFamilies, jobLevels, jobTitles, teams, locations, establishments, worksCouncils, employments, orgAssignments, workingTimeTemplates, workingTimes, payEntries, payComponents, companyDays, personalDetails, personalChanges, birthdays, directory, notes, documentCategories, personnelDocuments, copyRequests, fileHolds, termChanges, reminders, chartPlaceholders, teamChanges, templateWeeks, workingTimeWeeks, costShares, readerGrants, teamKeeping, workspaceGroups, groupKeeping, proposals, signings, signingPreviews, genderFigures, figureSettings, accessSettings, retentionSettings, setup, ...importCollections() },
   contracts: {

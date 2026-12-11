@@ -15,7 +15,7 @@ export const RUN_STATUSES = ['running', 'collecting', 'completed', 'stopped'] as
 export const ANSWER_TASK_STATUSES = ['waiting', 'done', 'failed'] as const
 
 export const integrations = defineCollection({
-  label: 'Settings',
+  label: 'Settings', titles: { de: 'Einstellungen', pl: 'Ustawienia', nb: 'Innstillinger' },
   classification: 'internal',
   writes: 'actions',
   access: { read: ['members', 'app'], write: ['admin', 'app'] },
@@ -41,7 +41,7 @@ export const integrations = defineCollection({
 })
 
 export const searchAccounts = defineCollection({
-  label: 'DataForSEO account',
+  label: 'DataForSEO account', titles: { de: 'DataForSEO-Konto', pl: 'Konto DataForSEO', nb: 'DataForSEO-konto' },
   classification: 'personal',
   writes: 'actions',
   access: { read: ['admin', 'app'], write: ['admin', 'app'], sensitive: ['admin', 'app'] },
@@ -54,7 +54,7 @@ export const searchAccounts = defineCollection({
 })
 
 export const visibilityPrompts = defineCollection({
-  label: 'Tracked questions and keywords',
+  label: 'Tracked questions and keywords', titles: { de: 'Beobachtete Fragen und Keywords', pl: 'Śledzone pytania i słowa kluczowe', nb: 'Fulgte spørsmål og nøkkelord' },
   classification: 'internal',
   writes: 'actions',
   access: {
@@ -91,7 +91,7 @@ export const visibilityPrompts = defineCollection({
 })
 
 export const citationLogs = defineCollection({
-  label: 'AI answers',
+  label: 'AI answers', titles: { de: 'KI-Antworten', pl: 'Odpowiedzi AI', nb: 'KI-svar' },
   kind: 'journal',
   classification: 'internal',
   writes: 'actions',
@@ -118,7 +118,7 @@ export const citationLogs = defineCollection({
 })
 
 export const rankChecks = defineCollection({
-  label: 'Search positions',
+  label: 'Search positions', titles: { de: 'Suchpositionen', pl: 'Pozycje w wyszukiwarce', nb: 'Søkeposisjoner' },
   kind: 'journal',
   classification: 'internal',
   writes: 'actions',
@@ -142,7 +142,7 @@ export const rankChecks = defineCollection({
 })
 
 export const visibilityRuns = defineCollection({
-  label: 'Check runs',
+  label: 'Check runs', titles: { de: 'Prüfläufe', pl: 'Przebiegi kontroli', nb: 'Kontrollkjøringer' },
   classification: 'internal',
   writes: 'actions',
   access: {
@@ -172,7 +172,7 @@ export const visibilityRuns = defineCollection({
 })
 
 export const answerTasks = defineCollection({
-  label: 'App answers on their way',
+  label: 'App answers on their way', titles: { de: 'App-Antworten unterwegs', pl: 'Odpowiedzi aplikacji w drodze', nb: 'Appsvar på vei' },
   classification: 'internal',
   writes: 'actions',
   access: {
@@ -191,7 +191,7 @@ export const answerTasks = defineCollection({
 })
 
 export const seoPages = defineCollection({
-  label: 'SEO & GEO authority pages',
+  label: 'SEO & GEO authority pages', titles: { de: 'SEO- & GEO-Autoritätsseiten', pl: 'Strony autorytetu SEO i GEO', nb: 'SEO- og GEO-autoritetssider' },
   classification: 'internal',
   writes: 'actions',
   access: {
@@ -224,7 +224,7 @@ export const seoPages = defineCollection({
 })
 
 export const urlAudits = defineCollection({
-  label: 'Technical SEO & GEO URL audits',
+  label: 'Technical SEO & GEO URL audits', titles: { de: 'Technische SEO- & GEO-URL-Prüfungen', pl: 'Techniczne audyty URL SEO i GEO', nb: 'Tekniske SEO- og GEO-URL-revisjoner' },
   kind: 'journal',
   classification: 'internal',
   writes: 'actions',
@@ -242,7 +242,7 @@ export const urlAudits = defineCollection({
 })
 
 export const calculators = defineCollection({
-  label: 'Interactive campaign calculators',
+  label: 'Interactive campaign calculators', titles: { de: 'Interaktive Kampagnenrechner', pl: 'Interaktywne kalkulatory kampanii', nb: 'Interaktive kampanjekalkulatorer' },
   classification: 'internal',
   writes: 'actions',
   repos: true,
@@ -281,7 +281,7 @@ export default defineApp({
   roles: {
     editor: {
       label: 'SEO & Authority Editor', titles: { de: 'SEO- und Authority-Redaktion', pl: 'Redakcja SEO i autorytetu', nb: 'SEO- og autoritetsredaksjon' },
-      description: 'Manages tracked questions and keywords, checks, answer pages, live URL audits and interactive calculators.',
+      description: 'Manages tracked questions and keywords, checks, answer pages, live URL audits and interactive calculators.', descriptions: { de: 'Verwaltet beobachtete Fragen und Keywords, Prüfungen, Antwortseiten, Live-URL-Prüfungen und interaktive Rechner.', pl: 'Zarządza śledzonymi pytaniami i słowami kluczowymi, kontrolami, stronami odpowiedzi, audytami URL na żywo i interaktywnymi kalkulatorami.', nb: 'Styrer fulgte spørsmål og nøkkelord, kontroller, svarsider, revisjoner av live-URL-er og interaktive kalkulatorer.' },
       default: 'admin',
     },
   },

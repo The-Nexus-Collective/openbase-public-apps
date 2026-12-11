@@ -265,5 +265,8 @@
   "term_ownSections": "Egne deler",
   "help_ownSections": "En egen del for et avsnitt pakken ikke har. Den står etter en del du velger og inneholder dine egne byggesteiner, som HR velger for hver attest.",
   "help_ownSections_example": "Eksempel: en del «Videreutdanning» etter oppgavene, med en byggestein om kursene personen har tatt.",
-  "role_hr": "HR (attester)"
+  "role_hr": "HR (attester)",
+  "collection_setup": "Oppsett",
+  "collection_managers": "Registrerte ledere",
+  "role_hr_description": "Holder tekstmoduler og seksjoner i innstillingene, ser og fullfører hver attest, skriver ut, utsteder og arkiverer den. Kan gis til en gruppe HR Core holder per juridisk enhet."
 }

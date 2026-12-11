@@ -784,5 +784,18 @@
   "historyReason": "Powód",
   "historyBy": "Kto",
   "blocksStartOff": "Nie blokuje już „Gotowy do startu”",
-  "blocksStartOn": "Blokuje teraz „Gotowy do startu”"
+  "blocksStartOn": "Blokuje teraz „Gotowy do startu”",
+  "collection_runs": "Przebiegi",
+  "collection_steps": "Kroki przebiegów",
+  "collection_uploads": "Przesłane pliki",
+  "collection_libraryFiles": "Dokumenty biblioteki",
+  "collection_reminders": "Wysłane przypomnienia",
+  "collection_guestAddresses": "Adresy gości",
+  "collection_connections": "Połączone aplikacje",
+  "collection_stepEvents": "Kroki dla innych aplikacji",
+  "collection_exports": "Eksporty",
+  "collection_starts": "Pominięte starty",
+  "collection_setup": "Konfiguracja",
+  "collection_payrollEntries": "Przekazane dane płacowe",
+  "role_hr_description": "Prowadzi bibliotekę kroków, grupy i szablony, widzi i zmienia każdy onboarding i zamyka przebiegi."
 }

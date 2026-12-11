@@ -9,7 +9,7 @@ export const IMAGE_MODEL = 'google/gemini-3.1-flash-image'
 
 /** Workspace-wide settings of the app: one record, kept under the key `site`. */
 export const settings = defineCollection({
-  label: 'Settings',
+  label: 'Settings', titles: { de: 'Einstellungen', pl: 'Ustawienia', nb: 'Innstillinger' },
   classification: 'internal',
   writes: 'direct',
   access: { read: ['members', 'app'], write: ['role:organizer', 'admin', 'app'] },
@@ -29,7 +29,7 @@ export const settings = defineCollection({
  * designer agent made and an organizer put live. Drafts stay in `designs`.
  */
 export const events = defineCollection({
-  label: 'Events',
+  label: 'Events', titles: { de: 'Veranstaltungen', pl: 'Wydarzenia', nb: 'Arrangementer' },
   classification: 'internal',
   writes: 'direct',
   opens: '/events/:id',
@@ -67,7 +67,7 @@ export const events = defineCollection({
  * agent answered and the page it made. `working` until the agent is done.
  */
 export const designs = defineCollection({
-  label: 'Page versions',
+  label: 'Page versions', titles: { de: 'Seitenversionen', pl: 'Wersje stron', nb: 'Sideversjoner' },
   classification: 'internal',
   writes: 'actions',
   access: { read: ['role:organizer', 'admin', 'app'], write: ['role:organizer', 'admin', 'app'] },
@@ -92,7 +92,7 @@ export const designs = defineCollection({
  * made with their assistant, aims at it.
  */
 export const pointers = defineCollection({
-  label: 'Pointed at',
+  label: 'Pointed at', titles: { de: 'Verweise', pl: 'Wskazania', nb: 'Pekt på' },
   classification: 'personal',
   writes: 'actions',
   access: { owner: 'person', read: ['owner', 'app'], write: ['owner', 'app'] },
@@ -107,7 +107,7 @@ export const pointers = defineCollection({
 
 /** Pictures an event's page may show: uploaded by organizers or made by the agent. Readable with the event. */
 export const assets = defineCollection({
-  label: 'Pictures',
+  label: 'Pictures', titles: { de: 'Bilder', pl: 'Obrazy', nb: 'Bilder' },
   classification: 'internal',
   writes: 'direct',
   access: { read: ['app'], write: ['app'], inherit: ['event'] },
@@ -124,7 +124,7 @@ export const assets = defineCollection({
  * reservation, so two reservations for the last seat cannot both commit.
  */
 export const ticketTypes = defineCollection({
-  label: 'Tickets',
+  label: 'Tickets', titles: { de: 'Tickets', pl: 'Bilety', nb: 'Billetter' },
   classification: 'internal',
   writes: 'direct',
   access: { read: ['app'], write: ['app'], inherit: ['event'] },
@@ -147,7 +147,7 @@ export const ticketTypes = defineCollection({
  * readable by the app only.
  */
 export const reservations = defineCollection({
-  label: 'Reservations',
+  label: 'Reservations', titles: { de: 'Reservierungen', pl: 'Rezerwacje', nb: 'Reservasjoner' },
   classification: 'personal',
   writes: 'actions',
   access: { read: ['role:organizer', 'admin', 'app'], write: ['role:organizer', 'admin', 'app'], sensitive: ['app'] },
@@ -175,7 +175,7 @@ export const reservations = defineCollection({
 
 /** Guest lists exported as CSV, for organizers. */
 export const exports = defineCollection({
-  label: 'Exports',
+  label: 'Exports', titles: { de: 'Exporte', pl: 'Eksporty', nb: 'Eksporter' },
   classification: 'personal',
   writes: 'actions',
   access: { owner: 'requestedBy', read: ['owner', 'admin'], write: ['owner', 'admin', 'app'] },
@@ -194,7 +194,7 @@ export default defineApp({
   color: 'pink',
   category: 'communication',
   roles: {
-    organizer: { label: 'Organizer', titles: { de: 'Organisation', pl: 'Organizator', nb: 'Arrangør' }, description: 'Creates events, has their pages designed and manages the guests', default: 'admin' },
+    organizer: { label: 'Organizer', titles: { de: 'Organisation', pl: 'Organizator', nb: 'Arrangør' }, description: 'Creates events, has their pages designed and manages the guests', descriptions: { de: 'Legt Veranstaltungen an, lässt ihre Seiten gestalten und verwaltet die Gäste.', pl: 'Tworzy wydarzenia, zleca projektowanie ich stron i zarządza gośćmi.', nb: 'Oppretter arrangementer, får sidene deres utformet og styrer gjestene.' }, default: 'admin' },
   },
   collections: { settings, events, designs, pointers, assets, ticketTypes, reservations, exports },
   widgets: {

@@ -40,7 +40,7 @@ const engine = engineCollections({
  * retention notice. HR only: they carry leave and, for HR with Leave's sick details, sickness figures.
  */
 const documents = defineCollection({
-  label: 'Exit documents',
+  label: 'Exit documents', titles: strings.byLanguage('exitDocumentsHeading'),
   classification: 'personal',
   writes: 'actions',
   // The content holds Leave's figures (sickness ones only with its sick details): HR (offboarding) reads it, not only
@@ -66,7 +66,7 @@ const documents = defineCollection({
 
 /** A CSV of the offboardings the person could see when they asked; only they read it, and it goes after a day. */
 const exports = defineCollection({
-  label: 'Exports',
+  label: 'Exports', titles: strings.byLanguage('collection_exports'),
   classification: 'personal',
   writes: 'actions',
   access: { owner: 'requestedBy', read: ['owner'], write: ['owner', 'app'] },
@@ -83,7 +83,7 @@ const exports = defineCollection({
  * the person.
  */
 const starts = defineCollection({
-  label: 'Missed starts',
+  label: 'Missed starts', titles: strings.byLanguage('collection_starts'),
   classification: 'personal',
   writes: 'actions',
   access: { read: [...HR], write: [...HR] },
@@ -99,7 +99,7 @@ const starts = defineCollection({
  * notices and HR steps of those entities' runs only, and sees only those runs in the list. Empty: every legal entity.
  */
 const hrScopes = defineCollection({
-  label: 'HR per legal entity',
+  label: 'HR per legal entity', titles: strings.byLanguage('hrScopes'),
   classification: 'personal',
   writes: 'actions',
   access: { read: [...HR], write: [...HR] },
@@ -115,7 +115,7 @@ const hrScopes = defineCollection({
  * 2026-12-09). One record for the workspace.
  */
 const setup = defineCollection({
-  label: 'Setup',
+  label: 'Setup', titles: strings.byLanguage('collection_setup'),
   classification: 'internal',
   writes: 'actions',
   access: { read: [...HR], write: [...HR] },
@@ -134,7 +134,7 @@ export default defineApp({
   category: 'hr',
   services: ['mail'],
   roles: {
-    hr: { label: 'HR (offboarding)', titles: strings.byLanguage('role_hr'), description: 'Keeps the step library, groups and templates, sees and changes every offboarding, releases it to the leaver and closes runs. Nobody else sees an offboarding unless a step names them.', default: 'admin' },
+    hr: { label: 'HR (offboarding)', titles: strings.byLanguage('role_hr'), description: 'Keeps the step library, groups and templates, sees and changes every offboarding, releases it to the leaver and closes runs. Nobody else sees an offboarding unless a step names them.', descriptions: strings.byLanguage('role_hr_description'), default: 'admin' },
   },
   collections: { ...engine, documents, exports, starts, hrScopes, setup },
   contracts: {

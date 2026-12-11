@@ -34,7 +34,7 @@ export const READS = ['employee@1', 'employment@1', 'legal-entity@1', 'location@
  * its date. Resting on an agreement, it names the agreement.
  */
 const settings = defineCollection({
-  label: 'Company settings',
+  label: 'Company settings', titles: strings.byLanguage('collection_settings'),
   classification: 'internal',
   writes: 'actions',
   access: { read: ['members', 'app'], write: [...HR, 'app'] },
@@ -54,7 +54,7 @@ const settings = defineCollection({
  * shown to colleagues by name). Statutory types come from the country pack and cannot be deleted.
  */
 const types = defineCollection({
-  label: 'Absence types',
+  label: 'Absence types', titles: strings.byLanguage('area_types'),
   classification: 'internal',
   writes: 'actions',
   access: { read: ['members', 'app'], write: [...HR, 'app'] },
@@ -82,7 +82,7 @@ const types = defineCollection({
  * those carried over expire. A change applies from the next leave year.
  */
 const policies = defineCollection({
-  label: 'Policies',
+  label: 'Policies', titles: strings.byLanguage('area_policies'),
   classification: 'internal',
   writes: 'actions',
   access: { read: ['members', 'app'], write: [...HR, 'app'] },
@@ -115,7 +115,7 @@ const policies = defineCollection({
  * certificate. Only HR; no reason is kept.
  */
 const facts = defineCollection({
-  label: 'Facts for the rules',
+  label: 'Facts for the rules', titles: strings.byLanguage('collection_facts'),
   classification: 'personal',
   writes: 'actions',
   access: { owner: 'person', read: ['owner', ...HR, 'app'], write: [...HR, 'app'] },
@@ -137,7 +137,7 @@ const facts = defineCollection({
  * the app's, so no one books days by hand around the rules.
  */
 const absences = defineCollection({
-  label: 'Absences',
+  label: 'Absences', titles: strings.byLanguage('importAbsences'),
   classification: 'personal',
   writes: 'actions',
   opens: '/absences/:id',
@@ -197,7 +197,7 @@ const absences = defineCollection({
  * Only the app posts, from the rules and the absences; HR adds adjustments with a reason.
  */
 const ledger = defineCollection({
-  label: 'Leave account',
+  label: 'Leave account', titles: strings.byLanguage('leaveAccount'),
   kind: 'journal',
   classification: 'personal',
   writes: 'actions',
@@ -230,7 +230,7 @@ const ledger = defineCollection({
  * journals; a transition takes both.
  */
 const accountSyncs = defineCollection({
-  label: 'Account syncs',
+  label: 'Account syncs', titles: strings.byLanguage('collection_accountSyncs'),
   classification: 'internal',
   writes: 'actions',
   access: { read: [...HR, 'app'], write: ['app'] },
@@ -253,7 +253,7 @@ const accountSyncs = defineCollection({
  * who was told, when, what was left per part and until when. Revision-safe, only added.
  */
 const notices = defineCollection({
-  label: 'Notices',
+  label: 'Notices', titles: strings.byLanguage('collection_notices'),
   classification: 'personal',
   writes: 'actions',
   access: { owner: 'person', read: ['owner', ...HR, 'app'], write: [...HR, 'app'] },
@@ -277,7 +277,7 @@ const notices = defineCollection({
  * by hand with the eAU or e-ZLA reference or a file. Health data: the person and HR only.
  */
 const certificates = defineCollection({
-  label: 'Sick notes',
+  label: 'Sick notes', titles: strings.byLanguage('sickNotes'),
   classification: 'sensitive',
   writes: 'actions',
   // The person sends their own sick note (the file, through `sendCertificate`); everything else is HR's (leave, health).
@@ -311,7 +311,7 @@ const certificates = defineCollection({
  * row by row; importing the same file again changes nothing. Health data: HR (leave, health) only, every read logged.
  */
 const ezlaImports = defineCollection({
-  label: 'e-ZLA imports',
+  label: 'e-ZLA imports', titles: strings.byLanguage('collection_ezlaImports'),
   classification: 'sensitive',
   writes: 'actions',
   access: { read: [...HEALTH], write: [...HEALTH], sensitive: [...HEALTH] },
@@ -334,7 +334,7 @@ const ezlaImports = defineCollection({
  * dismissed by HR, the date recorded. Only a declared one reduces the account.
  */
 const reductions = defineCollection({
-  label: 'Reductions',
+  label: 'Reductions', titles: strings.byLanguage('reductions'),
   classification: 'personal',
   writes: 'actions',
   access: { owner: 'person', read: ['owner', ...HR, 'app'], write: [...HR, 'app'] },
@@ -369,7 +369,7 @@ const reductions = defineCollection({
  * Payroll data (Q10); Leave keeps only what the period needs.
  */
 const births = defineCollection({
-  label: 'Births',
+  label: 'Births', titles: strings.byLanguage('collection_births'),
   classification: 'sensitive',
   writes: 'actions',
   access: { owner: 'person', read: ['owner', ...HEALTH], write: [...HEALTH], sensitive: ['owner', ...HEALTH] },
@@ -400,7 +400,7 @@ const births = defineCollection({
  * agent or a key), where asking HR Core is refused. Only the app writes it.
  */
 const holidaysAhead = defineCollection({
-  label: 'Holidays ahead',
+  label: 'Holidays ahead', titles: strings.byLanguage('collection_holidaysAhead'),
   classification: 'personal',
   writes: 'actions',
   access: { owner: 'person', read: [...TEAM], write: ['app'] },
@@ -421,7 +421,7 @@ const holidaysAhead = defineCollection({
  * HR of that person's legal entity; one nobody is named for falls to the holders named for none, else to every holder.
  */
 const hrScopes = defineCollection({
-  label: 'HR per legal entity',
+  label: 'HR per legal entity', titles: strings.byLanguage('hrScopes'),
   classification: 'personal',
   writes: 'actions',
   // Who is HR for which legal entity is no secret, and a person's own request (a cancellation) reads it to escalate to their HR.
@@ -435,7 +435,7 @@ const hrScopes = defineCollection({
 
 /** The apps admins allowed to call absence@1 as themselves (`absentOn`, `days`): Time, Approvals, shift planning. */
 const connections = defineCollection({
-  label: 'Connected apps',
+  label: 'Connected apps', titles: strings.byLanguage('collection_connections'),
   classification: 'internal',
   writes: 'actions',
   access: { read: ['members', 'app'], write: [...HR, 'app'] },
@@ -448,7 +448,7 @@ const connections = defineCollection({
  * them, as health data stays with that role (Till, 2026-12-03). A named app reads its own records as itself.
  */
 const payrollReaders = defineCollection({
-  label: 'Payroll apps',
+  label: 'Payroll apps', titles: strings.byLanguage('payrollApps'),
   classification: 'internal',
   writes: 'actions',
   access: { read: [...HR, 'field:apps', 'app'], write: [...HR, 'app'] },
@@ -464,7 +464,7 @@ const payrollReaders = defineCollection({
  * 2026-12-09). One row for the workspace, so the checklist is gone for every HR person once one marks it done.
  */
 const setup = defineCollection({
-  label: 'Setup',
+  label: 'Setup', titles: strings.byLanguage('setup'),
   classification: 'internal',
   writes: 'actions',
   access: { read: [...HR], write: [...HR] },
@@ -482,8 +482,8 @@ export default defineApp({
   color: 'green',
   category: 'hr',
   roles: {
-    leaveAdmin: { label: 'HR (leave)', titles: strings.byLanguage('role_leaveAdmin'), description: 'Keeps the company settings, types and policies, books absences for others and sees every absence; sickness only as sick, never sick notes or the kind of sickness.', default: 'admin' },
-    leaveHealth: { label: 'HR (leave, health)', titles: strings.byLanguage('role_leaveHealth'), description: 'Sees and marks sick notes, the kind of sickness and births, and hears of the duties around sickness (BEM). HR (leave) does not include it; workspace admins assign it to the people who may see health data.' },
+    leaveAdmin: { label: 'HR (leave)', titles: strings.byLanguage('role_leaveAdmin'), description: 'Keeps the company settings, types and policies, books absences for others and sees every absence; sickness only as sick, never sick notes or the kind of sickness.', descriptions: strings.byLanguage('role_leaveAdmin_description'), default: 'admin' },
+    leaveHealth: { label: 'HR (leave, health)', titles: strings.byLanguage('role_leaveHealth'), description: 'Sees and marks sick notes, the kind of sickness and births, and hears of the duties around sickness (BEM). HR (leave) does not include it; workspace admins assign it to the people who may see health data.', descriptions: strings.byLanguage('role_leaveHealth_description') },
   },
   collections: { settings, types, policies, facts, absences, ledger, accountSyncs, notices, certificates, reductions, births, ezlaImports, holidaysAhead, hrScopes, connections, payrollReaders, setup, ...importCollections() },
   // Each HR person's own "checklist hidden"; HR now marks the setup done for everyone (`setup`).

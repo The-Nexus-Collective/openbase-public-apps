@@ -4,7 +4,7 @@ import type { SystemEvent } from './shared/system'
 import type { ImportPeopleSummary, ImportWaiting, LinkCards, SlackBlocks } from './shared/teams'
 
 export const channels = defineCollection({
-  label: 'Channels and direct messages',
+  label: 'Channels and direct messages', titles: { de: 'Kanäle und Direktnachrichten', pl: 'Kanały i wiadomości bezpośrednie', nb: 'Kanaler og direktemeldinger' },
   classification: 'personal',
   access: { owner: 'owner', read: ['owner', 'members:public', 'rel:memberships.person', 'app'], write: ['owner', 'rel:memberships.person', 'app'] },
   unique: [['dmKey'], ['slackId']],
@@ -30,7 +30,7 @@ export const channels = defineCollection({
 })
 
 export const memberships = defineCollection({
-  label: 'Members',
+  label: 'Members', titles: { de: 'Mitglieder', pl: 'Członkowie', nb: 'Medlemmer' },
   classification: 'personal',
   access: { owner: 'person', read: ['owner', 'app'], write: ['owner', 'app'], inherit: ['channel'] },
   unique: [['channel', 'person']],
@@ -43,7 +43,7 @@ export const memberships = defineCollection({
 })
 
 export const messages = defineCollection({
-  label: 'Messages',
+  label: 'Messages', titles: { de: 'Nachrichten', pl: 'Wiadomości', nb: 'Meldinger' },
   classification: 'personal',
   access: { read: ['app'], write: ['app'], inherit: ['channel'] },
   unique: [['channel', 'ts'], ['channel', 'huddle']],
@@ -88,7 +88,7 @@ export const messages = defineCollection({
 })
 
 export const attachments = defineCollection({
-  label: 'Attachments',
+  label: 'Attachments', titles: { de: 'Anhänge', pl: 'Załączniki', nb: 'Vedlegg' },
   classification: 'personal',
   access: { read: ['app'], write: ['app'], inherit: ['message', 'draft'] },
   fields: {
@@ -100,7 +100,7 @@ export const attachments = defineCollection({
 })
 
 export const states = defineCollection({
-  label: 'Read state and settings per channel',
+  label: 'Read state and settings per channel', titles: { de: 'Lesestand und Einstellungen je Kanal', pl: 'Stan przeczytania i ustawienia kanału', nb: 'Lesestatus og innstillinger per kanal' },
   classification: 'personal',
   access: { owner: 'person', read: ['owner', 'app'], write: ['owner', 'app'] },
   unique: [['person', 'channel']],
@@ -117,7 +117,7 @@ export const states = defineCollection({
 })
 
 export const unread = defineCollection({
-  label: 'Unread messages and mentions',
+  label: 'Unread messages and mentions', titles: { de: 'Ungelesene Nachrichten und Erwähnungen', pl: 'Nieprzeczytane wiadomości i wzmianki', nb: 'Uleste meldinger og omtaler' },
   kind: 'journal',
   classification: 'personal',
   access: { owner: 'person', read: ['owner', 'app'], write: ['owner', 'app'] },
@@ -131,7 +131,7 @@ export const unread = defineCollection({
 })
 
 export const drafts = defineCollection({
-  label: 'Drafts',
+  label: 'Drafts', titles: { de: 'Entwürfe', pl: 'Szkice', nb: 'Utkast' },
   classification: 'personal',
   writes: 'direct',
   access: { owner: 'person', read: ['owner'], write: ['owner'] },
@@ -144,7 +144,7 @@ export const drafts = defineCollection({
 })
 
 export const saved = defineCollection({
-  label: 'Saved for later',
+  label: 'Saved for later', titles: { de: 'Für später gespeichert', pl: 'Zapisane na później', nb: 'Lagret til senere' },
   classification: 'personal',
   access: { owner: 'person', read: ['owner'], write: ['owner'] },
   unique: [['person', 'message']],
@@ -156,7 +156,7 @@ export const saved = defineCollection({
 })
 
 export const imports = defineCollection({
-  label: 'Imports from another chat tool',
+  label: 'Imports from another chat tool', titles: { de: 'Importe aus einem anderen Chat-Tool', pl: 'Importy z innego narzędzia czatu', nb: 'Importer fra et annet chatverktøy' },
   classification: 'personal',
   access: { owner: 'owner', read: ['owner', 'app'], write: ['owner', 'app'] },
   fields: {
@@ -180,7 +180,7 @@ export const imports = defineCollection({
 
 /** One person of an import's export: one record each, so an export of any size fits. */
 export const importPeople = defineCollection({
-  label: 'People of an import',
+  label: 'People of an import', titles: { de: 'Personen eines Imports', pl: 'Osoby z importu', nb: 'Personer i en import' },
   classification: 'personal',
   access: { owner: 'owner', read: ['owner', 'app'], write: ['owner', 'app'] },
   unique: [['import', 'key']],
@@ -202,7 +202,7 @@ export const importPeople = defineCollection({
 
 /** Kept apart from the messages because the address carries the export's access token. */
 export const importFiles = defineCollection({
-  label: 'Files of an import still to fetch from Slack',
+  label: 'Files of an import still to fetch from Slack', titles: { de: 'Dateien eines Imports, die noch aus Slack geholt werden', pl: 'Pliki importu do pobrania ze Slacka', nb: 'Filer i en import som ennå skal hentes fra Slack' },
   classification: 'personal',
   access: { owner: 'owner', read: ['owner', 'app'], write: ['owner', 'app'] },
   imports: true,
@@ -219,7 +219,7 @@ export const importFiles = defineCollection({
 
 /** Who someone is in the Slack API: kept from an import or made on first use. */
 export const slackUsers = defineCollection({
-  label: 'Slack ids of people',
+  label: 'Slack ids of people', titles: { de: 'Slack-IDs von Personen', pl: 'Identyfikatory Slack osób', nb: 'Slack-ID-er for personer' },
   classification: 'personal',
   access: { read: ['members', 'app'], write: ['admin', 'app'] },
   unique: [['person'], ['slackId']],
@@ -230,7 +230,7 @@ export const slackUsers = defineCollection({
 })
 
 export const slackApps = defineCollection({
-  label: 'Slack apps',
+  label: 'Slack apps', titles: { de: 'Slack-Apps', pl: 'Aplikacje Slack', nb: 'Slack-apper' },
   classification: 'personal',
   access: { read: ['members', 'app'], write: ['admin', 'app'] },
   unique: [['botId'], ['keyId']],
@@ -257,7 +257,7 @@ export const slackApps = defineCollection({
 
 /** A slash command of a Slack app, with the address it goes to. */
 export const slackCommands = defineCollection({
-  label: 'Slash commands of Slack apps',
+  label: 'Slash commands of Slack apps', titles: { de: 'Slash-Befehle von Slack-Apps', pl: 'Polecenia ukośnikowe aplikacji Slack', nb: 'Skråstrekkommandoer for Slack-apper' },
   classification: 'internal',
   access: { read: ['members', 'app'], write: ['admin', 'app'] },
   fields: {
@@ -271,7 +271,7 @@ export const slackCommands = defineCollection({
 
 /** An event on its way to a Slack app, kept until its address took it or the retries ran out. */
 export const slackDeliveries = defineCollection({
-  label: 'Events on their way to Slack apps',
+  label: 'Events on their way to Slack apps', titles: { de: 'Ereignisse unterwegs an Slack-Apps', pl: 'Zdarzenia w drodze do aplikacji Slack', nb: 'Hendelser på vei til Slack-apper' },
   classification: 'internal',
   access: { read: ['admin', 'app'], write: ['admin', 'app'] },
   fields: {
@@ -287,7 +287,7 @@ export const slackDeliveries = defineCollection({
 
 /** The signing secret is kept apart so that only workspace admins and the app itself read it. */
 export const slackSecrets = defineCollection({
-  label: 'Signing secrets of Slack apps',
+  label: 'Signing secrets of Slack apps', titles: { de: 'Signaturgeheimnisse von Slack-Apps', pl: 'Sekrety podpisu aplikacji Slack', nb: 'Signeringshemmeligheter for Slack-apper' },
   classification: 'internal',
   access: { read: ['admin', 'app'], write: ['admin', 'app'] },
   unique: [['app']],
@@ -299,7 +299,7 @@ export const slackSecrets = defineCollection({
 
 /** A Slack app in a channel, after someone of the channel invited it. */
 export const appChannels = defineCollection({
-  label: 'Slack apps in channels',
+  label: 'Slack apps in channels', titles: { de: 'Slack-Apps in Kanälen', pl: 'Aplikacje Slack w kanałach', nb: 'Slack-apper i kanaler' },
   classification: 'personal',
   access: { read: ['app'], write: ['app'], inherit: ['channel'] },
   unique: [['app', 'channel']],
@@ -312,7 +312,7 @@ export const appChannels = defineCollection({
 
 /** Only one person sees these: answers of a Slack app to them alone. Kept apart from the messages because access only ever adds readers. */
 export const ephemerals = defineCollection({
-  label: 'Messages only one person sees',
+  label: 'Messages only one person sees', titles: { de: 'Nachrichten, die nur eine Person sieht', pl: 'Wiadomości widoczne dla jednej osoby', nb: 'Meldinger bare én person ser' },
   classification: 'personal',
   access: { owner: 'person', read: ['owner', 'app'], write: ['owner', 'app'] },
   fields: {
@@ -328,7 +328,7 @@ export const ephemerals = defineCollection({
 
 /** A slash command, click or form of a person for a Slack app. The person does not read it: it holds the address the app answers at, which posts in the app's name. */
 export const slackInteractions = defineCollection({
-  label: 'Commands and clicks for Slack apps',
+  label: 'Commands and clicks for Slack apps', titles: { de: 'Befehle und Klicks für Slack-Apps', pl: 'Polecenia i kliknięcia dla aplikacji Slack', nb: 'Kommandoer og klikk for Slack-apper' },
   classification: 'personal',
   writes: 'actions',
   access: { owner: 'person', read: ['admin', 'app'], write: ['owner', 'app'] },
@@ -348,7 +348,7 @@ export const slackInteractions = defineCollection({
 
 /** A form (modal) a Slack app opened for one person; forms opened on top of it point to it. */
 export const slackViews = defineCollection({
-  label: 'Forms of Slack apps',
+  label: 'Forms of Slack apps', titles: { de: 'Formulare von Slack-Apps', pl: 'Formularze aplikacji Slack', nb: 'Skjemaer fra Slack-apper' },
   classification: 'personal',
   writes: 'actions',
   unique: [['viewId']],

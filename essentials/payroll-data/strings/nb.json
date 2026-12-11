@@ -1000,5 +1000,18 @@
   "navProposals": "Forslag",
   "closeConfirmText": "Alles tall fryses for filene, og regnskapsføreren får beskjed. Med fire øyne venter måneden først på en annen person. Du kan åpne den igjen mens neste måned er åpen.",
   "role_payrollAdmin": "Lønnsadministrator",
-  "role_payroll": "Lønn"
+  "role_payroll": "Lønn",
+  "collection_records": "Lønnsgrunndata",
+  "collection_connections": "Tilkoblede apper",
+  "collection_closes": "Månedsavslutninger",
+  "collection_figures": "Månedstall",
+  "collection_reviews": "Gjennomganger",
+  "collection_answers": "Svar om fravær",
+  "collection_mappings": "Tilordninger",
+  "collection_teams": "Lønnsteam",
+  "collection_holds": "Oppbevaringssperrer",
+  "collection_setup": "Oppsett",
+  "role_payrollAdmin_description": "HR: setter opp lønn per juridisk enhet og gjør alt lønnsrollen gjør.",
+  "role_payroll_description": "Holder lønnsgrunndata, avslutter måneder og lager eksportene, for hver juridisk enhet. Lønnsadministratorer utpeker også personer for bare én enhet og dens regnskapsfører.",
+  "collection_leavers": "Avsluttede arbeidsforhold"
 }

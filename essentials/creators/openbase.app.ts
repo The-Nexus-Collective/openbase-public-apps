@@ -18,7 +18,7 @@ export const DELIVERABLE_STATUSES = ['submitted', 'approved', 'rejected'] as con
 export const PAYOUT_KINDS = ['flat_fee', 'commission'] as const
 
 export const portalConfig = defineCollection({
-  label: 'Creator portal & referral configuration',
+  label: 'Creator portal & referral configuration', titles: { de: 'Creator-Portal & Empfehlungseinstellungen', pl: 'Portal twórców i ustawienia poleceń', nb: 'Skaperportal og henvisningsoppsett' },
   classification: 'internal',
   writes: 'actions',
   access: {
@@ -34,7 +34,7 @@ export const portalConfig = defineCollection({
 })
 
 export const creators = defineCollection({
-  label: 'Creators, affiliates & customer advocates',
+  label: 'Creators, affiliates & customer advocates', titles: { de: 'Creator, Affiliates & Kundenfürsprecher', pl: 'Twórcy, partnerzy afiliacyjni i ambasadorzy klientów', nb: 'Skapere, affiliates og kundeambassadører' },
   classification: 'personal',
   writes: 'actions',
   access: {
@@ -65,7 +65,7 @@ export const creators = defineCollection({
 })
 
 export const briefs = defineCollection({
-  label: 'Creator briefs & customer story invitations',
+  label: 'Creator briefs & customer story invitations', titles: { de: 'Creator-Briefings & Einladungen zu Kundengeschichten', pl: 'Briefy dla twórców i zaproszenia do historii klientów', nb: 'Skaperbriefer og invitasjoner til kundehistorier' },
   classification: 'internal',
   writes: 'actions',
   access: {
@@ -97,7 +97,7 @@ export const briefs = defineCollection({
 })
 
 export const deliverables = defineCollection({
-  label: 'Submitted creator deliverables & compliance checks',
+  label: 'Submitted creator deliverables & compliance checks', titles: { de: 'Eingereichte Creator-Leistungen & Compliance-Prüfungen', pl: 'Przesłane materiały twórców i kontrole zgodności', nb: 'Innsendte skaperleveranser og samsvarskontroller' },
   classification: 'internal',
   writes: 'actions',
   access: {
@@ -126,7 +126,7 @@ export const deliverables = defineCollection({
 })
 
 export const payoutLedger = defineCollection({
-  label: 'Creator fee & referral commission journal',
+  label: 'Creator fee & referral commission journal', titles: { de: 'Journal zu Creator-Honoraren & Empfehlungsprovisionen', pl: 'Dziennik honorariów twórców i prowizji z poleceń', nb: 'Logg over skaperhonorarer og henvisningsprovisjoner' },
   kind: 'journal',
   classification: 'internal',
   writes: 'actions',
@@ -157,7 +157,7 @@ export default defineApp({
   roles: {
     partnerManager: {
       label: 'Partner & Creator Manager', titles: { de: 'Partner- und Creator-Management', pl: 'Opieka nad partnerami i twórcami', nb: 'Partner- og skaperansvar' },
-      description: 'Enrolls creators and customer advocates, issues briefs, approves deliverables and manages referral payouts.',
+      description: 'Enrolls creators and customer advocates, issues briefs, approves deliverables and manages referral payouts.', descriptions: { de: 'Nimmt Creator und Kundenfürsprecher auf, vergibt Briefings, gibt Leistungen frei und verwaltet Empfehlungsauszahlungen.', pl: 'Przyjmuje twórców i ambasadorów klientów, wydaje briefy, zatwierdza materiały i zarządza wypłatami za polecenia.', nb: 'Tar inn skapere og kundeambassadører, gir briefer, godkjenner leveranser og styrer henvisningsutbetalinger.' },
       default: 'admin',
     },
   },

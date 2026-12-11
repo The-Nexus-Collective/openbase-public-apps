@@ -776,5 +776,18 @@
   "historyReason": "Reason",
   "historyBy": "By",
   "blocksStartOff": "No longer blocks “Ready to start”",
-  "blocksStartOn": "Now blocks “Ready to start”"
+  "blocksStartOn": "Now blocks “Ready to start”",
+  "collection_runs": "Runs",
+  "collection_steps": "Steps of runs",
+  "collection_uploads": "Uploads",
+  "collection_libraryFiles": "Library documents",
+  "collection_reminders": "Reminders sent",
+  "collection_guestAddresses": "Guest addresses",
+  "collection_connections": "Connected apps",
+  "collection_stepEvents": "Steps for other apps",
+  "collection_exports": "Exports",
+  "collection_starts": "Missed starts",
+  "collection_setup": "Setup",
+  "collection_payrollEntries": "Payroll data handed in",
+  "role_hr_description": "Keeps the step library, groups and templates, sees and changes every onboarding, and closes runs."
 }

@@ -8,7 +8,7 @@ export const CONTRIBUTION_STATUSES = ['pending', 'processed', 'redundant', 'fail
 
 /** One page per subject. The slug is the canonical topic key: two titles with the same slug are the same page. */
 export const topics = defineCollection({
-  label: 'Topics',
+  label: 'Topics', titles: { de: 'Themen', pl: 'Tematy', nb: 'Emner' },
   classification: 'internal',
   opens: '/topics/:id',
   access: {
@@ -32,7 +32,7 @@ export const topics = defineCollection({
 
 /** Every change of a page keeps the state before it, so any revision can be restored. */
 export const history = defineCollection({
-  label: 'History',
+  label: 'History', titles: { de: 'Verlauf', pl: 'Historia', nb: 'Historikk' },
   kind: 'journal',
   classification: 'internal',
   access: { read: ['app'], write: ['app'], inherit: ['topic'] },
@@ -56,7 +56,7 @@ export const history = defineCollection({
  * person and content, so the same thing from the same source is kept once.
  */
 export const contributions = defineCollection({
-  label: 'Contributions',
+  label: 'Contributions', titles: { de: 'Beiträge', pl: 'Wkłady', nb: 'Bidrag' },
   classification: 'personal',
   access: { owner: 'capturedBy', read: ['owner', 'admin:adminVisible'], write: ['owner', 'admin:adminVisible'] },
   unique: [['contentHash']],
@@ -80,7 +80,7 @@ export const contributions = defineCollection({
 
 /** The inline [[slug]] links of active pages, so a page finds who links to it. */
 export const topicLinks = defineCollection({
-  label: 'Links',
+  label: 'Links', titles: { de: 'Links', pl: 'Linki', nb: 'Lenker' },
   classification: 'internal',
   access: { read: ['app'], write: ['app'], inherit: ['topic'] },
   unique: [['topic', 'target']],
@@ -92,7 +92,7 @@ export const topicLinks = defineCollection({
 
 /** Drive files a page was written from. */
 export const sources = defineCollection({
-  label: 'Sources',
+  label: 'Sources', titles: { de: 'Quellen', pl: 'Źródła', nb: 'Kilder' },
   classification: 'internal',
   access: { read: ['app'], write: ['app'], inherit: ['topic'] },
   unique: [['topic', 'file']],

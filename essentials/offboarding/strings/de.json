@@ -626,5 +626,14 @@
   "historyReason": "Grund",
   "historyBy": "Von",
   "blocksDismissalOff": "Blockiert „Kündigung versandt“ nicht mehr",
-  "blocksDismissalOn": "Blockiert jetzt „Kündigung versandt“"
+  "blocksDismissalOn": "Blockiert jetzt „Kündigung versandt“",
+  "collection_runs": "Durchläufe",
+  "collection_steps": "Schritte von Durchläufen",
+  "collection_uploads": "Uploads",
+  "collection_libraryFiles": "Bibliotheksdokumente",
+  "collection_reminders": "Gesendete Erinnerungen",
+  "collection_exports": "Exporte",
+  "collection_starts": "Verpasste Starts",
+  "collection_setup": "Einrichtung",
+  "role_hr_description": "Pflegt Schrittbibliothek, Gruppen und Vorlagen, sieht und ändert jedes Offboarding, gibt es für die austretende Person frei und schließt Durchläufe ab. Sonst sieht niemand ein Offboarding, außer ein Schritt nennt die Person."
 }

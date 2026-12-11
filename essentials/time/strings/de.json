@@ -471,5 +471,20 @@
   "importBeforeStart": "Der Tag liegt vor dem Beginn der Beschäftigung am {day}",
   "importOpeningExists": "Das Konto hat schon einen anderen Anfangssaldo: storniere ihn zuerst auf dem Überstundenkonto",
   "importOpeningShown": "Das Konto zeigt diesen Anfangssaldo schon",
-  "importOpeningNote": "Anfangssaldo zum Start, importiert"
+  "importOpeningNote": "Anfangssaldo zum Start, importiert",
+  "collection_entries": "Zeiteinträge",
+  "collection_clocks": "Laufende Stempeluhren",
+  "collection_days": "Arbeitstage",
+  "collection_weeks": "Freizugebende Wochen",
+  "collection_connections": "Verbundene Apps",
+  "collection_setup": "Einrichtung",
+  "collection_payrollMonths": "Monate für die Lohnabrechnung",
+  "collection_holds": "Aufbewahrungssperren",
+  "collection_assignments": "Zuordnungen von Richtlinien",
+  "collection_hrScopes": "HR-Zuständigkeiten",
+  "collection_leavers": "Beendete Beschäftigungen",
+  "collection_erasures": "Löschungen",
+  "role_timeAdmin_description": "HR: richtet HR Zeiterfassung je Gesellschaft ein, sieht die Zeiten aller, korrigiert abgeschlossene Monate und erstellt die Exporte.",
+  "role_timeSetup_description": "Pflegt die Einstellungen je Gesellschaft und die Richtlinien und für wen sie gelten; sieht niemandes Zeiten.",
+  "role_timePayroll_description": "Schließt Monate ab und öffnet sie wieder, bucht auf Überstundenkonten und erstellt die Exporte für die Lohnabrechnung."
 }

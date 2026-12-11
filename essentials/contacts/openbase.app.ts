@@ -3,7 +3,7 @@ import { defineApp, defineCollection, f } from '@openbase/app-sdk'
 const owner = { owner: 'person', read: ['owner'], write: ['owner'] } as const
 
 export const prefs = defineCollection({
-  label: 'Contact preferences',
+  label: 'Contact preferences', titles: { de: 'Kontakteinstellungen', pl: 'Preferencje kontaktów', nb: 'Kontaktinnstillinger' },
   classification: 'personal',
   writes: 'direct',
   access: { ...owner, read: [...owner.read], write: [...owner.write] },
@@ -16,7 +16,7 @@ export const prefs = defineCollection({
 })
 
 export const starred = defineCollection({
-  label: 'Favourite contacts',
+  label: 'Favourite contacts', titles: { de: 'Favorisierte Kontakte', pl: 'Ulubione kontakty', nb: 'Favorittkontakter' },
   classification: 'personal',
   writes: 'direct',
   access: { ...owner, read: [...owner.read], write: [...owner.write] },
@@ -29,7 +29,7 @@ export const starred = defineCollection({
 })
 
 export const labels = defineCollection({
-  label: 'Contact labels',
+  label: 'Contact labels', titles: { de: 'Kontaktlabels', pl: 'Etykiety kontaktów', nb: 'Kontaktetiketter' },
   classification: 'personal',
   writes: 'direct',
   access: { ...owner, read: [...owner.read], write: [...owner.write] },
@@ -41,7 +41,7 @@ export const labels = defineCollection({
 })
 
 export const labelled = defineCollection({
-  label: 'Contacts in labels',
+  label: 'Contacts in labels', titles: { de: 'Kontakte in Labels', pl: 'Kontakty w etykietach', nb: 'Kontakter i etiketter' },
   classification: 'personal',
   writes: 'direct',
   access: { ...owner, read: [...owner.read], write: [...owner.write] },
@@ -55,7 +55,7 @@ export const labelled = defineCollection({
 })
 
 export const dismissed = defineCollection({
-  label: 'Dismissed duplicate suggestions',
+  label: 'Dismissed duplicate suggestions', titles: { de: 'Verworfene Dublettenvorschläge', pl: 'Odrzucone sugestie duplikatów', nb: 'Avviste forslag om duplikater' },
   classification: 'personal',
   writes: 'direct',
   access: { ...owner, read: [...owner.read], write: [...owner.write] },

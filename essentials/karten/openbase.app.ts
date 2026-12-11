@@ -43,7 +43,7 @@ const CHILD = { read: ['app' as const], write: ['app' as const], inherit: ['card
 
 /** The people someone writes cards to: their own address book, seen by nobody else. */
 export const recipients = defineCollection({
-  label: 'Address book',
+  label: 'Address book', titles: { de: 'Adressbuch', pl: 'Książka adresowa', nb: 'Adressebok' },
   classification: 'personal',
   writes: 'direct',
   opens: '/people/:id',
@@ -62,7 +62,7 @@ export const recipients = defineCollection({
 
 /** Dates to write a card for: birthdays, anniversaries, holidays. A reminder arrives some days before. */
 export const occasions = defineCollection({
-  label: 'Occasions',
+  label: 'Occasions', titles: { de: 'Anlässe', pl: 'Okazje', nb: 'Anledninger' },
   classification: 'personal',
   writes: 'direct',
   access: { owner: 'owner', read: ['owner'], write: ['owner'] },
@@ -84,7 +84,7 @@ export const occasions = defineCollection({
  * campaign message reads as `{KEY}` placeholders.
  */
 export const contacts = defineCollection({
-  label: 'Business contacts',
+  label: 'Business contacts', titles: { de: 'Geschäftskontakte', pl: 'Kontakty biznesowe', nb: 'Forretningskontakter' },
   classification: 'personal',
   writes: 'direct',
   opens: '/contacts/:id',
@@ -104,7 +104,7 @@ export const contacts = defineCollection({
 })
 
 export const groups = defineCollection({
-  label: 'Contact groups',
+  label: 'Contact groups', titles: { de: 'Kontaktgruppen', pl: 'Grupy kontaktów', nb: 'Kontaktgrupper' },
   classification: 'internal',
   writes: 'direct',
   access: { read: ['role:campaigns', 'app'], write: ['role:campaigns', 'app'] },
@@ -115,7 +115,7 @@ export const groups = defineCollection({
 })
 
 export const memberships = defineCollection({
-  label: 'Group members',
+  label: 'Group members', titles: { de: 'Gruppenmitglieder', pl: 'Członkowie grup', nb: 'Gruppemedlemmer' },
   classification: 'internal',
   writes: 'direct',
   access: { read: ['app'], write: ['app'], inherit: ['group'] },
@@ -132,7 +132,7 @@ export const memberships = defineCollection({
  * whose `campaign` names it. Shared by everyone with the Campaigns role.
  */
 export const campaigns = defineCollection({
-  label: 'Campaigns',
+  label: 'Campaigns', titles: { de: 'Kampagnen', pl: 'Kampanie', nb: 'Kampanjer' },
   classification: 'personal',
   writes: 'direct',
   opens: '/campaigns/:id',
@@ -166,7 +166,7 @@ export const campaigns = defineCollection({
 
 /** A greeting card: its idea, its artwork, front and back. Private to the person who makes it, or shared through its campaign. */
 export const cards = defineCollection({
-  label: 'Cards',
+  label: 'Cards', titles: { de: 'Karten', pl: 'Kartki', nb: 'Kort' },
   classification: 'personal',
   writes: 'direct',
   opens: '/cards/:id',
@@ -217,7 +217,7 @@ export const cards = defineCollection({
 
 /** Text and emoji on the front, drawn over the artwork; positions are shares of the card's width and height. */
 export const elements = defineCollection({
-  label: 'Front elements',
+  label: 'Front elements', titles: { de: 'Elemente der Vorderseite', pl: 'Elementy frontu', nb: 'Elementer på forsiden' },
   classification: 'personal',
   writes: 'direct',
   access: CHILD,
@@ -243,7 +243,7 @@ export const elements = defineCollection({
 
 /** Photos the AI looks at for an illustration: a person, clothing, a place, an object or a style. */
 export const references = defineCollection({
-  label: 'Reference photos',
+  label: 'Reference photos', titles: { de: 'Referenzfotos', pl: 'Zdjęcia referencyjne', nb: 'Referansebilder' },
   classification: 'personal',
   writes: 'direct',
   access: CHILD,
@@ -257,7 +257,7 @@ export const references = defineCollection({
 
 /** The photos in the frames of a photo card; never sent to the AI. */
 export const photos = defineCollection({
-  label: 'Photos in frames',
+  label: 'Photos in frames', titles: { de: 'Fotos in Rahmen', pl: 'Zdjęcia w ramkach', nb: 'Bilder i rammer' },
   classification: 'personal',
   writes: 'direct',
   access: CHILD,
@@ -278,7 +278,7 @@ export const photos = defineCollection({
  * repainted area into the version it changes.
  */
 export const artworks = defineCollection({
-  label: 'Artwork versions',
+  label: 'Artwork versions', titles: { de: 'Gestaltungsversionen', pl: 'Wersje grafik', nb: 'Versjoner av grafikk' },
   classification: 'personal',
   writes: 'actions',
   access: CHILD,
@@ -312,7 +312,7 @@ export const artworks = defineCollection({
  * the secret of a link finds it in a public action.
  */
 export const publications = defineCollection({
-  label: 'Published cards',
+  label: 'Published cards', titles: { de: 'Veröffentlichte Karten', pl: 'Opublikowane kartki', nb: 'Publiserte kort' },
   classification: 'personal',
   writes: 'actions',
   access: CHILD,
@@ -335,7 +335,7 @@ export const publications = defineCollection({
  * contact's values as they were when the audience was set.
  */
 export const sends = defineCollection({
-  label: 'Recipients of cards',
+  label: 'Recipients of cards', titles: { de: 'Empfänger:innen von Karten', pl: 'Odbiorcy kartek', nb: 'Mottakere av kort' },
   classification: 'personal',
   writes: 'actions',
   access: CHILD,
@@ -360,7 +360,7 @@ export const sends = defineCollection({
 
 /** Addresses that asked for no more campaign mail of this workspace; only the app writes them. */
 export const optOuts = defineCollection({
-  label: 'Unsubscribed',
+  label: 'Unsubscribed', titles: { de: 'Abgemeldet', pl: 'Wypisani', nb: 'Avmeldt' },
   classification: 'personal',
   writes: 'actions',
   access: { read: ['role:campaigns', 'app'], write: ['app'] },
@@ -373,7 +373,7 @@ export const optOuts = defineCollection({
 
 /** A contact list as it was imported, with what came of it. */
 export const imports = defineCollection({
-  label: 'Contact imports',
+  label: 'Contact imports', titles: { de: 'Kontaktimporte', pl: 'Importy kontaktów', nb: 'Kontaktimporter' },
   classification: 'personal',
   writes: 'actions',
   access: { owner: 'owner', read: ['owner', 'app'], write: ['owner', 'app'] },
@@ -391,7 +391,7 @@ export const imports = defineCollection({
  * member of, as the app saw them when it last looked. Only the app writes them.
  */
 export const senders = defineCollection({
-  label: 'Mail senders',
+  label: 'Mail senders', titles: { de: 'Mail-Absender', pl: 'Nadawcy poczty', nb: 'E-postavsendere' },
   classification: 'internal',
   writes: 'actions',
   access: { read: ['members', 'app'], write: ['app'] },
@@ -414,7 +414,7 @@ export default defineApp({
   color: 'amber',
   category: 'communication',
   collections: { recipients, occasions, contacts, groups, memberships, campaigns, cards, elements, references, photos, artworks, publications, sends, optOuts, imports, senders },
-  roles: { campaigns: { label: 'Campaigns', titles: { de: 'Kampagnen', pl: 'Kampanie', nb: 'Kampanjer' }, description: 'Sees the company contacts and makes campaigns.', default: 'admin' } },
+  roles: { campaigns: { label: 'Campaigns', titles: { de: 'Kampagnen', pl: 'Kampanie', nb: 'Kampanjer' }, description: 'Sees the company contacts and makes campaigns.', descriptions: { de: 'Sieht die Firmenkontakte und erstellt Kampagnen.', pl: 'Widzi kontakty firmowe i tworzy kampanie.', nb: 'Ser firmakontaktene og lager kampanjer.' }, default: 'admin' } },
   services: ['ai', 'mailboxes'],
   models: [...TEXT_MODELS, ...IMAGE_MODELS.map((m) => m.id)],
 })

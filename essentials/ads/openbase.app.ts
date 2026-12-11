@@ -19,7 +19,7 @@ export const AUDIENCE_STATUSES = ['active', 'paused', 'archived'] as const
 export const CREATIVE_STATUSES = ['draft', 'approved', 'live', 'retired'] as const
 
 export const networkConfig = defineCollection({
-  label: 'Ad network accounts & tracking',
+  label: 'Ad network accounts & tracking', titles: { de: 'Konten der Werbenetzwerke & Tracking', pl: 'Konta sieci reklamowych i śledzenie', nb: 'Annonsenettverkskontoer og sporing' },
   classification: 'internal',
   writes: 'actions',
   access: {
@@ -48,7 +48,7 @@ export const networkConfig = defineCollection({
 })
 
 export const campaigns = defineCollection({
-  label: 'Paid ad campaigns',
+  label: 'Paid ad campaigns', titles: { de: 'Bezahlte Werbekampagnen', pl: 'Płatne kampanie reklamowe', nb: 'Betalte annonsekampanjer' },
   classification: 'internal',
   writes: 'actions',
   access: {
@@ -78,7 +78,7 @@ export const campaigns = defineCollection({
 })
 
 export const abmAudiences = defineCollection({
-  label: 'Privacy-hashed ABM audiences',
+  label: 'Privacy-hashed ABM audiences', titles: { de: 'Datenschutzgerecht gehashte ABM-Zielgruppen', pl: 'Zahaszowane odbiorcy ABM', nb: 'Personvernhashede ABM-målgrupper' },
   classification: 'internal',
   writes: 'actions',
   access: {
@@ -110,7 +110,7 @@ export const abmAudiences = defineCollection({
 })
 
 export const creatives = defineCollection({
-  label: 'Ad creative variants',
+  label: 'Ad creative variants', titles: { de: 'Varianten der Anzeigenmotive', pl: 'Warianty kreacji reklamowych', nb: 'Varianter av annonsemateriell' },
   classification: 'internal',
   writes: 'actions',
   access: {
@@ -138,7 +138,7 @@ export const creatives = defineCollection({
 })
 
 export const spendJournal = defineCollection({
-  label: 'Ad spend & performance journal',
+  label: 'Ad spend & performance journal', titles: { de: 'Journal zu Werbeausgaben & Leistung', pl: 'Dziennik wydatków i wyników reklam', nb: 'Logg over annonsekostnader og resultater' },
   kind: 'journal',
   classification: 'internal',
   writes: 'actions',
@@ -159,7 +159,7 @@ export const spendJournal = defineCollection({
 })
 
 export const offlineConversions = defineCollection({
-  label: 'Offline conversion uploads journal',
+  label: 'Offline conversion uploads journal', titles: { de: 'Journal der Offline-Conversion-Uploads', pl: 'Dziennik przesyłania konwersji offline', nb: 'Logg over opplasting av offline-konverteringer' },
   kind: 'journal',
   classification: 'internal',
   writes: 'actions',
@@ -195,7 +195,7 @@ export default defineApp({
   roles: {
     buyer: {
       label: 'Media Buyer', titles: { de: 'Media-Einkauf', pl: 'Zakup mediów', nb: 'Medieinnkjøp' },
-      description: 'Manages paid campaigns, ABM audience syncs, ad creative variants and offline conversion uploads.',
+      description: 'Manages paid campaigns, ABM audience syncs, ad creative variants and offline conversion uploads.', descriptions: { de: 'Verwaltet bezahlte Kampagnen, ABM-Zielgruppenabgleiche, Varianten der Anzeigenmotive und Uploads von Offline-Conversions.', pl: 'Zarządza płatnymi kampaniami, synchronizacją odbiorców ABM, wariantami kreacji i przesyłaniem konwersji offline.', nb: 'Styrer betalte kampanjer, synkronisering av ABM-målgrupper, annonsevarianter og opplasting av offline-konverteringer.' },
       default: 'admin',
     },
   },

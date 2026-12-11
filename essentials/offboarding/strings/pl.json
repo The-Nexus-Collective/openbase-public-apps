@@ -640,5 +640,14 @@
   "historyReason": "Powód",
   "historyBy": "Kto",
   "blocksDismissalOff": "Nie blokuje już „Wypowiedzenie wysłane”",
-  "blocksDismissalOn": "Blokuje teraz „Wypowiedzenie wysłane”"
+  "blocksDismissalOn": "Blokuje teraz „Wypowiedzenie wysłane”",
+  "collection_runs": "Przebiegi",
+  "collection_steps": "Kroki przebiegów",
+  "collection_uploads": "Przesłane pliki",
+  "collection_libraryFiles": "Dokumenty biblioteki",
+  "collection_reminders": "Wysłane przypomnienia",
+  "collection_exports": "Eksporty",
+  "collection_starts": "Pominięte starty",
+  "collection_setup": "Konfiguracja",
+  "role_hr_description": "Prowadzi bibliotekę kroków, grupy i szablony, widzi i zmienia każdy offboarding, udostępnia go odchodzącej osobie i zamyka przebiegi. Nikt inny nie widzi offboardingu, chyba że wskazuje go krok."
 }

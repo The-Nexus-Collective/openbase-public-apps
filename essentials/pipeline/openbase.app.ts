@@ -39,7 +39,7 @@ export const ROOM_BUYER_STATUSES = ['invited', 'viewed', 'approved_scope'] as co
 export const SIGNATURE_STATUSES = ['not_started', 'ready_for_signature', 'buyer_requested', 'signed'] as const
 
 export const integrations = defineCollection({
-  label: 'App permissions',
+  label: 'App permissions', titles: { de: 'App-Berechtigungen', pl: 'Uprawnienia aplikacji', nb: 'Apptillatelser' },
   classification: 'internal',
   writes: 'actions',
   access: { read: ['members', 'app'], write: ['admin', 'app'] },
@@ -53,7 +53,7 @@ export const integrations = defineCollection({
 })
 
 export const policies = defineCollection({
-  label: 'Trust policies',
+  label: 'Trust policies', titles: { de: 'Vertrauensregeln', pl: 'Zasady zaufania', nb: 'Tillitsregler' },
   classification: 'internal',
   writes: 'actions',
   access: { read: ['members', 'app'], write: ['admin', 'app'] },
@@ -82,7 +82,7 @@ export const policies = defineCollection({
 })
 
 export const rehabStates = defineCollection({
-  label: 'Channel rehab states',
+  label: 'Channel rehab states', titles: { de: 'Erholungsstand der Kanäle', pl: 'Stan odbudowy kanałów', nb: 'Gjenopprettingsstatus for kanaler' },
   classification: 'internal',
   writes: 'actions',
   access: { read: ['members', 'app'], write: ['admin', 'app'] },
@@ -105,7 +105,7 @@ export const rehabStates = defineCollection({
 })
 
 export const marketBlocklist = defineCollection({
-  label: 'Market blocklist',
+  label: 'Market blocklist', titles: { de: 'Sperrliste je Markt', pl: 'Lista blokad rynku', nb: 'Sperreliste for marked' },
   classification: 'internal',
   writes: 'actions',
   access: { read: ['members', 'app'], write: ['admin', 'app'] },
@@ -120,7 +120,7 @@ export const marketBlocklist = defineCollection({
 })
 
 export const suppressions = defineCollection({
-  label: 'Suppressions',
+  label: 'Suppressions', titles: { de: 'Sperren', pl: 'Wyłączenia', nb: 'Blokkeringer' },
   classification: 'personal',
   writes: 'actions',
   access: { read: ['role:rep', 'admin', 'app'], write: ['role:rep', 'admin', 'app'] },
@@ -135,7 +135,7 @@ export const suppressions = defineCollection({
 })
 
 export const accounts = defineCollection({
-  label: 'Accounts',
+  label: 'Accounts', titles: { de: 'Konten', pl: 'Konta', nb: 'Kontoer' },
   classification: 'personal',
   custom: true,
   writes: 'actions',
@@ -172,7 +172,7 @@ export const accounts = defineCollection({
 })
 
 export const signals = defineCollection({
-  label: 'Signals',
+  label: 'Signals', titles: { de: 'Signale', pl: 'Sygnały', nb: 'Signaler' },
   kind: 'journal',
   classification: 'internal',
   writes: 'actions',
@@ -189,7 +189,7 @@ export const signals = defineCollection({
 })
 
 export const facts = defineCollection({
-  label: 'Enriched facts',
+  label: 'Enriched facts', titles: { de: 'Angereicherte Fakten', pl: 'Wzbogacone fakty', nb: 'Berikede fakta' },
   kind: 'journal',
   classification: 'internal',
   writes: 'actions',
@@ -207,7 +207,7 @@ export const facts = defineCollection({
 })
 
 export const dossierFacts = defineCollection({
-  label: 'Dossier facts',
+  label: 'Dossier facts', titles: { de: 'Dossier-Fakten', pl: 'Fakty dossier', nb: 'Dossierfakta' },
   classification: 'personal',
   writes: 'actions',
   access: {
@@ -235,7 +235,7 @@ export const dossierFacts = defineCollection({
 })
 
 export const leads = defineCollection({
-  label: 'Leads',
+  label: 'Leads', titles: { de: 'Leads', pl: 'Leady', nb: 'Leads' },
   classification: 'personal',
   custom: true,
   writes: 'actions',
@@ -291,7 +291,7 @@ export const leads = defineCollection({
 })
 
 export const touches = defineCollection({
-  label: 'Touches',
+  label: 'Touches', titles: { de: 'Kontaktpunkte', pl: 'Punkty kontaktu', nb: 'Berøringspunkter' },
   kind: 'journal',
   classification: 'personal',
   writes: 'actions',
@@ -315,7 +315,7 @@ export const touches = defineCollection({
 })
 
 export const stageHistory = defineCollection({
-  label: 'Stage transitions',
+  label: 'Stage transitions', titles: { de: 'Phasenwechsel', pl: 'Zmiany etapów', nb: 'Stadieoverganger' },
   kind: 'journal',
   classification: 'internal',
   writes: 'actions',
@@ -332,7 +332,7 @@ export const stageHistory = defineCollection({
 })
 
 export const proposals = defineCollection({
-  label: 'Approval queue',
+  label: 'Approval queue', titles: { de: 'Freigabe-Warteschlange', pl: 'Kolejka zatwierdzeń', nb: 'Godkjenningskø' },
   classification: 'personal',
   writes: 'actions',
   access: { read: ['role:rep', 'admin', 'app'], write: ['role:rep', 'admin', 'app'] },
@@ -368,7 +368,7 @@ export const proposals = defineCollection({
 })
 
 export const deals = defineCollection({
-  label: 'Deals',
+  label: 'Deals', titles: { de: 'Deals', pl: 'Transakcje', nb: 'Avtaler' },
   classification: 'personal',
   custom: true,
   writes: 'actions',
@@ -404,7 +404,7 @@ export const deals = defineCollection({
 })
 
 export const dealActivities = defineCollection({
-  label: 'Deal activities',
+  label: 'Deal activities', titles: { de: 'Aktivitäten zu Deals', pl: 'Działania przy transakcjach', nb: 'Aktiviteter på avtaler' },
   kind: 'journal',
   classification: 'personal',
   writes: 'actions',
@@ -422,7 +422,7 @@ export const dealActivities = defineCollection({
 })
 
 export const dealRooms = defineCollection({
-  label: 'Deal Rooms',
+  label: 'Deal Rooms', titles: { de: 'Deal Rooms', pl: 'Deal Roomy', nb: 'Deal Rooms' },
   classification: 'internal',
   links: true,
   writes: 'actions',
@@ -438,7 +438,7 @@ export const dealRooms = defineCollection({
 })
 
 export const roomBuyers = defineCollection({
-  label: 'Deal Room stakeholders',
+  label: 'Deal Room stakeholders', titles: { de: 'Beteiligte im Deal Room', pl: 'Interesariusze Deal Room', nb: 'Interessenter i Deal Room' },
   classification: 'personal',
   writes: 'actions',
   access: { read: ['role:rep', 'admin', 'app'], write: ['role:rep', 'admin', 'app'] },
@@ -454,7 +454,7 @@ export const roomBuyers = defineCollection({
 })
 
 export const calls = defineCollection({
-  label: 'Deal calls & briefings',
+  label: 'Deal calls & briefings', titles: { de: 'Deal-Gespräche & Briefings', pl: 'Rozmowy i briefingi transakcji', nb: 'Avtalesamtaler og briefinger' },
   classification: 'personal',
   writes: 'actions',
   opens: '/calls/:id',
@@ -500,12 +500,12 @@ export default defineApp({
   roles: {
     rep: {
       label: 'Account Executive', titles: { de: 'Account Executive', pl: 'Account Executive', nb: 'Account Executive' },
-      description: 'Works accounts, leads, the approval queue, video calls and active deals.',
+      description: 'Works accounts, leads, the approval queue, video calls and active deals.', descriptions: { de: 'Bearbeitet Accounts, Leads, die Freigabe-Warteschlange, Videogespräche und laufende Deals.', pl: 'Obsługuje konta, leady, kolejkę zatwierdzeń, rozmowy wideo i aktywne transakcje.', nb: 'Jobber med kontoer, leads, godkjenningskøen, videosamtaler og aktive avtaler.' },
       default: 'admin',
     },
     analyst: {
       label: 'Revenue Analyst', titles: { de: 'Umsatzanalyse', pl: 'Analityk przychodów', nb: 'Inntektsanalyse' },
-      description: 'Reads sourced lead and account dossier facts and reviews conversion quality.',
+      description: 'Reads sourced lead and account dossier facts and reviews conversion quality.', descriptions: { de: 'Liest beschaffte Lead- und Account-Dossierfakten und prüft die Qualität der Conversions.', pl: 'Czyta pozyskane fakty z dossier leadów i kont oraz ocenia jakość konwersji.', nb: 'Leser innhentede dossierfakta om leads og kontoer og vurderer konverteringskvaliteten.' },
       default: 'admin',
     },
   },

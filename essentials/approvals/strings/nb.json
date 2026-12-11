@@ -231,5 +231,10 @@
   "escalatedTo": "{name} (eskalering)",
   "when": "Når",
   "what": "Hva som skjedde",
-  "role_approvalAdmin": "Godkjenningsadministrator"
+  "role_approvalAdmin": "Godkjenningsadministrator",
+  "collection_requests": "Forespørsler",
+  "collection_connections": "Tilkoblede apper",
+  "collection_kinds": "Typer forespørsler",
+  "collection_setup": "Oppsett",
+  "role_approvalAdmin_description": "Setter opp regler, roller og hvilke apper som kan spørre, leser alle forespørsler og trekker tilbake en som står fast."
 }

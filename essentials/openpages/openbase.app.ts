@@ -187,7 +187,7 @@ export type FormQuestions = { list: FormQuestion[] }
 
 /** One page per subject. The slug is the canonical topic key: two titles with the same slug are the same page. */
 export const pages = defineCollection({
-  label: 'Pages',
+  label: 'Pages', titles: { de: 'Seiten', pl: 'Strony', nb: 'Sider' },
   classification: 'internal',
   writes: 'actions',
   opens: '/pages/:id',
@@ -274,7 +274,7 @@ export const pages = defineCollection({
 })
 
 export const spaceMembers = defineCollection({
-  label: 'Space members',
+  label: 'Space members', titles: { de: 'Mitglieder des Bereichs', pl: 'Członkowie przestrzeni', nb: 'Medlemmer av området' },
   classification: 'personal',
   writes: 'actions',
   access: { owner: 'person', read: ['owner', 'app'], write: ['owner', 'app'], inherit: ['space'] },
@@ -287,7 +287,7 @@ export const spaceMembers = defineCollection({
 })
 
 export const spaceCards = defineCollection({
-  label: 'Spaces everyone sees',
+  label: 'Spaces everyone sees', titles: { de: 'Bereiche, die alle sehen', pl: 'Przestrzenie widoczne dla wszystkich', nb: 'Områder alle ser' },
   classification: 'internal',
   writes: 'actions',
   access: { read: ['members', 'app'], write: ['admin', 'app'], inherit: ['space'] },
@@ -303,7 +303,7 @@ export const spaceCards = defineCollection({
 
 /** Every change of a page keeps the state before it, so any revision can be restored. */
 export const revisions = defineCollection({
-  label: 'Revisions',
+  label: 'Revisions', titles: { de: 'Revisionen', pl: 'Rewizje', nb: 'Revisjoner' },
   kind: 'journal',
   classification: 'internal',
   access: { read: ['app'], write: ['app'], inherit: ['page'] },
@@ -323,7 +323,7 @@ export const revisions = defineCollection({
 
 /** The inline [[slug]] links of active pages, so a page finds who links to it. */
 export const links = defineCollection({
-  label: 'Links',
+  label: 'Links', titles: { de: 'Links', pl: 'Linki', nb: 'Lenker' },
   classification: 'internal',
   access: { read: ['app'], write: ['app'], inherit: ['page'] },
   unique: [['page', 'target']],
@@ -335,7 +335,7 @@ export const links = defineCollection({
 
 /** Files a page was brought in from. */
 export const attachments = defineCollection({
-  label: 'Attachments',
+  label: 'Attachments', titles: { de: 'Anhänge', pl: 'Załączniki', nb: 'Vedlegg' },
   classification: 'internal',
   access: { read: ['app'], write: ['app'], inherit: ['page'] },
   unique: [['page', 'file']],
@@ -348,7 +348,7 @@ export const attachments = defineCollection({
 
 /** Pictures and files people placed on a page; whoever reads the page reads them. */
 export const assets = defineCollection({
-  label: 'Page files',
+  label: 'Page files', titles: { de: 'Dateien von Seiten', pl: 'Pliki stron', nb: 'Filer på sider' },
   classification: 'internal',
   access: { read: ['app'], write: ['app'], inherit: ['page'] },
   fields: {
@@ -359,7 +359,7 @@ export const assets = defineCollection({
 
 /** What people say about a page; whoever reads the page reads them, and only people who may comment on the page add them. */
 export const comments = defineCollection({
-  label: 'Comments',
+  label: 'Comments', titles: { de: 'Kommentare', pl: 'Komentarze', nb: 'Kommentarer' },
   classification: 'internal',
   writes: 'actions',
   access: { owner: 'author', read: ['owner'], write: ['commenters:page'], inherit: ['page'] },
@@ -384,7 +384,7 @@ export const comments = defineCollection({
 })
 
 export const suggestions = defineCollection({
-  label: 'Suggestions',
+  label: 'Suggestions', titles: { de: 'Vorschläge', pl: 'Sugestie', nb: 'Forslag' },
   classification: 'internal',
   writes: 'actions',
   access: { owner: 'author', read: ['owner'], write: ['commenters:page'], inherit: ['page'] },
@@ -399,7 +399,7 @@ export const suggestions = defineCollection({
 })
 
 export const reactions = defineCollection({
-  label: 'Reactions',
+  label: 'Reactions', titles: { de: 'Reaktionen', pl: 'Reakcje', nb: 'Reaksjoner' },
   classification: 'internal',
   writes: 'actions',
   access: { owner: 'person', read: ['owner'], write: ['commenters:page'], inherit: ['page'] },
@@ -414,7 +414,7 @@ export const reactions = defineCollection({
 
 /** The pages a person keeps at hand; only that person sees them. */
 export const favorites = defineCollection({
-  label: 'Favourites',
+  label: 'Favourites', titles: { de: 'Favoriten', pl: 'Ulubione', nb: 'Favoritter' },
   classification: 'internal',
   access: { owner: 'person', read: ['owner', 'app'], write: ['owner', 'app'] },
   unique: [['person', 'page']],
@@ -427,7 +427,7 @@ export const favorites = defineCollection({
 
 /** When a person last opened a page, for their recent pages; only that person sees them. */
 export const visits = defineCollection({
-  label: 'Recent pages',
+  label: 'Recent pages', titles: { de: 'Zuletzt besuchte Seiten', pl: 'Ostatnie strony', nb: 'Nylige sider' },
   classification: 'internal',
   access: { owner: 'person', read: ['owner', 'app'], write: ['owner', 'app'] },
   unique: [['person', 'page']],
@@ -441,7 +441,7 @@ export const visits = defineCollection({
 
 /** The pages a person follows: told, quietly, when someone else comments on them or changes them. Only that person sees them. */
 export const follows = defineCollection({
-  label: 'Followed pages',
+  label: 'Followed pages', titles: { de: 'Verfolgte Seiten', pl: 'Obserwowane strony', nb: 'Fulgte sider' },
   classification: 'internal',
   writes: 'actions',
   access: { owner: 'person', read: ['owner', 'app'], write: ['owner', 'app'] },
@@ -457,7 +457,7 @@ export const follows = defineCollection({
 
 /** People who changed a page since its followers were last told, and when they are told next; the app keeps one per page. */
 export const changes = defineCollection({
-  label: 'Changes waiting to be told',
+  label: 'Changes waiting to be told', titles: { de: 'Änderungen, die noch gemeldet werden', pl: 'Zmiany czekające na powiadomienie', nb: 'Endringer som venter på varsel' },
   classification: 'internal',
   writes: 'actions',
   access: { read: ['app'], write: ['app'], inherit: ['page'] },
@@ -472,7 +472,7 @@ export const changes = defineCollection({
 
 /** The people a page mentions who were told about it; each is told once per page. */
 export const mentions = defineCollection({
-  label: 'Mentions told',
+  label: 'Mentions told', titles: { de: 'Gemeldete Erwähnungen', pl: 'Zgłoszone wzmianki', nb: 'Varslede omtaler' },
   classification: 'internal',
   writes: 'actions',
   access: { read: ['app'], write: ['app'] },
@@ -485,7 +485,7 @@ export const mentions = defineCollection({
 
 /** Reminders people set for themselves on dates mentioned on a page; saving the page moves them with their date and drops them with it. Only the person reminded sees theirs. */
 export const reminders = defineCollection({
-  label: 'Reminders',
+  label: 'Reminders', titles: { de: 'Erinnerungen', pl: 'Przypomnienia', nb: 'Påminnelser' },
   classification: 'internal',
   writes: 'actions',
   access: { owner: 'person', read: ['owner', 'app'], write: ['owner', 'app'] },
@@ -509,7 +509,7 @@ export const reminders = defineCollection({
 
 /** Who changed a page within an hour, for the updates of the people following it; whoever reads the page reads them. */
 export const edits = defineCollection({
-  label: 'Changes of pages',
+  label: 'Changes of pages', titles: { de: 'Änderungen an Seiten', pl: 'Zmiany stron', nb: 'Endringer på sider' },
   classification: 'internal',
   writes: 'actions',
   access: { read: ['app'], write: ['app'], inherit: ['page'] },
@@ -527,7 +527,7 @@ const SLOT = { from: 'database.fieldAccess' } as const
 
 /** One row of a database: its title, place and property values except relations, in typed slots the database's schema names; whoever reads the row reads them. */
 export const cells = defineCollection({
-  label: 'Rows',
+  label: 'Rows', titles: { de: 'Zeilen', pl: 'Wiersze', nb: 'Rader' },
   classification: 'internal',
   writes: 'actions',
   opens: '/rows/:id',
@@ -637,7 +637,7 @@ export const cells = defineCollection({
 
 /** The relations of one row of a database, kept apart from its other values so share links never reach them; whoever reads the row reads them. */
 export const relationCells = defineCollection({
-  label: 'Row relations',
+  label: 'Row relations', titles: { de: 'Beziehungen zwischen Zeilen', pl: 'Relacje wierszy', nb: 'Radrelasjoner' },
   classification: 'internal',
   writes: 'actions',
   access: { read: ['app'], write: ['app'], inherit: ['page'] },
@@ -653,7 +653,7 @@ export const relationCells = defineCollection({
 })
 
 export const cellFiles = defineCollection({
-  label: 'Row files',
+  label: 'Row files', titles: { de: 'Dateien von Zeilen', pl: 'Pliki wierszy', nb: 'Filer i rader' },
   classification: 'internal',
   writes: 'actions',
   access: { read: ['app'], write: ['app'], inherit: ['page'] },
@@ -668,7 +668,7 @@ export const cellFiles = defineCollection({
 })
 
 export const aiFills = defineCollection({
-  label: 'Filled by AI',
+  label: 'Filled by AI', titles: { de: 'Von KI ausgefüllt', pl: 'Wypełnione przez AI', nb: 'Fylt ut av KI' },
   classification: 'internal',
   writes: 'actions',
   access: { read: ['app'], write: ['app'], inherit: ['page'] },
@@ -682,7 +682,7 @@ export const aiFills = defineCollection({
 })
 
 export const verifications = defineCollection({
-  label: 'Verified rows',
+  label: 'Verified rows', titles: { de: 'Geprüfte Zeilen', pl: 'Zweryfikowane wiersze', nb: 'Verifiserte rader' },
   classification: 'internal',
   writes: 'actions',
   access: { read: ['app'], write: ['app'], inherit: ['page'] },
@@ -700,7 +700,7 @@ export const verifications = defineCollection({
 
 /** Ways to look at a database: its type, filters, sorts, grouping and shown properties; whoever reads the database reads them. */
 export const views = defineCollection({
-  label: 'Views',
+  label: 'Views', titles: { de: 'Ansichten', pl: 'Widoki', nb: 'Visninger' },
   classification: 'internal',
   writes: 'actions',
   access: { read: ['app'], write: ['app'], inherit: ['database'] },
@@ -729,7 +729,7 @@ export const views = defineCollection({
 
 /** The form a form view of a database shows: its questions and who may answer it; whoever reads the database reads it, and every member while it is open to the workspace. */
 export const forms = defineCollection({
-  label: 'Forms',
+  label: 'Forms', titles: { de: 'Formulare', pl: 'Formularze', nb: 'Skjemaer' },
   classification: 'internal',
   writes: 'actions',
   access: { read: ['members:members', 'app'], write: ['app'], inherit: ['database'] },
@@ -751,7 +751,7 @@ export const forms = defineCollection({
 
 /** An answer to a form by someone who may not add rows to its database, until the app has made the row; only that person sees it. */
 export const responses = defineCollection({
-  label: 'Form answers',
+  label: 'Form answers', titles: { de: 'Formularantworten', pl: 'Odpowiedzi z formularzy', nb: 'Skjemasvar' },
   classification: 'internal',
   writes: 'actions',
   access: { owner: 'person', read: ['owner', 'app'], write: ['owner', 'app'] },
@@ -765,7 +765,7 @@ export const responses = defineCollection({
 
 /** Which row of a database each row of its copy was made from, while the copy is being made; dropped once the copy's links between its own rows are set. */
 export const rowCopies = defineCollection({
-  label: 'Rows being copied',
+  label: 'Rows being copied', titles: { de: 'Zeilen, die kopiert werden', pl: 'Kopiowane wiersze', nb: 'Rader som kopieres' },
   classification: 'internal',
   writes: 'actions',
   access: { read: ['app'], write: ['app'], inherit: ['database'] },
@@ -780,7 +780,7 @@ export const rowCopies = defineCollection({
 
 /** The filters and sorts a person set on a view for themselves, until they reset them or save them for everyone; only that person sees them. */
 export const viewPrefs = defineCollection({
-  label: 'My view filters',
+  label: 'My view filters', titles: { de: 'Meine Ansichtsfilter', pl: 'Moje filtry widoku', nb: 'Mine visningsfiltre' },
   classification: 'internal',
   writes: 'actions',
   access: { owner: 'person', read: ['owner'], write: ['owner'] },
@@ -795,7 +795,7 @@ export const viewPrefs = defineCollection({
 
 /** The shortcuts at the top of a person's sidebar, in order; only that person sees and changes them. */
 export const shortcuts = defineCollection({
-  label: 'Sidebar shortcuts',
+  label: 'Sidebar shortcuts', titles: { de: 'Verknüpfungen in der Seitenleiste', pl: 'Skróty na pasku bocznym', nb: 'Snarveier i sidefeltet' },
   classification: 'internal',
   writes: 'actions',
   access: { owner: 'person', read: ['owner'], write: ['owner'] },
@@ -808,7 +808,7 @@ export const shortcuts = defineCollection({
 
 /** What a database does by itself when a row is added or changed, or at a time of day: when, which rows, what it does, and how its last run went; whoever reads the database reads them. */
 export const automations = defineCollection({
-  label: 'Automations',
+  label: 'Automations', titles: { de: 'Automatisierungen', pl: 'Automatyzacje', nb: 'Automatiseringer' },
   classification: 'internal',
   writes: 'actions',
   access: { read: ['app'], write: ['app'], inherit: ['database'] },
@@ -828,7 +828,7 @@ export const automations = defineCollection({
 
 /** A Notion export a person brings in as pages: the uploaded archive and how far the import got; only that person sees it. */
 export const imports = defineCollection({
-  label: 'Imports',
+  label: 'Imports', titles: { de: 'Importe', pl: 'Importy', nb: 'Importer' },
   classification: 'internal',
   writes: 'actions',
   access: { owner: 'person', read: ['owner', 'app'], write: ['owner', 'app'] },
@@ -852,7 +852,7 @@ export const imports = defineCollection({
 
 /** Which page each file of an import became, so a later step finds it and links between pages resolve. */
 export const importItems = defineCollection({
-  label: 'Imported pages',
+  label: 'Imported pages', titles: { de: 'Importierte Seiten', pl: 'Zaimportowane strony', nb: 'Importerte sider' },
   classification: 'internal',
   writes: 'actions',
   access: { read: ['app'], write: ['app'], inherit: ['import'] },
@@ -868,7 +868,7 @@ export const importItems = defineCollection({
 
 /** A page on the web as visitors read it at /p/<slug>: written from the page, without people or the ids of pages. Visitors list only pages search engines may find; members read every page that is on the web. */
 export const published = defineCollection({
-  label: 'Published pages',
+  label: 'Published pages', titles: { de: 'Veröffentlichte Seiten', pl: 'Opublikowane strony', nb: 'Publiserte sider' },
   classification: 'internal',
   writes: 'actions',
   access: { read: ['visitors:listed', 'members:live', 'admin', 'app'], write: ['members', 'admin', 'app'] },
@@ -893,7 +893,7 @@ export const published = defineCollection({
 
 /** Which page each published page was written from, who published it, where it sat and how it and the pages above it were shared then. Its publisher, people who may read the page and workspace admins read it. */
 export const publications = defineCollection({
-  label: 'Publications',
+  label: 'Publications', titles: { de: 'Veröffentlichungen', pl: 'Publikacje', nb: 'Publikasjoner' },
   classification: 'internal',
   writes: 'actions',
   access: { owner: 'publisher', read: ['owner', 'admin', 'app'], write: ['owner', 'admin', 'app'], inherit: ['page'] },
@@ -919,7 +919,7 @@ export const publications = defineCollection({
 
 /** Pages under a page on the web that wait for a title before they go on the web too, and pages taken off the web when they moved or their sharing changed, which stay off until someone publishes them again. */
 export const webHolds = defineCollection({
-  label: 'Pages held off the web',
+  label: 'Pages held off the web', titles: { de: 'Nicht veröffentlichte Seiten', pl: 'Strony wstrzymane z publikacji', nb: 'Sider holdt unna nettet' },
   classification: 'internal',
   writes: 'actions',
   unique: [['page']],
@@ -937,7 +937,7 @@ export const SITE_ICON_TYPES = ['image/png', 'image/x-icon', 'image/vnd.microsof
 
 /** An export of every page a workspace admin may read, made in steps: the plan names each page and its path in the archive, the parts hold what was exported. */
 export const workspaceExports = defineCollection({
-  label: 'Workspace exports',
+  label: 'Workspace exports', titles: { de: 'Workspace-Exporte', pl: 'Eksporty przestrzeni roboczej', nb: 'Eksporter av arbeidsområdet' },
   classification: 'internal',
   writes: 'actions',
   access: { owner: 'person', read: ['owner', 'app'], write: ['owner', 'app'] },
@@ -954,7 +954,7 @@ export const workspaceExports = defineCollection({
 
 /** One step of a workspace export: the pages, tables and files it exported, as JSON. */
 export const exportParts = defineCollection({
-  label: 'Parts of workspace exports',
+  label: 'Parts of workspace exports', titles: { de: 'Teile von Workspace-Exporten', pl: 'Części eksportów przestrzeni roboczej', nb: 'Deler av eksport av arbeidsområdet' },
   classification: 'internal',
   writes: 'actions',
   access: { owner: 'person', read: ['owner', 'app'], write: ['owner', 'app'] },
@@ -967,7 +967,7 @@ export const exportParts = defineCollection({
 })
 
 export const pdfExports = defineCollection({
-  label: 'PDF exports',
+  label: 'PDF exports', titles: { de: 'PDF-Exporte', pl: 'Eksporty PDF', nb: 'PDF-eksporter' },
   classification: 'internal',
   writes: 'actions',
   access: { owner: 'person', read: ['owner', 'app'], write: ['owner', 'app'] },
@@ -983,7 +983,7 @@ export const pdfExports = defineCollection({
 })
 
 export const linkShares = defineCollection({
-  label: 'Share links made',
+  label: 'Share links made', titles: { de: 'Erstellte Freigabelinks', pl: 'Utworzone linki udostępniania', nb: 'Opprettede delingslenker' },
   classification: 'internal',
   writes: 'actions',
   access: { read: ['admin', 'app'], write: ['admin', 'app'], inherit: ['page'] },
@@ -998,7 +998,7 @@ export const linkShares = defineCollection({
 
 /** Workspace settings of the app, one record; only admins change them. */
 export const settings = defineCollection({
-  label: 'Settings',
+  label: 'Settings', titles: { de: 'Einstellungen', pl: 'Ustawienia', nb: 'Innstillinger' },
   classification: 'internal',
   writes: 'actions',
   access: { read: ['members', 'app'], write: ['admin', 'app'] },
@@ -1015,7 +1015,7 @@ export const settings = defineCollection({
 
 /** The published site as a whole: the workspace domain it is served under, its home page and a banner on every published page. One record; visitors read it, workspace admins change it. */
 export const site = defineCollection({
-  label: 'Published site',
+  label: 'Published site', titles: { de: 'Veröffentlichte Website', pl: 'Opublikowana witryna', nb: 'Publisert nettsted' },
   classification: 'internal',
   writes: 'actions',
   access: { read: ['visitors:shown', 'members', 'app'], write: ['admin', 'app'] },
@@ -1033,7 +1033,7 @@ export type SiteLink = { label: string; url: string }
 
 /** The navigation links at the top of every published page, in order; visitors read them, workspace admins change them. */
 export const siteLinks = defineCollection({
-  label: 'Site navigation links',
+  label: 'Site navigation links', titles: { de: 'Navigationslinks der Website', pl: 'Linki nawigacji witryny', nb: 'Navigasjonslenker på nettstedet' },
   classification: 'internal',
   writes: 'actions',
   access: { read: ['visitors:shown', 'members', 'app'], write: ['admin', 'app'] },
@@ -1051,7 +1051,7 @@ export type DiffPart = { op: 'same' | 'added' | 'removed'; text: string }
 
 /** What changed on a page, change by change, for its Updates: the words added and removed, a new title or icon, who changed it and the version it made; whoever reads the page reads them. */
 export const updates = defineCollection({
-  label: 'Updates of pages',
+  label: 'Updates of pages', titles: { de: 'Aktualisierungen von Seiten', pl: 'Aktualizacje stron', nb: 'Oppdateringer av sider' },
   classification: 'internal',
   writes: 'actions',
   access: { read: ['app'], write: ['app'], inherit: ['page'] },
@@ -1068,7 +1068,7 @@ export const updates = defineCollection({
 
 /** Names people gave versions of a page in its version history; whoever reads the page reads them. */
 export const versionNames = defineCollection({
-  label: 'Named versions',
+  label: 'Named versions', titles: { de: 'Benannte Versionen', pl: 'Nazwane wersje', nb: 'Navngitte versjoner' },
   classification: 'internal',
   writes: 'actions',
   access: { read: ['app'], write: ['app'], inherit: ['page'] },
@@ -1083,7 +1083,7 @@ export const versionNames = defineCollection({
 
 /** Whether a person lets people who may change a page see that they viewed it; one per person, read by everyone in the workspace so page analytics leave them out. */
 export const viewerSettings = defineCollection({
-  label: 'View history choices',
+  label: 'View history choices', titles: { de: 'Auswahl zum Ansichtsverlauf', pl: 'Wybory historii widoków', nb: 'Valg for visningshistorikk' },
   classification: 'internal',
   writes: 'actions',
   access: { owner: 'person', read: ['members', 'app'], write: ['owner', 'app'] },
@@ -1096,7 +1096,7 @@ export const viewerSettings = defineCollection({
 
 /** A person's own state of a comment thread: marked unread, or replies muted; only that person sees it. */
 export const threadStates = defineCollection({
-  label: 'Thread states',
+  label: 'Thread states', titles: { de: 'Thread-Zustände', pl: 'Stany wątków', nb: 'Trådstatuser' },
   classification: 'internal',
   writes: 'actions',
   access: { owner: 'person', read: ['owner', 'app'], write: ['owner', 'app'] },
@@ -1112,7 +1112,7 @@ export const threadStates = defineCollection({
 
 /** Files attached to comments; whoever reads the page reads them. */
 export const commentFiles = defineCollection({
-  label: 'Comment files',
+  label: 'Comment files', titles: { de: 'Dateien in Kommentaren', pl: 'Pliki w komentarzach', nb: 'Filer i kommentarer' },
   classification: 'internal',
   writes: 'actions',
   access: { read: ['app'], write: ['commenters:page', 'app'], inherit: ['page'] },
@@ -1125,7 +1125,7 @@ export const commentFiles = defineCollection({
 
 /** The workspace's own emoji for page icons, by name; everyone in the workspace sees them. */
 export const emoji = defineCollection({
-  label: 'Custom emoji',
+  label: 'Custom emoji', titles: { de: 'Eigene Emoji', pl: 'Własne emoji', nb: 'Egne emoji' },
   classification: 'internal',
   writes: 'actions',
   access: { read: ['members', 'app'], write: ['members', 'app'] },
@@ -1139,7 +1139,7 @@ export const emoji = defineCollection({
 
 /** Who opened a page on a day, for the page's analytics; kept 90 days. Each person writes their own; only people who may change the page read everyone's. */
 export const pageViews = defineCollection({
-  label: 'Page views',
+  label: 'Page views', titles: { de: 'Seitenaufrufe', pl: 'Wyświetlenia stron', nb: 'Sidevisninger' },
   classification: 'internal',
   writes: 'actions',
   access: { owner: 'person', read: ['owner', 'writers:page', 'app'], write: ['owner', 'app'] },
@@ -1154,7 +1154,7 @@ export const pageViews = defineCollection({
 
 /** When a person last asked the model to write, to keep them within the hourly limit. */
 export const aiCalls = defineCollection({
-  label: 'Writing with AI',
+  label: 'Writing with AI', titles: { de: 'Schreiben mit KI', pl: 'Pisanie z AI', nb: 'Skriving med KI' },
   classification: 'internal',
   writes: 'actions',
   access: { owner: 'person', read: ['owner', 'app'], write: ['owner', 'app'] },
@@ -1166,7 +1166,7 @@ export const aiCalls = defineCollection({
 
 /** A person's saved AI prompts, Notion's Skills: run on a block from its menu. Only that person sees them. */
 export const aiSkills = defineCollection({
-  label: 'AI skills',
+  label: 'AI skills', titles: { de: 'KI-Fähigkeiten', pl: 'Umiejętności AI', nb: 'KI-ferdigheter' },
   classification: 'internal',
   writes: 'actions',
   access: { owner: 'person', read: ['owner', 'app'], write: ['owner', 'app'] },

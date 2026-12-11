@@ -56,7 +56,7 @@ export const DROP_REASONS = [
 ] as const
 
 export const providerConfig = defineCollection({
-  label: 'Signal provider configuration',
+  label: 'Signal provider configuration', titles: { de: 'Einstellungen der Signalanbieter', pl: 'Konfiguracja dostawców sygnałów', nb: 'Oppsett for signalleverandører' },
   classification: 'internal',
   writes: 'actions',
   access: {
@@ -80,7 +80,7 @@ export const providerConfig = defineCollection({
 })
 
 export const sourcingPlans = defineCollection({
-  label: 'Lead sourcing per market and angle',
+  label: 'Lead sourcing per market and angle', titles: { de: 'Lead-Beschaffung je Markt und Ansatz', pl: 'Pozyskiwanie leadów według rynku i podejścia', nb: 'Leadinnhenting per marked og vinkel' },
   classification: 'personal',
   writes: 'actions',
   access: {
@@ -119,7 +119,7 @@ export const sourcingPlans = defineCollection({
 })
 
 export const marketLocalities = defineCollection({
-  label: 'Cached major localities per market',
+  label: 'Cached major localities per market', titles: { de: 'Zwischengespeicherte größere Orte je Markt', pl: 'Zapisane większe miejscowości na rynek', nb: 'Mellomlagrede større steder per marked' },
   classification: 'internal',
   writes: 'actions',
   access: {
@@ -137,7 +137,7 @@ export const marketLocalities = defineCollection({
 })
 
 export const marketBudgets = defineCollection({
-  label: 'Per-market sourcing spend caps and usage',
+  label: 'Per-market sourcing spend caps and usage', titles: { de: 'Ausgabengrenzen und Verbrauch der Beschaffung je Markt', pl: 'Limity wydatków i zużycie pozyskiwania na rynek', nb: 'Utgiftstak og forbruk for innhenting per marked' },
   classification: 'internal',
   writes: 'actions',
   access: {
@@ -160,7 +160,7 @@ export const marketBudgets = defineCollection({
 })
 
 export const budgetReservations = defineCollection({
-  label: 'Paid step budget reservations',
+  label: 'Paid step budget reservations', titles: { de: 'Budgetreservierungen für bezahlte Schritte', pl: 'Rezerwacje budżetu płatnych kroków', nb: 'Budsjettreservasjoner for betalte steg' },
   classification: 'internal',
   writes: 'actions',
   access: {
@@ -180,7 +180,7 @@ export const budgetReservations = defineCollection({
 })
 
 export const sourcingRuns = defineCollection({
-  label: 'Lead sourcing runs',
+  label: 'Lead sourcing runs', titles: { de: 'Läufe der Lead-Beschaffung', pl: 'Przebiegi pozyskiwania leadów', nb: 'Kjøringer av leadinnhenting' },
   classification: 'internal',
   writes: 'actions',
   access: {
@@ -202,7 +202,7 @@ export const sourcingRuns = defineCollection({
 })
 
 export const sourcingRunWorkspaces = defineCollection({
-  label: 'Temporary sourcing run working data',
+  label: 'Temporary sourcing run working data', titles: { de: 'Temporäre Arbeitsdaten von Beschaffungsläufen', pl: 'Tymczasowe dane robocze przebiegów pozyskiwania', nb: 'Midlertidige arbeidsdata for innhentingskjøringer' },
   classification: 'sensitive',
   writes: 'actions',
   trash: { purgeAfterDays: 1 },
@@ -228,7 +228,7 @@ export const TALLY_AMOUNTS = ['found', 'gatesPassed', 'emailsFound', 'verified',
 
 /** One entry per run step; a run's funnel counts and the paid lookups of a day are balances of it. */
 export const sourcingTally = defineCollection({
-  label: 'Lead sourcing tally',
+  label: 'Lead sourcing tally', titles: { de: 'Zählung der Lead-Beschaffung', pl: 'Licznik pozyskiwania leadów', nb: 'Opptelling av leadinnhenting' },
   kind: 'journal',
   classification: 'internal',
   writes: 'actions',
@@ -254,7 +254,7 @@ export const sourcingTally = defineCollection({
 })
 
 export const sourcedPeople = defineCollection({
-  label: 'People found by lead sourcing',
+  label: 'People found by lead sourcing', titles: { de: 'Durch Lead-Beschaffung gefundene Personen', pl: 'Osoby znalezione przy pozyskiwaniu leadów', nb: 'Personer funnet ved leadinnhenting' },
   classification: 'sensitive',
   writes: 'actions',
   access: {
@@ -290,7 +290,7 @@ export const sourcedPeople = defineCollection({
 })
 
 export const dossierRefreshes = defineCollection({
-  label: 'Lead dossier refreshes',
+  label: 'Lead dossier refreshes', titles: { de: 'Aktualisierungen von Lead-Dossiers', pl: 'Odświeżenia dossier leadów', nb: 'Oppdateringer av lead-dossierer' },
   classification: 'sensitive',
   writes: 'actions',
   access: {
@@ -312,7 +312,7 @@ export const dossierRefreshes = defineCollection({
 })
 
 export const listeningStreams = defineCollection({
-  label: 'Listening streams',
+  label: 'Listening streams', titles: { de: 'Listening-Streams', pl: 'Strumienie nasłuchu', nb: 'Lyttestrømmer' },
   classification: 'internal',
   writes: 'actions',
   access: {
@@ -340,7 +340,7 @@ export const listeningStreams = defineCollection({
 })
 
 export const tamCandidates = defineCollection({
-  label: 'TAM candidates',
+  label: 'TAM candidates', titles: { de: 'TAM-Kandidaten', pl: 'Kandydaci TAM', nb: 'TAM-kandidater' },
   classification: 'sensitive',
   writes: 'actions',
   access: {
@@ -381,7 +381,7 @@ export const tamCandidates = defineCollection({
 })
 
 export const signalEvents = defineCollection({
-  label: 'Signal events journal',
+  label: 'Signal events journal', titles: { de: 'Journal der Signalereignisse', pl: 'Dziennik zdarzeń sygnałów', nb: 'Logg over signalhendelser' },
   kind: 'journal',
   classification: 'internal',
   writes: 'actions',
@@ -416,7 +416,7 @@ export default defineApp({
   roles: {
     analyst: {
       label: 'Signals Analyst', titles: { de: 'Signalanalyse', pl: 'Analityk sygnałów', nb: 'Signalanalyse' },
-      description: 'Manages lead sourcing per market and angle, listening streams, TAM enrichment waterfalls, PLG/replay rules and social reply proposals.',
+      description: 'Manages lead sourcing per market and angle, listening streams, TAM enrichment waterfalls, PLG/replay rules and social reply proposals.', descriptions: { de: 'Verwaltet Lead-Beschaffung je Markt und Ansatz, Listening-Streams, TAM-Anreicherungskaskaden, PLG-/Replay-Regeln und Vorschläge für Antworten in sozialen Medien.', pl: 'Zarządza pozyskiwaniem leadów według rynku i podejścia, strumieniami nasłuchu, kaskadami wzbogacania TAM, regułami PLG/replay i propozycjami odpowiedzi w mediach społecznościowych.', nb: 'Styrer leadinnhenting per marked og vinkel, lyttestrømmer, TAM-berikingskaskader, PLG-/replay-regler og forslag til svar i sosiale medier.' },
       default: 'admin',
     },
   },

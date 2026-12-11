@@ -1,7 +1,7 @@
 import { defineApp, defineCollection, f } from '@openbase/app-sdk'
 
 export const prefs = defineCollection({
-  label: 'Calendar preferences',
+  label: 'Calendar preferences', titles: { de: 'Kalendereinstellungen', pl: 'Preferencje kalendarza', nb: 'Kalenderinnstillinger' },
   classification: 'personal',
   writes: 'direct',
   access: { owner: 'person', read: ['owner'], write: ['owner'] },
@@ -20,7 +20,7 @@ export const prefs = defineCollection({
 })
 
 export const calendarPrefs = defineCollection({
-  label: 'Calendar display',
+  label: 'Calendar display', titles: { de: 'Kalenderanzeige', pl: 'Wyświetlanie kalendarza', nb: 'Kalendervisning' },
   classification: 'personal',
   writes: 'direct',
   access: { owner: 'person', read: ['owner'], write: ['owner'] },
@@ -33,7 +33,7 @@ export const calendarPrefs = defineCollection({
 })
 
 export const calls = defineCollection({
-  label: 'Video meetings of events',
+  label: 'Video meetings of events', titles: { de: 'Videomeetings von Veranstaltungen', pl: 'Spotkania wideo wydarzeń', nb: 'Videomøter for arrangementer' },
   classification: 'personal',
   access: { owner: 'organizer', read: ['owner', 'field:members', 'app'], write: ['owner', 'app'] },
   fields: {

@@ -1,5 +1,6 @@
 // Shared by Onboarding and Offboarding (O1): this folder is identical in both apps, checked by scripts/essentials/shared-copies.mjs.
 import { defineCollection, f, type AccessRules, type AnyField, type Principal } from '@openbase/app-sdk'
+import { strings } from '../shared/strings'
 import { STEP_STATES } from './types'
 
 /** Run states: open while steps are worked on, closed when HR or the last step closes it, cancelled when its reason went away (a withdrawn hire or exit). */
@@ -41,7 +42,7 @@ export function engineCollections<R extends Record<string, AnyField>>(o: {
   expire?: boolean
 }) {
   const library = defineCollection({
-    label: 'Step library',
+    label: 'Step library', titles: strings.byLanguage('library'),
     classification: 'internal',
     writes: 'actions',
     access: o.access.setup,
@@ -59,7 +60,7 @@ export function engineCollections<R extends Record<string, AnyField>>(o: {
   })
 
   const templates = defineCollection({
-    label: 'Templates',
+    label: 'Templates', titles: strings.byLanguage('templates'),
     classification: 'internal',
     writes: 'actions',
     access: o.access.setup,
@@ -76,7 +77,7 @@ export function engineCollections<R extends Record<string, AnyField>>(o: {
   })
 
   const groups = defineCollection({
-    label: 'Groups',
+    label: 'Groups', titles: strings.byLanguage('groups'),
     classification: 'personal',
     writes: 'actions',
     access: o.access.setup,
@@ -87,7 +88,7 @@ export function engineCollections<R extends Record<string, AnyField>>(o: {
   })
 
   const runs = defineCollection({
-    label: 'Runs',
+    label: 'Runs', titles: strings.byLanguage('collection_runs'),
     classification: 'personal',
     writes: 'actions',
     access: o.access.runs,
@@ -129,7 +130,7 @@ export function engineCollections<R extends Record<string, AnyField>>(o: {
   })
 
   const steps = defineCollection({
-    label: 'Steps of runs',
+    label: 'Steps of runs', titles: strings.byLanguage('collection_steps'),
     classification: 'personal',
     writes: 'actions',
     access: o.access.steps,
@@ -164,7 +165,7 @@ export function engineCollections<R extends Record<string, AnyField>>(o: {
   })
 
   const uploads = defineCollection({
-    label: 'Uploads',
+    label: 'Uploads', titles: strings.byLanguage('collection_uploads'),
     classification: 'personal',
     writes: 'actions',
     access: { read: ['app'], write: ['app'], inherit: ['step'] },
@@ -180,7 +181,7 @@ export function engineCollections<R extends Record<string, AnyField>>(o: {
   // A library step's document for download: HR's file, copied into a run step's uploads when the run starts, so the
   // step's people read it through the step.
   const libraryFiles = defineCollection({
-    label: 'Library documents',
+    label: 'Library documents', titles: strings.byLanguage('collection_libraryFiles'),
     classification: 'internal',
     writes: 'actions',
     access: o.access.setup,
@@ -194,7 +195,7 @@ export function engineCollections<R extends Record<string, AnyField>>(o: {
   // The reminder messages the night sent, one per person or team and day, with the steps each named, so a message
   // is taken back once its steps no longer need anyone (OPEN-237). Only the app and those who close runs touch them.
   const reminders = defineCollection({
-    label: 'Reminders sent',
+    label: 'Reminders sent', titles: strings.byLanguage('collection_reminders'),
     classification: 'personal',
     writes: 'actions',
     access: { read: [...new Set<Principal>(['app', ...o.access.close])], write: [...new Set<Principal>(['app', ...o.access.close])] },

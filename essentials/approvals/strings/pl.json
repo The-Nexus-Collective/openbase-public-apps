@@ -233,5 +233,10 @@
   "escalatedTo": "{name} (eskalacja)",
   "when": "Kiedy",
   "what": "Co się stało",
-  "role_approvalAdmin": "Administrator zatwierdzeń"
+  "role_approvalAdmin": "Administrator zatwierdzeń",
+  "collection_requests": "Wnioski",
+  "collection_connections": "Połączone aplikacje",
+  "collection_kinds": "Rodzaje wniosków",
+  "collection_setup": "Konfiguracja",
+  "role_approvalAdmin_description": "Ustawia zasady, role i aplikacje, które mogą pytać, czyta każdy wniosek i wycofuje taki, który utknął."
 }

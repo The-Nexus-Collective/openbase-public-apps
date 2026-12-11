@@ -2,7 +2,7 @@ import { defineApp, defineCollection, f } from '@openbase/app-sdk'
 import { meetingContract } from './contract'
 
 export const rooms = defineCollection({
-  label: 'Meetings',
+  label: 'Meetings', titles: { de: 'Meetings', pl: 'Spotkania', nb: 'Møter' },
   classification: 'personal',
   access: { owner: 'host', read: ['owner', 'field:cohosts', 'rel:members.person', 'field:plugins', 'app'], write: ['owner', 'field:cohosts', 'app'] },
   unique: [['code']],
@@ -43,7 +43,7 @@ export const rooms = defineCollection({
 
 /** One record per transcript capture of a room's call; transcripts stay while audio follows retention. */
 export const captures = defineCollection({
-  label: 'Captures',
+  label: 'Captures', titles: { de: 'Aufzeichnungen', pl: 'Nagrania', nb: 'Opptak' },
   classification: 'personal',
   writes: 'actions',
   access: { read: ['field:readers', 'app'], write: ['app'], inherit: ['room'] },
@@ -71,7 +71,7 @@ export const captures = defineCollection({
  * delete and purge the audio bytes without removing the capture's transcript.
  */
 export const captureSounds = defineCollection({
-  label: 'Capture audio',
+  label: 'Capture audio', titles: { de: 'Ton der Aufzeichnungen', pl: 'Dźwięk nagrań', nb: 'Lyd fra opptak' },
   classification: 'personal',
   writes: 'actions',
   access: { read: ['app'], write: ['app'], inherit: ['capture'] },
@@ -85,7 +85,7 @@ export const captureSounds = defineCollection({
 
 /** Workspace admin settings for meeting plugins: apps allowed to transcribe (`callers` of meeting@1) and audio retention. */
 export const transcribers = defineCollection({
-  label: 'Transcribing apps',
+  label: 'Transcribing apps', titles: { de: 'Transkribierende Apps', pl: 'Aplikacje transkrybujące', nb: 'Apper som transkriberer' },
   classification: 'internal',
   writes: 'actions',
   access: { read: ['members', 'app'], write: ['admin', 'app'] },
@@ -96,7 +96,7 @@ export const transcribers = defineCollection({
 })
 
 export const members = defineCollection({
-  label: 'Invited colleagues',
+  label: 'Invited colleagues', titles: { de: 'Eingeladene Kolleg:innen', pl: 'Zaproszeni współpracownicy', nb: 'Inviterte kolleger' },
   classification: 'personal',
   access: { owner: 'person', read: ['owner', 'app'], write: ['app'], inherit: ['room'] },
   unique: [['room', 'person']],
@@ -107,7 +107,7 @@ export const members = defineCollection({
 })
 
 export const requests = defineCollection({
-  label: 'Requests to join',
+  label: 'Requests to join', titles: { de: 'Beitrittsanfragen', pl: 'Prośby o dołączenie', nb: 'Forespørsler om å bli med' },
   classification: 'personal',
   access: { owner: 'person', read: ['owner', 'app'], write: ['app'], inherit: ['room'] },
   unique: [['room', 'person']],
@@ -120,7 +120,7 @@ export const requests = defineCollection({
 })
 
 export const prefs = defineCollection({
-  label: 'Meeting preferences',
+  label: 'Meeting preferences', titles: { de: 'Meeting-Einstellungen', pl: 'Preferencje spotkań', nb: 'Møteinnstillinger' },
   classification: 'personal',
   writes: 'direct',
   access: { owner: 'person', read: ['owner'], write: ['owner'] },

@@ -1,7 +1,7 @@
 import { defineApp, defineCollection, f } from '@openbase/app-sdk'
 
 export const settings = defineCollection({
-  label: 'Mail settings',
+  label: 'Mail settings', titles: { de: 'Mail-Einstellungen', pl: 'Ustawienia poczty', nb: 'E-postinnstillinger' },
   classification: 'personal',
   writes: 'direct',
   access: { owner: 'person', read: ['owner'], write: ['owner'] },
@@ -16,7 +16,7 @@ export const settings = defineCollection({
 })
 
 export const bookings = defineCollection({
-  label: 'Bookings found in mail',
+  label: 'Bookings found in mail', titles: { de: 'In E-Mails gefundene Buchungen', pl: 'Rezerwacje znalezione w poczcie', nb: 'Bestillinger funnet i e-post' },
   classification: 'personal',
   access: { owner: 'person', read: ['owner'], write: ['owner'] },
   unique: [['person', 'message']],
@@ -30,7 +30,7 @@ export const bookings = defineCollection({
 })
 
 export const files = defineCollection({
-  label: 'Mail files',
+  label: 'Mail files', titles: { de: 'Mail-Dateien', pl: 'Pliki poczty', nb: 'E-postfiler' },
   classification: 'personal',
   access: { owner: 'person', read: ['owner'], write: ['owner'] },
   fields: {
@@ -44,7 +44,7 @@ export const files = defineCollection({
 })
 
 export const arrivals = defineCollection({
-  label: 'New mail signals',
+  label: 'New mail signals', titles: { de: 'Signale für neue E-Mails', pl: 'Sygnały nowej poczty', nb: 'Signaler om ny e-post' },
   classification: 'personal',
   access: { owner: 'person', read: ['owner'], write: ['owner'] },
   unique: [['person', 'account']],

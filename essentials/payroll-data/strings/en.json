@@ -1000,5 +1000,18 @@
   "navProposals": "Proposed changes",
   "closeConfirmText": "Everyone’s figures are frozen for the files, and your advisor is told. With four eyes, the month waits for a second person first. You can reopen it while the next month is open.",
   "role_payrollAdmin": "Payroll admin",
-  "role_payroll": "Payroll"
+  "role_payroll": "Payroll",
+  "collection_records": "Payroll master data",
+  "collection_connections": "Connected apps",
+  "collection_closes": "Month closes",
+  "collection_figures": "Month figures",
+  "collection_reviews": "Reviews",
+  "collection_answers": "Absence answers",
+  "collection_mappings": "Mappings",
+  "collection_teams": "Payroll teams",
+  "collection_holds": "Retention holds",
+  "collection_setup": "Setup",
+  "role_payrollAdmin_description": "HR: sets up payroll per legal entity and does everything the payroll role does.",
+  "role_payroll_description": "Keeps payroll master data, closes months and makes the exports, for every legal entity. Payroll admins also name people for one legal entity only, and its tax advisor or accounting office.",
+  "collection_leavers": "Ended employments"
 }

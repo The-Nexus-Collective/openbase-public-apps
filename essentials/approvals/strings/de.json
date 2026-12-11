@@ -231,5 +231,10 @@
   "escalatedTo": "{name} (Eskalation)",
   "when": "Wann",
   "what": "Was passiert ist",
-  "role_approvalAdmin": "Freigabe-Admin"
+  "role_approvalAdmin": "Freigabe-Admin",
+  "collection_requests": "Anfragen",
+  "collection_connections": "Verbundene Apps",
+  "collection_kinds": "Arten von Anfragen",
+  "collection_setup": "Einrichtung",
+  "role_approvalAdmin_description": "Richtet Regeln, Rollen und die Apps ein, die anfragen dürfen, liest jede Anfrage und zieht eine zurück, die festhängt."
 }

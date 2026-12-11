@@ -1028,5 +1028,18 @@
   "navProposals": "Propozycje zmian",
   "closeConfirmText": "Dane wszystkich osób zostają zamrożone do plików, a doradca dostaje powiadomienie. Przy zasadzie czterech oczu miesiąc najpierw czeka na drugą osobę. Możesz go ponownie otworzyć, dopóki następny miesiąc jest otwarty.",
   "role_payrollAdmin": "Administrator płac",
-  "role_payroll": "Płace"
+  "role_payroll": "Płace",
+  "collection_records": "Dane podstawowe płac",
+  "collection_connections": "Połączone aplikacje",
+  "collection_closes": "Zamknięcia miesięcy",
+  "collection_figures": "Dane miesięczne",
+  "collection_reviews": "Przeglądy",
+  "collection_answers": "Odpowiedzi o nieobecnościach",
+  "collection_mappings": "Mapowania",
+  "collection_teams": "Zespoły płacowe",
+  "collection_holds": "Wstrzymania usuwania",
+  "collection_setup": "Konfiguracja",
+  "role_payrollAdmin_description": "HR: konfiguruje płace dla każdego podmiotu prawnego i robi wszystko to, co rola Płace.",
+  "role_payroll_description": "Prowadzi dane podstawowe płac, zamyka miesiące i tworzy eksporty dla każdego podmiotu prawnego. Administratorzy płac wskazują też osoby tylko dla jednego podmiotu oraz jego doradcę podatkowego lub biuro rachunkowe.",
+  "collection_leavers": "Zakończone zatrudnienia"
 }

@@ -961,5 +961,22 @@
   "answeringTitle": "Wer Auskunftsverlangen beantwortet",
   "employerAnswersFor": "{name}: Arbeitgeber beantwortet Auskunftsverlangen selbst",
   "delayKeepsDue": "Der Fälligkeitstag bleibt; antworte ohne weiteres Verzögern (§ 15 Abs. 3 EntgTranspG).",
-  "directiveNoExtension": "Nach der Richtlinie ist die Antwort innerhalb von zwei Monaten fällig, ohne Verlängerung (Art. 7 Abs. 4)."
+  "directiveNoExtension": "Nach der Richtlinie ist die Antwort innerhalb von zwei Monaten fällig, ohne Verlängerung (Art. 7 Abs. 4).",
+  "collection_evaluations": "Stellenbewertungen",
+  "collection_setup": "Einrichtung",
+  "collection_participants": "Personen in Gehaltsrunden",
+  "collection_requests": "Auskunftsanfragen zum Entgelt",
+  "collection_notices": "Jährliche Hinweise",
+  "collection_ownBands": "Eigene Gehaltsbänder",
+  "collection_letterTemplates": "Briefvorlagen",
+  "collection_gapReports": "Berichte zum Gender-Pay-Gap",
+  "collection_gapFindings": "Lücken zum Begründen oder Beheben",
+  "collection_contributions": "Arbeitgeberbeiträge",
+  "collection_statements": "Übersichten der Gesamtvergütung",
+  "role_hr": "HR (Vergütung)",
+  "role_hr_description": "Legt Gehaltsbänder fest, bewertet Stellen, bestätigt Entgeltgruppen und sieht, wo das Gehalt im Band liegt; das Gehalt selbst nur, soweit HR Core es lesen lässt. Kann einer Gruppe gegeben werden, die HR Core je Gesellschaft führt.",
+  "collection_councilRequests": "Anfragen an den Betriebsrat",
+  "collection_gapQuestions": "Fragen zu Berichten zum Gender-Pay-Gap",
+  "collection_councilNotices": "Anfragen, über die der Betriebsrat informiert wird",
+  "collection_answering": "Wer Auskunftsanfragen zum Entgelt beantwortet"
 }

@@ -596,5 +596,15 @@
   "importCountsDiffer": "HR Fravær teller {counted}, filen sier {given}",
   "importOtherBalance": "En saldo for {type}: HR Fravær fører feriekontoen, andre saldoer tas ikke med",
   "importAlreadyThere": "Allerede i HR Fravær",
-  "importBalanceShown": "Kontoen viser allerede denne saldoen"
+  "importBalanceShown": "Kontoen viser allerede denne saldoen",
+  "collection_settings": "Firmainnstillinger",
+  "collection_facts": "Fakta for reglene",
+  "collection_accountSyncs": "Kontosynkroniseringer",
+  "collection_notices": "Varsler",
+  "collection_births": "Fødsler",
+  "collection_ezlaImports": "e-ZLA-importer",
+  "collection_holidaysAhead": "Kommende helligdager",
+  "collection_connections": "Tilkoblede apper",
+  "role_leaveAdmin_description": "Holder firmainnstillinger, typer og regler, fører fravær for andre og ser alt fravær; sykdom bare som syk, aldri sykmeldinger eller sykdomstype.",
+  "role_leaveHealth_description": "Ser og markerer sykmeldinger, sykdomstype og fødsler, og får vite om pliktene rundt sykdom (BEM). HR (fravær) omfatter den ikke; administratorer gir den til dem som kan se helsedata."
 }

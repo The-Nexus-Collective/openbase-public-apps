@@ -21,7 +21,7 @@ export const READS = ['employee@1', 'employment@1', 'org-assignment@1', 'working
  * the numbers their own rights at HR Core allow.
  */
 export const reports = defineCollection({
-  label: 'Reports',
+  label: 'Reports', titles: { de: 'Berichte', pl: 'Raporty', nb: 'Rapporter' },
   // Names the person who saved it and those it is shared with.
   classification: 'personal',
   writes: 'actions',

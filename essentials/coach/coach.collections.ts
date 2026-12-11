@@ -102,7 +102,7 @@ export type StoredPushes = {
 }
 
 export const coachBriefs = defineCollection({
-  label: 'Coaching briefs',
+  label: 'Coaching briefs', titles: { de: 'Coaching-Aufträge', pl: 'Zlecenia coachingowe', nb: 'Coachingoppdrag' },
   classification: 'internal',
   writes: 'actions',
   access: {
@@ -121,7 +121,7 @@ export const coachBriefs = defineCollection({
 })
 
 export const coachSessions = defineCollection({
-  label: 'Coaching sessions',
+  label: 'Coaching sessions', titles: { de: 'Coaching-Sitzungen', pl: 'Sesje coachingowe', nb: 'Coachingøkter' },
   classification: 'personal',
   writes: 'actions',
   access: { owner: 'person', read: ['owner', 'app'], write: ['owner', 'app'] },
@@ -168,7 +168,7 @@ export const coachSessions = defineCollection({
 })
 
 export const coachLines = defineCollection({
-  label: 'Coaching lines',
+  label: 'Coaching lines', titles: { de: 'Coaching-Zeilen', pl: 'Wiersze coachingu', nb: 'Coachinglinjer' },
   classification: 'personal',
   writes: 'actions',
   access: { read: ['app'], write: ['app'], inherit: ['session'] },
@@ -185,7 +185,7 @@ export const coachLines = defineCollection({
 })
 
 export const coachCards = defineCollection({
-  label: 'Coaching cards',
+  label: 'Coaching cards', titles: { de: 'Coaching-Karten', pl: 'Karty coachingowe', nb: 'Coachingkort' },
   classification: 'personal',
   writes: 'actions',
   access: { read: ['app'], write: ['app'], inherit: ['session'] },
@@ -207,7 +207,7 @@ export const coachCards = defineCollection({
 })
 
 export const coachReports = defineCollection({
-  label: 'Coaching reports',
+  label: 'Coaching reports', titles: { de: 'Coaching-Berichte', pl: 'Raporty coachingowe', nb: 'Coachingrapporter' },
   classification: 'personal',
   writes: 'actions',
   access: { read: ['app'], write: ['app'], inherit: ['session'] },
@@ -224,7 +224,7 @@ export const coachReports = defineCollection({
 })
 
 export const coachNotes = defineCollection({
-  label: 'Private coaching notes',
+  label: 'Private coaching notes', titles: { de: 'Private Coaching-Notizen', pl: 'Prywatne notatki coachingowe', nb: 'Private coachingnotater' },
   classification: 'personal',
   writes: 'actions',
   access: { owner: 'person', read: ['owner'], write: ['owner'] },
@@ -236,7 +236,7 @@ export const coachNotes = defineCollection({
 })
 
 export const coachSettings = defineCollection({
-  label: 'Coaching settings',
+  label: 'Coaching settings', titles: { de: 'Coaching-Einstellungen', pl: 'Ustawienia coachingu', nb: 'Coachinginnstillinger' },
   classification: 'internal',
   writes: 'actions',
   access: { read: ['members', 'app'], write: ['admin', 'app'] },

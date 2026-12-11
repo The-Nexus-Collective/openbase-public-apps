@@ -14,7 +14,7 @@ const HR = ['role:hr', 'app'] as const
  * job and place takes over from its day; the earlier one stays as history.
  */
 const bands = defineCollection({
-  label: 'Salary bands',
+  label: 'Salary bands', titles: strings.byLanguage('bands'),
   classification: 'internal',
   writes: 'actions',
   access: { read: [...HR, 'field:readerApps', 'members:shown'], write: [...HR] },
@@ -40,7 +40,7 @@ const bands = defineCollection({
  * weighted total and the pay category the job belongs to. One record per job.
  */
 const evaluations = defineCollection({
-  label: 'Job evaluations',
+  label: 'Job evaluations', titles: strings.byLanguage('collection_evaluations'),
   classification: 'internal',
   writes: 'actions',
   access: { read: [...HR], write: [...HR] },
@@ -63,7 +63,7 @@ const evaluations = defineCollection({
  * pay is compared in. HR confirms it, says on what it rests and who agreed to it (works council, unions) and when.
  */
 const categories = defineCollection({
-  label: 'Pay categories',
+  label: 'Pay categories', titles: strings.byLanguage('categoriesTitle'),
   classification: 'internal',
   writes: 'actions',
   access: { read: [...HR], write: [...HR] },
@@ -82,7 +82,7 @@ const categories = defineCollection({
 
 /** How jobs are evaluated in this workspace: the weights of the four criteria and how wide a suggested group is. One record. */
 const settings = defineCollection({
-  label: 'Settings',
+  label: 'Settings', titles: strings.byLanguage('settings'),
   classification: 'internal',
   writes: 'actions',
   access: { read: [...HR], write: [...HR] },
@@ -95,7 +95,7 @@ const settings = defineCollection({
 
 /** Whether HR finished setting HR Compensation up: while `doneAt` is empty, Settings shows HR the setup checklist. One record. */
 const setup = defineCollection({
-  label: 'Setup',
+  label: 'Setup', titles: strings.byLanguage('collection_setup'),
   classification: 'internal',
   writes: 'actions',
   access: { read: [...HR], write: [...HR] },
@@ -108,7 +108,7 @@ const setup = defineCollection({
  * Its currency and the rates HR typed convert the budget (C9).
  */
 const cycles = defineCollection({
-  label: 'Review cycles',
+  label: 'Review cycles', titles: strings.byLanguage('cycles'),
   classification: 'internal',
   writes: 'actions',
   access: { read: [...HR, 'field:managers', 'field:supervisors', 'field:viewers'], write: [...HR, 'field:managers'] },
@@ -146,7 +146,7 @@ const cycles = defineCollection({
 
 /** A guideline of a cycle: a raise in percent for everyone meeting its conditions; a person's suggestion adds up the ones they meet. */
 const guidelines = defineCollection({
-  label: 'Guidelines',
+  label: 'Guidelines', titles: strings.byLanguage('guidelinesTitle'),
   classification: 'internal',
   writes: 'actions',
   access: { read: [...HR, 'field:managers'], write: [...HR] },
@@ -168,7 +168,7 @@ const guidelines = defineCollection({
  * reads the row while the cycle is open; closing the cycle takes that away (C7).
  */
 const participants = defineCollection({
-  label: 'People in cycles',
+  label: 'People in cycles', titles: strings.byLanguage('collection_participants'),
   classification: 'personal',
   writes: 'actions',
   access: { read: [...HR, 'field:readers', 'field:cycleTeam'], write: [...HR, 'field:reviewers', 'field:cycleTeam'] },
@@ -235,7 +235,7 @@ const participants = defineCollection({
  * change, and its way through the Approvals app until HR writes it to HR Core. Read by HR and whoever asked.
  */
 const changes = defineCollection({
-  label: 'Pay changes',
+  label: 'Pay changes', titles: strings.byLanguage('changes'),
   classification: 'personal',
   writes: 'actions',
   access: { read: [...HR, 'field:readers'], write: [...HR, 'field:readers'] },
@@ -279,7 +279,7 @@ const changes = defineCollection({
  * progression are set, as HR writes them. Once published every member of the workspace reads them (C12).
  */
 const policies = defineCollection({
-  label: 'Pay criteria',
+  label: 'Pay criteria', titles: strings.byLanguage('criteriaTitle'),
   classification: 'internal',
   writes: 'actions',
   // Kept in HR Core since 2026-12-11 (legal-entity@1.collectiveBinding, works-council@1): one source of truth.
@@ -306,7 +306,7 @@ const policies = defineCollection({
  * band and setting changes, and rebuilds every copy each night so a missed event cannot leave a wrong band showing.
  */
 const ownBands = defineCollection({
-  label: 'Own salary bands',
+  label: 'Own salary bands', titles: strings.byLanguage('collection_ownBands'),
   classification: 'personal',
   writes: 'actions',
   // The app keeps the copies as itself; among people only the person reads theirs.
@@ -332,7 +332,7 @@ const ownBands = defineCollection({
  * their group. Only results are kept, never anyone else's pay or gender (C4). The person who asked and HR read it.
  */
 const requests = defineCollection({
-  label: 'Pay information requests',
+  label: 'Pay information requests', titles: strings.byLanguage('collection_requests'),
   classification: 'personal',
   writes: 'actions',
   // The person asking writes only through askPayInfo and withdrawRequest; the answer is HR's (writes: 'actions').
@@ -371,7 +371,7 @@ const requests = defineCollection({
 
 /** The yearly notice of the right to pay information (Art. 7(3)), per legal entity and year, as proof it was sent. */
 const notices = defineCollection({
-  label: 'Yearly notices',
+  label: 'Yearly notices', titles: strings.byLanguage('collection_notices'),
   classification: 'internal',
   writes: 'actions',
   access: { read: [...HR, 'members'], write: [...HR] },
@@ -395,7 +395,7 @@ export const LETTER_CATEGORIES = ['correspondence', 'contract', 'payroll', 'othe
  * signs for receipt. Without a record, or without the template app, Compensation's own base letter is used.
  */
 const letterTemplates = defineCollection({
-  label: 'Letter templates',
+  label: 'Letter templates', titles: strings.byLanguage('collection_letterTemplates'),
   classification: 'internal',
   writes: 'actions',
   access: { read: [...HR], write: [...HR] },
@@ -418,7 +418,7 @@ const letterTemplates = defineCollection({
  * shares it with every member, who then read it.
  */
 const gapReports = defineCollection({
-  label: 'Gender pay gap reports',
+  label: 'Gender pay gap reports', titles: strings.byLanguage('collection_gapReports'),
   classification: 'internal',
   writes: 'actions',
   access: { read: [...HR, 'members:shared'], write: [...HR] },
@@ -456,7 +456,7 @@ const gapReports = defineCollection({
  * report went to the monitoring body, HR and the representatives make a joint pay assessment, recorded here.
  */
 const gapFindings = defineCollection({
-  label: 'Gaps to justify or remedy',
+  label: 'Gaps to justify or remedy', titles: strings.byLanguage('collection_gapFindings'),
   classification: 'internal',
   writes: 'actions',
   access: { read: [...HR], write: [...HR] },
@@ -487,7 +487,7 @@ const gapFindings = defineCollection({
  * difference (Art. 9(10) Directive 2023/970), and HR's answer. Only the person asking and HR read it.
  */
 const gapQuestions = defineCollection({
-  label: 'Questions on gap reports',
+  label: 'Questions on gap reports', titles: strings.byLanguage('collection_gapQuestions'),
   classification: 'personal',
   writes: 'actions',
   access: { read: [...HR, 'field:asker'], write: [...HR, 'field:asker'] },
@@ -506,7 +506,7 @@ const gapQuestions = defineCollection({
 
 /** One thing the employer adds on top of pay in a legal entity's yearly statements (C11), as HR enters it: never computed as payroll would. */
 const contributions = defineCollection({
-  label: 'Employer contributions',
+  label: 'Employer contributions', titles: strings.byLanguage('collection_contributions'),
   classification: 'internal',
   writes: 'actions',
   access: { read: [...HR], write: [...HR] },
@@ -526,7 +526,7 @@ const contributions = defineCollection({
  * The person and HR read it.
  */
 const statements = defineCollection({
-  label: 'Total compensation statements',
+  label: 'Total compensation statements', titles: strings.byLanguage('collection_statements'),
   classification: 'personal',
   writes: 'actions',
   access: { read: [...HR, 'field:person'], write: [...HR] },
@@ -549,7 +549,7 @@ const statements = defineCollection({
  * members read it, never HR.
  */
 const councilRequests = defineCollection({
-  label: 'Requests to the works council',
+  label: 'Requests to the works council', titles: strings.byLanguage('collection_councilRequests'),
   classification: 'personal',
   writes: 'actions',
   access: { read: ['field:requester', 'field:council'], write: ['field:requester', 'field:council'] },
@@ -577,7 +577,7 @@ const councilRequests = defineCollection({
  * goes the right way; only HR sets it.
  */
 const answering = defineCollection({
-  label: 'Who answers pay information requests',
+  label: 'Who answers pay information requests', titles: strings.byLanguage('collection_answering'),
   classification: 'internal',
   writes: 'actions',
   access: { read: [...HR, 'members'], write: [...HR] },
@@ -595,7 +595,7 @@ const answering = defineCollection({
  * which comparison job, and when it was answered. Never the name or the pay. Only the works council's members and HR.
  */
 const councilNotices = defineCollection({
-  label: 'Requests the works council is told of',
+  label: 'Requests the works council is told of', titles: strings.byLanguage('collection_councilNotices'),
   classification: 'internal',
   writes: 'actions',
   access: { read: [...HR, 'field:council'], write: [...HR] },
@@ -621,7 +621,9 @@ export default defineApp({
   roles: {
     hr: {
       label: 'HR (compensation)',
+      titles: strings.byLanguage('role_hr'),
       description: 'Sets salary bands, evaluates jobs and confirms pay categories, and sees where pay sits in the bands; the pay itself only as far as HR Core lets them read it. Assignable to a group HR Core keeps per legal entity.',
+      descriptions: strings.byLanguage('role_hr_description'),
       default: 'admin',
     },
   },

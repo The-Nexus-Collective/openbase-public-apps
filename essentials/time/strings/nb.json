@@ -471,5 +471,20 @@
   "importBeforeStart": "Dagen ligger før ansettelsen starter {day}",
   "importOpeningExists": "Kontoen har allerede en annen inngående saldo: reverser den på overtidskontoen først",
   "importOpeningShown": "Kontoen viser allerede denne inngående saldoen",
-  "importOpeningNote": "Inngående saldo ved oppstart, importert"
+  "importOpeningNote": "Inngående saldo ved oppstart, importert",
+  "collection_entries": "Tidsregistreringer",
+  "collection_clocks": "Løpende stemplinger",
+  "collection_days": "Arbeidsdager",
+  "collection_weeks": "Uker til godkjenning",
+  "collection_connections": "Tilkoblede apper",
+  "collection_setup": "Oppsett",
+  "collection_payrollMonths": "Måneder for lønn",
+  "collection_holds": "Oppbevaringssperrer",
+  "collection_assignments": "Regeltilknytninger",
+  "collection_hrScopes": "HR-ansvarsområder",
+  "collection_leavers": "Avsluttede ansettelser",
+  "collection_erasures": "Slettinger",
+  "role_timeAdmin_description": "HR: setter opp HR Arbeidstid per juridisk enhet, ser alles tid, retter avsluttede måneder og lager eksportene.",
+  "role_timeSetup_description": "Holder innstillingene per juridisk enhet og reglene og hvem de gjelder; ser ingens tid.",
+  "role_timePayroll_description": "Avslutter og gjenåpner måneder, fører på overtidskontoer og lager eksportene for lønn."
 }

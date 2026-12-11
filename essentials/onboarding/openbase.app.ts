@@ -9,7 +9,7 @@ const HR = ['role:hr', 'app'] as const
 
 /** The apps HR lets read the steps of onboardings as themselves (`onboarding-step@1`, O21); none by default. */
 const connections = defineCollection({
-  label: 'Connected apps',
+  label: 'Connected apps', titles: strings.byLanguage('collection_connections'),
   classification: 'internal',
   writes: 'actions',
   access: { read: [...HR], write: [...HR] },
@@ -24,7 +24,7 @@ const connections = defineCollection({
  * app; no answers and nothing the step shows of the person (O5). Goes with the step (O20).
  */
 const stepEvents = defineCollection({
-  label: 'Steps for other apps',
+  label: 'Steps for other apps', titles: strings.byLanguage('collection_stepEvents'),
   classification: 'personal',
   writes: 'actions',
   // HR's grant reaches the records in HR's own action; the states move only by the app.
@@ -58,7 +58,7 @@ const stepEvents = defineCollection({
 
 /** A CSV export of the onboardings the caller may see: only they read it, and it goes after a day (§8). */
 const exports = defineCollection({
-  label: 'Exports',
+  label: 'Exports', titles: strings.byLanguage('collection_exports'),
   classification: 'personal',
   writes: 'actions',
   access: { owner: 'requestedBy', read: ['owner'], write: ['owner', 'app'] },
@@ -102,7 +102,7 @@ const engine = engineCollections({
  * erased when HR Core turns the guest into an employee or the run closes or is cancelled, whichever comes first.
  */
 const guestAddresses = defineCollection({
-  label: 'Guest addresses',
+  label: 'Guest addresses', titles: strings.byLanguage('collection_guestAddresses'),
   classification: 'personal',
   writes: 'actions',
   access: { read: [...HR], write: [...HR], sensitive: [...HR] },
@@ -119,7 +119,7 @@ const guestAddresses = defineCollection({
  * the employment, the employment ends or HR Core removes the person.
  */
 const starts = defineCollection({
-  label: 'Missed starts',
+  label: 'Missed starts', titles: strings.byLanguage('collection_starts'),
   classification: 'personal',
   writes: 'actions',
   access: { read: [...HR], write: [...HR] },
@@ -135,7 +135,7 @@ const starts = defineCollection({
  * notices and HR steps of those entities' runs only, and sees only those runs in the list. Empty: every legal entity.
  */
 const hrScopes = defineCollection({
-  label: 'HR per legal entity',
+  label: 'HR per legal entity', titles: strings.byLanguage('hrScopes'),
   classification: 'personal',
   writes: 'actions',
   access: { read: [...HR], write: [...HR] },
@@ -152,7 +152,7 @@ const hrScopes = defineCollection({
  * the proposals stay named. Only the person and the app read the values; HR sees the state.
  */
 const payrollEntries = defineCollection({
-  label: 'Payroll data handed in',
+  label: 'Payroll data handed in', titles: strings.byLanguage('collection_payrollEntries'),
   classification: 'personal',
   writes: 'actions',
   access: { read: [...HR, 'field:person'], write: [...HR, 'field:person'], sensitive: ['field:person', 'app'] },
@@ -175,7 +175,7 @@ const payrollEntries = defineCollection({
  * 2026-12-09). One record for the workspace.
  */
 const setup = defineCollection({
-  label: 'Setup',
+  label: 'Setup', titles: strings.byLanguage('collection_setup'),
   classification: 'internal',
   writes: 'actions',
   access: { read: [...HR], write: [...HR] },
@@ -194,7 +194,7 @@ export default defineApp({
   category: 'hr',
   services: ['mail'],
   roles: {
-    hr: { label: 'HR (onboarding)', titles: strings.byLanguage('role_hr'), description: 'Keeps the step library, groups and templates, sees and changes every onboarding, and closes runs.', default: 'admin' },
+    hr: { label: 'HR (onboarding)', titles: strings.byLanguage('role_hr'), description: 'Keeps the step library, groups and templates, sees and changes every onboarding, and closes runs.', descriptions: strings.byLanguage('role_hr_description'), default: 'admin' },
   },
   collections: { ...engine, guestAddresses, connections, stepEvents, exports, starts, hrScopes, setup, payrollEntries },
   contracts: {

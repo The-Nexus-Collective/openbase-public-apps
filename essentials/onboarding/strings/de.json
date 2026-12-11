@@ -776,5 +776,18 @@
   "historyReason": "Grund",
   "historyBy": "Von",
   "blocksStartOff": "Blockiert „Startklar“ nicht mehr",
-  "blocksStartOn": "Blockiert jetzt „Startklar“"
+  "blocksStartOn": "Blockiert jetzt „Startklar“",
+  "collection_runs": "Durchläufe",
+  "collection_steps": "Schritte von Durchläufen",
+  "collection_uploads": "Uploads",
+  "collection_libraryFiles": "Bibliotheksdokumente",
+  "collection_reminders": "Gesendete Erinnerungen",
+  "collection_guestAddresses": "Gastadressen",
+  "collection_connections": "Verbundene Apps",
+  "collection_stepEvents": "Schritte für andere Apps",
+  "collection_exports": "Exporte",
+  "collection_starts": "Verpasste Starts",
+  "collection_setup": "Einrichtung",
+  "collection_payrollEntries": "Eingereichte Lohndaten",
+  "role_hr_description": "Pflegt Schrittbibliothek, Gruppen und Vorlagen, sieht und ändert jedes Onboarding und schließt Durchläufe ab."
 }

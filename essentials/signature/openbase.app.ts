@@ -24,7 +24,7 @@ export const ACTIVITY_KINDS = [
 
 /** Workspace-wide settings: one record, kept under the key `site`. */
 export const settings = defineCollection({
-  label: 'Settings',
+  label: 'Settings', titles: { de: 'Einstellungen', pl: 'Ustawienia', nb: 'Innstillinger' },
   classification: 'internal',
   writes: 'direct',
   access: { read: ['members', 'app'], write: ['admin', 'app'] },
@@ -46,7 +46,7 @@ export const settings = defineCollection({
  * signed PDFs; the private key is readable by the app only.
  */
 export const keys = defineCollection({
-  label: 'Signing certificate',
+  label: 'Signing certificate', titles: { de: 'Signaturzertifikat', pl: 'Certyfikat podpisu', nb: 'Signeringssertifikat' },
   classification: 'internal',
   writes: 'actions',
   access: { read: ['members', 'app'], write: ['app'], sensitive: ['app'] },
@@ -68,7 +68,7 @@ export const keys = defineCollection({
  * the signers' links; only the owner and the app read it.
  */
 export const documents = defineCollection({
-  label: 'Documents',
+  label: 'Documents', titles: { de: 'Dokumente', pl: 'Dokumenty', nb: 'Dokumenter' },
   classification: 'personal',
   writes: 'actions',
   opens: '/documents/:id',
@@ -132,7 +132,7 @@ export const documents = defineCollection({
  * puts it into the PDF. In a template, `role` names the signer to be.
  */
 export const signers = defineCollection({
-  label: 'Signers',
+  label: 'Signers', titles: { de: 'Unterzeichnende', pl: 'Podpisujący', nb: 'Signerende' },
   classification: 'personal',
   writes: 'actions',
   access: { read: ['field:person', 'app'], write: ['field:person', 'app'], inherit: ['document'], sensitive: ['app'] },
@@ -168,7 +168,7 @@ export const signers = defineCollection({
  * is shown (0..1 from the top left), so they fit every zoom.
  */
 export const fields = defineCollection({
-  label: 'Fields',
+  label: 'Fields', titles: { de: 'Felder', pl: 'Pola', nb: 'Felt' },
   classification: 'personal',
   writes: 'actions',
   access: { read: ['app'], write: ['app'], inherit: ['document'] },
@@ -199,7 +199,7 @@ export const fields = defineCollection({
  * from the OS like a document does.
  */
 export const previews = defineCollection({
-  label: 'Previews',
+  label: 'Previews', titles: { de: 'Vorschauen', pl: 'Podglądy', nb: 'Forhåndsvisninger' },
   classification: 'personal',
   writes: 'actions',
   access: { owner: 'owner', read: ['owner', 'app'], write: ['owner', 'app'] },
@@ -214,7 +214,7 @@ export const previews = defineCollection({
 })
 
 export const activities = defineCollection({
-  label: 'Audit trail',
+  label: 'Audit trail', titles: { de: 'Prüfpfad', pl: 'Ścieżka audytu', nb: 'Revisjonsspor' },
   kind: 'journal',
   classification: 'personal',
   writes: 'actions',

@@ -15,7 +15,7 @@ export { BOOKING_STATUSES, CANCELLED_BY, LOCALES, LOCATIONS, MAIL_STATES }
 
 /** Workspace-wide booking settings: one record under scope `site`. */
 export const settings = defineCollection({
-  label: 'Settings',
+  label: 'Settings', titles: { de: 'Einstellungen', pl: 'Ustawienia', nb: 'Innstillinger' },
   classification: 'internal',
   writes: 'direct',
   access: { read: ['members', 'app'], write: ['admin', 'app'] },
@@ -32,7 +32,7 @@ export const settings = defineCollection({
 
 /** One booking profile per workspace member who offers public booking pages. */
 export const hosts = defineCollection({
-  label: 'Hosts',
+  label: 'Hosts', titles: { de: 'Gastgeber:innen', pl: 'Gospodarze', nb: 'Verter' },
   classification: 'personal',
   writes: 'actions',
   access: { owner: 'owner', read: ['members', 'app'], write: ['owner', 'admin', 'app'] },
@@ -58,7 +58,7 @@ export const hosts = defineCollection({
 
 /** A bookable meeting type belonging to a host. */
 export const eventTypes = defineCollection({
-  label: 'Event types',
+  label: 'Event types', titles: { de: 'Terminarten', pl: 'Rodzaje spotkań', nb: 'Avtaletyper' },
   classification: 'internal',
   writes: 'actions',
   opens: '/types/:id',
@@ -104,7 +104,7 @@ export const eventTypes = defineCollection({
  * while `tokenHash` uniquely indexes guest lookups.
  */
 export const bookings = defineCollection({
-  label: 'Bookings',
+  label: 'Bookings', titles: { de: 'Buchungen', pl: 'Rezerwacje', nb: 'Bestillinger' },
   classification: 'personal',
   writes: 'actions',
   access: { read: ['writers:host', 'admin', 'app'], write: ['writers:host', 'admin', 'app'], sensitive: ['app'] },
@@ -143,7 +143,7 @@ export const bookings = defineCollection({
  * [start - bufferBefore, end + bufferAfter).
  */
 export const holds = defineCollection({
-  label: 'Slot holds',
+  label: 'Slot holds', titles: { de: 'Vorgemerkte Zeitfenster', pl: 'Wstępnie zajęte terminy', nb: 'Holdte tidspunkter' },
   classification: 'internal',
   writes: 'actions',
   access: { read: ['writers:host', 'admin', 'app'], write: ['writers:host', 'admin', 'app'] },

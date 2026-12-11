@@ -961,5 +961,22 @@
   "answeringTitle": "Hvem som svarer på forespørsler om lønnsinformasjon",
   "employerAnswersFor": "{name}: arbeidsgiveren svarer selv på forespørsler",
   "delayKeepsDue": "Fristen står fast; svar uten videre opphold (§ 15 (3) EntgTranspG).",
-  "directiveNoExtension": "Etter direktivet skal svaret gis innen to måneder, uten forlengelse (art. 7 nr. 4)."
+  "directiveNoExtension": "Etter direktivet skal svaret gis innen to måneder, uten forlengelse (art. 7 nr. 4).",
+  "collection_evaluations": "Stillingsvurderinger",
+  "collection_setup": "Oppsett",
+  "collection_participants": "Personer i lønnsoppgjør",
+  "collection_requests": "Forespørsler om lønnsinformasjon",
+  "collection_notices": "Årlige varsler",
+  "collection_ownBands": "Egne lønnsspenn",
+  "collection_letterTemplates": "Brevmaler",
+  "collection_gapReports": "Rapporter om lønnsforskjeller mellom kjønn",
+  "collection_gapFindings": "Forskjeller som må begrunnes eller rettes",
+  "collection_contributions": "Arbeidsgiverbidrag",
+  "collection_statements": "Oversikter over samlet godtgjørelse",
+  "role_hr": "HR (lønn)",
+  "role_hr_description": "Fastsetter lønnsspenn, vurderer stillinger, bekrefter lønnskategorier og ser hvor lønnen ligger i spennet; selve lønnen bare så langt HR Core lar dem lese den. Kan gis til en gruppe HR Core fører per juridisk enhet.",
+  "collection_councilRequests": "Henvendelser til de tillitsvalgte",
+  "collection_gapQuestions": "Spørsmål om rapporter om lønnsforskjeller",
+  "collection_councilNotices": "Henvendelser de tillitsvalgte får beskjed om",
+  "collection_answering": "Hvem som svarer på forespørsler om lønnsinformasjon"
 }

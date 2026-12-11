@@ -9,7 +9,7 @@ export const NOTE_STATUSES = ['waiting', 'writing', 'ready', 'skipped', 'failed'
 export const NOTE_REASONS = ['budget', 'residency', 'not_allowed', 'error'] as const
 
 export const notes = defineCollection({
-  label: 'Meeting notes',
+  label: 'Meeting notes', titles: { de: 'Meeting-Notizen', pl: 'Notatki ze spotkań', nb: 'Møtenotater' },
   classification: 'personal',
   writes: 'actions',
   // Access comes strictly from the note's own host and viewer list, never from the meeting room.
@@ -43,7 +43,7 @@ export const notes = defineCollection({
 })
 
 export const noteActions = defineCollection({
-  label: 'Action items',
+  label: 'Action items', titles: { de: 'Aufgaben', pl: 'Zadania', nb: 'Oppgaver' },
   classification: 'personal',
   writes: 'actions',
   // Readers follow the parent note; the host writes via inheritance and an item's owner may tick `done` in tickAction.
@@ -60,7 +60,7 @@ export const noteActions = defineCollection({
 })
 
 export const settings = defineCollection({
-  label: 'Settings',
+  label: 'Settings', titles: { de: 'Einstellungen', pl: 'Ustawienia', nb: 'Innstillinger' },
   classification: 'internal',
   writes: 'actions',
   access: { read: ['members', 'app'], write: ['admin', 'app'] },
@@ -74,7 +74,7 @@ export const settings = defineCollection({
 })
 
 export const callStates = defineCollection({
-  label: 'Meeting call states',
+  label: 'Meeting call states', titles: { de: 'Anrufstatus der Meetings', pl: 'Stany połączeń spotkań', nb: 'Samtalestatus for møter' },
   classification: 'internal',
   writes: 'actions',
   access: { read: ['members', 'app'], write: ['members', 'app'] },

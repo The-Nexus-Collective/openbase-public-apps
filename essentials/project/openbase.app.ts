@@ -3,7 +3,7 @@ import { CATEGORIES, ESTIMATE_KINDS, FIELD_KINDS, INTAKE_STATUSES, MODULE_STATUS
 import { SURFACE_TITLES } from './shared/surfaces'
 
 export const spaces = defineCollection({
-  label: 'Spaces',
+  label: 'Spaces', titles: { de: 'Bereiche', pl: 'Przestrzenie', nb: 'Områder' },
   classification: 'internal',
   access: { read: ['field:owners', 'members:open', 'rel:members.person', 'app'], write: ['field:owners', 'members:open', 'rel:members.person', 'app'] },
   unique: [['key']],
@@ -35,7 +35,7 @@ export const spaces = defineCollection({
 })
 
 export const cycles = defineCollection({
-  label: 'Cycles',
+  label: 'Cycles', titles: { de: 'Zyklen', pl: 'Cykle', nb: 'Sykluser' },
   classification: 'internal',
   access: { read: ['app'], write: ['app'], inherit: ['space'] },
   imports: true,
@@ -54,7 +54,7 @@ export const cycles = defineCollection({
 })
 
 export const modules = defineCollection({
-  label: 'Modules',
+  label: 'Modules', titles: { de: 'Module', pl: 'Moduły', nb: 'Moduler' },
   classification: 'internal',
   access: { read: ['app'], write: ['app'], inherit: ['space'] },
   opens: '/modules/:id',
@@ -73,7 +73,7 @@ export const modules = defineCollection({
 })
 
 export const moduleLinks = defineCollection({
-  label: 'Links of modules',
+  label: 'Links of modules', titles: { de: 'Links von Modulen', pl: 'Linki modułów', nb: 'Lenker til moduler' },
   classification: 'internal',
   access: { read: ['app'], write: ['app'], inherit: ['module'] },
   fields: {
@@ -84,7 +84,7 @@ export const moduleLinks = defineCollection({
 })
 
 export const members = defineCollection({
-  label: 'Members of spaces',
+  label: 'Members of spaces', titles: { de: 'Mitglieder von Bereichen', pl: 'Członkowie przestrzeni', nb: 'Medlemmer av områder' },
   classification: 'personal',
   access: { owner: 'person', read: ['owner', 'admin', 'app'], write: ['admin', 'app'], inherit: ['space'] },
   unique: [['space', 'person']],
@@ -97,7 +97,7 @@ export const members = defineCollection({
 })
 
 export const stages = defineCollection({
-  label: 'Stages',
+  label: 'Stages', titles: { de: 'Phasen', pl: 'Etapy', nb: 'Stadier' },
   classification: 'internal',
   access: { read: ['app'], write: ['app'], inherit: ['space'] },
   unique: [['space', 'name']],
@@ -112,7 +112,7 @@ export const stages = defineCollection({
 })
 
 export const taskTypes = defineCollection({
-  label: 'Work item types',
+  label: 'Work item types', titles: { de: 'Arbeitselementtypen', pl: 'Typy elementów pracy', nb: 'Typer arbeidselementer' },
   classification: 'internal',
   access: { read: ['app'], write: ['app'], inherit: ['space'] },
   unique: [['space', 'name']],
@@ -126,7 +126,7 @@ export const taskTypes = defineCollection({
 })
 
 export const taskFields = defineCollection({
-  label: 'Custom properties',
+  label: 'Custom properties', titles: { de: 'Eigene Eigenschaften', pl: 'Własne właściwości', nb: 'Egne egenskaper' },
   classification: 'internal',
   access: { read: ['app'], write: ['app'], inherit: ['space'] },
   unique: [['taskType', 'name']],
@@ -141,7 +141,7 @@ export const taskFields = defineCollection({
 })
 
 export const taskTemplates = defineCollection({
-  label: 'Task templates',
+  label: 'Task templates', titles: { de: 'Aufgabenvorlagen', pl: 'Szablony zadań', nb: 'Oppgavemaler' },
   classification: 'internal',
   access: { read: ['app'], write: ['app'], inherit: ['space'] },
   unique: [['space', 'name']],
@@ -159,7 +159,7 @@ export const taskTemplates = defineCollection({
 })
 
 export const estimates = defineCollection({
-  label: 'Estimate values',
+  label: 'Estimate values', titles: { de: 'Schätzwerte', pl: 'Wartości szacunków', nb: 'Estimatverdier' },
   classification: 'internal',
   access: { read: ['app'], write: ['app'], inherit: ['space'] },
   unique: [['space', 'name']],
@@ -172,7 +172,7 @@ export const estimates = defineCollection({
 })
 
 export const labels = defineCollection({
-  label: 'Labels',
+  label: 'Labels', titles: { de: 'Labels', pl: 'Etykiety', nb: 'Etiketter' },
   classification: 'internal',
   writes: 'direct',
   access: { read: ['members', 'app'], write: ['members', 'app'] },
@@ -185,7 +185,7 @@ export const labels = defineCollection({
 })
 
 export const tasks = defineCollection({
-  label: 'Tasks',
+  label: 'Tasks', titles: { de: 'Aufgaben', pl: 'Zadania', nb: 'Oppgaver' },
   classification: 'personal',
   access: { read: ['app'], write: ['app'], inherit: ['space'] },
   opens: '/tasks/:id',
@@ -223,7 +223,7 @@ export const tasks = defineCollection({
 })
 
 export const aliases = defineCollection({
-  label: 'Earlier task keys',
+  label: 'Earlier task keys', titles: { de: 'Frühere Aufgabenschlüssel', pl: 'Wcześniejsze klucze zadań', nb: 'Tidligere oppgavenøkler' },
   classification: 'internal',
   access: { read: ['app'], write: ['app'], inherit: ['task'] },
   fields: {
@@ -233,7 +233,7 @@ export const aliases = defineCollection({
 })
 
 export const relations = defineCollection({
-  label: 'Relations between tasks',
+  label: 'Relations between tasks', titles: { de: 'Beziehungen zwischen Aufgaben', pl: 'Relacje między zadaniami', nb: 'Relasjoner mellom oppgaver' },
   classification: 'internal',
   access: { read: ['app'], write: ['app'], inherit: ['task'] },
   unique: [['task', 'other']],
@@ -245,7 +245,7 @@ export const relations = defineCollection({
 })
 
 export const reactions = defineCollection({
-  label: 'Reactions',
+  label: 'Reactions', titles: { de: 'Reaktionen', pl: 'Reakcje', nb: 'Reaksjoner' },
   classification: 'personal',
   access: { read: ['app'], write: ['app'], inherit: ['task'] },
   fields: {
@@ -257,7 +257,7 @@ export const reactions = defineCollection({
 })
 
 export const links = defineCollection({
-  label: 'Links of tasks',
+  label: 'Links of tasks', titles: { de: 'Links von Aufgaben', pl: 'Linki zadań', nb: 'Lenker til oppgaver' },
   classification: 'internal',
   access: { read: ['app'], write: ['app'], inherit: ['task'] },
   fields: {
@@ -268,7 +268,7 @@ export const links = defineCollection({
 })
 
 export const comments = defineCollection({
-  label: 'Comments',
+  label: 'Comments', titles: { de: 'Kommentare', pl: 'Komentarze', nb: 'Kommentarer' },
   classification: 'personal',
   access: { read: ['app'], write: ['app'], inherit: ['task'] },
   imports: true,
@@ -286,7 +286,7 @@ export const comments = defineCollection({
 export const ATTACHMENT_MAX_MB = 1024
 
 export const attachments = defineCollection({
-  label: 'Attachments',
+  label: 'Attachments', titles: { de: 'Anhänge', pl: 'Załączniki', nb: 'Vedlegg' },
   classification: 'personal',
   access: { read: ['app'], write: ['app'], inherit: ['task'] },
   unique: [['source']],
@@ -298,7 +298,7 @@ export const attachments = defineCollection({
 })
 
 export const views = defineCollection({
-  label: 'Last filters',
+  label: 'Last filters', titles: { de: 'Letzte Filter', pl: 'Ostatnie filtry', nb: 'Siste filtre' },
   classification: 'personal',
   writes: 'direct',
   access: { owner: 'person', read: ['owner'], write: ['owner'] },
@@ -311,7 +311,7 @@ export const views = defineCollection({
 })
 
 export const savedViews = defineCollection({
-  label: 'Saved views',
+  label: 'Saved views', titles: { de: 'Gespeicherte Ansichten', pl: 'Zapisane widoki', nb: 'Lagrede visninger' },
   classification: 'internal',
   access: { owner: 'owner', read: ['owner', 'members:shared', 'app'], write: ['owner', 'members:shared', 'app'] },
   fields: {
@@ -327,7 +327,7 @@ export const savedViews = defineCollection({
 })
 
 export const drafts = defineCollection({
-  label: 'Task drafts',
+  label: 'Task drafts', titles: { de: 'Aufgabenentwürfe', pl: 'Szkice zadań', nb: 'Oppgaveutkast' },
   classification: 'internal',
   writes: 'direct',
   access: { owner: 'person', read: ['owner'], write: ['owner'] },
@@ -352,7 +352,7 @@ export const drafts = defineCollection({
 })
 
 export const quickLinks = defineCollection({
-  label: 'Quick links',
+  label: 'Quick links', titles: { de: 'Schnelllinks', pl: 'Szybkie linki', nb: 'Hurtiglenker' },
   classification: 'internal',
   writes: 'direct',
   access: { owner: 'person', read: ['owner'], write: ['owner'] },
@@ -364,7 +364,7 @@ export const quickLinks = defineCollection({
 })
 
 export const stickies = defineCollection({
-  label: 'Stickies',
+  label: 'Stickies', titles: { de: 'Haftnotizen', pl: 'Karteczki', nb: 'Lapper' },
   classification: 'internal',
   writes: 'direct',
   access: { owner: 'person', read: ['owner'], write: ['owner'] },
@@ -375,7 +375,7 @@ export const stickies = defineCollection({
 })
 
 export const favoritePlaces = defineCollection({
-  label: 'Order and folders of favourites',
+  label: 'Order and folders of favourites', titles: { de: 'Reihenfolge und Ordner der Favoriten', pl: 'Kolejność i foldery ulubionych', nb: 'Rekkefølge og mapper for favoritter' },
   classification: 'internal',
   writes: 'direct',
   access: { owner: 'person', read: ['owner', 'app'], write: ['owner', 'app'] },
@@ -389,7 +389,7 @@ export const favoritePlaces = defineCollection({
 })
 
 export const recents = defineCollection({
-  label: 'Recently opened',
+  label: 'Recently opened', titles: { de: 'Zuletzt geöffnet', pl: 'Ostatnio otwarte', nb: 'Nylig åpnet' },
   classification: 'internal',
   writes: 'direct',
   access: { owner: 'person', read: ['owner'], write: ['owner'] },
@@ -403,7 +403,7 @@ export const recents = defineCollection({
 })
 
 export const jiraSites = defineCollection({
-  label: 'Jira connection',
+  label: 'Jira connection', titles: { de: 'Jira-Verbindung', pl: 'Połączenie z Jira', nb: 'Jira-tilkobling' },
   classification: 'personal',
   access: { read: ['admin', 'app'], write: ['admin', 'app'] },
   fields: {
@@ -414,7 +414,7 @@ export const jiraSites = defineCollection({
 })
 
 export const jiraImports = defineCollection({
-  label: 'Jira imports',
+  label: 'Jira imports', titles: { de: 'Jira-Importe', pl: 'Importy z Jira', nb: 'Jira-importer' },
   classification: 'internal',
   access: { read: ['admin', 'app'], write: ['admin', 'app'] },
   fields: {
@@ -428,7 +428,7 @@ export const jiraImports = defineCollection({
 })
 
 export const jiraFiles = defineCollection({
-  label: 'Jira attachments to copy',
+  label: 'Jira attachments to copy', titles: { de: 'Zu kopierende Jira-Anhänge', pl: 'Załączniki Jira do skopiowania', nb: 'Jira-vedlegg som skal kopieres' },
   classification: 'personal',
   access: { read: ['admin', 'app'], write: ['admin', 'app'] },
   unique: [['source']],
@@ -442,7 +442,7 @@ export const jiraFiles = defineCollection({
 })
 
 export const jiraPeople = defineCollection({
-  label: 'Jira people',
+  label: 'Jira people', titles: { de: 'Jira-Personen', pl: 'Osoby z Jira', nb: 'Jira-personer' },
   classification: 'personal',
   access: { read: ['admin', 'app'], write: ['admin', 'app'] },
   unique: [['accountId']],

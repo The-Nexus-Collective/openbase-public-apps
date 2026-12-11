@@ -88,7 +88,7 @@ export type MarketPersona = {
 }
 
 export const integrations = defineCollection({
-  label: 'App permissions',
+  label: 'App permissions', titles: { de: 'App-Berechtigungen', pl: 'Uprawnienia aplikacji', nb: 'Apptillatelser' },
   classification: 'internal',
   writes: 'actions',
   access: { read: ['members', 'app'], write: ['admin', 'app'] },
@@ -101,7 +101,7 @@ export const integrations = defineCollection({
 })
 
 export const products = defineCollection({
-  label: 'Products',
+  label: 'Products', titles: { de: 'Produkte', pl: 'Produkty', nb: 'Produkter' },
   classification: 'internal',
   writes: 'actions',
   opens: '/products/:id',
@@ -126,7 +126,7 @@ export const products = defineCollection({
 })
 
 export const markets = defineCollection({
-  label: 'Markets',
+  label: 'Markets', titles: { de: 'Märkte', pl: 'Rynki', nb: 'Markeder' },
   classification: 'internal',
   custom: true,
   writes: 'actions',
@@ -174,7 +174,7 @@ export const markets = defineCollection({
 })
 
 export const messages = defineCollection({
-  label: 'Messaging angles',
+  label: 'Messaging angles', titles: { de: 'Messaging-Ansätze', pl: 'Podejścia komunikacyjne', nb: 'Budskapsvinkler' },
   classification: 'internal',
   custom: true,
   writes: 'actions',
@@ -213,7 +213,7 @@ export const messages = defineCollection({
 })
 
 export const outcomes = defineCollection({
-  label: 'Channel outcomes',
+  label: 'Channel outcomes', titles: { de: 'Kanalergebnisse', pl: 'Wyniki kanałów', nb: 'Kanalresultater' },
   kind: 'journal',
   classification: 'internal',
   writes: 'actions',
@@ -229,7 +229,7 @@ export const outcomes = defineCollection({
 })
 
 export const angleVerdicts = defineCollection({
-  label: 'Angle evaluation proposals',
+  label: 'Angle evaluation proposals', titles: { de: 'Vorschläge zur Bewertung von Ansätzen', pl: 'Propozycje oceny podejść', nb: 'Forslag til vurdering av vinkler' },
   classification: 'personal',
   writes: 'actions',
   access: { read: ['members', 'app'], write: ['role:strategist', 'admin', 'app'] },
@@ -253,7 +253,7 @@ export const angleVerdicts = defineCollection({
 })
 
 export const marketFacts = defineCollection({
-  label: 'Market facts',
+  label: 'Market facts', titles: { de: 'Marktfakten', pl: 'Fakty rynkowe', nb: 'Markedsfakta' },
   classification: 'personal',
   writes: 'actions',
   access: { read: ['members', 'field:readers', 'app'], write: ['role:strategist', 'admin', 'app'] },
@@ -277,7 +277,7 @@ export const marketFacts = defineCollection({
 })
 
 export const marketLessons = defineCollection({
-  label: 'Market lessons',
+  label: 'Market lessons', titles: { de: 'Markterkenntnisse', pl: 'Wnioski rynkowe', nb: 'Markedslærdommer' },
   classification: 'personal',
   writes: 'actions',
   access: { read: ['members', 'field:readers', 'app'], write: ['role:strategist', 'admin', 'app'] },
@@ -304,7 +304,7 @@ export const marketLessons = defineCollection({
 })
 
 export const budgets = defineCollection({
-  label: 'Channel budgets',
+  label: 'Channel budgets', titles: { de: 'Kanalbudgets', pl: 'Budżety kanałów', nb: 'Kanalbudsjetter' },
   classification: 'internal',
   writes: 'actions',
   access: { read: ['members', 'app'], write: ['role:strategist', 'admin', 'app'] },
@@ -329,7 +329,7 @@ export const budgets = defineCollection({
 })
 
 export const competitors = defineCollection({
-  label: 'Competitors',
+  label: 'Competitors', titles: { de: 'Wettbewerber', pl: 'Konkurenci', nb: 'Konkurrenter' },
   classification: 'personal',
   writes: 'actions',
   access: { read: ['members', 'field:readers', 'app'], write: ['role:strategist', 'admin', 'app'] },
@@ -355,7 +355,7 @@ export const competitors = defineCollection({
 })
 
 export const icpVersions = defineCollection({
-  label: 'ICP & persona versions',
+  label: 'ICP & persona versions', titles: { de: 'ICP- & Persona-Versionen', pl: 'Wersje ICP i person', nb: 'ICP- og personaversjoner' },
   classification: 'personal',
   writes: 'actions',
   access: { read: ['members', 'field:readers', 'app'], write: ['role:strategist', 'admin', 'app'] },
@@ -375,7 +375,7 @@ export const icpVersions = defineCollection({
 })
 
 export const icpPersonas = defineCollection({
-  label: 'ICP buying personas',
+  label: 'ICP buying personas', titles: { de: 'ICP-Einkaufspersonas', pl: 'Persony zakupowe ICP', nb: 'ICP-kjøperpersonaer' },
   classification: 'internal',
   writes: 'actions',
   access: { read: ['members', 'field:readers', 'app'], write: ['role:strategist', 'admin', 'app'] },
@@ -391,7 +391,7 @@ export const icpPersonas = defineCollection({
 })
 
 export const researchJobs = defineCollection({
-  label: 'Research jobs',
+  label: 'Research jobs', titles: { de: 'Recherche-Aufträge', pl: 'Zlecenia badawcze', nb: 'Researchoppdrag' },
   classification: 'internal',
   writes: 'actions',
   access: { read: ['members', 'app'], write: ['role:strategist', 'admin', 'app'] },
@@ -418,7 +418,7 @@ export const researchJobs = defineCollection({
 })
 
 export const researchPages = defineCollection({
-  label: 'Research pages',
+  label: 'Research pages', titles: { de: 'Recherche-Seiten', pl: 'Strony badań', nb: 'Researchsider' },
   classification: 'internal',
   writes: 'actions',
   access: { read: ['members', 'app'], write: ['role:strategist', 'admin', 'app'] },
@@ -432,7 +432,7 @@ export const researchPages = defineCollection({
 })
 
 export const marketCapacities = defineCollection({
-  label: 'Market sending capacity',
+  label: 'Market sending capacity', titles: { de: 'Versandkapazität je Markt', pl: 'Przepustowość wysyłki rynku', nb: 'Sendekapasitet per marked' },
   classification: 'internal',
   writes: 'actions',
   access: { read: ['members', 'app'], write: ['role:strategist', 'admin', 'app'] },
@@ -446,7 +446,7 @@ export const marketCapacities = defineCollection({
 })
 
 export const reviews = defineCollection({
-  label: 'Weekly GTM council',
+  label: 'Weekly GTM council', titles: { de: 'Wöchentlicher GTM-Rat', pl: 'Cotygodniowa rada GTM', nb: 'Ukentlig GTM-råd' },
   classification: 'personal',
   writes: 'actions',
   access: { read: ['members', 'app'], write: ['role:strategist', 'admin', 'app'] },
@@ -473,7 +473,7 @@ export default defineApp({
   roles: {
     strategist: {
       label: 'Strategist', titles: { de: 'Strategie', pl: 'Strateg', nb: 'Strategi' },
-      description: 'Manages products, target markets, messaging experiments, market facts and lessons, channel budgets and weekly GTM council reviews.',
+      description: 'Manages products, target markets, messaging experiments, market facts and lessons, channel budgets and weekly GTM council reviews.', descriptions: { de: 'Verwaltet Produkte, Zielmärkte, Messaging-Experimente, Marktfakten und -erkenntnisse, Kanalbudgets und die wöchentlichen Reviews des GTM-Rats.', pl: 'Zarządza produktami, rynkami docelowymi, eksperymentami komunikacyjnymi, faktami i wnioskami rynkowymi, budżetami kanałów i cotygodniowymi przeglądami rady GTM.', nb: 'Styrer produkter, målmarkeder, budskapseksperimenter, markedsfakta og lærdommer, kanalbudsjetter og ukentlige gjennomganger i GTM-rådet.' },
       default: 'admin',
     },
   },

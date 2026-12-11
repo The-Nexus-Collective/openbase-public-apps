@@ -26,7 +26,7 @@ const advisors = () => f.people({ label: 'Advisors of this legal entity', descri
  * from the country pack and is never stored here.
  */
 const settings = defineCollection({
-  label: 'Settings',
+  label: 'Settings', titles: strings.byLanguage('settings'),
   classification: 'internal',
   writes: 'actions',
   access: { read: ['role:payrollAdmin', 'role:payroll', 'app', TEAM], write: [...SETUP] },
@@ -57,7 +57,7 @@ const settings = defineCollection({
  * changed what and when.
  */
 const records = defineCollection({
-  label: 'Payroll master data',
+  label: 'Payroll master data', titles: strings.byLanguage('collection_records'),
   classification: 'personal',
   writes: 'actions',
   access: { owner: 'person', read: ['owner', ...PAYROLL, TEAM], write: [...PAYROLL, TEAM], sensitive: ['owner', ...PAYROLL, TEAM] },
@@ -88,7 +88,7 @@ const records = defineCollection({
  * `records`.
  */
 const proposals = defineCollection({
-  label: 'Proposed changes',
+  label: 'Proposed changes', titles: strings.byLanguage('proposals'),
   classification: 'personal',
   writes: 'actions',
   // The person writes only through proposeChange and withdrawProposal; the payroll roles decide through decideProposal.
@@ -131,7 +131,7 @@ const proposals = defineCollection({
  * and accident rate in Poland (sections 2, 15, 16). Fields from the pack.
  */
 const employers = defineCollection({
-  label: 'Employer numbers',
+  label: 'Employer numbers', titles: strings.byLanguage('employerNumbers'),
   classification: 'internal',
   writes: 'actions',
   access: { read: [...PAYROLL, TEAM, ADVISORS], write: [...SETUP] },
@@ -156,7 +156,7 @@ const employers = defineCollection({
  * the next month is open. Key figures are the snapshot at the close.
  */
 const closes = defineCollection({
-  label: 'Month closes',
+  label: 'Month closes', titles: strings.byLanguage('collection_closes'),
   classification: 'personal',
   writes: 'actions',
   access: { read: [...PAYROLL, TEAM, ADVISORS], write: [...PAYROLL, TEAM] },
@@ -209,7 +209,7 @@ const closes = defineCollection({
  * The person reads what was handed over about them (PL82).
  */
 const figures = defineCollection({
-  label: 'Month figures',
+  label: 'Month figures', titles: strings.byLanguage('collection_figures'),
   classification: 'personal',
   writes: 'actions',
   access: { owner: 'person', read: ['owner', ...PAYROLL, TEAM, ADVISORS], write: [...PAYROLL, TEAM, ADVISORS], sensitive: ['owner', ...PAYROLL, TEAM, ADVISORS] },
@@ -237,7 +237,7 @@ const figures = defineCollection({
 
 /** What HR noted about a person in a month before the close: warnings passed with a reason, and a note (section 9). Kept like the month's figures, then deleted for good (section 13). */
 const reviews = defineCollection({
-  label: 'Reviews',
+  label: 'Reviews', titles: strings.byLanguage('collection_reviews'),
   classification: 'personal',
   writes: 'actions',
   access: { read: [...PAYROLL, TEAM], write: [...PAYROLL, TEAM] },
@@ -266,7 +266,7 @@ const reviews = defineCollection({
  * month they were answered for, and deleted for good after (section 13).
  */
 const answers = defineCollection({
-  label: 'Absence answers',
+  label: 'Absence answers', titles: strings.byLanguage('collection_answers'),
   classification: 'sensitive',
   writes: 'actions',
   access: { read: [...PAYROLL, TEAM], write: [...PAYROLL, TEAM], sensitive: [...PAYROLL, TEAM] },
@@ -288,7 +288,7 @@ const answers = defineCollection({
  * downloadable (section 13). The report says who was sent, who not and why.
  */
 const exports = defineCollection({
-  label: 'Exports',
+  label: 'Exports', titles: strings.byLanguage('exports'),
   classification: 'personal',
   writes: 'actions',
   access: { read: [...PAYROLL, TEAM, ADVISORS], write: [...PAYROLL, TEAM, ADVISORS] },
@@ -318,7 +318,7 @@ const exports = defineCollection({
  * documents (`employee@1` file, ADR 0007 §7) it stays here.
  */
 const payslips = defineCollection({
-  label: 'Payslips',
+  label: 'Payslips', titles: strings.byLanguage('payslips'),
   classification: 'personal',
   writes: 'actions',
   access: { read: ['field:reader', ...PAYROLL, TEAM], write: [...PAYROLL, TEAM] },
@@ -339,7 +339,7 @@ const payslips = defineCollection({
 
 /** A legal entity's mapping to the tax advisor's numbers: wage types, absence keys, cost centres (section 10). */
 const mappings = defineCollection({
-  label: 'Mappings',
+  label: 'Mappings', titles: strings.byLanguage('collection_mappings'),
   classification: 'internal',
   writes: 'actions',
   access: { read: [...PAYROLL, TEAM, ADVISORS], write: [...PAYROLL, TEAM] },
@@ -364,7 +364,7 @@ const mappings = defineCollection({
  * them. Kept by payroll admins.
  */
 const teams = defineCollection({
-  label: 'Payroll teams',
+  label: 'Payroll teams', titles: strings.byLanguage('collection_teams'),
   classification: 'internal',
   writes: 'actions',
   access: { read: [...PAYROLL, 'field:people'], write: [...SETUP] },
@@ -381,7 +381,7 @@ const teams = defineCollection({
 
 /** A hold on a person's payroll records (a dispute, an audit): nothing of theirs is deleted while it lasts (section 13). */
 const holds = defineCollection({
-  label: 'Retention holds',
+  label: 'Retention holds', titles: strings.byLanguage('collection_holds'),
   classification: 'personal',
   writes: 'actions',
   access: { read: [...PAYROLL], write: [...SETUP] },
@@ -400,7 +400,7 @@ const holds = defineCollection({
  * Deleted once nothing of the employment is left.
  */
 const leavers = defineCollection({
-  label: 'Ended employments',
+  label: 'Ended employments', titles: strings.byLanguage('collection_leavers'),
   classification: 'personal',
   writes: 'actions',
   access: { read: ['role:payrollAdmin', 'app'], write: ['app'] },
@@ -419,7 +419,7 @@ const leavers = defineCollection({
 
 /** The apps a payroll admin lets call as themselves: payroll-facts@1 (`apps`), payroll-exit@1 (`exitReaders`) and payroll-proposal@1 (`proposers`), each its own list. */
 const connections = defineCollection({
-  label: 'Connected apps',
+  label: 'Connected apps', titles: strings.byLanguage('collection_connections'),
   classification: 'internal',
   writes: 'actions',
   access: { read: [...PAYROLL], write: [...SETUP] },
@@ -435,7 +435,7 @@ const connections = defineCollection({
  * the setup checklist, as HR Time does (Till, 2026-12-09). One record for the workspace.
  */
 const setup = defineCollection({
-  label: 'Setup',
+  label: 'Setup', titles: strings.byLanguage('collection_setup'),
   classification: 'internal',
   writes: 'actions',
   access: { read: ['members', 'app'], write: [...SETUP] },
@@ -453,8 +453,8 @@ export default defineApp({
   color: 'purple',
   category: 'hr',
   roles: {
-    payrollAdmin: { label: 'Payroll admin', titles: strings.byLanguage('role_payrollAdmin'), description: 'HR: sets up payroll per legal entity and does everything the payroll role does.', default: 'admin' },
-    payroll: { label: 'Payroll', titles: strings.byLanguage('role_payroll'), description: 'Keeps payroll master data, closes months and makes the exports, for every legal entity. Payroll admins also name people for one legal entity only, and its tax advisor or accounting office.' },
+    payrollAdmin: { label: 'Payroll admin', titles: strings.byLanguage('role_payrollAdmin'), description: 'HR: sets up payroll per legal entity and does everything the payroll role does.', descriptions: strings.byLanguage('role_payrollAdmin_description'), default: 'admin' },
+    payroll: { label: 'Payroll', titles: strings.byLanguage('role_payroll'), description: 'Keeps payroll master data, closes months and makes the exports, for every legal entity. Payroll admins also name people for one legal entity only, and its tax advisor or accounting office.', descriptions: strings.byLanguage('role_payroll_description') },
   },
   collections: { settings, records, proposals, employers, connections, closes, figures, reviews, answers, exports, mappings, payslips, teams, holds, leavers, setup, ...importCollections() },
   contracts: {

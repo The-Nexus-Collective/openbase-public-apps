@@ -477,5 +477,20 @@
   "importBeforeStart": "Ten dzień przypada przed początkiem zatrudnienia {day}",
   "importOpeningExists": "Konto ma już inne saldo otwarcia: najpierw je wycofaj na koncie nadgodzin",
   "importOpeningShown": "Konto pokazuje już to saldo otwarcia",
-  "importOpeningNote": "Saldo otwarcia na start, zaimportowane"
+  "importOpeningNote": "Saldo otwarcia na start, zaimportowane",
+  "collection_entries": "Wpisy czasu",
+  "collection_clocks": "Uruchomione zegary",
+  "collection_days": "Dni robocze",
+  "collection_weeks": "Tygodnie do zatwierdzenia",
+  "collection_connections": "Połączone aplikacje",
+  "collection_setup": "Konfiguracja",
+  "collection_payrollMonths": "Miesiące dla płac",
+  "collection_holds": "Wstrzymania usuwania",
+  "collection_assignments": "Przypisania zasad",
+  "collection_hrScopes": "Zakresy HR",
+  "collection_leavers": "Zakończone zatrudnienia",
+  "collection_erasures": "Usunięcia danych",
+  "role_timeAdmin_description": "HR: konfiguruje HR Czas pracy dla każdego podmiotu prawnego, widzi czas wszystkich, poprawia zamknięte miesiące i tworzy eksporty.",
+  "role_timeSetup_description": "Prowadzi ustawienia dla każdego podmiotu prawnego oraz zasady i to, kogo dotyczą; nie widzi niczyjego czasu.",
+  "role_timePayroll_description": "Zamyka i ponownie otwiera miesiące, księguje na kontach nadgodzin i tworzy eksporty dla płac."
 }

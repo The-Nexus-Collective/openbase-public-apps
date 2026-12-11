@@ -1,7 +1,7 @@
 import { defineApp, defineCollection, f } from '@openbase/app-sdk'
 
 export const profiles = defineCollection({
-  label: "Encrypted member keys",
+  label: "Encrypted member keys", titles: { de: 'Verschlüsselte Mitgliederschlüssel', pl: 'Zaszyfrowane klucze członków', nb: 'Krypterte medlemsnøkler' },
   classification: "personal",
   access: {"owner": "person", "read": ["owner"], "write": ["owner"]},
   unique: [["person"]],
@@ -15,7 +15,7 @@ export const profiles = defineCollection({
 })
 
 export const publicKeys = defineCollection({
-  label: "Member public keys",
+  label: "Member public keys", titles: { de: 'Öffentliche Schlüssel der Mitglieder', pl: 'Klucze publiczne członków', nb: 'Offentlige nøkler for medlemmer' },
   classification: "personal",
   access: {"owner": "person", "read": ["members"], "write": ["owner"]},
   unique: [["person"]],
@@ -28,7 +28,7 @@ export const publicKeys = defineCollection({
 })
 
 export const vaults = defineCollection({
-  label: "Vaults",
+  label: "Vaults", titles: { de: 'Tresore', pl: 'Sejfy', nb: 'Hvelv' },
   classification: "personal",
   access: {"owner": "owner", "read": ["owner", "field:editors", "field:viewers"], "write": ["owner", "field:editors"]},
   unique: [["keyId"], ["personalOwner"]],
@@ -48,7 +48,7 @@ export const vaults = defineCollection({
 })
 
 export const keyGrants = defineCollection({
-  label: "Encrypted vault keys",
+  label: "Encrypted vault keys", titles: { de: 'Verschlüsselte Tresorschlüssel', pl: 'Zaszyfrowane klucze sejfów', nb: 'Krypterte hvelvnøkler' },
   classification: "personal",
   access: {"read": ["app"], "write": ["app"], "inherit": ["vault"]},
   unique: [["vault", "recipient", "keyVersion"]],
@@ -63,7 +63,7 @@ export const keyGrants = defineCollection({
 })
 
 export const items = defineCollection({
-  label: "Encrypted items",
+  label: "Encrypted items", titles: { de: 'Verschlüsselte Einträge', pl: 'Zaszyfrowane pozycje', nb: 'Krypterte elementer' },
   classification: "personal",
   access: {"read": ["app"], "write": ["app"], "inherit": ["vault"]},
   unique: [["vault", "keyId"]],
@@ -79,7 +79,7 @@ export const items = defineCollection({
 })
 
 export const preferences = defineCollection({
-  label: "Vault preferences",
+  label: "Vault preferences", titles: { de: 'Tresoreinstellungen', pl: 'Preferencje sejfu', nb: 'Hvelvinnstillinger' },
   classification: "personal",
   access: {"owner": "person", "read": ["owner"], "write": ["owner"]},
   unique: [["person"]],
@@ -94,7 +94,7 @@ export const preferences = defineCollection({
 })
 
 export const shares = defineCollection({
-  label: "Shared links",
+  label: "Shared links", titles: { de: 'Geteilte Links', pl: 'Udostępnione linki', nb: 'Delte lenker' },
   classification: "internal",
   links: true,
   opens: "/s/:id",

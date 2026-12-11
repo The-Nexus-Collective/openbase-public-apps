@@ -961,5 +961,22 @@
   "answeringTitle": "Kto odpowiada na wnioski o informację o wynagrodzeniu",
   "employerAnswersFor": "{name}: pracodawca sam odpowiada na wnioski",
   "delayKeepsDue": "Termin się nie zmienia; odpowiedz bez dalszej zwłoki (§ 15 ust. 3 EntgTranspG).",
-  "directiveNoExtension": "Zgodnie z dyrektywą odpowiedź należy udzielić w ciągu dwóch miesięcy, bez przedłużenia (art. 7 ust. 4)."
+  "directiveNoExtension": "Zgodnie z dyrektywą odpowiedź należy udzielić w ciągu dwóch miesięcy, bez przedłużenia (art. 7 ust. 4).",
+  "collection_evaluations": "Wartościowanie stanowisk",
+  "collection_setup": "Konfiguracja",
+  "collection_participants": "Osoby w przeglądach wynagrodzeń",
+  "collection_requests": "Wnioski o informację o wynagrodzeniu",
+  "collection_notices": "Coroczne powiadomienia",
+  "collection_ownBands": "Własne widełki płacowe",
+  "collection_letterTemplates": "Szablony pism",
+  "collection_gapReports": "Raporty o lukach płacowych między płciami",
+  "collection_gapFindings": "Luki do uzasadnienia lub usunięcia",
+  "collection_contributions": "Składki pracodawcy",
+  "collection_statements": "Zestawienia całkowitego wynagrodzenia",
+  "role_hr": "HR (wynagrodzenia)",
+  "role_hr_description": "Ustala widełki płacowe, wartościuje stanowiska, zatwierdza kategorie płacowe i widzi, gdzie wynagrodzenie mieści się w widełkach; samo wynagrodzenie tylko w zakresie, w jakim pozwala na to HR Core. Można ją przypisać grupie, którą HR Core prowadzi dla każdej spółki.",
+  "collection_councilRequests": "Wnioski do rady pracowników",
+  "collection_gapQuestions": "Pytania o raporty o lukach płacowych",
+  "collection_councilNotices": "Wnioski, o których informowana jest rada pracowników",
+  "collection_answering": "Kto odpowiada na wnioski o informację o wynagrodzeniu"
 }

@@ -3,7 +3,7 @@ import { CONNECTORS, KINDS, NETWORKS, POST_STATES, PRIVACY, SCOPES, VARIANT_STAT
 import { socialPostContract } from './shared/social-post'
 
 export const channels = defineCollection({
-  label: 'Channels',
+  label: 'Channels', titles: { de: 'Kanäle', pl: 'Kanały', nb: 'Kanaler' },
   classification: 'personal',
   access: { read: ['members', 'app'], write: ['role:publisher', 'field:addedBy', 'app'] },
   unique: [['network', 'target']],
@@ -27,7 +27,7 @@ export const channels = defineCollection({
 })
 
 export const posts = defineCollection({
-  label: 'Posts',
+  label: 'Posts', titles: { de: 'Beiträge', pl: 'Posty', nb: 'Innlegg' },
   classification: 'personal',
   access: { owner: 'author', read: ['members', 'app'], write: ['owner', 'role:publisher', 'app'] },
   unique: [['sourceKey']],
@@ -47,7 +47,7 @@ export const posts = defineCollection({
 })
 
 export const variants = defineCollection({
-  label: 'Post per channel',
+  label: 'Post per channel', titles: { de: 'Beitrag je Kanal', pl: 'Post na kanał', nb: 'Innlegg per kanal' },
   classification: 'internal',
   access: { read: ['app'], write: ['app'], inherit: ['post'] },
   unique: [['post', 'channel']],
@@ -70,7 +70,7 @@ export const variants = defineCollection({
 })
 
 export const media = defineCollection({
-  label: 'Images and videos',
+  label: 'Images and videos', titles: { de: 'Bilder und Videos', pl: 'Obrazy i filmy', nb: 'Bilder og videoer' },
   classification: 'internal',
   access: { read: ['app'], write: ['app'], inherit: ['post'] },
   fields: {
@@ -90,7 +90,7 @@ export default defineApp({
   category: 'communication',
   desktop: { name: 'OpenPost' },
   roles: {
-    publisher: { label: 'Publisher', titles: { de: 'Herausgeber', pl: 'Wydawca', nb: 'Utgiver' }, description: 'Adds workspace channels and approves posts on channels that need approval', default: 'admin' },
+    publisher: { label: 'Publisher', titles: { de: 'Herausgeber', pl: 'Wydawca', nb: 'Utgiver' }, description: 'Adds workspace channels and approves posts on channels that need approval', descriptions: { de: 'Fügt Workspace-Kanäle hinzu und gibt Beiträge in Kanälen frei, die eine Freigabe brauchen.', pl: 'Dodaje kanały przestrzeni roboczej i zatwierdza posty w kanałach wymagających zatwierdzenia.', nb: 'Legger til kanaler i arbeidsområdet og godkjenner innlegg i kanaler som krever godkjenning.' }, default: 'admin' },
   },
   collections: { channels, posts, variants, media },
   services: ['http'],

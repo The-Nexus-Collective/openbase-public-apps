@@ -1000,5 +1000,18 @@
   "navProposals": "Vorschläge",
   "closeConfirmText": "Die Zahlen aller Personen werden für die Dateien eingefroren, und deine Steuerberatung wird benachrichtigt. Mit Vier-Augen-Prinzip wartet der Monat erst auf eine zweite Person. Du kannst ihn wieder öffnen, solange der nächste Monat offen ist.",
   "role_payrollAdmin": "Admin Lohnabrechnung",
-  "role_payroll": "Lohnabrechnung"
+  "role_payroll": "Lohnabrechnung",
+  "collection_records": "Lohnstammdaten",
+  "collection_connections": "Verbundene Apps",
+  "collection_closes": "Monatsabschlüsse",
+  "collection_figures": "Monatszahlen",
+  "collection_reviews": "Prüfungen",
+  "collection_answers": "Antworten zu Abwesenheiten",
+  "collection_mappings": "Zuordnungen",
+  "collection_teams": "Lohnabrechnungsteams",
+  "collection_holds": "Aufbewahrungssperren",
+  "collection_setup": "Einrichtung",
+  "role_payrollAdmin_description": "HR: richtet die Lohnabrechnung je Gesellschaft ein und macht alles, was die Rolle Lohnabrechnung macht.",
+  "role_payroll_description": "Pflegt Lohnstammdaten, schließt Monate ab und erstellt die Exporte, für jede Gesellschaft. Admins der Lohnabrechnung benennen auch Personen nur für eine Gesellschaft und deren Steuerberatung oder Lohnbüro.",
+  "collection_leavers": "Beendete Beschäftigungen"
 }

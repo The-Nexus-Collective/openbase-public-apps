@@ -606,5 +606,15 @@
   "importCountsDiffer": "HR Nieobecności liczy {counted}, plik podaje {given}",
   "importOtherBalance": "Saldo rodzaju {type}: HR Nieobecności prowadzi konto urlopu wypoczynkowego, innych sald się nie przenosi",
   "importAlreadyThere": "Już w HR Nieobecności",
-  "importBalanceShown": "Konto pokazuje już to saldo"
+  "importBalanceShown": "Konto pokazuje już to saldo",
+  "collection_settings": "Ustawienia firmy",
+  "collection_facts": "Fakty dla reguł",
+  "collection_accountSyncs": "Synchronizacje kont",
+  "collection_notices": "Powiadomienia",
+  "collection_births": "Narodziny",
+  "collection_ezlaImports": "Importy e-ZLA",
+  "collection_holidaysAhead": "Nadchodzące święta",
+  "collection_connections": "Połączone aplikacje",
+  "role_leaveAdmin_description": "Prowadzi ustawienia firmy, rodzaje i zasady, rejestruje nieobecności innych i widzi każdą nieobecność; chorobę tylko jako chorobę, nigdy zwolnień ani rodzaju choroby.",
+  "role_leaveHealth_description": "Widzi i oznacza zwolnienia lekarskie, rodzaj choroby i narodziny oraz dowiaduje się o obowiązkach związanych z chorobą (BEM). HR (nieobecności) jej nie obejmuje; administratorzy nadają ją osobom, które mogą widzieć dane o zdrowiu."
 }

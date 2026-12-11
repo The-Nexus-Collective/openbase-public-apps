@@ -626,5 +626,14 @@
   "historyReason": "Reason",
   "historyBy": "By",
   "blocksDismissalOff": "No longer blocks “Dismissal sent”",
-  "blocksDismissalOn": "Now blocks “Dismissal sent”"
+  "blocksDismissalOn": "Now blocks “Dismissal sent”",
+  "collection_runs": "Runs",
+  "collection_steps": "Steps of runs",
+  "collection_uploads": "Uploads",
+  "collection_libraryFiles": "Library documents",
+  "collection_reminders": "Reminders sent",
+  "collection_exports": "Exports",
+  "collection_starts": "Missed starts",
+  "collection_setup": "Setup",
+  "role_hr_description": "Keeps the step library, groups and templates, sees and changes every offboarding, releases it to the leaver and closes runs. Nobody else sees an offboarding unless a step names them."
 }

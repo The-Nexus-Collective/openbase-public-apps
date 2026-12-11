@@ -265,5 +265,8 @@
   "term_ownSections": "Eigene Abschnitte",
   "help_ownSections": "Ein eigener Abschnitt für einen Absatz, für den das Paket keinen hat. Er steht nach einem Abschnitt deiner Wahl und enthält deine eigenen Bausteine, die HR je Zeugnis wählt.",
   "help_ownSections_example": "Beispiel: ein Abschnitt „Weiterbildung“ nach den Aufgaben, mit einem Baustein zu den besuchten Kursen.",
-  "role_hr": "HR (Zeugnisse)"
+  "role_hr": "HR (Zeugnisse)",
+  "collection_setup": "Einrichtung",
+  "collection_managers": "Gesehene Führungskräfte",
+  "role_hr_description": "Pflegt Textbausteine und Abschnitte in den Einstellungen, sieht und schließt jedes Zeugnis ab, druckt, erteilt und legt es ab. Kann einer Gruppe zugewiesen werden, die HR Core je Gesellschaft pflegt."
 }

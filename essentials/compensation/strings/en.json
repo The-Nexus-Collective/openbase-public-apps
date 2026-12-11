@@ -961,5 +961,22 @@
   "answeringTitle": "Who answers pay information requests",
   "employerAnswersFor": "{name}: the employer answers requests itself",
   "delayKeepsDue": "The due day stays as it is; answer without further delay (§ 15(3) EntgTranspG).",
-  "directiveNoExtension": "Under the Directive the answer is due within two months, with no extension (Art. 7(4))."
+  "directiveNoExtension": "Under the Directive the answer is due within two months, with no extension (Art. 7(4)).",
+  "collection_evaluations": "Job evaluations",
+  "collection_setup": "Setup",
+  "collection_participants": "People in cycles",
+  "collection_requests": "Pay information requests",
+  "collection_notices": "Yearly notices",
+  "collection_ownBands": "Own salary bands",
+  "collection_letterTemplates": "Letter templates",
+  "collection_gapReports": "Gender pay gap reports",
+  "collection_gapFindings": "Gaps to justify or remedy",
+  "collection_contributions": "Employer contributions",
+  "collection_statements": "Total compensation statements",
+  "role_hr": "HR (compensation)",
+  "role_hr_description": "Sets salary bands, evaluates jobs and confirms pay categories, and sees where pay sits in the bands; the pay itself only as far as HR Core lets them read it. Assignable to a group HR Core keeps per legal entity.",
+  "collection_councilRequests": "Requests to the works council",
+  "collection_gapQuestions": "Questions on gap reports",
+  "collection_councilNotices": "Requests the works council is told of",
+  "collection_answering": "Who answers pay information requests"
 }

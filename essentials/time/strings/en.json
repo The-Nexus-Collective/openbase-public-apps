@@ -471,5 +471,20 @@
   "importBeforeStart": "The day lies before the employment starts on {day}",
   "importOpeningExists": "The account already has another opening balance: reverse it on the overtime account first",
   "importOpeningShown": "The account already shows this opening balance",
-  "importOpeningNote": "Opening balance at go-live, imported"
+  "importOpeningNote": "Opening balance at go-live, imported",
+  "collection_entries": "Time entries",
+  "collection_clocks": "Running clocks",
+  "collection_days": "Workdays",
+  "collection_weeks": "Weeks to approve",
+  "collection_connections": "Connected apps",
+  "collection_setup": "Setup",
+  "collection_payrollMonths": "Months for payroll",
+  "collection_holds": "Retention holds",
+  "collection_assignments": "Policy assignments",
+  "collection_hrScopes": "HR scopes",
+  "collection_leavers": "Ended employments",
+  "collection_erasures": "Erasures",
+  "role_timeAdmin_description": "HR: sets up HR Time per legal entity, reads everyone’s time, corrects closed months and runs the exports.",
+  "role_timeSetup_description": "Keeps the settings per legal entity and the policies and who they apply to; reads no one’s time.",
+  "role_timePayroll_description": "Closes and reopens months, books on overtime accounts and runs the exports for payroll."
 }

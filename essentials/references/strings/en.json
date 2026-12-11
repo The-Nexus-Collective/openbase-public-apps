@@ -265,5 +265,8 @@
   "term_ownSections": "Own sections",
   "help_ownSections": "A section of your own for a paragraph the pack has none for. It sits after a section you choose and holds your own modules, which HR picks per reference.",
   "help_ownSections_example": "Example: a section “Further training” after the tasks, with a module on the courses the person attended.",
-  "role_hr": "HR (references)"
+  "role_hr": "HR (references)",
+  "collection_setup": "Setup",
+  "collection_managers": "Managers seen",
+  "role_hr_description": "Keeps the text modules and sections in Settings, sees and finishes every reference, prints, issues and files it. Assignable to a group HR Core keeps per legal entity."
 }

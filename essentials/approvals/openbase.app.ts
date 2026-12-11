@@ -14,7 +14,7 @@ const ADMIN = ['role:approvalAdmin', 'app'] as const
  * any step, the policy's observers, approval admins and the calling app.
  */
 const requests = defineCollection({
-  label: 'Requests',
+  label: 'Requests', titles: strings.byLanguage('collection_requests'),
   classification: 'personal',
   opens: '/requests/:id',
   writes: 'actions',
@@ -72,7 +72,7 @@ const requests = defineCollection({
 
 /** One entry per thing that happened to a request: asked, substitute, reminder, escalation, decision. Only added: no action changes or deletes one, and the hash chain shows if anything did. */
 const trail = defineCollection({
-  label: 'Trail',
+  label: 'Trail', titles: strings.byLanguage('trail'),
   classification: 'personal',
   writes: 'actions',
   access: { read: [...ADMIN], write: [...ADMIN], inherit: ['request'] },
@@ -91,7 +91,7 @@ const trail = defineCollection({
 
 /** The steps for one calling app and one kind (or every kind of it), kept by approval admins. */
 const policies = defineCollection({
-  label: 'Policies',
+  label: 'Policies', titles: strings.byLanguage('policies'),
   classification: 'internal',
   writes: 'actions',
   access: { read: ['members', 'app'], write: [...ADMIN] },
@@ -109,7 +109,7 @@ const policies = defineCollection({
 
 /** A named group of people a policy step can ask, kept as data so admins add roles without a new version. */
 const roles = defineCollection({
-  label: 'Roles',
+  label: 'Roles', titles: strings.byLanguage('roles'),
   classification: 'internal',
   writes: 'actions',
   access: { read: ['members', 'app'], write: [...ADMIN] },
@@ -127,7 +127,7 @@ const roles = defineCollection({
  * approver of one step adds the substitutes of the next. No reason is kept.
  */
 const delegations = defineCollection({
-  label: 'Delegations',
+  label: 'Delegations', titles: strings.byLanguage('delegations'),
   classification: 'personal',
   writes: 'actions',
   access: { owner: 'from', read: ['members', 'app'], write: ['owner', ...ADMIN] },
@@ -142,7 +142,7 @@ const delegations = defineCollection({
 
 /** The calling apps admins allowed to ask for approvals (`callers` of approval@1). */
 const connections = defineCollection({
-  label: 'Connected apps',
+  label: 'Connected apps', titles: strings.byLanguage('collection_connections'),
   classification: 'internal',
   writes: 'actions',
   access: { read: ['members', 'app'], write: [...ADMIN] },
@@ -157,7 +157,7 @@ const connections = defineCollection({
  * adds it by its word, with the attribute keys it carried.
  */
 const kinds = defineCollection({
-  label: 'Kinds of request',
+  label: 'Kinds of request', titles: strings.byLanguage('collection_kinds'),
   classification: 'internal',
   writes: 'actions',
   access: { read: ['members', 'app'], write: [...ADMIN] },
@@ -172,7 +172,7 @@ const kinds = defineCollection({
 
 /** Whether an approval admin finished setting Approvals up: while `doneAt` is empty, Settings shows the setup checklist (as HR Time). */
 const setup = defineCollection({
-  label: 'Setup',
+  label: 'Setup', titles: strings.byLanguage('collection_setup'),
   classification: 'internal',
   writes: 'actions',
   access: { read: ['members', 'app'], write: [...ADMIN] },
@@ -189,7 +189,7 @@ export default defineApp({
   color: 'purple',
   category: 'operations',
   roles: {
-    approvalAdmin: { label: 'Approval admin', titles: strings.byLanguage('role_approvalAdmin'), description: 'Sets up policies, roles and which apps may ask, reads every request and withdraws one that is stuck.', default: 'admin' },
+    approvalAdmin: { label: 'Approval admin', titles: strings.byLanguage('role_approvalAdmin'), description: 'Sets up policies, roles and which apps may ask, reads every request and withdraws one that is stuck.', descriptions: strings.byLanguage('role_approvalAdmin_description'), default: 'admin' },
   },
   collections: { requests, trail, policies, roles, delegations, connections, kinds, setup },
   // The setup checklist was hidden per person; it is now shown until an approval admin marks the setup done for everyone.
