@@ -12,6 +12,7 @@ import { SharedReplica } from './agent/replica'
 import { SlideAgent } from './agent/tools'
 import { editorHistory as ownHistory, HistoryToolbar, useHistoryKeys } from './undo'
 import { PhoneFrame, usePhone } from './phone'
+import { Loading } from './loading'
 import { slideKeys } from './slide-keys'
 
 const COLUMN: CSSProperties = { display: 'flex', flexDirection: 'column', height: '100%', width: '100%' }
@@ -205,7 +206,7 @@ function DocumentEditor({ document, context }: { document: CanvasDocument; conte
   const readOnly = !document.writable || (phone && !editing)
   useHistoryKeys(history, !readOnly)
 
-  if (!faces) return null
+  if (!faces) return <Loading locale={context.locale} />
   const editor = (
     <div style={COLUMN} onKeyDownCapture={onKeys}>
       <PptxEditor
@@ -214,6 +215,7 @@ function DocumentEditor({ document, context }: { document: CanvasDocument; conte
         fonts={faces}
         fileName={document.name}
         readOnly={readOnly}
+        loadingIndicator={<Loading locale={context.locale} />}
         {...(readOnly ? {} : { toolbar: <HistoryToolbar history={history} /> })}
         downloadOnSave={false}
         plugins={plugins}

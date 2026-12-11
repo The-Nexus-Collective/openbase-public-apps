@@ -15,6 +15,7 @@ import { asyncOf, SharedReplica } from './agent/replica'
 import { DocAgent } from './agent/tools'
 import { editorHistory as ownHistory, HistoryChrome, useHistoryKeys } from './undo'
 import { PhoneFrame, usePhone } from './phone'
+import { Loading } from './loading'
 
 configureDefaultFonts({ load: () => import('@betteroffice/fonts') })
 setRemoteFontProvider('off')
@@ -236,6 +237,7 @@ function DocumentEditor({ document, context }: { document: CanvasDocument; conte
       author={document.author}
       documentName={baseName(document.name)}
       documentNameEditable={false}
+      loadingIndicator={<Loading locale={context.locale} />}
       {...(document.writable ? { toolbar: chrome && <HistoryChrome history={history}>{chrome}</HistoryChrome> } : {})}
       {...(phone ? { initialZoom: fitZoom(), showZoomControl: false, showOutlineButton: false } : {})}
       downloadOnSave={false}

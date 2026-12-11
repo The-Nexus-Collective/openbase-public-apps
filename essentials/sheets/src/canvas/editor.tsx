@@ -11,6 +11,7 @@ import { asyncOf, SharedReplica } from './agent/replica'
 import { SheetAgent } from './agent/tools'
 import { editorHistory as ownHistory, HistoryToolbar, useHistoryKeys } from './undo'
 import { PhoneFrame, usePhone } from './phone'
+import { Loading } from './loading'
 
 const COLUMN: CSSProperties = { display: 'flex', flexDirection: 'column', height: '100%', width: '100%' }
 const FILL: CSSProperties = { flex: 1, minHeight: 0, width: '100%' }
@@ -172,6 +173,7 @@ function DocumentEditor({ document, context }: { document: CanvasDocument; conte
         readOnly={readOnly}
         showSheetHeaders
         remoteFonts="off"
+        loadingIndicator={<Loading locale={context.locale} />}
         {...(readOnly ? {} : { toolbar: <HistoryToolbar history={history} /> })}
         downloadOnSave={false}
         plugins={plugins}
