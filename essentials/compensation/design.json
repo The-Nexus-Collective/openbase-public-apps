@@ -2217,6 +2217,10 @@
       "effect": "write",
       "description": "Justifies or remedies a gap and records the joint pay assessment. HR (compensation)."
     },
+    "pairwiseCheck": {
+      "effect": "read",
+      "description": "HR's pairwise view of a legal entity: each woman and man with the colleagues of the other sex in their category paid more."
+    },
     "askGapQuestion": {
       "effect": "write",
       "description": "A worker or workers' representative asks HR to clarify a shared report, including the reasons for a difference; HR is told."
@@ -2643,6 +2647,13 @@
         "answerGapQuestion",
         "gapData",
         "gapQuestions.access"
+      ]
+    },
+    {
+      "id": "R34",
+      "text": "HR checks pay pair by pair (BAG 23 October 2025, 8 AZR 300/24): for a legal entity, as HR reads pay today, each woman and man with the colleagues of the other sex in the same category (confirmed pay category, else grade, else job) paid more, a year at full time with other pay, and the largest difference in percent of their own pay. One colleague is enough; group sizes and medians do not matter. Gender is read from HR Core and nothing is kept (C4). Only HR (compensation).",
+      "enforcedBy": [
+        "pairwiseCheck"
       ]
     }
   ],
@@ -3436,6 +3447,28 @@
       "given": "A statement in Polish, a reward letter in Norwegian and a method in German",
       "when": "each is written as the page its PDF is drawn from",
       "then": "each names its language and a title and starts with a heading; each amount of the statement has its row header"
+    },
+    {
+      "id": "S68",
+      "rule": "R34",
+      "covers": [
+        "pairwiseCheck"
+      ],
+      "expect": "allowed",
+      "given": "Women and men in category A, a person of another gender, a woman alone in B, a man alone in C",
+      "when": "HR looks at the pairs",
+      "then": "a woman with two men paid more shows both and the largest difference, a man with one woman paid more shows her; equal pay, other genders and people alone in a category show nothing"
+    },
+    {
+      "id": "S69",
+      "rule": "R34",
+      "covers": [
+        "pairwiseCheck"
+      ],
+      "expect": "refused",
+      "given": "Ana and Jan in the Polish legal entity",
+      "when": "a member asks for the pairwise view",
+      "then": "refused; HR sees Ana with Jan paid 25 % more"
     }
   ],
   "answers": {},

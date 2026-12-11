@@ -69,6 +69,7 @@ export function GapPage() {
             />
           </Section>
         ) : null}
+        {d.hr && d.entities.length ? <PairwiseSection entities={d.entities} /> : null}
         <Section
           title={t('gapReportsTitle')}
           description={t(d.hr ? 'gapReportsHint' : 'gapReportsHintMember')}
@@ -350,5 +351,42 @@ function QuestionDialog({ report, question, hr, asker, onClose }: { report: Repo
         </Stack>
       )}
     </Dialog>
+  )
+}
+
+type Pairs = { day: string; currency: string; people: number; rows: { employee: string; name: string; category: string; sex: 'female' | 'male'; total: number; higher: number; largest: number }[] }
+
+/** HR's pairwise view (CD24): who has a colleague of the other sex in their category paid more; computed on demand, kept nowhere. */
+function PairwiseSection({ entities }: { entities: GapData['entities'] }) {
+  const { t, date, percent, locale } = useT()
+  const category = useCategory()
+  const [entity, setEntity] = useState(entities[0]?.ref ?? '')
+  const pairs = useReadAction<Pairs>(app, 'pairwiseCheck', { legalEntity: entity }, { collections: [] })
+  const p = pairs.data
+  const money = (cents: number) => new Intl.NumberFormat(locale, { style: 'currency', currency: p?.currency ?? 'EUR' }).format(cents / 100)
+  return (
+    <Section title={t('pairTitle')} description={t('pairHint')}>
+      <Stack gap="md">
+        {entities.length > 1 ? <Select label={t('legalEntity')} value={entity} options={entities.map((e) => ({ value: e.ref, label: e.name }))} onChange={setEntity} /> : null}
+        {!p ? (
+          <Skeleton lines={3} />
+        ) : p.rows.length ? (
+          <Table
+            caption={t('pairCounted', { people: p.people, day: date(p.day) })}
+            columns={[
+              { key: 'name', label: t('person') },
+              { key: 'category', label: t('category') },
+              { key: 'sex', label: t('sex'), width: 'sm' },
+              { key: 'total', label: t('pairTotal'), type: 'number' },
+              { key: 'higher', label: t('pairHigher'), type: 'number', width: 'sm' },
+              { key: 'largest', label: t('pairLargest'), type: 'number', width: 'sm' },
+            ]}
+            rows={p.rows.map((r) => ({ id: r.employee, name: r.name, category: category(r.category), sex: t(`sex_${r.sex}` as Key), total: money(r.total), higher: String(r.higher), largest: percent(r.largest) }))}
+          />
+        ) : (
+          <EmptyState icon="check" title={t('pairNoneTitle')} description={t('pairNone')} />
+        )}
+      </Stack>
+    </Section>
   )
 }

@@ -3,7 +3,7 @@ import { f, type Money } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { rowsFor, valuesFor } from '../rules/registry'
 import { dutiesFor } from '../shared/duties'
-import { categoriesOf, extraOfYear, flagged, indicatorsOf, type Component, type GapMember } from '../shared/gap'
+import { categoriesOf, extraOfYear, flagged, indicatorsOf, pairwise, type Component, type GapMember } from '../shared/gap'
 import { cents, fullTimeYearly, type PayInterval } from '../shared/pay'
 import { methodHtml } from '../shared/method'
 import { addMonths } from '../shared/requests'
@@ -73,6 +73,49 @@ export const gapData = defineAction(
   },
 )
 
+/** A person counted in a gap figure, with who they are, for HR's own checks; never kept. */
+export type CountedMember = GapMember & { employee: string; employment: string }
+
+/**
+ * Everyone of a legal entity employed on `day` whose pay the caller reads in HR Core, in the legal entity's currency,
+ * as women and men with pay a year at full time; and how many were left out. Gender is read here and never kept (C4).
+ */
+async function membersOf(ctx: Ctx, places: Awaited<ReturnType<typeof placesOf>>, entity: Awaited<ReturnType<typeof placesOf>>['entities'][number], year: number, day: string): Promise<{ members: CountedMember[]; left: number }> {
+  const currency = entity.currency ?? 'EUR'
+  const employments = (await everyOf(ctx, 'employment@1', { legalEntity: entity.ref })).filter((e) => runsOn(e, day))
+  const [pay, time, components, details, categoryOf] = await Promise.all([
+    everyOf(ctx, 'compensation@1'),
+    everyOf(ctx, 'working-time@1'),
+    everyOf(ctx, 'pay-component@1'),
+    everyOf(ctx, 'personal-details@1'),
+    categoryOfJobs(ctx),
+  ])
+  const of = (items: Item[], employment: string) => items.filter((i) => text(i.employment) === employment)
+  const sexOf = new Map(details.map((d) => [text(d.employee) ?? '', (text(d.gender) as GapMember['sex']) ?? null]))
+  const members: CountedMember[] = []
+  let left = 0
+  for (const e of employments) {
+    const base = inEffect(of(pay, e.ref), day)
+    const hours = inEffect(of(time, e.ref), day)
+    const amount = base?.amount as Money | undefined
+    const yearly = amount && text(base?.interval) ? fullTimeYearly({ amount, interval: text(base?.interval) as PayInterval, paymentsPerYear: num(base?.paymentsPerYear) }, { weeklyHours: num(hours?.weeklyHours), fullTimeHours: num(hours?.fullTimeHours) }) : null
+    const sex = sexOf.get(text(e.employee) ?? '') ?? null
+    if (!yearly || yearly.currency !== currency || (sex !== 'female' && sex !== 'male')) {
+      left++
+      continue
+    }
+    // Other pay counts at full time too, as base pay does, so part-time people compare by what a full-time job pays.
+    const weekly = num(hours?.weeklyHours)
+    const full = num(hours?.fullTimeHours)
+    const factor = weekly && full && weekly > 0 ? full / weekly : 1
+    const extra = Math.round(extraOfYear(of(components, e.ref) as unknown as Component[], year, day, currency) * factor)
+    // The hourly pay level divides by the hours of a full-time year where the person works (CE2).
+    const fullWeek = full ?? places.locations.find((l) => l.ref === text(e.location))?.fullTimeHours ?? entity.fullTimeHours ?? 40
+    members.push({ employee: text(e.employee) ?? '', employment: e.ref, sex, base: cents(yearly.amount), extra, hours: fullWeek * 52, category: categoryOf.get(text(e.job) ?? '') ?? (text(e.jobTitle) ? `job:${text(e.jobTitle)}` : null) })
+  }
+  return { members, left }
+}
+
 export const runGapReport = defineAction(
   app,
   {
@@ -98,37 +141,7 @@ export const runGapReport = defineAction(
     const min = packValue<number>(entity.country, entity.country === 'DE' ? 'de.pay.request.minOtherSex' : 'eu.pay.request.minGroup', day) ?? 5
     const threshold = packValue<number>(entity.country, 'eu.pay.assessment.gapPercent', day) ?? 5
     const currency = entity.currency ?? 'EUR'
-    const employments = (await everyOf(ctx, 'employment@1', { legalEntity: input.legalEntity })).filter((e) => runsOn(e, day))
-    const [pay, time, components, details, categoryOf] = await Promise.all([
-      everyOf(ctx, 'compensation@1'),
-      everyOf(ctx, 'working-time@1'),
-      everyOf(ctx, 'pay-component@1'),
-      everyOf(ctx, 'personal-details@1'),
-      categoryOfJobs(ctx),
-    ])
-    const of = (items: Item[], employment: string) => items.filter((i) => text(i.employment) === employment)
-    const sexOf = new Map(details.map((d) => [text(d.employee) ?? '', (text(d.gender) as GapMember['sex']) ?? null]))
-    const members: GapMember[] = []
-    let left = 0
-    for (const e of employments) {
-      const base = inEffect(of(pay, e.ref), day)
-      const hours = inEffect(of(time, e.ref), day)
-      const amount = base?.amount as Money | undefined
-      const yearly = amount && text(base?.interval) ? fullTimeYearly({ amount, interval: text(base?.interval) as PayInterval, paymentsPerYear: num(base?.paymentsPerYear) }, { weeklyHours: num(hours?.weeklyHours), fullTimeHours: num(hours?.fullTimeHours) }) : null
-      const sex = sexOf.get(text(e.employee) ?? '') ?? null
-      if (!yearly || yearly.currency !== currency || (sex !== 'female' && sex !== 'male')) {
-        left++
-        continue
-      }
-      // Other pay counts at full time too, as base pay does, so part-time people compare by what a full-time job pays.
-      const weekly = num(hours?.weeklyHours)
-      const full = num(hours?.fullTimeHours)
-      const factor = weekly && full && weekly > 0 ? full / weekly : 1
-      const extra = Math.round(extraOfYear(of(components, e.ref) as unknown as Component[], input.year, day, currency) * factor)
-      // The hourly pay level divides by the hours of a full-time year where the person works (CE2).
-      const fullWeek = full ?? places.locations.find((l) => l.ref === text(e.location))?.fullTimeHours ?? entity.fullTimeHours ?? 40
-      members.push({ sex, base: cents(yearly.amount), extra, hours: fullWeek * 52, category: categoryOf.get(text(e.job) ?? '') ?? (text(e.jobTitle) ? `job:${text(e.jobTitle)}` : null) })
-    }
+    const { members, left } = await membersOf(ctx, places, entity, input.year, day)
     const values = {
       legalEntity: input.legalEntity,
       legalEntityName: entity.name,
@@ -402,3 +415,23 @@ export const methodMade = defineTrigger(app, { on: { files: true }, as: 'actor',
   if (!r) return
   await ctx.db.collection('gapReports').update(r.id, { method: event.file as never })
 })
+
+export const pairwiseCheck = defineAction(
+  app,
+  {
+    title: 'Compare pay pair by pair',
+    description: 'The pairwise view of a legal entity as HR reads pay today (BAG 23 October 2025, 8 AZR 300/24: one colleague of the other sex doing work of equal value and paid more suffices for the presumption): each woman and man with the colleagues of the other sex in the same category (confirmed pay category, else grade, else job) paid more, a year at full time with other pay, and the largest difference. Computed as the HR person and kept nowhere (C4). HR (compensation) with HR Core’s pay and personal-details rights. Not legal advice.',
+    effect: 'read',
+    input: { legalEntity: f.string({ required: true, maxLength: 300, label: 'Legal entity', description: 'A legal-entity@1 ref.' }) },
+  },
+  async (input, ctx) => {
+    await requireHr(ctx)
+    const places = await placesOf(ctx)
+    const entity = places.entities.find((e) => e.ref === input.legalEntity)
+    if (!entity) throw invalid('That is no legal entity of HR Core', ['legalEntity'])
+    const day = companyDay(places.entities)
+    const [{ members }, people] = await Promise.all([membersOf(ctx, places, entity, Number(day.slice(0, 4)), day), everyOf(ctx, 'employee@1')])
+    const names = new Map(people.map((p) => [p.ref, [text(p.firstName), text(p.lastName)].filter(Boolean).join(' ')]))
+    return { day, currency: entity.currency ?? 'EUR', people: members.length, rows: pairwise(members).map((r) => ({ ...r, name: names.get(r.employee) ?? '' })) }
+  },
+)

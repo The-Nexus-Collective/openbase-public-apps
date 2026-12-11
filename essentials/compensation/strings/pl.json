@@ -824,5 +824,13 @@
   "methodMaking": "Metoda jest tworzona i za chwilę pojawi się tutaj.",
   "methodFile": "Metoda dla przedstawicieli pracowników",
   "assessmentSentOn": "Ocenę wysłano do organu monitorującego",
-  "assessmentSentHint": "Wspólna ocena trafia do pracowników, ich przedstawicieli i organu monitorującego (art. 10 ust. 3)."
+  "assessmentSentHint": "Wspólna ocena trafia do pracowników, ich przedstawicieli i organu monitorującego (art. 10 ust. 3).",
+  "pairTitle": "Porównanie parami",
+  "pairHint": "Dla każdej osoby współpracownicy innej płci w tej samej kategorii, którzy zarabiają więcej, jako kwota roczna na pełny etat z pozostałymi składnikami. Według niemieckiego Federalnego Sądu Pracy (23.10.2025, 8 AZR 300/24) wystarczy jedna taka osoba, by domniemywać dyskryminację. Tylko dla HR, nigdzie nie jest zapisywane. To nie jest porada prawna.",
+  "pairTotal": "Wynagrodzenie na pełny etat",
+  "pairHigher": "Zarabia więcej, inna płeć",
+  "pairLargest": "Największa różnica",
+  "pairNoneTitle": "Brak par do sprawdzenia",
+  "pairNone": "Nikt w tej spółce nie ma w swojej kategorii współpracownika innej płci, który zarabia więcej.",
+  "pairCounted": "Uwzględniono {people} osób, stan na {day}"
 }

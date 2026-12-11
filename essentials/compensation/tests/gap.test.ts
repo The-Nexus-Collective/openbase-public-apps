@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { categoriesOf, flagged, gapOf, indicatorsOf, type GapMember } from '../shared/gap'
+import { categoriesOf, flagged, gapOf, indicatorsOf, pairwise, type GapMember } from '../shared/gap'
 import { methodHtml } from '../shared/method'
 
 const p = (sex: GapMember['sex'], base: number, extra: number, category: string | null = 'A'): GapMember => ({ sex, base, extra, category })
@@ -206,5 +206,31 @@ describe('gap report sign-off and method', () => {
     expect((await hr.collection('gapReports').get(report.id))?.method).toMatchObject({ id: expect.any(String) })
     const sent = await hr.action<Finding & { assessmentSentOn: string }>('saveGapFinding', { finding: gap.id, state: 'open', assessmentOn: '2026-05-01', assessmentSentOn: '2026-05-15' })
     expect(sent.assessmentSentOn).toBe('2026-05-15')
+  })
+})
+
+describe('pairwise view', () => {
+  const status = (call: Promise<unknown>) => call.then(() => 200, (err: { status?: number }) => err.status)
+
+  it('[S68] each woman and man against the colleagues of the other sex in their category paid more; one is enough, group sizes do not matter', () => {
+    const m = (employee: string, sex: GapMember['sex'], base: number, extra = 0, category: string | null = 'A') => ({ employee, sex, base, extra, category })
+    const rows = pairwise([m('ana', 'female', 4000), m('eva', 'female', 5500), m('jan', 'male', 5000, 500), m('ole', 'male', 4500), m('kim', 'diverse', 9000), m('bea', 'female', 3000, 0, 'B'), m('tom', 'male', 6000, 0, 'C')])
+    // Ana: Jan (5500) and Ole (4500) above her; Jan's 5500 is 37.5 % more. Ole: Eva (5500) above him. Jan earns as much as Eva, not less.
+    expect(rows).toEqual([
+      { employee: 'ana', category: 'A', sex: 'female', total: 4000, higher: 2, largest: 37.5 },
+      { employee: 'ole', category: 'A', sex: 'male', total: 4500, higher: 1, largest: 22.2 },
+    ])
+  })
+
+  it('[S69] HR reads the pairwise view of a legal entity as themselves; nobody else', async () => {
+    const { hr, as, hrCore } = await import('./helpers')
+    const { fakeHolder } = await import('@openbase/app-sdk/testing')
+    const pln = (amount: string) => ({ amount: { amount, currency: 'PLN' }, interval: 'month', paymentsPerYear: 12 })
+    const full = { weeklyHours: 40, fullTimeHours: 40 }
+    const core = await hrCore([{ first: 'Ana', last: 'Pair', job: 0, entity: 1, pay: pln('4000'), hours: full }, { first: 'Jan', last: 'Pair', job: 0, entity: 1, pay: pln('5000'), hours: full }])
+    await fakeHolder('personal-details@1', { records: [{ employee: core.employees[0], gender: 'female' }, { employee: core.employees[1], gender: 'male' }] })
+    expect(await status(as('member').action('pairwiseCheck', { legalEntity: core.entities[1] }))).toBe(403)
+    const view = await hr.action<{ people: number; rows: { name: string; higher: number; largest: number }[] }>('pairwiseCheck', { legalEntity: core.entities[1] })
+    expect(view).toMatchObject({ people: 2, rows: [{ name: 'Ana Pair', higher: 1, largest: 25 }] })
   })
 })

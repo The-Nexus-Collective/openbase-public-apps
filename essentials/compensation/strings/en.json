@@ -824,5 +824,13 @@
   "methodMaking": "The method is being made and appears here in a moment.",
   "methodFile": "Method for the representatives",
   "assessmentSentOn": "Assessment sent to the monitoring body on",
-  "assessmentSentHint": "The joint assessment goes to the workers, their representatives and the monitoring body (Art. 10(3))."
+  "assessmentSentHint": "The joint assessment goes to the workers, their representatives and the monitoring body (Art. 10(3)).",
+  "pairTitle": "Pair comparison",
+  "pairHint": "For each person, the colleagues of the other sex in the same category who are paid more, a year at full time with other pay. One such colleague is enough for the presumption of discrimination (German Federal Labour Court, 23 October 2025, 8 AZR 300/24). For HR only and kept nowhere. Not legal advice.",
+  "pairTotal": "Pay at full time",
+  "pairHigher": "Paid more, other sex",
+  "pairLargest": "Largest difference",
+  "pairNoneTitle": "No pair to look at",
+  "pairNone": "No one in this legal entity has a colleague of the other sex in their category who is paid more.",
+  "pairCounted": "{people} people counted on {day}"
 }

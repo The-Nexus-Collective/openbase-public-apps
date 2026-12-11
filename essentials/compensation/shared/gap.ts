@@ -126,3 +126,25 @@ export function extraOfYear(components: readonly Component[], year: number, day:
   }
   return total
 }
+
+/** One person against the colleagues of the other sex in their category paid more at full time. */
+export type PairRow = { employee: string; category: string; sex: 'female' | 'male'; total: number; higher: number; largest: number }
+
+/**
+ * The pairwise view (BAG 23 October 2025, 8 AZR 300/24): one colleague of the other sex doing work of equal value and
+ * paid more suffices for the presumption of discrimination; group sizes and medians do not matter for it. For each
+ * woman and man, the colleagues of the other sex in the same category paid more (base and other pay, a year at full
+ * time) and the largest difference in percent of their own pay; only people with at least one. HR's check, never kept.
+ */
+export function pairwise(members: readonly (GapMember & { employee: string })[]): PairRow[] {
+  const total = (m: GapMember) => m.base + m.extra
+  const rows: PairRow[] = []
+  for (const m of members) {
+    if ((m.sex !== 'female' && m.sex !== 'male') || !m.category || total(m) <= 0) continue
+    const above = members.filter((o) => o.category === m.category && o.sex !== m.sex && (o.sex === 'female' || o.sex === 'male') && total(o) > total(m))
+    if (!above.length) continue
+    const top = Math.max(...above.map(total))
+    rows.push({ employee: m.employee, category: m.category, sex: m.sex, total: total(m), higher: above.length, largest: pct(((top - total(m)) / total(m)) * 100) })
+  }
+  return rows.sort((a, b) => a.category.localeCompare(b.category) || b.largest - a.largest)
+}

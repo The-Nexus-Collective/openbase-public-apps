@@ -824,5 +824,13 @@
   "methodMaking": "Metoden lages og vises her om et øyeblikk.",
   "methodFile": "Metode for arbeidstakerrepresentantene",
   "assessmentSentOn": "Vurderingen sendt til tilsynsorganet",
-  "assessmentSentHint": "Den felles vurderingen går til de ansatte, representantene deres og tilsynsorganet (art. 10 nr. 3)."
+  "assessmentSentHint": "Den felles vurderingen går til de ansatte, representantene deres og tilsynsorganet (art. 10 nr. 3).",
+  "pairTitle": "Parvis sammenligning",
+  "pairHint": "For hver person kollegene av det andre kjønnet i samme gruppe som tjener mer, som årsbeløp i full stilling med øvrige elementer. Etter den tyske føderale arbeidsdomstolen (23.10.2025, 8 AZR 300/24) er én slik kollega nok til å anta diskriminering. Bare for HR, lagres ingen steder. Ikke juridisk rådgivning.",
+  "pairTotal": "Lønn i full stilling",
+  "pairHigher": "Tjener mer, annet kjønn",
+  "pairLargest": "Største forskjell",
+  "pairNoneTitle": "Ingen par å se på",
+  "pairNone": "Ingen i dette selskapet har en kollega av det andre kjønnet i sin gruppe som tjener mer.",
+  "pairCounted": "{people} personer telt {day}"
 }
