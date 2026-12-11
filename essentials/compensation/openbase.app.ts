@@ -346,6 +346,8 @@ const requests = defineCollection({
     delayToldOn: f.date({ label: 'Told of a delay on', description: 'The day HR told the person the due day is at risk (§ 15(3) EntgTranspG).' }),
     delayReason: f.text({ maxLength: 2000, label: 'Why the answer is late' }),
     remindedOn: f.date({ label: 'HR reminded on', description: 'The day HR was reminded the request is due soon.' }),
+    councilInformed: f.people({ label: 'Works council to tell', description: 'Where the employer took answering over (§ 14(2) EntgTranspG): the works council members to tell of the request and its answer.' }),
+    councilNotice: f.string({ maxLength: 100, label: 'Works council told', description: 'Where the employer took answering over (§ 14(2) EntgTranspG): the id of the notice the works council reads of this request and its answer, without the name.' }),
     question: f.text({ maxLength: 2000, label: 'Question' }),
     receivedOn: f.date({ required: true, label: 'Received on' }),
     dueOn: f.date({ required: true, label: 'Due on' }),
@@ -561,6 +563,45 @@ const councilRequests = defineCollection({
   guarantees: { revision: true },
 })
 
+/**
+ * Who answers pay information requests of a legal entity: in Germany, an employer bound by or applying a collective
+ * agreement may take answering over from the works council (§ 14(2) EntgTranspG). Every member reads it, so the request
+ * goes the right way; only HR sets it.
+ */
+const answering = defineCollection({
+  label: 'Who answers pay information requests',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: [...HR, 'members'], write: [...HR] },
+  unique: [['legalEntity']],
+  fields: {
+    legalEntity: f.string({ required: true, maxLength: 300, label: 'Legal entity', description: 'The legal-entity@1 ref.' }),
+    employerAnswers: f.boolean({ label: 'The employer answers requests itself', description: 'On: requests go to HR instead of the works council, which is told of each request and answer, without the name.' }),
+    changedOn: f.date({ label: 'Changed on' }),
+  },
+  guarantees: { revision: true },
+})
+
+/**
+ * What the works council is told where the employer took answering over (§ 14(2) EntgTranspG): a request came in, for
+ * which comparison job, and when it was answered. Never the name or the pay. Only the works council's members and HR.
+ */
+const councilNotices = defineCollection({
+  label: 'Requests the works council is told of',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: [...HR, 'field:council'], write: [...HR] },
+  fields: {
+    legalEntity: f.string({ required: true, maxLength: 300, label: 'Legal entity' }),
+    council: f.people({ label: 'Works council members' }),
+    kind: f.enum(REQUEST_KINDS, { required: true, label: 'Under' }),
+    comparisonJob: f.string({ maxLength: 300, label: 'Comparison job', description: 'The job@1 ref asked about; empty: the person’s own.' }),
+    receivedOn: f.date({ required: true, label: 'Received on' }),
+    answeredOn: f.date({ label: 'Answered on' }),
+  },
+  guarantees: { revision: true },
+})
+
 export default defineApp({
   name: 'HR Compensation',
   description:
@@ -578,7 +619,7 @@ export default defineApp({
   },
   // Establishments are HR Core's (establishment@1) since 2026-12-11.
   removedCollections: ['establishments'],
-  collections: { bands, evaluations, categories, settings, setup, cycles, guidelines, participants, changes, policies, requests, notices, ownBands, letterTemplates, gapReports, gapFindings, gapQuestions, contributions, statements, councilRequests },
+  collections: { bands, evaluations, categories, settings, setup, cycles, guidelines, participants, changes, policies, requests, notices, ownBands, letterTemplates, gapReports, gapFindings, gapQuestions, contributions, statements, councilRequests, councilNotices, answering },
   contracts: {
     defines: CONTRACTS,
     holds: {

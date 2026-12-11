@@ -6,13 +6,34 @@ import { as, eur, hr, hrCore, people } from './helpers'
 const status = (call: Promise<unknown>) => call.then(() => 200, (err: { status?: number }) => err.status)
 const monthly = (amount: string) => ({ amount: eur(amount), interval: 'month', paymentsPerYear: 12 })
 type Council = { id: string; state: string; requester: string; answerText?: string; member: boolean; answerReady: boolean; routed?: boolean; request?: string }
-type Req = { id: string; state: string; channel: string; employee?: string; employeeName?: string; requester: string; answerText?: string; answer?: { own: unknown; figures: Record<string, unknown> } }
-type List = { requests: Req[]; council: Council[] }
+type Req = { id: string; state: string; receivedOn: string; channel: string; employee?: string; employeeName?: string; requester: string; answerText?: string; answer?: { own: unknown; figures: Record<string, unknown> } }
+type Notice = { id: string; comparisonJob: string | null; receivedOn: string; answeredOn?: string | null; requester?: string }
+type List = { requests: Req[]; council: Council[]; councilNotices: Notice[]; councilRoutes: boolean }
 
 /** HR Core's works council of the legal entity as one establishment, the test manager its member, in office since 2024 (until `until`). */
 const inOffice = (legalEntity: string, until: string | null = null) => fakeHolder('works-council@1', { records: [{ legalEntity, validFrom: '2024-01-01', validTo: until, members: [people.manager.id] }] })
 
 describe('works council (EntgTranspG §§ 13, 14)', () => {
+  it('[S70][S71] where the employer took answering over, the request goes to HR and the works council is told of it and of the answer, never who asked', async () => {
+    const core = await hrCore([{ first: 'Erik', last: 'Uebernahme', job: 0, account: people.employee.id, pay: monthly('5000') }], { collectiveBinding: 'bound', worksCouncil: true })
+    await fakeHolder('personal-details@1', { records: [{ employee: core.employees[0], gender: 'male' }] })
+    await inOffice(core.entities[0]!)
+    await hr.action('savePolicy', { legalEntity: core.entities[0], criteria: 'Bands per job.', published: false, employerAnswers: true })
+    expect((await as('employee').action<List>('requestList', {})).councilRoutes).toBe(false)
+    const asked = await as('employee').action<Req & { routed?: boolean }>('askPayInfo', { comparisonJob: core.jobs[0] })
+    expect(asked.routed ?? false).toBe(false)
+    expect(asked).toMatchObject({ channel: 'self', state: 'open', requester: people.employee.id })
+    await hr.triggers.settle()
+    const told = await as('manager').action<List>('requestList', {})
+    expect(told.councilNotices).toEqual([expect.objectContaining({ comparisonJob: core.jobs[0], receivedOn: asked.receivedOn })])
+    expect(JSON.stringify(told.councilNotices)).not.toContain(people.employee.id)
+    expect(JSON.stringify(told.councilNotices)).not.toContain('Uebernahme')
+    expect((await as('employee').action<List>('requestList', {})).councilNotices).toEqual([])
+    const draft = await hr.action<Req>('draftAnswer', { request: asked.id })
+    await hr.action('sendAnswer', { request: asked.id, answerText: draft.answerText })
+    expect((await as('manager').action<List>('requestList', {})).councilNotices[0]?.answeredOn).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+  })
+
   it('[S55] with a works council route a person asks the works council; it passes the request on without the name, HR answers, the works council passes the answer back', async () => {
     const core = await hrCore(
       [

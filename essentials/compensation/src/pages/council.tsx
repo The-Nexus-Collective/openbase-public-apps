@@ -19,7 +19,8 @@ type CouncilRequest = {
   member: boolean
   answerReady: boolean
 }
-type Data = { council: CouncilRequest[]; jobs: { ref: string; name: string }[] }
+type CouncilNotice = { id: string; kind: 'directive' | 'entgtranspg'; comparisonJob: string | null; receivedOn: string; answeredOn: string | null }
+type Data = { council: CouncilRequest[]; councilNotices: CouncilNotice[]; jobs: { ref: string; name: string }[] }
 
 const TONES = { atCouncil: 'info', forwarded: 'warning', answered: 'success' } as const
 
@@ -29,13 +30,36 @@ const TONES = { atCouncil: 'info', forwarded: 'warning', answered: 'success' } a
  */
 export function CouncilSection() {
   const { t } = useT()
-  const data = useReadAction<Data>(app, 'requestList', {}, { collections: ['requests', 'councilRequests'] })
-  const [open, setOpen] = useState<CouncilRequest | null>(null)
+  const data = useReadAction<Data>(app, 'requestList', {}, { collections: ['requests', 'councilRequests', 'councilNotices'] })
   const d = data.data
-  const { name } = usePeople(app, { ids: (d?.council ?? []).map((c) => c.requester) })
-  if (!d?.council.length) return null
+  if (!d?.council.length && !d?.councilNotices.length) return null
   const member = d.council.some((c) => c.member)
   const tones = Object.fromEntries(Object.entries(TONES).map(([k, tone]) => [t(`councilState_${k}` as Key), tone]))
+  const jobName = (ref: string | null) => (ref ? (d.jobs.find((j) => j.ref === ref)?.name ?? '') : t('ownJobOfAsker'))
+  return (
+    <>
+      {d.councilNotices.length ? (
+        <Section title={t('councilNoticesTitle')} description={t('councilNoticesHint')}>
+          <Table
+            columns={[
+              { key: 'received', label: t('receivedOn'), type: 'date', width: 'sm' },
+              { key: 'job', label: t('comparisonJob') },
+              { key: 'kind', label: t('requestUnder') },
+              { key: 'state', label: t('state'), type: 'badge', tones: { [t('noticeOpen')]: 'info', [t('noticeAnswered')]: 'success' } },
+            ]}
+            rows={d.councilNotices.map((n) => ({ id: n.id, received: n.receivedOn, job: jobName(n.comparisonJob), kind: t(`requestKind_${n.kind}` as Key), state: n.answeredOn ? t('noticeAnswered') : t('noticeOpen') }))}
+          />
+        </Section>
+      ) : null}
+      {d.council.length ? <CouncilList data={d} member={member} tones={tones} /> : null}
+    </>
+  )
+}
+
+function CouncilList({ data: d, member, tones }: { data: Data; member: boolean; tones: Record<string, 'info' | 'warning' | 'success'> }) {
+  const { t } = useT()
+  const [open, setOpen] = useState<CouncilRequest | null>(null)
+  const { name } = usePeople(app, { ids: d.council.map((c) => c.requester) })
   return (
     <Section title={t('councilRequestsTitle')} description={t(member ? 'councilRequestsHintMember' : 'councilRequestsHint')}>
       <Table

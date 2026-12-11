@@ -832,5 +832,14 @@
   "pairLargest": "Największa różnica",
   "pairNoneTitle": "Brak par do sprawdzenia",
   "pairNone": "Nikt w tej spółce nie ma w swojej kategorii współpracownika innej płci, który zarabia więcej.",
-  "pairCounted": "Uwzględniono {people} osób, stan na {day}"
+  "pairCounted": "Uwzględniono {people} osób, stan na {day}",
+  "employerAnswers": "Pracodawca sam odpowiada na wnioski",
+  "employerAnswersHint": "Niemcy, § 14 ust. 2 EntgTranspG: wnioski trafiają do HR zamiast do rady zakładowej, a rada jest informowana o każdym wniosku i odpowiedzi, bez nazwiska.",
+  "notifyCouncilInformed": "Do HR wpłynął wniosek o informację o wynagrodzeniu",
+  "notifyCouncilAnswered": "HR odpowiedział na wniosek o informację o wynagrodzeniu",
+  "councilNoticesTitle": "Wnioski, na które odpowiada HR",
+  "councilNoticesHint": "Pracodawca przejął udzielanie odpowiedzi (§ 14 ust. 2 EntgTranspG). Rada zakładowa dowiaduje się o każdym wniosku i o tym, kiedy na niego odpowiedziano, nigdy kto pytał.",
+  "noticeOpen": "Otwarty",
+  "noticeAnswered": "Odpowiedziano",
+  "ownJobOfAsker": "Własne stanowisko"
 }

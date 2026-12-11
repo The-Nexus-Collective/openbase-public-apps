@@ -832,5 +832,14 @@
   "pairLargest": "Größter Abstand",
   "pairNoneTitle": "Kein Paar zu prüfen",
   "pairNone": "Niemand in dieser Gesellschaft hat eine Person des anderen Geschlechts in der eigenen Entgeltgruppe, die mehr verdient.",
-  "pairCounted": "{people} Personen gezählt am {day}"
+  "pairCounted": "{people} Personen gezählt am {day}",
+  "employerAnswers": "Arbeitgeber beantwortet Auskunftsverlangen selbst",
+  "employerAnswersHint": "§ 14 Abs. 2 EntgTranspG: Verlangen gehen an HR statt an den Betriebsrat; der Betriebsrat erfährt von jedem Verlangen und jeder Antwort, ohne Namen.",
+  "notifyCouncilInformed": "Ein Auskunftsverlangen ist bei HR eingegangen",
+  "notifyCouncilAnswered": "HR hat ein Auskunftsverlangen beantwortet",
+  "councilNoticesTitle": "Verlangen, die HR beantwortet",
+  "councilNoticesHint": "Der Arbeitgeber hat die Beantwortung übernommen (§ 14 Abs. 2 EntgTranspG). Der Betriebsrat erfährt jedes Verlangen und wann es beantwortet wurde, nie, wer gefragt hat.",
+  "noticeOpen": "Offen",
+  "noticeAnswered": "Beantwortet",
+  "ownJobOfAsker": "Eigene Tätigkeit"
 }

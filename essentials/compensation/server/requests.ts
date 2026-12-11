@@ -83,8 +83,12 @@ export const askPayInfo = defineAction(
     }
     // § 14(1) EntgTranspG: bound by or applying a collective agreement with a works council, the person asks the works council.
     const self = (input.channel ?? 'self') === 'self' && !input.employee && !first
-    const council = self ? await councilFor(ctx, places, employment, day) : []
-    if (input.viaCouncil && !council.length) throw invalid('Your legal entity has no works council requests go through', ['viaCouncil'])
+    const found = self ? await councilFor(ctx, places, employment, day) : []
+    // § 14(2): where the employer took answering over, the request goes to HR and the works council is only told.
+    const [answering] = found.length && legalEntity ? await ctx.db.collection('answering').list({ where: { legalEntity }, limit: 1 }) : []
+    const employerAnswers = answering?.employerAnswers === true
+    const council = employerAnswers ? [] : found
+    if (input.viaCouncil && !council.length && !employerAnswers) throw invalid('Your legal entity has no works council requests go through', ['viaCouncil'])
     // The German right exists only where the person's establishment has more than 200 people (§ 12(1)).
     const threshold = packValue<number>(country, 'de.pay.request.threshold', day) ?? 200
     const germanRight = kind === 'entgtranspg' && council.length > 0 && (await headcountAround(ctx, places, employment, day)) > threshold
@@ -92,7 +96,7 @@ export const askPayInfo = defineAction(
       const routed = await askCouncil(ctx, council, { kind: germanRight ? 'entgtranspg' : 'directive', requester, employee: person.ref, legalEntity, employment, question: trimmed(input.question), comparisonJob: input.comparisonJob || null, components, day })
       if (routed) return { ...routed, routed: true }
     }
-    return ctx.db.collection('requests').insert({
+    const made = await ctx.db.collection('requests').insert({
       requester,
       employee: person.ref,
       employeeName: [text(person.firstName), text(person.lastName)].filter(Boolean).join(' '),
@@ -107,7 +111,10 @@ export const askPayInfo = defineAction(
       dueOn: addMonths(day, Math.min(...months)),
       lockLiftedBecause: trimmed(input.lockLiftedBecause),
       state: 'open',
+      // tellCouncil writes the works council's notice as the app: the person asking writes only their request.
+      councilInformed: employerAnswers ? found : null,
     })
+    return made
   },
 )
 
@@ -132,9 +139,13 @@ export const requestList = defineAction(
     for (const c of council) c.answerReady = c.state === 'forwarded' && Boolean(c.request && answered.has(c.request))
     council.sort((a, b) => b.receivedOn.localeCompare(a.receivedOn))
     // Whether any works council takes requests today: the request dialog then offers the route; askPayInfo checks the person's own.
-    const bound = new Set(places.entities.filter((e) => e.collectiveBinding !== 'none').map((e) => e.ref))
+    // An employer that took answering over (§ 14(2)) has no route through the works council.
+    const taken = new Set((await listAll(ctx, 'answering')).filter((a) => a.employerAnswers).map((a) => a.legalEntity))
+    const bound = new Set(places.entities.filter((e) => e.collectiveBinding !== 'none' && !taken.has(e.ref)).map((e) => e.ref))
     const councilRoutes = bound.size > 0 && (await everyOf(ctx, 'works-council@1')).some((c) => bound.has(text(c.legalEntity) ?? '') && inEffect([c], day) && Array.isArray(c.members) && c.members.length > 0)
-    return { hr, today: day, requests: rows, council, councilRoutes, jobs: (await jobsOf(ctx)).map((j) => ({ ref: j.ref, name: j.name })), componentKinds: REQUEST_COMPONENTS, notices, entities: hr ? places.entities.map((e) => ({ ref: e.ref, name: e.name, country: e.country })) : [] }
+    // What the works council is told where the employer answers (§ 14(2)): its members read these, without names.
+    const councilNotices = (await listAll(ctx, 'councilNotices')).filter((n) => (n.council ?? []).includes(ctx.user.id)).sort((a, b) => b.receivedOn.localeCompare(a.receivedOn))
+    return { hr, today: day, requests: rows, council, councilNotices, councilRoutes, jobs: (await jobsOf(ctx)).map((j) => ({ ref: j.ref, name: j.name })), componentKinds: REQUEST_COMPONENTS, notices, entities: hr ? places.entities.map((e) => ({ ref: e.ref, name: e.name, country: e.country })) : [] }
   },
 )
 
@@ -315,6 +326,12 @@ export const sendAnswer = defineAction(
     const sent = await ctx.db.collection('requests').update(r.id, { state: 'answered', answerText, answeredOn: companyDay(places.entities), answeredBy: ctx.user.id })
     const words = everyLanguage('notifyAnswer')
     await quietly(() => ctx.notify({ to: [r.requester], title: words.title, translations: words.translations, path: '/transparency', key: `answer:${r.id}`, record: { collection: 'requests', id: r.id } }), null)
+    const notice = r.councilNotice ? await ctx.db.collection('councilNotices').get(r.councilNotice) : null
+    if (notice) {
+      await ctx.db.collection('councilNotices').update(notice.id, { answeredOn: sent.answeredOn })
+      const told = everyLanguage('notifyCouncilAnswered')
+      await quietly(() => ctx.notify({ to: notice.council ?? [], title: told.title, translations: told.translations, path: '/transparency', key: `noticeAnswer:${notice.id}`, record: { collection: 'councilNotices', id: notice.id } }), null)
+    }
     return sent
   },
 )
@@ -411,3 +428,17 @@ export const sendNotice = defineAction(
 )
 
 export type RequestRow = Rec<'requests'> & { late: boolean }
+
+export const tellCouncil = defineTrigger(
+  app,
+  { on: { collection: 'requests', event: 'created' }, as: 'app', description: 'Tells the works council of a pay information request where the employer took answering over (§ 14(2) EntgTranspG), without the name' },
+  async (event, ctx) => {
+    if (event.kind !== 'record') return
+    const r = await ctx.db.collection('requests').get(event.recordId)
+    if (!r || !r.councilInformed?.length || r.councilNotice || !r.legalEntity) return
+    const notice = await ctx.db.collection('councilNotices').insert({ legalEntity: r.legalEntity, council: r.councilInformed, kind: r.kind, comparisonJob: r.comparisonJob ?? null, receivedOn: r.receivedOn })
+    await ctx.db.collection('requests').update(r.id, { councilNotice: notice.id })
+    const words = everyLanguage('notifyCouncilInformed')
+    await quietly(() => ctx.notify({ to: r.councilInformed ?? [], title: words.title, translations: words.translations, path: '/transparency', key: `notice:${notice.id}`, record: { collection: 'councilNotices', id: notice.id } }), null)
+  },
+)

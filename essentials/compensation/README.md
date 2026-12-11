@@ -197,6 +197,8 @@ For each legal entity, HR sees which duties apply on the company's day, worked o
 
 **Works council route** (Germany). Where a legal entity is bound by or applies a collective agreement and the person's establishment has a works council in office (both kept in HR Core), requests go to the works council (§ 14). It is required where the person's establishment has more than 200 people; elsewhere the person may choose it. HR never sees these requests. A council member passes each one on without the name, giving the comparison job and the sex of the person asking. HR answers without the person's own pay, and a council member passes the answer back.
 
+**Employer answers** (Germany, § 14(2)). HR may let the employer answer requests itself (Pay criteria dialog of a German legal entity bound by or applying a collective agreement). Requests then go to HR. The works council's members see each request's day, comparison job and law, and the day it was answered, never who asked.
+
 **Pay list.** For a legal entity with a works council, HR sees the gross pay list for the committee (§ 13): one row per employment without names, by job and sex, with every component. HR exports it as a spreadsheet and hands it over.
 
 HR writes the **pay criteria** once per legal entity (Art. 6 of the Directive, or Poland's regulamin wynagradzania). A draft only HR reads. Once published, every member of the workspace reads it on the same page.

@@ -20,8 +20,9 @@ export const transparencyData = defineAction(
   },
   async (_input, ctx) => {
     const hr = await isHr(ctx)
-    const rawPolicies = await listAll(ctx, 'policies')
-    const policies = rawPolicies.map((p) => ({ id: p.id, legalEntity: p.legalEntity, legalEntityName: p.legalEntityName ?? null, criteria: p.criteria ?? '', published: Boolean(p.published), publishedOn: p.publishedOn ?? null, showOwnBand: Boolean(p.showOwnBand), showRanges: Boolean(p.showRanges) }))
+    const [rawPolicies, answering] = await Promise.all([listAll(ctx, 'policies'), listAll(ctx, 'answering')])
+    const employerAnswers = new Set(answering.filter((a) => a.employerAnswers).map((a) => a.legalEntity))
+    const policies = rawPolicies.map((p) => ({ id: p.id, legalEntity: p.legalEntity, legalEntityName: p.legalEntityName ?? null, criteria: p.criteria ?? '', published: Boolean(p.published), publishedOn: p.publishedOn ?? null, showOwnBand: Boolean(p.showOwnBand), showRanges: Boolean(p.showRanges), employerAnswers: employerAnswers.has(p.legalEntity) }))
     const { mine, ranges } = await ownView(ctx)
     if (!hr) return { hr, today: null, entities: [], policies: policies.filter((p) => p.published), mine, ranges, rangeApps: [], apps: [] }
     const places = await placesOf(ctx)
@@ -57,7 +58,7 @@ export const savePolicy = defineAction(
   {
     title: 'Save the pay criteria',
     description:
-      'Writes the pay criteria of a legal entity: how pay, pay levels and progression are set (Art. 6 Directive 2023/970), or Poland’s pay regulation. Published, every member reads them; unpublished they are a draft only HR reads. Also the two settings of C12, both off unless given: people see their own band (each person, only theirs) and people see all ranges of the legal entity. HR (compensation).',
+      'Writes the pay criteria of a legal entity: how pay, pay levels and progression are set (Art. 6 Directive 2023/970), or Poland’s pay regulation. Published, every member reads them; unpublished they are a draft only HR reads. Also the two settings of C12, both off unless given: people see their own band (each person, only theirs) and people see all ranges of the legal entity. In Germany, also whether the employer takes answering pay information requests over from the works council (§ 14(2) EntgTranspG). HR (compensation).',
     effect: 'write',
     api: true,
     input: {
@@ -66,6 +67,7 @@ export const savePolicy = defineAction(
       published: f.boolean({ required: true, label: 'Published' }),
       showOwnBand: f.boolean({ label: 'People see their own band', description: 'Off unless given (C12).' }),
       showRanges: f.boolean({ label: 'People see all ranges', description: 'Off unless given (C12).' }),
+      employerAnswers: f.boolean({ label: 'The employer answers requests itself', description: 'Germany, § 14(2) EntgTranspG; off unless given.' }),
     },
   },
   async (input, ctx) => {
@@ -86,6 +88,12 @@ export const savePolicy = defineAction(
       ...(input.published && (!have?.published || have.criteria !== criteria) ? { publishedOn: companyDay(places.entities), publishedBy: ctx.user.id } : {}),
     }
     const saved = have ? await ctx.db.collection('policies').update(have.id, values) : await ctx.db.collection('policies').insert(values)
+    if (input.employerAnswers !== undefined) {
+      const [now] = await ctx.db.collection('answering').list({ where: { legalEntity: input.legalEntity }, limit: 1 })
+      const day = companyDay(places.entities)
+      if (!now) await ctx.db.collection('answering').insert({ legalEntity: input.legalEntity, employerAnswers: input.employerAnswers === true, changedOn: day })
+      else if (Boolean(now.employerAnswers) !== (input.employerAnswers === true)) await ctx.db.collection('answering').update(now.id, { employerAnswers: input.employerAnswers === true, changedOn: day })
+    }
     await keepShown(ctx)
     return saved
   },

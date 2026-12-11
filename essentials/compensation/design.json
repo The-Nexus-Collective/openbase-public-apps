@@ -1186,6 +1186,17 @@
           "label": "HR reminded on",
           "description": "The day HR was reminded the request is due soon."
         },
+        "councilInformed": {
+          "type": "people",
+          "label": "Works council to tell",
+          "description": "Where the employer took answering over (§ 14(2) EntgTranspG): the works council members to tell of the request and its answer."
+        },
+        "councilNotice": {
+          "type": "string",
+          "maxLength": 100,
+          "label": "Works council told",
+          "description": "Where the employer took answering over (§ 14(2) EntgTranspG): the id of the notice the works council reads of this request and its answer, without the name."
+        },
         "question": {
           "type": "text",
           "maxLength": 2000,
@@ -1991,6 +2002,103 @@
       "guarantees": {
         "revision": true
       }
+    },
+    "councilNotices": {
+      "label": "Requests the works council is told of",
+      "classification": "internal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "role:hr",
+          "app",
+          "field:council"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "fields": {
+        "legalEntity": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Legal entity"
+        },
+        "council": {
+          "type": "people",
+          "label": "Works council members"
+        },
+        "kind": {
+          "type": "enum",
+          "values": [
+            "directive",
+            "entgtranspg"
+          ],
+          "required": true,
+          "label": "Under"
+        },
+        "comparisonJob": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Comparison job",
+          "description": "The job@1 ref asked about; empty: the person’s own."
+        },
+        "receivedOn": {
+          "type": "date",
+          "required": true,
+          "label": "Received on"
+        },
+        "answeredOn": {
+          "type": "date",
+          "label": "Answered on"
+        }
+      },
+      "guarantees": {
+        "revision": true
+      }
+    },
+    "answering": {
+      "label": "Who answers pay information requests",
+      "classification": "internal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "role:hr",
+          "app",
+          "members"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "unique": [
+        [
+          "legalEntity"
+        ]
+      ],
+      "fields": {
+        "legalEntity": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Legal entity",
+          "description": "The legal-entity@1 ref."
+        },
+        "employerAnswers": {
+          "type": "boolean",
+          "label": "The employer answers requests itself",
+          "description": "On: requests go to HR instead of the works council, which is told of each request and answer, without the name."
+        },
+        "changedOn": {
+          "type": "date",
+          "label": "Changed on"
+        }
+      },
+      "guarantees": {
+        "revision": true
+      }
     }
   },
   "roles": {
@@ -2143,7 +2251,7 @@
     },
     "savePolicy": {
       "effect": "write",
-      "description": "The pay criteria of a legal entity, a draft or published to every member, and whether its employees see the salary bands (off by default). HR (compensation)."
+      "description": "The pay criteria of a legal entity, a draft or published to every member, and whether its employees see the salary bands (off by default). HR (compensation); in Germany also whether the employer answers pay information requests itself (§ 14(2) EntgTranspG)."
     },
     "saveRangeApps": {
       "effect": "write",
@@ -2654,6 +2762,19 @@
       "text": "HR checks pay pair by pair (BAG 23 October 2025, 8 AZR 300/24): for a legal entity, as HR reads pay today, each woman and man with the colleagues of the other sex in the same category (confirmed pay category, else grade, else job) paid more, a year at full time with other pay, and the largest difference in percent of their own pay. One colleague is enough; group sizes and medians do not matter. Gender is read from HR Core and nothing is kept (C4). Only HR (compensation).",
       "enforcedBy": [
         "pairwiseCheck"
+      ]
+    },
+    {
+      "id": "R35",
+      "text": "In Germany, HR may let the employer of a legal entity bound by or applying a collective agreement answer pay information requests itself (§ 14(2) EntgTranspG). Then a person's request goes to HR, never through the works council, and the works council's members are told of it (the day, the comparison job, the law) and of the day it was answered, never who asked; they read only these notices, HR reads all. Every member reads whether the employer answers, so the request goes the right way.",
+      "enforcedBy": [
+        "askPayInfo",
+        "sendAnswer",
+        "requestList",
+        "savePolicy",
+        "councilNotices.access",
+        "answering.access",
+        "requests.councilInformed"
       ]
     }
   ],
@@ -3469,6 +3590,30 @@
       "given": "Ana and Jan in the Polish legal entity",
       "when": "a member asks for the pairwise view",
       "then": "refused; HR sees Ana with Jan paid 25 % more"
+    },
+    {
+      "id": "S70",
+      "rule": "R35",
+      "covers": [
+        "askPayInfo",
+        "sendAnswer",
+        "requestList"
+      ],
+      "expect": "allowed",
+      "given": "A German legal entity bound by a collective agreement with a works council in office, and HR letting the employer answer",
+      "when": "Erik asks naming a comparison job, and HR answers",
+      "then": "there is no route through the works council; the request is Erik's own to HR; the works council's member reads a notice with the day and the job, then the day it was answered, never Erik's name"
+    },
+    {
+      "id": "S71",
+      "rule": "R35",
+      "covers": [
+        "requestList"
+      ],
+      "expect": "refused",
+      "given": "The notice of Erik's request",
+      "when": "Erik reads the requests",
+      "then": "he does not get the works council's notices"
     }
   ],
   "answers": {},

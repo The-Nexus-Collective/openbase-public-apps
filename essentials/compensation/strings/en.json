@@ -832,5 +832,14 @@
   "pairLargest": "Largest difference",
   "pairNoneTitle": "No pair to look at",
   "pairNone": "No one in this legal entity has a colleague of the other sex in their category who is paid more.",
-  "pairCounted": "{people} people counted on {day}"
+  "pairCounted": "{people} people counted on {day}",
+  "employerAnswers": "The employer answers requests itself",
+  "employerAnswersHint": "Germany, § 14(2) EntgTranspG: requests go to HR instead of the works council, and the works council is told of each request and answer, without the name.",
+  "notifyCouncilInformed": "A pay information request reached HR",
+  "notifyCouncilAnswered": "HR answered a pay information request",
+  "councilNoticesTitle": "Requests HR answers",
+  "councilNoticesHint": "The employer took answering over (§ 14(2) EntgTranspG). The works council is told of each request and when it was answered, never who asked.",
+  "noticeOpen": "Open",
+  "noticeAnswered": "Answered",
+  "ownJobOfAsker": "Their own job"
 }

@@ -832,5 +832,14 @@
   "pairLargest": "Største forskjell",
   "pairNoneTitle": "Ingen par å se på",
   "pairNone": "Ingen i dette selskapet har en kollega av det andre kjønnet i sin gruppe som tjener mer.",
-  "pairCounted": "{people} personer telt {day}"
+  "pairCounted": "{people} personer telt {day}",
+  "employerAnswers": "Arbeidsgiveren svarer selv på forespørsler",
+  "employerAnswersHint": "Tyskland, § 14 (2) EntgTranspG: forespørsler går til HR i stedet for bedriftsrådet, og bedriftsrådet får vite om hver forespørsel og hvert svar, uten navn.",
+  "notifyCouncilInformed": "En forespørsel om lønnsinformasjon kom inn til HR",
+  "notifyCouncilAnswered": "HR har svart på en forespørsel om lønnsinformasjon",
+  "councilNoticesTitle": "Forespørsler HR besvarer",
+  "councilNoticesHint": "Arbeidsgiveren har overtatt svarene (§ 14 (2) EntgTranspG). Bedriftsrådet får vite om hver forespørsel og når den ble besvart, aldri hvem som spurte.",
+  "noticeOpen": "Åpen",
+  "noticeAnswered": "Besvart",
+  "ownJobOfAsker": "Egen stilling"
 }
