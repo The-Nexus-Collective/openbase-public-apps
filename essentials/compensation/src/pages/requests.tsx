@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { useAction, useMe, useReadAction } from '@openbase/app-sdk/react'
-import { Banner, Button, Dialog, EmptyState, Form, Section, Stack, Table, Text, TextField } from '@openbase/app-sdk/ui'
+import { Banner, Button, Dialog, EmptyState, Form, Section, Stack, Switch, Table, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import type { Key } from '../../shared/strings'
 import { Help } from '../help'
+import { CouncilSection } from './council'
 import { attempt, useT } from '../i18n'
 
 type Request = {
@@ -21,7 +22,7 @@ type Request = {
   requester: string
 }
 type Notice = { id: string; legalEntity: string; year: number; sentOn: string; people: number }
-type Requests = { hr: boolean; today: string; requests: Request[]; notices: Notice[]; entities: { ref: string; name: string; country: string | null }[] }
+type Requests = { councilRoutes: boolean; hr: boolean; today: string; requests: Request[]; notices: Notice[]; entities: { ref: string; name: string; country: string | null }[] }
 
 const STATE_TONES = { open: 'info', drafted: 'warning', answered: 'success', withdrawn: 'neutral', late: 'danger' } as const
 
@@ -40,7 +41,7 @@ export function RequestSections() {
   if (!d) return null
   const stateOf = (r: Request) => t(r.late ? 'requestLate' : (`requestState_${r.state}` as Key))
   const tones = Object.fromEntries(Object.entries(STATE_TONES).map(([k, tone]) => [t(k === 'late' ? 'requestLate' : (`requestState_${k}` as Key)), tone]))
-  const mine = d.requests.filter((r) => r.requester === me)
+  const mine = d.requests.filter((r) => r.requester === me && r.channel !== 'worksCouncil')
   const year = Number(d.today.slice(0, 4))
   return (
     <>
@@ -68,6 +69,7 @@ export function RequestSections() {
           <EmptyState icon="message-circle" title={t('noMyRequestsTitle')} description={t('noMyRequestsHint')} />
         )}
       </Section>
+      <CouncilSection />
       {d.hr ? (
         <Section title={t('requestsTitle')} description={t('requestsHint')}>
           {d.requests.some((r) => r.late) ? <Banner tone="danger" title={t('lateTitle', { n: d.requests.filter((r) => r.late).length })}>{t('lateHint')}</Banner> : null}
@@ -80,7 +82,7 @@ export function RequestSections() {
                 { key: 'due', label: t('dueOn'), type: 'date' },
                 { key: 'state', label: t('state'), type: 'badge', tones },
               ]}
-              rows={d.requests.map((r) => ({ id: r.id, person: r.employeeName ?? '', under: t(`requestKind_${r.kind}` as Key), received: r.receivedOn, due: r.dueOn, state: stateOf(r) }))}
+              rows={d.requests.map((r) => ({ id: r.id, person: r.employeeName ?? t('viaWorksCouncil'), under: t(`requestKind_${r.kind}` as Key), received: r.receivedOn, due: r.dueOn, state: stateOf(r) }))}
               onRowPress={(id) => setOpen(d.requests.find((r) => r.id === id) ?? null)}
             />
           ) : (
@@ -104,20 +106,22 @@ export function RequestSections() {
           />
         </Section>
       ) : null}
-      <AskDialog open={asking} onClose={() => setAsking(false)} />
+      <AskDialog open={asking} council={d.councilRoutes} onClose={() => setAsking(false)} />
       <RequestDialog request={open} hr={d.hr && open?.requester !== me} onClose={() => setOpen(null)} />
       <NoticeDialog entity={notice} onClose={() => setNotice(null)} />
     </>
   )
 }
 
-function AskDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+function AskDialog({ open, council, onClose }: { open: boolean; council: boolean; onClose: () => void }) {
   const { t } = useT()
   const ask = useAction(app, 'askPayInfo')
   const [question, setQuestion] = useState('')
+  const [viaCouncil, setViaCouncil] = useState(false)
   async function submit() {
-    if (await attempt(t, () => ask.run({ question: question.trim() || null }))) {
+    if (await attempt(t, () => ask.run({ question: question.trim() || null, viaCouncil }))) {
       setQuestion('')
+      setViaCouncil(false)
       onClose()
     }
   }
@@ -136,7 +140,10 @@ function AskDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
       }
     >
       <Form onSubmit={() => void submit()}>
-        <TextField label={t('questionOptional')} multiline value={question} onChange={setQuestion} placeholder={t('questionExample')} />
+        <Stack gap="md">
+          <TextField label={t('questionOptional')} multiline value={question} onChange={setQuestion} placeholder={t('questionExample')} />
+          {council ? <Switch label={t('viaCouncil')} description={t('viaCouncilHint')} checked={viaCouncil} onChange={setViaCouncil} /> : null}
+        </Stack>
       </Form>
     </Dialog>
   )
@@ -170,7 +177,7 @@ function RequestDialog({ request, hr, onClose }: { request: Request | null; hr: 
     </Stack>
   )
   return (
-    <Dialog open size="lg" title={hr ? t('requestOf', { name: r.employeeName ?? '' }) : t('myRequest')} description={t('requestDates', { received: date(r.receivedOn), due: date(r.dueOn) })} onClose={onClose} actions={actions}>
+    <Dialog open size="lg" title={hr ? t('requestOf', { name: r.employeeName ?? t('viaWorksCouncil') }) : t('myRequest')} description={t('requestDates', { received: date(r.receivedOn), due: date(r.dueOn) })} onClose={onClose} actions={actions}>
       <Stack gap="md">
         <Text tone="muted">{t(`requestKind_${r.kind}` as Key)} · {t(`channel_${r.channel}` as Key)}</Text>
         {r.question ? <Text>{r.question}</Text> : null}

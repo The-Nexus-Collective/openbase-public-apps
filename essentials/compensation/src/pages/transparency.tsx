@@ -8,6 +8,7 @@ import type { Key } from '../../shared/strings'
 import { Help } from '../help'
 import { attempt, useT } from '../i18n'
 import { STANDING_TONES } from '../views'
+import { PayListSection } from './council'
 import { RequestSections } from './requests'
 import { StatementSections } from './statements'
 import { standingKey } from './positions'
@@ -77,6 +78,7 @@ export function TransparencyPage() {
         <RequestSections />
         <StatementSections />
         {d.hr ? <EstablishmentsSection entities={d.entities} /> : null}
+        {d.hr && d.entities.some((e) => e.worksCouncil) ? <PayListSection entities={d.entities.filter((e) => e.worksCouncil)} /> : null}
         {d.hr ? (
           <Section title={t('criteriaManageTitle')} description={t('criteriaManageHint')}>
             <Table

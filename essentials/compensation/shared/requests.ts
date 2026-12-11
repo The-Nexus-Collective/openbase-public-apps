@@ -58,3 +58,12 @@ export function comparedSexes(kind: RequestKind, asking: Sex | null): ('female' 
   if (kind === 'entgtranspg' && asking === 'male') return ['female']
   return ['female', 'male']
 }
+
+/**
+ * Whether a request goes to the works council: it must where the German right applies and the legal entity is bound by
+ * or applies a collective agreement with a works council (§ 14(1) EntgTranspG); elsewhere a person with such a works
+ * council may choose it (Art. 7(1) Directive: through workers' representatives).
+ */
+export function asksCouncil(hasRoute: boolean, germanRight: boolean, chosen: boolean): boolean {
+  return hasRoute && (germanRight || chosen)
+}

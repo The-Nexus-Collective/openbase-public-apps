@@ -1095,16 +1095,25 @@
         },
         "employee": {
           "type": "string",
-          "required": true,
           "maxLength": 300,
           "label": "Person",
-          "description": "The employee@1 ref."
+          "description": "The employee@1 ref; empty when the works council passed the request on without the name (§ 14 EntgTranspG)."
         },
         "employeeName": {
           "type": "string",
           "maxLength": 200,
           "search": true,
           "label": "Person (name)"
+        },
+        "askerSex": {
+          "type": "enum",
+          "values": [
+            "female",
+            "male",
+            "diverse"
+          ],
+          "label": "Sex of the person asking",
+          "description": "Given by the works council for a request without a name, so the answer compares with the other sex."
         },
         "legalEntity": {
           "type": "string",
@@ -1764,6 +1773,98 @@
           "label": "Made on"
         }
       }
+    },
+    "councilRequests": {
+      "label": "Requests to the works council",
+      "classification": "personal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "field:requester",
+          "field:council"
+        ],
+        "write": [
+          "field:requester",
+          "field:council"
+        ]
+      },
+      "fields": {
+        "requester": {
+          "type": "person",
+          "required": true,
+          "label": "Asked by"
+        },
+        "employee": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Person",
+          "description": "The employee@1 ref."
+        },
+        "legalEntity": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Legal entity"
+        },
+        "council": {
+          "type": "people",
+          "label": "Works council members"
+        },
+        "question": {
+          "type": "text",
+          "maxLength": 2000,
+          "label": "Question"
+        },
+        "comparisonJob": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Comparison job"
+        },
+        "kind": {
+          "type": "enum",
+          "values": [
+            "directive",
+            "entgtranspg"
+          ],
+          "required": true,
+          "label": "Under",
+          "description": "entgtranspg where the person’s establishment has more than 200 people, else directive."
+        },
+        "receivedOn": {
+          "type": "date",
+          "required": true,
+          "label": "Received on"
+        },
+        "state": {
+          "type": "enum",
+          "values": [
+            "atCouncil",
+            "forwarded",
+            "answered"
+          ],
+          "required": true,
+          "label": "State"
+        },
+        "request": {
+          "type": "string",
+          "maxLength": 100,
+          "label": "Request to HR",
+          "description": "The id of the request the works council passed on."
+        },
+        "answerText": {
+          "type": "text",
+          "maxLength": 20000,
+          "label": "Answer"
+        },
+        "answeredOn": {
+          "type": "date",
+          "label": "Answered on"
+        }
+      },
+      "guarantees": {
+        "revision": true
+      }
     }
   },
   "roles": {
@@ -1997,6 +2098,18 @@
     "deleteContribution": {
       "effect": "write",
       "description": "Removes one employer contribution. HR (compensation)."
+    },
+    "forwardCouncilRequest": {
+      "effect": "write",
+      "description": "A works council member passes a request on to HR without the name: the comparison job and the sex of the person asking."
+    },
+    "passOnCouncilAnswer": {
+      "effect": "write",
+      "description": "A works council member passes HR's answer on to the person who asked."
+    },
+    "payList": {
+      "effect": "read",
+      "description": "The gross pay list of a legal entity by job and sex with every component, without names, for the works council's committee. HR (compensation)."
     }
   },
   "contracts": {
@@ -2346,6 +2459,25 @@
       "enforcedBy": [
         "transparencyData",
         "draftAnswer"
+      ]
+    },
+    {
+      "id": "R31",
+      "text": "Where a legal entity is bound by or applies a collective agreement and the person's establishment has a works council in office (works-council@1 in HR Core), requests go to the works council (§ 14(1) EntgTranspG): required where the person's establishment has more than 200 people, chosen elsewhere (Art. 7(1) Directive). Only the person and the works council's members read it, never HR. A member passes it on to HR without the name, with the comparison job and the sex of the person asking; HR answers without the person's own pay; a member passes the answer back and the person is told. Without the route the person asks HR directly. Not legal advice.",
+      "enforcedBy": [
+        "askPayInfo",
+        "forwardCouncilRequest",
+        "passOnCouncilAnswer",
+        "draftAnswer",
+        "requestList",
+        "councilRequests.access"
+      ]
+    },
+    {
+      "id": "R32",
+      "text": "HR makes the pay list of a legal entity with a works council for its committee (§ 13(2), (3) EntgTranspG): one row per running employment without names, by job and sex, with base pay of the year, each recurring component by kind, one-time payments and the gross total; read as the HR person, kept nowhere, exported for handing over. Not legal advice.",
+      "enforcedBy": [
+        "payList"
       ]
     }
   ],
@@ -2981,6 +3113,45 @@
       "given": "in HR Core, Acme GmbH bound by a collective agreement with a works council, and the establishment Werk Berlin with the Berlin location; Ada in Berlin, Ben without a location",
       "when": "HR opens pay transparency",
       "then": "Acme shows bound and a works council; Werk Berlin has one person and the rest one"
+    },
+    {
+      "id": "S55",
+      "rule": "R31",
+      "covers": [
+        "askPayInfo",
+        "forwardCouncilRequest",
+        "draftAnswer",
+        "sendAnswer",
+        "passOnCouncilAnswer",
+        "requestList"
+      ],
+      "given": "Acme GmbH bound by a collective agreement with the test manager on its works council",
+      "when": "Erik asks through the works council, the manager passes it on as a man asking about Software Engineer, HR drafts and sends, the manager passes the answer on",
+      "then": "HR's list has no request of Erik; the request HR answers has no name and no own pay; Erik reads the answer"
+    },
+    {
+      "id": "S56",
+      "rule": "R31",
+      "covers": [
+        "askPayInfo",
+        "forwardCouncilRequest",
+        "passOnCouncilAnswer"
+      ],
+      "expect": "refused",
+      "given": "Acme GmbH without, then with, then again without a works council route",
+      "when": "Erik asks through a works council that does not exist; HR reads the works council's requests or passes one on; Erik passes his own on; the manager passes on an answer not given yet; the route is turned off and Erik asks",
+      "then": "refused, nothing for HR, refused, refused, refused; the last request goes to HR directly"
+    },
+    {
+      "id": "S57",
+      "rule": "R32",
+      "covers": [
+        "payList"
+      ],
+      "expect": "refused",
+      "given": "Ada and Ben as Software Engineers, Ben with a monthly allowance",
+      "when": "HR makes the pay list; a member asks for it",
+      "then": "two rows, woman and man, with base pay, the allowance as its own column and the gross total, no names; the member is refused"
     }
   ],
   "answers": {},

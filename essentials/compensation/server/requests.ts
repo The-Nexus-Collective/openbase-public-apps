@@ -3,9 +3,10 @@ import { f, type Money } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { rowsFor, valuesFor } from '../rules/registry'
 import { cents, fromCents } from '../shared/pay'
-import { addMonths, comparedSexes, figureOf, lockedUntil, type Figure, type Member, type RequestKind, type Sex } from '../shared/requests'
+import { addMonths, asksCouncil, comparedSexes, figureOf, lockedUntil, type Figure, type Member, type RequestKind, type Sex } from '../shared/requests'
 import { strings, type Key } from '../shared/strings'
-import { companyDay, everyOf, formats, jobsOf, placesOf, quietly, text, type Item } from './hr'
+import { companyDay, everyOf, formats, inEffect, jobsOf, placesOf, quietly, text, type Item } from './hr'
+import { askCouncil, councilFor } from './council'
 import { headcountAround } from './establishments'
 import { personLanguage } from './letters'
 import { conflict, forbidden, invalid, isHr, listAll, notFound, requireHr, trimmed, type Ctx, type Rec } from './model'
@@ -38,6 +39,7 @@ export const askPayInfo = defineAction(
       employee: f.string({ maxLength: 300, label: 'Person', description: 'HR only: the employee@1 ref of the person a representative asks for.' }),
       channel: f.enum(['self', 'representative', 'equalityBody', 'worksCouncil'] as const, { label: 'Through' }),
       lockLiftedBecause: f.text({ maxLength: 1000, label: 'Why within two years', description: 'HR only: conditions changed substantially (§ 10(2) EntgTranspG).' }),
+      viaCouncil: f.boolean({ label: 'Through the works council', description: 'Ask the works council, which passes the request on without the name (Art. 7(1) Directive); required anyway where § 14 EntgTranspG applies.' }),
     },
   },
   async (input, ctx) => {
@@ -65,6 +67,17 @@ export const askPayInfo = defineAction(
       const last = (await listAll(ctx, 'requests', { employee: person.ref })).filter((r) => r.kind === 'entgtranspg' && r.state === 'answered').map((r) => r.answeredOn ?? r.receivedOn).sort().at(-1) ?? null
       const until = lockedUntil(last, years)
       if (until && day < until && !trimmed(input.lockLiftedBecause)) throw conflict(`A new request under the EntgTranspG is possible from ${until}, unless conditions changed substantially`, ['lockLiftedBecause'])
+    }
+    // § 14(1) EntgTranspG: bound by or applying a collective agreement with a works council, the person asks the works council.
+    const self = (input.channel ?? 'self') === 'self' && !input.employee
+    const council = self ? await councilFor(ctx, places, employment, day) : []
+    if (input.viaCouncil && !council.length) throw invalid('Your legal entity has no works council requests go through', ['viaCouncil'])
+    // The German right exists only where the person's establishment has more than 200 people (§ 12(1)).
+    const threshold = packValue<number>(country, 'de.pay.request.threshold', day) ?? 200
+    const germanRight = kind === 'entgtranspg' && council.length > 0 && (await headcountAround(ctx, places, employment, day)) > threshold
+    if (legalEntity && asksCouncil(council.length > 0, germanRight, input.viaCouncil === true)) {
+      const routed = await askCouncil(ctx, council, { kind: germanRight ? 'entgtranspg' : 'directive', requester, employee: person.ref, legalEntity, employment, question: trimmed(input.question), comparisonJob: input.comparisonJob || null, day })
+      if (routed) return { ...routed, routed: true }
     }
     return ctx.db.collection('requests').insert({
       requester,
@@ -98,7 +111,15 @@ export const requestList = defineAction(
     const rows = (hr ? all : all.filter((r) => r.requester === ctx.user.id)).map((r) => ({ ...r, late: r.state !== 'answered' && r.state !== 'withdrawn' && r.dueOn < day }))
     rows.sort((a, b) => b.receivedOn.localeCompare(a.receivedOn))
     const notices = hr ? await listAll(ctx, 'notices') : []
-    return { hr, today: day, requests: rows, notices, entities: hr ? places.entities.map((e) => ({ ref: e.ref, name: e.name, country: e.country })) : [] }
+    // Requests made to the works council: the person's own, and for its members those they hold; HR reads none (§ 14).
+    const council = (await listAll(ctx, 'councilRequests')).map((c) => ({ ...c, mine: c.requester === ctx.user.id, member: (c.council ?? []).includes(ctx.user.id), answerReady: false as boolean }))
+    const answered = new Set(all.filter((r) => r.state === 'answered').map((r) => r.id))
+    for (const c of council) c.answerReady = c.state === 'forwarded' && Boolean(c.request && answered.has(c.request))
+    council.sort((a, b) => b.receivedOn.localeCompare(a.receivedOn))
+    // Whether any works council takes requests today: the request dialog then offers the route; askPayInfo checks the person's own.
+    const bound = new Set(places.entities.filter((e) => e.collectiveBinding !== 'none').map((e) => e.ref))
+    const councilRoutes = bound.size > 0 && (await everyOf(ctx, 'works-council@1')).some((c) => bound.has(text(c.legalEntity) ?? '') && inEffect([c], day) && Array.isArray(c.members) && c.members.length > 0)
+    return { hr, today: day, requests: rows, council, councilRoutes, jobs: council.some((c) => c.member) ? (await jobsOf(ctx)).map((j) => ({ ref: j.ref, name: j.name })) : [], notices, entities: hr ? places.entities.map((e) => ({ ref: e.ref, name: e.name, country: e.country })) : [] }
   },
 )
 
@@ -133,41 +154,44 @@ export const draftAnswer = defineAction(
     const day = companyDay(places.entities)
     const entity = places.entities.find((e) => e.ref === r.legalEntity)
     const country = entity?.country ?? null
-    const language = await personLanguage(ctx, r.employee, r.legalEntity ?? null)
+    // Passed on by the works council without the name (§ 14): no own pay, the other sex of the sex the works council gave.
+    const anonymous = !r.employee
+    const language = await personLanguage(ctx, r.employee ?? null, r.legalEntity ?? null)
     const t = strings.for(language)
     const { positions } = await positionsOf(ctx, r.legalEntity ? { legalEntity: r.legalEntity } : {})
-    const own = positions.find((p) => p.employee === r.employee)
-    if (!own?.pay) throw invalid('HR Core shows you no pay for this person', ['request'])
+    const own = anonymous ? null : positions.find((p) => p.employee === r.employee)
+    if (!anonymous && !own?.pay) throw invalid('HR Core shows you no pay for this person', ['request'])
     let kind = r.kind
-    if (kind === 'entgtranspg') {
+    if (kind === 'entgtranspg' && own) {
       // § 12(1): the right exists only in establishments of more than 200 people.
       const threshold = packValue<number>(country, 'de.pay.request.threshold', day) ?? 200
-      const employment = (await everyOf(ctx, 'employment@1', { employee: r.employee })).find((e) => e.ref === own.employment)
+      const employment = (await everyOf(ctx, 'employment@1', { employee: own.employee })).find((e) => e.ref === own.employment)
       const around = employment ? await headcountAround(ctx, places, employment, day) : positions.length
       if (around <= threshold) kind = 'directive'
     }
     const statistic: 'mean' | 'median' = kind === 'entgtranspg' ? 'median' : 'mean'
     const min = (kind === 'entgtranspg' ? packValue<number>(country, 'de.pay.request.minOtherSex', day) : packValue<number>(country, 'eu.pay.request.minGroup', day)) ?? 5
-    const job = r.comparisonJob ?? own.job
-    const group = job ? await groupOf(ctx, job, t) : { label: t('groupJob', { name: own.jobTitle ?? '' }), jobs: new Set<string>() }
+    const job = r.comparisonJob ?? own?.job ?? null
+    const group = job ? await groupOf(ctx, job, t) : { label: t('groupJob', { name: own?.jobTitle ?? '' }), jobs: new Set<string>() }
+    const currency = own?.pay?.currency ?? positions.find((p) => p.pay && p.job && group.jobs.has(p.job))?.pay?.currency ?? entity?.currency ?? 'EUR'
     const details = await everyOf(ctx, 'personal-details@1')
     const sexOf = new Map(details.map((d) => [text(d.employee) ?? '', (text(d.gender) as Sex | null) ?? null]))
     const hours = entity?.fullTimeHours ?? null
     const hourly = (yearly: number) => (hours ? Math.round(yearly / (hours * 52)) : null)
     const members: Member[] = positions
-      .filter((p) => p.pay && p.pay.currency === own.pay!.currency && p.job && group.jobs.has(p.job) && p.employee !== r.employee)
+      .filter((p) => p.pay && p.pay.currency === currency && p.job && group.jobs.has(p.job) && p.employee !== r.employee)
       .map((p) => ({ sex: sexOf.get(p.employee) ?? null, yearly: cents(p.pay!.amount), hourly: hourly(cents(p.pay!.amount)) }))
-    const asking = sexOf.get(r.employee) ?? null
+    const asking = anonymous ? ((r.askerSex as Sex | undefined) ?? null) : (sexOf.get(r.employee ?? '') ?? null)
     const sexes = comparedSexes(kind, asking)
     const figures = Object.fromEntries(sexes.map((s) => [s, figureOf(members, s, statistic, min)])) as Record<string, Figure>
-    const money = (c: number | null) => (c === null ? null : { amount: fromCents(c), currency: own.pay!.currency })
+    const money = (c: number | null) => (c === null ? null : { amount: fromCents(c), currency })
     const amount = (m: Money | null, per: 'year' | 'hour') => (m ? `${new Intl.NumberFormat(language, { style: 'currency', currency: m.currency }).format(Number(m.amount))} ${t(per === 'year' ? 'perYearFullTime' : 'perHour')}` : '')
-    const ownYearly = cents(own.pay.amount)
+    const ownYearly = own?.pay ? cents(own.pay.amount) : null
     const policy = r.legalEntity ? (await listAll(ctx, 'policies', { legalEntity: r.legalEntity }))[0] : undefined
     const lines = [
-      t('answerHello', { name: r.employeeName ?? '' }),
+      anonymous ? t('answerHelloCouncil') : t('answerHello', { name: r.employeeName ?? '' }),
       t(kind === 'entgtranspg' ? 'answerIntroDe' : 'answerIntro', { date: new Intl.DateTimeFormat(language, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${r.receivedOn}T00:00:00Z`)) }),
-      hourly(ownYearly) === null ? t('answerOwnYearly', { yearly: amount(money(ownYearly), 'year') }) : t('answerOwn', { yearly: amount(money(ownYearly), 'year'), hourly: amount(money(hourly(ownYearly)), 'hour') }),
+      ...(ownYearly === null ? [] : [hourly(ownYearly) === null ? t('answerOwnYearly', { yearly: amount(money(ownYearly), 'year') }) : t('answerOwn', { yearly: amount(money(ownYearly), 'year'), hourly: amount(money(hourly(ownYearly)), 'hour') })]),
       t('answerGroup', { group: group.label }),
       ...sexes.map((s) => {
         const fig = figures[s]
@@ -181,7 +205,7 @@ export const draftAnswer = defineAction(
       kind,
       state: 'drafted',
       draftedBy: ctx.user.id,
-      answer: { statistic, min, group: group.label, own: { yearly: ownYearly, hourly: hourly(ownYearly), currency: own.pay.currency }, figures },
+      answer: { statistic, min, group: group.label, own: ownYearly === null ? null : { yearly: ownYearly, hourly: hourly(ownYearly), currency }, figures },
       answerText: lines.join('\n\n'),
     })
   },

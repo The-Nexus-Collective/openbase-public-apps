@@ -332,8 +332,9 @@ const requests = defineCollection({
   access: { read: [...HR, 'field:requester'], write: [...HR, 'field:requester'] },
   fields: {
     requester: f.person({ required: true, label: 'Asked by', description: 'The person the request is about; they read it and the answer.' }),
-    employee: f.string({ required: true, maxLength: 300, label: 'Person', description: 'The employee@1 ref.' }),
+    employee: f.string({ maxLength: 300, label: 'Person', description: 'The employee@1 ref; empty when the works council passed the request on without the name (§ 14 EntgTranspG).' }),
     employeeName: f.string({ maxLength: 200, search: true, label: 'Person (name)' }),
+    askerSex: f.enum(['female', 'male', 'diverse'] as const, { label: 'Sex of the person asking', description: 'Given by the works council for a request without a name, so the answer compares with the other sex.' }),
     legalEntity: f.string({ maxLength: 300, label: 'Legal entity', description: 'The legal-entity@1 ref of the running employment.' }),
     kind: f.enum(REQUEST_KINDS, { required: true, label: 'Under', description: 'directive: Art. 7 of the Directive; entgtranspg: § 10 EntgTranspG.' }),
     channel: f.enum(CHANNELS, { required: true, label: 'Through', description: 'self, or a representative, the equality body or the works council with the person’s consent.' }),
@@ -500,6 +501,33 @@ const statements = defineCollection({
   },
 })
 
+/**
+ * A pay information request made through the works council (§ 14(1) EntgTranspG): the person asks the works council,
+ * which passes it on to HR without the name and passes HR's answer back. Only the person and the works council's
+ * members read it, never HR.
+ */
+const councilRequests = defineCollection({
+  label: 'Requests to the works council',
+  classification: 'personal',
+  writes: 'actions',
+  access: { read: ['field:requester', 'field:council'], write: ['field:requester', 'field:council'] },
+  fields: {
+    requester: f.person({ required: true, label: 'Asked by' }),
+    employee: f.string({ required: true, maxLength: 300, label: 'Person', description: 'The employee@1 ref.' }),
+    legalEntity: f.string({ required: true, maxLength: 300, label: 'Legal entity' }),
+    council: f.people({ label: 'Works council members' }),
+    question: f.text({ maxLength: 2000, label: 'Question' }),
+    comparisonJob: f.string({ maxLength: 300, label: 'Comparison job' }),
+    kind: f.enum(REQUEST_KINDS, { required: true, label: 'Under', description: 'entgtranspg where the person’s establishment has more than 200 people, else directive.' }),
+    receivedOn: f.date({ required: true, label: 'Received on' }),
+    state: f.enum(['atCouncil', 'forwarded', 'answered'] as const, { required: true, label: 'State' }),
+    request: f.string({ maxLength: 100, label: 'Request to HR', description: 'The id of the request the works council passed on.' }),
+    answerText: f.text({ maxLength: 20000, label: 'Answer' }),
+    answeredOn: f.date({ label: 'Answered on' }),
+  },
+  guarantees: { revision: true },
+})
+
 export default defineApp({
   name: 'HR Compensation',
   description:
@@ -517,7 +545,7 @@ export default defineApp({
   },
   // Establishments are HR Core's (establishment@1) since 2026-12-11.
   removedCollections: ['establishments'],
-  collections: { bands, evaluations, categories, settings, setup, cycles, guidelines, participants, changes, policies, requests, notices, ownBands, letterTemplates, gapReports, gapFindings, contributions, statements },
+  collections: { bands, evaluations, categories, settings, setup, cycles, guidelines, participants, changes, policies, requests, notices, ownBands, letterTemplates, gapReports, gapFindings, contributions, statements, councilRequests },
   contracts: {
     defines: CONTRACTS,
     holds: {

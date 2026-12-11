@@ -195,6 +195,10 @@ For each legal entity, HR sees which duties apply on the company's day, worked o
 
 **Establishments and collective agreements** (Germany). For the information right, people count per establishment (§ 12(1) EntgTranspG), not per company. HR keeps the establishments, each legal entity's collective agreement binding and its works council once in HR Core (Settings → Establishments and works councils; `establishment@1`, `works-council@1`, `legal-entity@1`). Compensation reads them: the duties table says whether requests go through the works council (§ 14) and whether its committee may inspect the pay list (§ 13). Locations in no establishment, and people without a location, count as one more establishment; a legal entity without establishments counts as one.
 
+**Works council route** (Germany). Where a legal entity is bound by or applies a collective agreement and the person's establishment has a works council in office (both kept in HR Core), requests go to the works council (§ 14). It is required where the person's establishment has more than 200 people; elsewhere the person may choose it. HR never sees these requests. A council member passes each one on without the name, giving the comparison job and the sex of the person asking. HR answers without the person's own pay, and a council member passes the answer back.
+
+**Pay list.** For a legal entity with a works council, HR sees the gross pay list for the committee (§ 13): one row per employment without names, by job and sex, with every component. HR exports it as a spreadsheet and hands it over.
+
 HR writes the **pay criteria** once per legal entity (Art. 6 of the Directive, or Poland's regulamin wynagradzania). A draft only HR reads. Once published, every member of the workspace reads it on the same page.
 
 Each legal entity has **two band settings**, both off by default (C12). The pay criteria are always visible once published.
