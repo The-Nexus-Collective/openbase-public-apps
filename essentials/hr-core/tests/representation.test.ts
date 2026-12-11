@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { as, day, hire, hr, people, settle, unique } from './helpers'
+import { as, day, hire, hr, people, personOf, settle, unique } from './helpers'
 
 type Id = { id: string }
 const status = (call: Promise<unknown>) => call.then(() => 200, (err: { status?: number }) => err.status)
@@ -57,5 +57,13 @@ describe('establishments, collective agreements and works councils', () => {
     await hr.action('deleteWorksCouncil', { worksCouncil: council.id })
     expect(await hr.action('deleteEstablishment', { establishment: werk.id })).toEqual({ removed: werk.id })
     expect((await hr.collection('locations').get(w.nord))?.establishment ?? null).toBeNull()
+  })
+
+  it('[S309] HR marks a person an executive (§ 5(3) BetrVG); the person reads it on their employment, a member may not set it', async () => {
+    const lead = await personOf('employee')
+    expect(await status(as('member').action('updateEmployment', { employment: lead.id, executive: true }))).toBe(403)
+    expect(await hr.action('updateEmployment', { employment: lead.id, executive: true })).toMatchObject({ executive: true })
+    expect((await as('employee').collection('employments').get(lead.id))?.executive).toBe(true)
+    await hr.action('updateEmployment', { employment: lead.id, executive: null })
   })
 })

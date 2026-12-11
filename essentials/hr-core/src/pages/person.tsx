@@ -12,6 +12,7 @@ import {
   ListItem,
   Menu,
   Page,
+  Popover,
   Properties,
   Property,
   Section,
@@ -500,6 +501,19 @@ export function EmploymentFields({ employment: e, hr, withState = false }: { emp
         {masked.has('collectiveAgreement') ? null : (
           <Property label={t('collectiveAgreement')} value={e.collectiveAgreement ?? ''} readOnly={!editable} onChange={editable ? save('collectiveAgreement') : undefined} />
         )}
+        {e.legalEntityCountry === 'DE' && !masked.has('executive') ? (
+          <>
+            <Property label={t('executive')} type="checkbox" value={e.executive ? 'true' : 'false'} readOnly={!editable} onChange={editable ? (v) => void attempt(() => update.run({ employment: e.id, executive: v === 'true' })) : undefined} />
+            <Stack direction="horizontal" justify="start">
+              <Popover label={t('executiveWhat')} variant="ghost" size="sm" width="md">
+                <Stack gap="sm">
+                  <Text>{t('executiveMeans')}</Text>
+                  <Text>{t('executiveEffect')}</Text>
+                </Stack>
+              </Popover>
+            </Stack>
+          </>
+        ) : null}
         <Property label={t('jobDescription')} value={e.jobDescription ?? ''} readOnly={!editable} onChange={editable ? save('jobDescription') : undefined} />
         <Property label={t('exitDate')} value={formatDate(e.exitDate, locale)} placeholder={t('noExit')} readOnly />
         {e.lastWorkingDay ? <Property label={t('lastWorkingDay')} value={formatDate(e.lastWorkingDay, locale)} readOnly /> : null}

@@ -434,7 +434,7 @@ export const updateEmployment = defineAction(
   {
     title: 'Change employment',
     description:
-      'Corrects an employment’s personnel number, relationship, start, seniority date, the day its leave seniority counts from (never after the start), probation end, probation outcome or contract end, whether a fixed term has an objective reason, its job description and collective agreement. The start moves into the future and the relationship changes only before the employment started; afterwards a change of relationship is a new employment (hire with employee). A contract end moved later while the employment runs counts as an extension and takes back the exit HR Core recorded for the old end. Exits go through endEmployment, team or manager changes through assign. Fields left out keep their value; null clears an optional one. Returns the employment and its `warnings`.',
+      'Corrects an employment’s personnel number, relationship, start, seniority date, the day its leave seniority counts from (never after the start), probation end, probation outcome or contract end, whether a fixed term has an objective reason, its job description and collective agreement, and in Germany whether the person is an executive (§ 5(3) BetrVG). The start moves into the future and the relationship changes only before the employment started; afterwards a change of relationship is a new employment (hire with employee). A contract end moved later while the employment runs counts as an extension and takes back the exit HR Core recorded for the old end. Exits go through endEmployment, team or manager changes through assign. Fields left out keep their value; null clears an optional one. Returns the employment and its `warnings`.',
     effect: 'write',
     api: true,
     input: {
@@ -452,6 +452,7 @@ export const updateEmployment = defineAction(
       zusReported: f.boolean({ label: 'ZUS OSW and RIA filed', description: 'Poland, employments that began 1999–2018: the file is kept 10 years instead of 50.' }),
       jobDescription: f.text({ maxLength: 4000, label: 'Job description' }),
       collectiveAgreement: f.string({ maxLength: 200, label: 'Collective agreement' }),
+      executive: f.boolean({ label: 'Executive (§ 5(3) BetrVG)', description: 'Germany: the person is an executive under § 5(3) BetrVG; the works council does not represent them.' }),
     },
   },
   async (input, ctx) => {
@@ -480,7 +481,7 @@ export const updateEmployment = defineAction(
     const leaveSeniority = input.leaveSeniorityFrom === undefined ? (e.leaveSeniorityFrom ?? null) : input.leaveSeniorityFrom
     if (leaveSeniority && leaveSeniority > startDate) issues.push(`leaveSeniorityFrom: must not be after startDate (${startDate})`)
     if (issues.length) throw invalid('The dates do not fit together', issues)
-    const patch: EmploymentPatch = patchOf(input, ['personnelNumber', 'relationship', 'startDate', 'seniorityDate', 'leaveSeniorityFrom', 'probationEndDate', 'probationOutcome', 'contractEndDate', 'fixedTermWithReason', 'contractKind', 'zusReported', 'jobDescription', 'collectiveAgreement'])
+    const patch: EmploymentPatch = patchOf(input, ['personnelNumber', 'relationship', 'startDate', 'seniorityDate', 'leaveSeniorityFrom', 'probationEndDate', 'probationOutcome', 'contractEndDate', 'fixedTermWithReason', 'contractKind', 'zusReported', 'jobDescription', 'collectiveAgreement', 'executive'])
     for (const k of ['personnelNumber', 'jobDescription', 'collectiveAgreement'] as const) if (k in patch) patch[k] = trimmed(patch[k] as string | null)
     const end = next.contractEndDate ?? null
     if (end !== (e.contractEndDate ?? null)) {

@@ -189,6 +189,8 @@ export const employmentContract: ContractDefinition = {
     workMode: { type: 'enum', values: [...WORK_MODES] },
     jobDescription: { type: 'text' },
     collectiveAgreement: { type: 'string' },
+    // Added within @1 (Compensation CD14, Till 2026-12-11): Germany, an executive under § 5(3) BetrVG, whom the works council does not represent; read like the contract terms (the person and their HR).
+    executive: { type: 'boolean' },
   },
   actions: {
     names,

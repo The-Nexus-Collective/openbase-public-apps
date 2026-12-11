@@ -2808,7 +2808,7 @@
     },
     {
       "id": "R31",
-      "text": "Where a legal entity is bound by or applies a collective agreement and the person's establishment has a works council in office (works-council@1 in HR Core), requests go to the works council (§ 14(1) EntgTranspG): required where the person's establishment has more than 200 people, chosen elsewhere (Art. 7(1) Directive). Only the person and the works council's members read it, never HR. A member passes it on to HR without the name, with the comparison job and the sex of the person asking; HR answers without the person's own pay; a member passes the answer back and the person is told. Without the route the person asks HR directly. Not legal advice.",
+      "text": "Where a legal entity is bound by or applies a collective agreement and the person's establishment has a works council in office (works-council@1 in HR Core), requests go to the works council (§ 14(1) EntgTranspG): required where the person's establishment has more than 200 people, chosen elsewhere (Art. 7(1) Directive). Only the person and the works council's members read it, never HR. A member passes it on to HR without the name, with the comparison job and the sex of the person asking; HR answers without the person's own pay; a member passes the answer back and the person is told. Without the route the person asks HR directly; so does an executive (§ 5(3) BetrVG, employment@1.executive in HR Core), whom the works council does not represent, and it is not told (§ 13(4)). Not legal advice.",
       "enforcedBy": [
         "askPayInfo",
         "forwardCouncilRequest",
@@ -3860,6 +3860,17 @@
       "given": "A half-time person at 2,500 a month with a monthly allowance, bonuses paid this year and last, a target bonus and an allowance in PLN; Erik at 5,000 a month",
       "when": "the attributes are computed and a member and HR export",
       "then": "FTE 50 %, 30,000 as paid, 28.85 an hour at full time, recurring 1,200, one-time and bonus 1,000 this year, target 3,000, on-target 33,000, total payout 32,200, the PLN allowance left out; the member is refused, HR gets Erik at 60,000"
+    },
+    {
+      "id": "S84",
+      "rule": "R31",
+      "covers": [
+        "askPayInfo",
+        "requestList"
+      ],
+      "given": "Erik, an executive under § 5(3) BetrVG, at a German legal entity bound by a collective agreement with a works council in office",
+      "when": "he opens the request dialog, asks through the works council, then asks without it",
+      "then": "no works council route is offered; through the works council is refused; the request goes to HR under the EntgTranspG and the works council is not told"
     }
   ],
   "answers": {},

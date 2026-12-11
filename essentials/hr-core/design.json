@@ -1405,6 +1405,19 @@
             ]
           }
         },
+        "executive": {
+          "type": "boolean",
+          "label": "Executive (§ 5(3) BetrVG)",
+          "description": "Germany: the person is an executive (leitende/r Angestellte/r) under § 5(3) BetrVG, so the works council does not represent them; e.g. they ask the employer for pay information, not the works council (§ 13(4) EntgTranspG). HR decides; empty means no.",
+          "access": {
+            "read": [
+              "role:hr",
+              "app",
+              "field:teamHr",
+              "field:account"
+            ]
+          }
+        },
         "state": {
           "type": "enum",
           "values": [
@@ -6389,7 +6402,7 @@
     },
     {
       "id": "R109",
-      "text": "HR keeps the organisation facts other apps need once: per legal entity whether a collective agreement binds it or it applies one, and its name; establishments that group a legal entity's locations, dated, each location in one at a time (a legal entity without establishments counts as one); and works councils of an establishment or of the legal entity, with their term and their members, people employed by the legal entity. Every member reads who sits on a works council and nothing else about them; only HR changes them. A member whose employment with the legal entity ends drops out that day. Once a legal entity has works councils, its worksCouncil (legal-entity@1) is true exactly while one is in effect and HR no longer sets it by hand. Shared as establishment@1, works-council@1, location@1.establishment and legal-entity@1.collectiveBinding and collectiveAgreement.",
+      "text": "HR keeps the organisation facts other apps need once: per legal entity whether a collective agreement binds it or it applies one, and its name; establishments grouping a legal entity's locations, dated, each location in one at a time (none: the legal entity counts as one); works councils of an establishment or the legal entity, with term and members, people employed by the legal entity. Every member reads who sits on a works council and nothing else about them; only HR changes them. A member whose employment ends drops out that day. Once a legal entity has works councils, its worksCouncil is true exactly while one is in effect, no longer set by hand. In Germany HR marks a person an executive (§ 5(3) BetrVG), whom the works council does not represent; the person and their HR read it. Shared as establishment@1, works-council@1, location@1.establishment, legal-entity@1.collectiveBinding and collectiveAgreement, employment@1.executive.",
       "enforcedBy": [
         "saveEstablishment",
         "deleteEstablishment",
@@ -6398,7 +6411,8 @@
         "representationData",
         "saveLegalEntity",
         "worksCouncils.access",
-        "legalEntities.worksCouncil"
+        "legalEntities.worksCouncil",
+        "employments.executive"
       ]
     }
   ],
@@ -9601,6 +9615,16 @@
       "given": "Bea's job has a band of 50,000 to 70,000 EUR in Compensation, and bands for a location, a legal entity and everywhere",
       "when": "HR opens her pay, and again once Compensation no longer shares bands",
       "then": "the band of the location wins over the legal entity's over everywhere's, the latest started; HR gets her band and her pay of 60,000 a year; without Compensation there is no band"
+    },
+    {
+      "id": "S309",
+      "rule": "R109",
+      "covers": [
+        "updateEmployment"
+      ],
+      "given": "A person employed with an account",
+      "when": "a member and then HR mark them an executive under § 5(3) BetrVG, and the person reads their employment",
+      "then": "the member is refused; HR's mark is kept and the person reads it"
     }
   ],
   "answers": {},

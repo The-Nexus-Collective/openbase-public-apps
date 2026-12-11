@@ -213,7 +213,7 @@ For each legal entity, HR sees which duties apply on the company's day, worked o
 
 **Establishments and collective agreements** (Germany). For the information right, people count per establishment (§ 12(1) EntgTranspG), not per company. HR keeps the establishments, each legal entity's collective agreement binding and its works council once in HR Core (Settings → Establishments and works councils; `establishment@1`, `works-council@1`, `legal-entity@1`). Compensation reads them: the duties table says whether requests go through the works council (§ 14) and whether its committee may inspect the pay list (§ 13). Locations in no establishment, and people without a location, count as one more establishment; a legal entity without establishments counts as one.
 
-**Works council route** (Germany). Where a legal entity is bound by or applies a collective agreement and the person's establishment has a works council in office (both kept in HR Core), requests go to the works council (§ 14). It is required where the person's establishment has more than 200 people; elsewhere the person may choose it. HR never sees these requests. A council member passes each one on without the name, giving the comparison job and the sex of the person asking. HR answers without the person's own pay, and a council member passes the answer back.
+**Works council route** (Germany). Where a legal entity is bound by or applies a collective agreement and the person's establishment has a works council in office (both kept in HR Core), requests go to the works council (§ 14). It is required where the person's establishment has more than 200 people; elsewhere the person may choose it. HR never sees these requests. A council member passes each one on without the name, giving the comparison job and the sex of the person asking. HR answers without the person's own pay, and a council member passes the answer back. An executive (§ 5(3) BetrVG, marked on the person page in HR Core) always asks HR directly, and the works council is not told (§ 13(4)).
 
 **Employer answers** (Germany, § 14(2)). HR may let the employer answer requests itself (Settings → Who answers pay information requests, for a German legal entity bound by or applying a collective agreement). Requests then go to HR. The works council's members see each request's day, comparison job and law, and the day it was answered, never who asked.
 
@@ -242,7 +242,7 @@ Each legal entity has **two band settings**, both off by default (C12). The pay 
   - the person's pay, as a year at full time and per hour;
   - the group they are compared with: the job's confirmed pay category, else its grade, else the job, naming the job that brought them into it;
   - for each sex: the mean under the Directive, of pay a year at full time and per hour. Under the EntgTranspG (more than 200 people) it is the median of the other sex, of the average monthly gross pay of the last calendar year at full time (§ 11(3));
-  - each named component the same way, among the people of the group who receive it;
+  - each named component the same way, among the people of the group who receive it, not everyone with zero (Till, 2026-12-11);
   - under the EntgTranspG, whether the comparison job is done mainly by the other sex (§ 15(4));
   - when the named job is not comparable, HR answers for another job and the answer says why;
   - a sex with fewer people than the pack's minimum gets no figure (Germany: 6; elsewhere our default: 5);

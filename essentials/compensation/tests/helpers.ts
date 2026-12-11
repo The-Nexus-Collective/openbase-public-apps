@@ -7,7 +7,7 @@ export const people = TEST_PEOPLE
 
 export const eur = (amount: string) => ({ amount, currency: 'EUR' })
 
-type Person = { first: string; last: string; job?: number | null; entity?: number; location?: number | null; pay?: Record<string, unknown> | null; hours?: { weeklyHours: number; fullTimeHours: number } | null; exitDate?: string | null; account?: string }
+type Person = { first: string; last: string; job?: number | null; entity?: number; location?: number | null; pay?: Record<string, unknown> | null; hours?: { weeklyHours: number; fullTimeHours: number } | null; exitDate?: string | null; account?: string; executive?: boolean }
 
 /**
  * HR Core as fake holders: a job catalog of three jobs, two legal entities (German, Polish), a location of the first,
@@ -51,6 +51,7 @@ export async function hrCore(staff: Person[] = [], org: Org = {}) {
       relationship: 'employee',
       jobTitle: p.job === null || p.job === undefined ? 'Free title' : ['Software Engineer', 'Senior Software Engineer', 'Financial Analyst'][p.job],
       job: p.job === null || p.job === undefined ? null : jobs.refs[p.job],
+      ...(p.executive ? { executive: true } : {}),
     })),
   })
   const pay = await fakeHolder('compensation@1', {

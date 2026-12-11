@@ -361,6 +361,7 @@ export const employments = defineCollection({
     dottedLineManager: f.ref('employees', { onDelete: 'nullify', label: 'Dotted-line manager', description: 'A second manager who sees the person like the line manager and approves nothing by default.' }),
     jobDescription: f.text({ maxLength: 4000, label: 'Job description', description: 'What the person does, as the written statement of terms (NachwG) names it.' }),
     collectiveAgreement: f.string({ maxLength: 200, label: 'Collective agreement', description: 'The collective or works agreement that applies, if any.', access: CONTRACT_TERMS }),
+    executive: f.boolean({ label: 'Executive (§ 5(3) BetrVG)', description: 'Germany: the person is an executive (leitende/r Angestellte/r) under § 5(3) BetrVG, so the works council does not represent them; e.g. they ask the employer for pay information, not the works council (§ 13(4) EntgTranspG). HR decides; empty means no.', access: CONTRACT_TERMS }),
     state: f.enum(EMPLOYMENT_STATES, { required: true, label: 'State', description: 'hired, active, leaving or left; follows the start and exit dates.' }),
     viewers: f.people({ label: 'Visible to', description: 'The person, and while the employment runs their managers; kept by HR Core.' }),
     account: f.person({ label: 'Account of the person', description: 'The Openbase account of the person employed; kept by HR Core.' }),
@@ -1330,6 +1331,7 @@ export default defineApp({
           workMode: 'workMode',
           jobDescription: 'jobDescription',
           collectiveAgreement: 'collectiveAgreement',
+          executive: 'executive',
         },
         actions: { names: 'employmentNames', hire: 'hire', ageBands: 'ageBands', missingPersonalDetails: 'missingPersonalDetails', reachesAge: 'reachesAge', workPermit: 'workPermitOn', severeDisability: 'severeDisabilityOn', fixedTerms: 'fixedTermsFor', jobFacts: 'jobFactsFor', polishRetention: 'polishRetentionFor', extraLeave: 'extraLeaveFor' },
         // An app acting as itself (Time's and Leave's schedules) reads age bands once HR lets it read people.

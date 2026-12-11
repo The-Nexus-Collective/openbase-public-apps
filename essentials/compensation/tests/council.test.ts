@@ -65,6 +65,18 @@ describe('works council (EntgTranspG §§ 13, 14)', () => {
     expect((await as('employee').action<List>('requestList', {})).council[0]).toMatchObject({ state: 'answered', answerText: draft.answerText })
   })
 
+  it('[S84] an executive (§ 5(3) BetrVG) asks the employer: no works council route, the request goes to HR and the works council is not told (§ 13(4))', async () => {
+    const core = await hrCore([{ first: 'Erik', last: 'Rat', job: 0, account: people.employee.id, pay: monthly('9000'), executive: true }], { collectiveBinding: 'bound', worksCouncil: true })
+    await inOffice(core.entities[0]!)
+    expect((await as('employee').action<List>('requestList', {})).councilRoutes).toBe(false)
+    expect(await status(as('employee').action('askPayInfo', { viaCouncil: true }))).toBe(400)
+    const asked = await as('employee').action<Req & { routed?: boolean; councilInformed?: string[] | null }>('askPayInfo', {})
+    expect(asked).toMatchObject({ state: 'open', channel: 'self', kind: 'entgtranspg' })
+    expect(asked.routed).toBeUndefined()
+    expect(asked.councilInformed ?? null).toBeNull()
+    expect((await hr.action<List>('requestList', {})).requests.some((r) => r.id === asked.id)).toBe(true)
+  })
+
   it('[S56] where the German right applies the works council route is required, elsewhere chosen; HR never reads the works council’s requests; only its members pass them on; without the route the person asks HR directly', async () => {
     expect(asksCouncil(true, true, false)).toBe(true)
     expect(asksCouncil(true, false, false)).toBe(false)

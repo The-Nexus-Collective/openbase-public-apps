@@ -44,7 +44,7 @@ export const askPayInfo = defineAction(
       channel: f.enum(['self', 'representative', 'equalityBody', 'worksCouncil'] as const, { label: 'Through' }),
       lockLiftedBecause: f.text({ maxLength: 1000, label: 'Why within two years', description: 'HR only: conditions changed substantially (§ 10(2) EntgTranspG).' }),
       followUpOf: f.string({ maxLength: 100, label: 'Clarifies', description: 'The id of an answered request of the same person this one asks to clarify (Art. 7(2) Directive): no two-year lock, straight to HR.' }),
-      viaCouncil: f.boolean({ label: 'Through the works council', description: 'Ask the works council, which passes the request on without the name (Art. 7(1) Directive); required anyway where § 14 EntgTranspG applies.' }),
+      viaCouncil: f.boolean({ label: 'Through the works council', description: 'Ask the works council, which passes the request on without the name (Art. 7(1) Directive); required anyway where § 14 EntgTranspG applies; never for an executive in Germany, who asks the employer (§ 13(4)).' }),
     },
   },
   async (input, ctx) => {
@@ -84,7 +84,10 @@ export const askPayInfo = defineAction(
     }
     // § 14(1) EntgTranspG: bound by or applying a collective agreement with a works council, the person asks the works council.
     const self = (input.channel ?? 'self') === 'self' && !input.employee && !first
-    const found = self ? await councilFor(ctx, places, employment, day) : []
+    // § 13(4): an executive (§ 5(3) BetrVG), whom the works council does not represent, asks the employer, and the works council is not told.
+    const executive = country === 'DE' && employment.executive === true
+    if (executive && input.viaCouncil) throw invalid('As an executive you ask the employer, not the works council (§ 13(4) EntgTranspG)', ['viaCouncil'])
+    const found = self && !executive ? await councilFor(ctx, places, employment, day) : []
     // § 14(2): where the employer took answering over, the request goes to HR and the works council is only told.
     const [answering] = found.length && legalEntity ? await ctx.db.collection('answering').list({ where: { legalEntity }, limit: 1 }) : []
     const employerAnswers = answering?.employerAnswers === true
@@ -119,6 +122,13 @@ export const askPayInfo = defineAction(
   },
 )
 
+async function isExecutive(ctx: Ctx, places: Awaited<ReturnType<typeof placesOf>>, day: string): Promise<boolean> {
+  const [me] = await everyOf(ctx, 'employee@1', { account: ctx.user.id })
+  if (!me) return false
+  const running = (await everyOf(ctx, 'employment@1', { employee: me.ref })).filter((e) => runsOn(e, day))
+  return running.some((e) => e.executive === true && places.entities.find((p) => p.ref === text(e.legalEntity))?.country === 'DE')
+}
+
 export const requestList = defineAction(
   app,
   {
@@ -143,7 +153,9 @@ export const requestList = defineAction(
     // An employer that took answering over (§ 14(2)) has no route through the works council.
     const taken = new Set((await listAll(ctx, 'answering')).filter((a) => a.employerAnswers).map((a) => a.legalEntity))
     const bound = new Set(places.entities.filter((e) => e.collectiveBinding !== 'none' && !taken.has(e.ref)).map((e) => e.ref))
-    const councilRoutes = bound.size > 0 && (await everyOf(ctx, 'works-council@1')).some((c) => bound.has(text(c.legalEntity) ?? '') && inEffect([c], day) && Array.isArray(c.members) && c.members.length > 0)
+    const routes = bound.size > 0 && (await everyOf(ctx, 'works-council@1')).some((c) => bound.has(text(c.legalEntity) ?? '') && inEffect([c], day) && Array.isArray(c.members) && c.members.length > 0)
+    // An executive in Germany asks the employer (§ 13(4)); read only where a route exists.
+    const councilRoutes = routes && !(await isExecutive(ctx, places, day))
     // What the works council is told where the employer answers (§ 14(2)): its members read these, without names.
     const councilNotices = (await listAll(ctx, 'councilNotices')).filter((n) => (n.council ?? []).includes(ctx.user.id)).sort((a, b) => b.receivedOn.localeCompare(a.receivedOn))
     return { hr, today: day, requests: rows, council, councilNotices, councilRoutes, jobs: (await jobsOf(ctx)).map((j) => ({ ref: j.ref, name: j.name })), componentKinds: REQUEST_COMPONENTS, notices, entities: hr ? places.entities.map((e) => ({ ref: e.ref, name: e.name, country: e.country })) : [] }
