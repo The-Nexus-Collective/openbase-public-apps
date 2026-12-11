@@ -782,7 +782,7 @@
   "delayReason": "Warum die Antwort später kommt",
   "sendDelay": "Person informieren",
   "substituteJob": "Stattdessen vergleichen mit (optional)",
-  "substituteNone": "Der genannten Tätigkeit",
+  "substituteNone": "Genannte Tätigkeit beibehalten",
   "substituteReason": "Warum die genannte Tätigkeit nicht vergleichbar ist",
   "notifyGapQuestion": "Eine Frage zum Bericht über das Entgeltgefälle",
   "notifyGapAnswer": "HR hat deine Frage zum Bericht über das Entgeltgefälle beantwortet",

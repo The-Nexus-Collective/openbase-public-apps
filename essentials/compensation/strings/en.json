@@ -782,7 +782,7 @@
   "delayReason": "Why the answer is late",
   "sendDelay": "Tell the person",
   "substituteJob": "Compare instead with (optional)",
-  "substituteNone": "The job named",
+  "substituteNone": "Keep the named job",
   "substituteReason": "Why the named job is not comparable",
   "notifyGapQuestion": "A question about a pay gap report",
   "notifyGapAnswer": "HR answered your question about the pay gap report",
