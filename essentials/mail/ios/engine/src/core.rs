@@ -106,7 +106,7 @@ pub enum Done {
     Gathered { generation: u64, source: usize, result: Result<Vec<Summary>, ApiError> },
     Message { reference: MessageRef, result: Box<Result<Message, ApiError>> },
     Acted { tenant: String, result: Result<Value, ApiError>, said: Option<&'static str> },
-    Sent { key: String, tenant: String, result: Result<(), ApiError> },
+    Sent { key: String, tenant: String, result: Result<(), ApiError>, kept: Option<Result<Saved, ApiError>> },
     File(Result<String, ApiError>),
     Original { reference: MessageRef, result: Result<(Option<String>, Original), ApiError> },
     Suggested(String, Vec<SuggestionView>),
@@ -931,7 +931,7 @@ impl Core {
                     self.renew(Some(&tenant));
                 }
             },
-            Done::Sent { key, tenant, result } => self.sent(&key, &tenant, result),
+            Done::Sent { key, tenant, result, kept } => self.sent(&key, &tenant, result, kept),
             Done::File(Ok(path)) => {
                 if let Some(l) = &self.listener {
                     l.open_file(path);
@@ -1518,7 +1518,13 @@ impl Core {
         let Some((tenant, body)) = self.store.queued_one(key) else { return };
         self.store.dequeue(key);
         self.shared.unsent.store(self.store.queued().len() as u32, Ordering::Relaxed);
-        let Ok(body) = serde_json::from_str::<Value>(&body) else { return };
+        self.reopen(&tenant, &body, None);
+    }
+
+    /// Opens a mail of the outbox in the composer again; `draft` is where it is kept meanwhile.
+    fn reopen(&mut self, tenant: &str, body: &str, draft: Option<MessageRef>) {
+        let tenant = tenant.to_string();
+        let Ok(body) = serde_json::from_str::<Value>(body) else { return };
         let input = body.get("input").cloned().unwrap_or(Value::Null);
         let files: Vec<NewFile> = body.get("files").cloned().and_then(|f| serde_json::from_value(f).ok()).unwrap_or_default();
         let text = |k: &str| input.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
@@ -1556,7 +1562,7 @@ impl Core {
             reply,
             attachments: files,
             forward_attachments: input.get("forwardAttachments").and_then(Value::as_bool).unwrap_or(false),
-            draft: reference("draftMailbox", "draftUid"),
+            draft: draft.or_else(|| reference("draftMailbox", "draftUid")),
         });
         self.dirty |= COMPOSE;
     }
@@ -1798,8 +1804,8 @@ impl Core {
         let Some(backend) = self.space(&tenant).map(|s| Arc::clone(&s.backend)) else { return };
         self.sending.push(key.clone());
         self.job("send", move || {
+            let mut input = body.get("input").cloned().unwrap_or(Value::Null);
             let result = (|| {
-                let mut input = body.get("input").cloned().unwrap_or(Value::Null);
                 let files: Vec<NewFile> = body.get("files").cloned().and_then(|f| serde_json::from_value(f).ok()).unwrap_or_default();
                 let mut refs = Vec::new();
                 for f in files {
@@ -1811,11 +1817,25 @@ impl Core {
                 }
                 backend.action("send", &input, Some(&key)).map(|_| ())
             })();
-            Done::Sent { key, tenant, result }
+            // A refused mail is never lost: it is kept as a draft on the server, as the person last wrote it.
+            let kept = match &result {
+                Ok(()) | Err(ApiError::Network(_) | ApiError::Unauthorized) => None,
+                Err(_) => {
+                    if let Some(fields) = input.as_object_mut() {
+                        fields.remove("key");
+                    }
+                    Some(
+                        backend
+                            .action("saveDraft", &input, None)
+                            .and_then(|v| serde_json::from_value::<Saved>(v).map_err(|e| ApiError::Invalid(e.to_string()))),
+                    )
+                }
+            };
+            Done::Sent { key, tenant, result, kept }
         });
     }
 
-    fn sent(&mut self, key: &str, tenant: &str, result: Result<(), ApiError>) {
+    fn sent(&mut self, key: &str, tenant: &str, result: Result<(), ApiError>, kept: Option<Result<Saved, ApiError>>) {
         self.sending.retain(|k| k != key);
         match result {
             Err(ApiError::Network(_)) => {
@@ -1827,11 +1847,23 @@ impl Core {
                 self.check_signed_in();
                 return;
             }
-            Ok(()) => self.say(lang::t().sent),
-            Err(e) => self.say(lang::fill(lang::t().not_sent, &lang::error(&e))),
+            Ok(()) => {
+                self.say(lang::t().sent);
+                let _ = std::fs::remove_dir_all(self.data_dir.join("outbox").join(key));
+            }
+            Err(e) => {
+                let draft = match kept {
+                    Some(Ok(saved)) => Some(MessageRef { workspace: tenant.to_string(), mailbox: saved.mailbox, uid: saved.uid }),
+                    _ => None,
+                };
+                let text = if draft.is_some() { lang::t().not_sent_kept } else { lang::t().not_sent };
+                if let Some((_, body)) = self.store.queued_one(key) {
+                    self.reopen(tenant, &body, draft);
+                }
+                self.say(lang::fill(text, &lang::error(&e)));
+            }
         }
         self.store.dequeue(key);
-        let _ = std::fs::remove_dir_all(self.data_dir.join("outbox").join(key));
         self.shared.unsent.store(self.store.queued().len() as u32, Ordering::Relaxed);
         self.overview(tenant);
         self.renew(Some(tenant));

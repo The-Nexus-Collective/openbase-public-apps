@@ -172,6 +172,31 @@ fn a_sent_mail_can_be_taken_back_into_the_composer() {
 }
 
 #[test]
+fn a_refused_mail_is_kept_in_the_drafts_and_opens_in_the_composer_again() {
+    let engine = demo();
+    until("the inboxes", || engine.list().items.len() == 8);
+    let draft = engine.compose(ComposeMode::New).unwrap();
+    let mut mail = outgoing(&draft, "Please keep this.");
+    mail.to = vec!["nobody@refused.example".into()];
+    engine.send_mail("c6".into(), mail);
+    engine.flush();
+    until("refused", || engine.take_notice().as_deref() == Some("Not sent, saved in Drafts: The recipient refuses mail."));
+    let mut reopened = None;
+    until("back in the composer", || {
+        reopened = engine.take_compose();
+        reopened.is_some()
+    });
+    let reopened = reopened.unwrap();
+    assert_eq!(reopened.body, "Please keep this.");
+    assert_eq!(reopened.to, ["nobody@refused.example"]);
+    assert_eq!(engine.unsent(), 0);
+    show_drafts(&engine);
+    until("in the drafts", || engine.list().items.iter().any(|r| r.draft && r.preview == "Please keep this.") && !engine.list().loading);
+    let kept = engine.list().items.into_iter().find(|r| r.preview == "Please keep this.").unwrap();
+    assert_eq!(reopened.draft.as_ref(), Some(&kept.reference), "writing on continues this draft");
+}
+
+#[test]
 fn a_draft_is_continued_saved_again_and_removed_once_sent() {
     let engine = demo();
     until("the inboxes", || engine.list().items.len() == 8);

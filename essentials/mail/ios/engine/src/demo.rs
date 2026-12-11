@@ -525,6 +525,9 @@ impl Backend for Demo {
             "flag" => Ok(state.flag(input)),
             "move" => Ok(state.move_to(input)),
             "remove" => Ok(state.remove(input)),
+            "send" if strings(input, "to").iter().any(|a| a.ends_with("@refused.example")) => {
+                Err(ApiError::Status(422, "The recipient refuses mail.".into()))
+            }
             "send" => Ok(state.send(input)),
             "openAttachment" => {
                 Ok(json!({ "file": { "id": "demo-file", "name": "document.pdf", "size": 3, "contentType": "application/pdf" }, "record": "r" }))
