@@ -181,6 +181,22 @@ describe('review cycles', () => {
     expect(((await sheet(c.id, as('manager'))).cycle as unknown as { hiddenColumns: string[] }).hiddenColumns).toEqual(['fte', 'compa'])
   })
 
+  it('[S78] a bonus round proposes one-time payments only and spends its budget on them', async () => {
+    await company()
+    const c = await hr.action<{ id: string }>('saveCycle', { kind: 'bonus', name: `Bonus ${crypto.randomUUID().slice(0, 8)}`, currency: 'EUR', rates: {}, budgetPercent: 5, budgetBasis: 'fullTime', effectiveDate: '2027-04-01' })
+    await hr.action('launchCycle', { cycle: c.id })
+    const mine = await sheet(c.id, as('manager'))
+    const erik = rowOf(mine, 'Erik Example')
+    expect(await status(as('manager').action('propose', { participant: erik.id, newBase: eur('5150') }))).toBe(400)
+    expect(await status(as('manager').action('propose', { participant: erik.id, newTargetBonus: eur('7000') }))).toBe(400)
+    const paid = await as('manager').action<Row & { decided: boolean; impact: { amount: string } | null }>('propose', { participant: erik.id, oneTime: eur('1500') })
+    expect(paid).toMatchObject({ decided: true, impact: { amount: '1500.00' } })
+    expect((await sheet(c.id, as('manager'))).budget.spent).toBe('1500.00')
+    expect(((await sheet(c.id)).cycle as unknown as { kind: string }).kind).toBe('bonus')
+    // Once launched the kind stays.
+    expect(await status(hr.action('saveCycle', { cycle: c.id, kind: 'review', name: (await hr.collection('cycles').get(c.id))!.name, currency: 'EUR', rates: {}, budgetPercent: 5, budgetBasis: 'fullTime', effectiveDate: '2027-04-01' }))).toBe(409)
+  })
+
   it('[S73] the worksheet shows where a proposal puts the person in their band', async () => {
     const core = await company()
     await hr.action('saveBand', { job: core.jobs[0], legalEntity: core.entities[0], min: eur('50000'), max: eur('70000'), validFrom: '2024-01-01' })
@@ -418,6 +434,21 @@ describe('reward letters', () => {
     expect(de).toContain('6 %')
     expect(de).toContain('Senior Software Engineer')
     expect(letterHtml({ ...row, name: '<b>x</b>' }, 'R', 'A', 'en', '2027-03-15')).toContain('&lt;b&gt;x&lt;/b&gt;')
+  })
+
+  it('[S77] a letter and a template also give the rating, the currency and on-target earnings before and after with the fixed and variable share', async () => {
+    const { letterValues } = await import('../shared/letter-values')
+    const row = { name: 'Erik Example', base: eur('5000'), interval: 'month', paymentsPerYear: 12, newBase: eur('5500'), newJobName: null, newTargetBonus: eur('8000'), targetBonus: eur('6000'), targetRecurrence: 'yearly', oneTime: null, effectiveDate: '2027-04-01', rating: 'Übertrifft' }
+    const de = letterHtml(row, 'Gehaltsrunde 2027', 'Acme GmbH', 'de', '2027-03-15')
+    expect(de).toContain('Ihre Leistungsbewertung in dieser Runde: Übertrifft.')
+    // 5,500 × 12 + 8,000 = 74,000: 89.2 % fixed, 10.8 % variable.
+    expect(de).toContain('74.000,00')
+    expect(de).toContain('89,2 %')
+    expect(de).toContain('10,8 %')
+    const values = letterValues({ person: 'Erik', employer: 'Acme', cycle: 'R', made: '2027-03-15', ...row }, 'en', (i) => `a ${i}`)
+    expect(values).toMatchObject({ rating: 'Übertrifft', 'pay.currency': 'EUR', 'ote.before': '€66,000.00', 'ote.after': '€74,000.00', 'split.base': '89.2\u00a0%', 'split.bonus': '10.8\u00a0%' })
+    // Without a target bonus there are no on-target earnings to tell.
+    expect(letterHtml({ ...row, targetBonus: null, newTargetBonus: null }, 'R', 'A', 'en', '2027-03-15')).not.toContain('on-target')
   })
 })
 

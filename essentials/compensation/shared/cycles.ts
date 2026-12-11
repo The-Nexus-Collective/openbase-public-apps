@@ -10,6 +10,9 @@ export type CycleState = (typeof CYCLE_STATES)[number]
 
 /** Full time compares everyone as a year at full time (C17); effective counts what people are actually paid. */
 export const BUDGET_BASES = ['fullTime', 'effective'] as const
+/** review: raises, promotions, target bonuses and one-time payments; bonus: one-time payments only, a bonus round. */
+export const CYCLE_KINDS = ['review', 'bonus'] as const
+export type CycleKind = (typeof CYCLE_KINDS)[number]
 export type BudgetBasis = (typeof BUDGET_BASES)[number]
 
 export const ROW_STATES = ['proposing', 'submitted', 'approved', 'ineligible'] as const

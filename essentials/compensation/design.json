@@ -344,6 +344,15 @@
           "label": "Rates",
           "description": "{ \"PLN\": \"0.23\" }: one unit of that currency in the cycle’s currency, as HR typed it."
         },
+        "kind": {
+          "type": "enum",
+          "values": [
+            "review",
+            "bonus"
+          ],
+          "label": "Kind",
+          "description": "review (empty): raises, promotions, target bonuses and one-time payments; bonus: a bonus round of one-time payments only, written to HR Core as bonus components."
+        },
         "budgetPercent": {
           "type": "number",
           "min": 0,
@@ -2537,11 +2546,12 @@
     },
     {
       "id": "R9",
-      "text": "HR prepares a review cycle as a draft: a unique name, its legal entities (none: all), a currency with the rates HR types for other currencies (C9), a budget in percent of base pay counted at full time or as paid, an effective date, whether it needs a sign-off, its cycle managers and its viewers, who read every row and change nothing. Once launched only the rates, the effective date and the viewers change; a draft is deleted, anything later archived. The budget may be a total amount instead of a percent, shared out to each worksheet by base pay; and who takes part may be narrowed by employment type, team, location, start day and no raise since a day.",
+      "text": "HR prepares a review cycle as a draft: a unique name, its legal entities (none: all), a currency with the rates HR types for other currencies (C9), a budget in percent of base pay counted at full time or as paid, an effective date, whether it needs a sign-off, its cycle managers and its viewers, who read every row and change nothing. Once launched only the rates, the effective date and the viewers change; a draft is deleted, anything later archived. The budget may be a total amount instead of a percent, shared out to each worksheet by base pay; and who takes part may be narrowed by employment type, team, location, start day and no raise since a day. A cycle may be a bonus round: one-time payments only, its budget spent on them, written to HR Core as bonus components for payroll.",
       "enforcedBy": [
-        "saveCycle",
+        "cycles.kind",
+        "cycles.state",
         "deleteCycle",
-        "cycles.state"
+        "saveCycle"
       ]
     },
     {
@@ -2617,7 +2627,7 @@
     },
     {
       "id": "R17",
-      "text": "Once a cycle is completed HR makes a reward letter for everyone whose change it approved: what changes from which day (base pay with the raise in percent, a new job, a target bonus, a one-time payment) and that all else stays, in the person's own language, else their legal entity's, else English, with amounts and days in it, dated with the day it is made; nothing else about them. HR files the letters into HR Core's personnel file as correspondence, telling the person; a letter made again is filed again.",
+      "text": "Once a cycle is completed HR makes a reward letter for everyone whose change it approved: what changes from which day (base pay with the raise in percent, a new job, a target bonus, a one-time payment) and that all else stays, in the person's own language, else their legal entity's, else English, with amounts and days in it, dated with the day it is made; nothing else about them. HR files the letters into HR Core's personnel file as correspondence, telling the person; a letter made again is filed again. It also gives the rating and, where a target bonus is agreed, on-target earnings a year with the fixed and variable share; templates get these as values too.",
       "enforcedBy": [
         "makeLetters",
         "fileLetters",
@@ -3715,6 +3725,31 @@
       "given": "Erik at 60,000 EUR with a target bonus of 6,000 in a band of 50,000 to 70,000",
       "when": "his manager proposes 5,150 a month, then no change, then a one-time payment; a manager and HR choose columns",
       "then": "the row shows FTE 100 %, compa-ratio 100 %, on-target earnings 66,000 (base 90.9 %), an impact of 1,800 and new on-target earnings of 67,800; no change clears the proposal and any proposal ends it; the manager may not choose columns, HR does"
+    },
+    {
+      "id": "S77",
+      "rule": "R17",
+      "covers": [
+        "makeLetters",
+        "previewLetter"
+      ],
+      "expect": "allowed",
+      "given": "Erik rated Übertrifft, 5,000 a month rising to 5,500, his target bonus rising from 6,000 to 8,000",
+      "when": "his letter and a template's values are made",
+      "then": "the letter names the rating and on-target earnings of 74,000 with 89.2 % fixed and 10.8 % variable; the template values give the rating, the currency and on-target earnings before and after; without a target bonus no on-target earnings are told"
+    },
+    {
+      "id": "S78",
+      "rule": "R9",
+      "covers": [
+        "saveCycle",
+        "propose",
+        "worksheet"
+      ],
+      "expect": "refused",
+      "given": "A bonus round with a budget of 5 % of base pay",
+      "when": "the manager proposes for Erik",
+      "then": "a new base pay or target bonus is refused; a one-time payment of 1,500 decides the row and spends 1,500 of the budget; the kind stays once launched"
     }
   ],
   "answers": {},

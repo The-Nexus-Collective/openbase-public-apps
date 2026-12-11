@@ -895,5 +895,18 @@
   "worksheetFilter_decided": "Entschieden",
   "worksheetFilter_below": "Unter dem Band",
   "worksheetFilter_above": "Über dem Band",
-  "worksheetFilter_promotion": "Mit Beförderung"
+  "worksheetFilter_promotion": "Mit Beförderung",
+  "letterRating": "Ihre Leistungsbewertung in dieser Runde: {rating}.",
+  "letterOte": "Ihr Zielgehalt im Jahr: {amount}, davon {base} fix und {bonus} variabel.",
+  "placeholder_rating": "Die für die Runde importierte Leistungsbewertung",
+  "placeholder_pay_currency": "Die Währung der Vergütung, z. B. EUR",
+  "placeholder_ote_before": "Zielgehalt im Jahr vor der Änderung: Grundvergütung und Zielbonus",
+  "placeholder_ote_after": "Zielgehalt im Jahr nach der Änderung",
+  "placeholder_split_base": "Der fixe Anteil am Zielgehalt in Prozent",
+  "placeholder_split_bonus": "Der variable Anteil am Zielgehalt in Prozent",
+  "cycleKind": "Art",
+  "cycleKind_review": "Gehaltsrunde",
+  "cycleKind_bonus": "Bonusrunde",
+  "cycleKindHint_review": "Erhöhungen, Beförderungen, Zielboni und Einmalzahlungen",
+  "cycleKindHint_bonus": "Nur Einmalzahlungen innerhalb eines Budgets; als Bonus in HR Core geschrieben, für die Lohnabrechnung"
 }

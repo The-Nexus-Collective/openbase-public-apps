@@ -168,7 +168,7 @@ export function CyclePage({ params }: { params: Record<string, string> }) {
         </Section>
       </Stack>
       <CycleDialog open={editing} cycle={c} onClose={() => setEditing(false)} />
-      <ProposalDialog row={row} effective={c.effectiveDate} onClose={() => setRow(null)} />
+      <ProposalDialog row={row} effective={c.effectiveDate} bonus={c.kind === 'bonus'} onClose={() => setRow(null)} />
       <GuidelineDialog guide={guide} cycle={c.id} onClose={() => setGuide(null)} />
       <LetterPreviewDialog open={previewing} cycle={c.id} onClose={() => setPreviewing(false)} />
       <RatingsDialog open={importing} cycle={c.id} onClose={() => setImporting(false)} />
@@ -242,7 +242,7 @@ function GuidelineDialog({ guide, cycle, onClose }: { guide: Guide | 'new' | nul
 }
 
 /** The proposal for one person: a new base pay or a raise in percent, a promotion, a target bonus, a one-time payment. */
-function ProposalDialog({ row, effective, onClose }: { row: Row | null; effective: string | null; onClose: () => void }) {
+function ProposalDialog({ row, effective, bonus, onClose }: { row: Row | null; effective: string | null; bonus: boolean; onClose: () => void }) {
   const { t, money, percent, locale } = useT()
   const save = useAction(app, 'propose')
   const jobs = useReadAction<BandData>(app, 'bandData', row?.editable ? {} : null, { collections: [] })
@@ -277,7 +277,7 @@ function ProposalDialog({ row, effective, onClose }: { row: Row | null; effectiv
   const m = (v: string) => (v.trim() ? { amount: num(v), currency } : null)
   async function submit() {
     if (!row) return
-    const ok = await attempt(t, () => save.run({ participant: row.id, newBase: m(form.newBase), newJob: form.newJob === ANY ? null : form.newJob, newTargetBonus: m(form.target), oneTime: m(form.oneTime), effectiveDate: form.effectiveDate || null, note: form.note.trim() || null }))
+    const ok = await attempt(t, () => save.run(bonus ? { participant: row.id, oneTime: m(form.oneTime), effectiveDate: form.effectiveDate || null, note: form.note.trim() || null } : { participant: row.id, newBase: m(form.newBase), newJob: form.newJob === ANY ? null : form.newJob, newTargetBonus: m(form.target), oneTime: m(form.oneTime), effectiveDate: form.effectiveDate || null, note: form.note.trim() || null }))
     if (ok) onClose()
   }
   const ro = !row.editable
@@ -299,10 +299,14 @@ function ProposalDialog({ row, effective, onClose }: { row: Row | null; effectiv
       <Form onSubmit={() => void submit()}>
         <Stack gap="md">
           <Text tone="muted">{t('suggestionIs', { percent: percent(row.suggestion) })}</Text>
-          <TextField label={t('raise')} suffix="%" value={form.raise} disabled={ro} onChange={fromPercent} />
-          <TextField label={withCode(t('newBase'))} description={t(`per_${row.interval ?? 'month'}` as Key)} prefix={symbol ?? undefined} value={form.newBase} disabled={ro} onChange={fromAmount} />
-          <Select label={t('promotionTo')} value={form.newJob} disabled={ro} options={[{ value: ANY, label: t('noPromotion') }, ...(jobs.data?.jobs ?? []).filter((j) => j.ref !== row.job).map((j) => ({ value: j.ref, label: j.name }))]} onChange={(v) => setForm((f) => ({ ...f, newJob: v }))} />
-          <TextField label={withCode(t('newTargetBonus'))} description={row.targetBonus ? t('targetBonusNow', { amount: money(row.targetBonus) }) : t('targetBonusNone')} prefix={symbol ?? undefined} value={form.target} disabled={ro} onChange={(v) => setForm((f) => ({ ...f, target: v }))} />
+          {bonus ? null : (
+            <>
+              <TextField label={t('raise')} suffix="%" value={form.raise} disabled={ro} onChange={fromPercent} />
+              <TextField label={withCode(t('newBase'))} description={t(`per_${row.interval ?? 'month'}` as Key)} prefix={symbol ?? undefined} value={form.newBase} disabled={ro} onChange={fromAmount} />
+              <Select label={t('promotionTo')} value={form.newJob} disabled={ro} options={[{ value: ANY, label: t('noPromotion') }, ...(jobs.data?.jobs ?? []).filter((j) => j.ref !== row.job).map((j) => ({ value: j.ref, label: j.name }))]} onChange={(v) => setForm((f) => ({ ...f, newJob: v }))} />
+              <TextField label={withCode(t('newTargetBonus'))} description={row.targetBonus ? t('targetBonusNow', { amount: money(row.targetBonus) }) : t('targetBonusNone')} prefix={symbol ?? undefined} value={form.target} disabled={ro} onChange={(v) => setForm((f) => ({ ...f, target: v }))} />
+            </>
+          )}
           <TextField label={withCode(t('oneTime'))} prefix={symbol ?? undefined} value={form.oneTime} disabled={ro} onChange={(v) => setForm((f) => ({ ...f, oneTime: v }))} />
           <TextField label={t('effectiveFrom')} type="date" value={form.effectiveDate} disabled={ro} onChange={(v) => setForm((f) => ({ ...f, effectiveDate: v }))} />
           <TextField label={t('note')} multiline value={form.note} disabled={ro} onChange={(v) => setForm((f) => ({ ...f, note: v }))} />
@@ -405,7 +409,7 @@ function HoldersSection({ holders }: { holders: NonNullable<Sheet['holders']> })
   )
 }
 
-type ColumnKey = 'job' | 'rating' | 'current' | 'fte' | 'band' | 'position' | 'compa' | 'lastChange' | 'suggestion' | 'raise' | 'newBase' | 'extra' | 'newPosition' | 'impact' | 'ote' | 'newOte' | 'split' | 'effective' | 'holder' | 'state' | 'letter'
+type ColumnKey = 'oneTime' | 'job' | 'rating' | 'current' | 'fte' | 'band' | 'position' | 'compa' | 'lastChange' | 'suggestion' | 'raise' | 'newBase' | 'extra' | 'newPosition' | 'impact' | 'ote' | 'newOte' | 'split' | 'effective' | 'holder' | 'state' | 'letter'
 /** Columns a new cycle leaves out until someone shows them. */
 const HIDDEN_BY_DEFAULT: ColumnKey[] = ['fte', 'band', 'compa', 'lastChange', 'impact', 'ote', 'newOte', 'split', 'effective']
 const FILTERS = ['all', 'undecided', 'decided', 'below', 'above', 'promotion'] as const
@@ -422,6 +426,7 @@ function Worksheet({ sheet: s, onOpen }: { sheet: Sheet; onOpen: (row: Row) => v
   const [per, setPer] = useState<'year' | 'month'>('year')
   const [sort, setSort] = useState<{ key: string; direction: 'asc' | 'desc' }>({ key: 'name', direction: 'asc' })
   const [mineHidden, setMineHidden] = useState<string[] | null>(null)
+  const bonus = s.cycle.kind === 'bonus'
   const cycleHidden = s.cycle.hiddenColumns ?? HIDDEN_BY_DEFAULT
   const hidden = new Set(s.manages ? cycleHidden : (mineHidden ?? cycleHidden))
   const scale = (m: Money | null) => (m && per === 'month' ? { amount: fromCents(Math.round(cents(m.amount) / 12)), currency: m.currency } : m)
@@ -437,14 +442,15 @@ function Worksheet({ sheet: s, onOpen }: { sheet: Sheet; onOpen: (row: Row) => v
     { key: 'compa', label: t('compaRatio'), type: 'number', width: 'sm', sortable: true },
     { key: 'lastChange', label: t('lastChange'), width: 'sm', sortable: true },
     { key: 'suggestion', label: t('suggestion'), type: 'number', sortable: true },
-    { key: 'raise', label: t('raise'), type: 'number', sortable: true },
-    { key: 'newBase', label: t(per === 'year' ? 'newFullTime' : 'newFullTimeMonth'), type: 'number', sortable: true },
+    { key: 'raise', label: t('raise'), type: 'number', sortable: true, show: !bonus },
+    { key: 'newBase', label: t(per === 'year' ? 'newFullTime' : 'newFullTimeMonth'), type: 'number', sortable: true, show: !bonus },
     // What else is proposed goes in a second line under the new pay, so a manager's screen keeps every column.
-    { key: 'extra', label: t('alsoProposed'), type: 'subtitle' },
-    { key: 'newPosition', label: t('newPosition'), type: 'number', width: 'sm', sortable: true },
+    { key: 'extra', label: t('alsoProposed'), type: 'subtitle', show: !bonus },
+    { key: 'newPosition', label: t('newPosition'), type: 'number', width: 'sm', sortable: true, show: !bonus },
+    { key: 'oneTime', label: t('oneTime'), type: 'number', sortable: true, show: bonus },
     { key: 'impact', label: t('budgetImpact'), type: 'number', sortable: true },
     { key: 'ote', label: t('ote'), type: 'number', sortable: true },
-    { key: 'newOte', label: t('newOte'), type: 'number', sortable: true },
+    { key: 'newOte', label: t('newOte'), type: 'number', sortable: true, show: !bonus },
     { key: 'split', label: t('baseBonusSplit'), type: 'number', width: 'sm' },
     { key: 'effective', label: t('effectiveFrom'), width: 'sm' },
     { key: 'holder', label: t('heldBy'), type: 'person' },
@@ -458,6 +464,7 @@ function Worksheet({ sheet: s, onOpen }: { sheet: Sheet; onOpen: (row: Row) => v
     if (key === 'current') return r.fullTime ? cents(r.fullTime.amount) : -1
     if (key === 'newBase') return newFull(r) ? cents(newFull(r)!.amount) : -1
     if (key === 'impact') return r.impact ? cents(r.impact.amount) : -1
+    if (key === 'oneTime') return r.oneTime ? cents(r.oneTime.amount) : -1
     if (key === 'ote') return r.ote ? cents(r.ote.amount) : -1
     if (key === 'newOte') return r.newOte ? cents(r.newOte.amount) : -1
     if (key === 'lastChange') return r.lastChange ?? ''
@@ -512,6 +519,7 @@ function Worksheet({ sheet: s, onOpen }: { sheet: Sheet; onOpen: (row: Row) => v
           extra: [r.newJob ? t('promotion') : null, r.newTargetBonus ? t('targetBonusShort', { amount: money(r.newTargetBonus) }) : null, r.oneTime ? t('oneTimeShort', { amount: money(r.oneTime) }) : null].filter(Boolean).join(' · '),
           newPosition: percent(r.newPosition),
           impact: amount(r.impact),
+          oneTime: r.noChange ? t('noChange') : r.oneTime ? money(r.oneTime) : '',
           ote: amount(r.ote),
           newOte: amount(r.newOte),
           split: r.baseShare === null ? '' : `${percent(r.baseShare)} / ${percent(Math.round((100 - r.baseShare) * 10) / 10)}`,

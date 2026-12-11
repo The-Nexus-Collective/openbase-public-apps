@@ -2,6 +2,7 @@ import { defineAction, defineTrigger } from '@openbase/app-sdk/server'
 import { f, type Money } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { percentOf } from '../shared/cycles'
+import { onTarget } from '../shared/letter-values'
 import { strings } from '../shared/strings'
 import { companyDay, formats, placesOf, quietly, text } from './hr'
 import { conflict, listAll, notFound, requireHr, type Ctx, type Rec } from './model'
@@ -37,7 +38,7 @@ export async function personLanguage(ctx: Ctx, employee: string | null, legalEnt
 }
 
 /** A reward letter as a page: what changes from which day, in the reader's language and number format; nothing else about the person. */
-export type LetterRow = { name?: string | null; base?: Money | null; interval?: string | null; newBase?: Money | null; newJobName?: string | null; newTargetBonus?: Money | null; oneTime?: Money | null; effectiveDate?: string | null }
+export type LetterRow = { name?: string | null; base?: Money | null; interval?: string | null; newBase?: Money | null; newJobName?: string | null; newTargetBonus?: Money | null; oneTime?: Money | null; effectiveDate?: string | null; rating?: string | null; paymentsPerYear?: number | null; weeklyHours?: number | null; targetBonus?: Money | null; targetRecurrence?: string | null }
 
 /** `made` is the company's day the letter is made, written under the employer's name. */
 export function letterHtml(r: LetterRow, cycle: string, employer: string, language: string, made: string): string {
@@ -48,11 +49,16 @@ export function letterHtml(r: LetterRow, cycle: string, employer: string, langua
   const base = money(r.base)
   const newBase = money(r.newBase)
   const from = r.effectiveDate ? day(r.effectiveDate) : ''
+  const target = money(r.newTargetBonus) ?? money(r.targetBonus)
+  // On-target earnings only where a target bonus is agreed: base and bonus a year, with their shares.
+  const ote = target ? onTarget(newBase ?? base, r.interval ?? null, r.paymentsPerYear, r.weeklyHours, target, r.targetRecurrence) : null
+  const share = (x: number) => `${new Intl.NumberFormat(language, { maximumFractionDigits: 1 }).format(x)} %`
   const lines = [
     newBase && base ? t('letterBase', { from: `${amount(base)} ${per(r.interval)}`, to: `${amount(newBase)} ${per(r.interval)}`, percent: new Intl.NumberFormat(language, { maximumFractionDigits: 1 }).format(percentOf(base, newBase)) + ' %' }) : null,
     r.newJobName ? t('letterJob', { job: r.newJobName }) : null,
     money(r.newTargetBonus) ? t('letterTarget', { amount: amount(money(r.newTargetBonus)!) }) : null,
     money(r.oneTime) ? t('letterOneTime', { amount: amount(money(r.oneTime)!) }) : null,
+    ote ? t('letterOte', { amount: amount(ote.total), base: share(ote.baseShare), bonus: share(Math.round((100 - ote.baseShare) * 10) / 10) }) : null,
   ].filter((x): x is string => Boolean(x))
   return `<!doctype html><html lang="${escape(language)}"><head><meta charset="utf-8"><title>${escape(t('letterHeading', { date: from }))}</title><style>
 body{font-family:Helvetica,Arial,sans-serif;font-size:11pt;line-height:1.5;color:#111}h1{font-size:15pt;margin:0 0 18pt}ul{padding-left:16pt}p{margin:0 0 10pt}.from{color:#555;margin-bottom:28pt}
@@ -61,7 +67,8 @@ body{font-family:Helvetica,Arial,sans-serif;font-size:11pt;line-height:1.5;color
 <h1>${escape(t('letterHeading', { date: from }))}</h1>
 <p>${escape(t('letterHello', { name: r.name ?? '' }))}</p>
 <p>${escape(t('letterIntro', { cycle, date: from }))}</p>
-<ul>${lines.map((l) => `<li>${escape(l)}</li>`).join('')}</ul>
+${r.rating ? `<p>${escape(t('letterRating', { rating: r.rating }))}</p>
+` : ''}<ul>${lines.map((l) => `<li>${escape(l)}</li>`).join('')}</ul>
 <p>${escape(t('letterRest'))}</p>
 <p>${escape(t('letterBye'))}<br>${escape(employer)}</p>
 </body></html>`

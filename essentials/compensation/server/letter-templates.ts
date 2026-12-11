@@ -43,7 +43,7 @@ const per = (language: string) => (interval: string) => strings.for(language)(`p
 export function valuesOf(r: Rec<'participants'>, cycle: string, employer: string, language: string, made: string): Record<string, string> {
   const money = (m: unknown) => (m && typeof m === 'object' && 'amount' in m ? (m as Money) : null)
   return letterValues(
-    { person: r.name ?? '', employer, cycle, made, effectiveDate: r.effectiveDate ?? null, base: money(r.base), newBase: money(r.newBase), interval: r.interval ?? null, newJobName: r.newJobName ?? null, newTargetBonus: money(r.newTargetBonus), oneTime: money(r.oneTime) },
+    { person: r.name ?? '', employer, cycle, made, effectiveDate: r.effectiveDate ?? null, base: money(r.base), newBase: money(r.newBase), interval: r.interval ?? null, newJobName: r.newJobName ?? null, newTargetBonus: money(r.newTargetBonus), oneTime: money(r.oneTime), rating: r.rating ?? null, paymentsPerYear: r.paymentsPerYear ?? null, weeklyHours: r.weeklyHours ?? null, targetBonus: money(r.targetBonus), targetRecurrence: r.targetRecurrence ?? null },
     language,
     per(language),
   )

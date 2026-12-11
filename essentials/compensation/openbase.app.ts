@@ -3,7 +3,7 @@ import { strings } from './shared/strings'
 import { CONTRACTS } from './contract'
 import { CHANNELS, REQUEST_KINDS, REQUEST_STATES } from './shared/requests'
 import { CATEGORY_BASES } from './shared/categories'
-import { BUDGET_BASES, CHANGE_STATES, CYCLE_STATES, INELIGIBLE, ROW_STATES } from './shared/cycles'
+import { BUDGET_BASES, CHANGE_STATES, CYCLE_KINDS, CYCLE_STATES, INELIGIBLE, ROW_STATES } from './shared/cycles'
 
 /** Compensation admins: HR with the pay right in HR Core sees pay through it (C7); workspace admins by default. */
 const HR = ['role:hr', 'app'] as const
@@ -119,6 +119,7 @@ const cycles = defineCollection({
     legalEntities: f.json<string[]>({ label: 'Legal entities', description: 'legal-entity@1 refs; empty: every legal entity.' }),
     currency: f.string({ required: true, maxLength: 3, label: 'Currency' }),
     rates: f.json<Record<string, string>>({ label: 'Rates', description: '{ "PLN": "0.23" }: one unit of that currency in the cycle’s currency, as HR typed it.' }),
+    kind: f.enum(CYCLE_KINDS, { label: 'Kind', description: 'review (empty): raises, promotions, target bonuses and one-time payments; bonus: a bonus round of one-time payments only, written to HR Core as bonus components.' }),
     budgetPercent: f.number({ min: 0, max: 50, label: 'Budget in percent' }),
     budgetAmount: f.string({ maxLength: 20, label: 'Budget as an amount', description: 'A total in the cycle’s currency, e.g. "120000.00"; set, it is the budget and the percent is not used. Shared out to each worksheet by base pay.' }),
     hiddenColumns: f.json<string[]>({ label: 'Worksheet columns left out', description: 'The worksheet columns HR or a cycle manager hid for everyone in this cycle.' }),

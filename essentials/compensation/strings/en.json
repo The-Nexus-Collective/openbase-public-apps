@@ -895,5 +895,18 @@
   "worksheetFilter_decided": "Decided",
   "worksheetFilter_below": "Below the band",
   "worksheetFilter_above": "Above the band",
-  "worksheetFilter_promotion": "With a promotion"
+  "worksheetFilter_promotion": "With a promotion",
+  "letterRating": "Your performance rating in this review: {rating}.",
+  "letterOte": "Your on-target earnings a year: {amount}, of which {base} fixed and {bonus} variable.",
+  "placeholder_rating": "The performance rating imported for the cycle",
+  "placeholder_pay_currency": "The currency of the pay, e.g. EUR",
+  "placeholder_ote_before": "On-target earnings a year before the change: base pay and target bonus",
+  "placeholder_ote_after": "On-target earnings a year after the change",
+  "placeholder_split_base": "The fixed share of on-target earnings, in percent",
+  "placeholder_split_bonus": "The variable share of on-target earnings, in percent",
+  "cycleKind": "Kind",
+  "cycleKind_review": "Review",
+  "cycleKind_bonus": "Bonus round",
+  "cycleKindHint_review": "Raises, promotions, target bonuses and one-time payments",
+  "cycleKindHint_bonus": "One-time payments only, within a budget; written to HR Core as bonuses for payroll"
 }

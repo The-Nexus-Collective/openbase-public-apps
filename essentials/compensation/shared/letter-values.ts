@@ -4,6 +4,7 @@
  */
 import type { Money } from '@openbase/app-sdk'
 import { difference, percentOf } from './cycles'
+import { cents, effectiveYearly, fromCents, type PayInterval } from './pay'
 
 export const PLACEHOLDERS = [
   'person.name',
@@ -18,6 +19,12 @@ export const PLACEHOLDERS = [
   'job.new',
   'bonus.target',
   'bonus.oneTime',
+  'rating',
+  'pay.currency',
+  'ote.before',
+  'ote.after',
+  'split.base',
+  'split.bonus',
 ] as const
 export type Placeholder = (typeof PLACEHOLDERS)[number]
 
@@ -33,6 +40,26 @@ export type LetterInput = {
   newJobName: string | null
   newTargetBonus: Money | null
   oneTime: Money | null
+  rating?: string | null
+  paymentsPerYear?: number | null
+  weeklyHours?: number | null
+  targetBonus?: Money | null
+  targetRecurrence?: string | null
+}
+
+const TIMES: Record<string, number> = { monthly: 12, quarterly: 4, 'half-yearly': 2, yearly: 1 }
+
+/**
+ * On-target earnings a year as paid: base pay for a year plus the target bonus for a year, and the base share in
+ * percent; null without base pay or with a target in another currency.
+ */
+export function onTarget(base: Money | null, interval: string | null, paymentsPerYear: number | null | undefined, weeklyHours: number | null | undefined, target: Money | null, recurrence: string | null | undefined): { total: Money; baseShare: number } | null {
+  if (!base || !interval) return null
+  const yearly = effectiveYearly({ amount: base, interval: interval as PayInterval, paymentsPerYear: paymentsPerYear ?? null }, { weeklyHours: weeklyHours ?? null })
+  if (!yearly || (target && target.currency !== yearly.currency)) return null
+  const bonus = target ? cents(target.amount) * (TIMES[recurrence ?? 'yearly'] ?? 1) : 0
+  const total = cents(yearly.amount) + bonus
+  return { total: { amount: fromCents(total), currency: yearly.currency }, baseShare: total > 0 ? Math.round((cents(yearly.amount) / total) * 1000) / 10 : 100 }
 }
 
 /** Every placeholder's value in `language`; empty where the change has none, e.g. no new job. */
@@ -41,6 +68,10 @@ export function letterValues(r: LetterInput, language: string, per: (interval: s
   const day = (d: string | null) => (d ? new Intl.DateTimeFormat(language, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${d}T00:00:00Z`)) : '')
   const both = r.base && r.newBase && r.base.currency === r.newBase.currency && Number(r.base.amount) > 0 ? { base: r.base, newBase: r.newBase } : null
   const interval = r.interval ? ` ${per(r.interval)}` : ''
+  const target = r.newTargetBonus ?? r.targetBonus ?? null
+  const before = r.targetBonus ? onTarget(r.base, r.interval, r.paymentsPerYear, r.weeklyHours, r.targetBonus, r.targetRecurrence) : null
+  const after = target ? onTarget(r.newBase ?? r.base, r.interval, r.paymentsPerYear, r.weeklyHours, target, r.targetRecurrence) : null
+  const pct = (x: number) => `${new Intl.NumberFormat(language, { maximumFractionDigits: 1 }).format(x)}\u00a0%`
   return {
     'person.name': r.person,
     'employer.name': r.employer,
@@ -54,6 +85,12 @@ export function letterValues(r: LetterInput, language: string, per: (interval: s
     'job.new': r.newJobName ?? '',
     'bonus.target': amount(r.newTargetBonus),
     'bonus.oneTime': amount(r.oneTime),
+    rating: r.rating ?? '',
+    'pay.currency': (r.newBase ?? r.base)?.currency ?? '',
+    'ote.before': before ? amount(before.total) : '',
+    'ote.after': after ? amount(after.total) : '',
+    'split.base': after && target ? pct(after.baseShare) : '',
+    'split.bonus': after && target ? pct(Math.round((100 - after.baseShare) * 10) / 10) : '',
   }
 }
 

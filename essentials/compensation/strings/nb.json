@@ -895,5 +895,18 @@
   "worksheetFilter_decided": "Besluttet",
   "worksheetFilter_below": "Under båndet",
   "worksheetFilter_above": "Over båndet",
-  "worksheetFilter_promotion": "Med forfremmelse"
+  "worksheetFilter_promotion": "Med forfremmelse",
+  "letterRating": "Din vurdering i denne runden: {rating}.",
+  "letterOte": "Din målinntekt i året: {amount}, av dette {base} fast og {bonus} variabelt.",
+  "placeholder_rating": "Vurderingen som ble importert for runden",
+  "placeholder_pay_currency": "Lønnens valuta, f.eks. NOK",
+  "placeholder_ote_before": "Målinntekt i året før endringen: grunnlønn og målbonus",
+  "placeholder_ote_after": "Målinntekt i året etter endringen",
+  "placeholder_split_base": "Den faste andelen av målinntekten i prosent",
+  "placeholder_split_bonus": "Den variable andelen av målinntekten i prosent",
+  "cycleKind": "Type",
+  "cycleKind_review": "Lønnsrunde",
+  "cycleKind_bonus": "Bonusrunde",
+  "cycleKindHint_review": "Økninger, forfremmelser, målbonuser og engangsutbetalinger",
+  "cycleKindHint_bonus": "Bare engangsutbetalinger innenfor et budsjett; skrevet til HR Core som bonus for lønnskjøringen"
 }

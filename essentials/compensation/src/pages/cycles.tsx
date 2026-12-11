@@ -7,13 +7,13 @@ import { Help } from '../help'
 import { attempt, useT } from '../i18n'
 import { CycleDialog } from './cycle-dialog'
 
-type CycleRow = { id: string; name: string; state: string; currency: string; budgetPercent: number; effectiveDate: string | null; snapshotOn: string | null; writtenAt: string | null }
+type CycleRow = { id: string; name: string; kind: 'review' | 'bonus'; state: string; currency: string; budgetPercent: number; budgetAmount: string | null; effectiveDate: string | null; snapshotOn: string | null; writtenAt: string | null }
 
 const STATE_TONES = { draft: 'neutral', open: 'info', closed: 'warning', inApproval: 'warning', completed: 'success', archived: 'neutral' } as const
 
 /** The review cycles: HR prepares and runs them; supervisors find the open ones with people of theirs. */
 export function CyclesPage() {
-  const { t, percent } = useT()
+  const { t, percent, money } = useT()
   const navigate = useNavigate()
   const list = useReadAction<{ hr: boolean; cycles: CycleRow[] }>(app, 'cycleList', {}, { collections: ['cycles'] })
   const [adding, setAdding] = useState(false)
@@ -39,11 +39,12 @@ export function CyclesPage() {
           <Table
             columns={[
               { key: 'name', label: t('name') },
+              { key: 'kind', label: t('cycleKind'), type: 'subtitle' },
               { key: 'state', label: t('state'), type: 'badge', tones: Object.fromEntries(Object.entries(STATE_TONES).map(([k, tone]) => [state(k), tone])) },
               { key: 'budget', label: t('budget'), type: 'number', width: 'sm' },
               { key: 'effective', label: t('effectiveFrom'), type: 'date', width: 'sm' },
             ]}
-            rows={rows.map((c) => ({ id: c.id, name: c.name, state: state(c.state), budget: percent(c.budgetPercent), effective: c.effectiveDate ?? '' }))}
+            rows={rows.map((c) => ({ id: c.id, name: c.name, kind: t(`cycleKind_${c.kind}` as Key), state: state(c.state), budget: c.budgetAmount ? money({ amount: c.budgetAmount, currency: c.currency }) : percent(c.budgetPercent), effective: c.effectiveDate ?? '' }))}
             rowPath="/cycles/{id}"
             onRowPress={(id) => navigate(`/cycles/${id}`)}
             rowMenu={hr ? [{ id: 'delete', label: t('deleteOrArchive'), icon: 'archive', tone: 'danger' }] : undefined}

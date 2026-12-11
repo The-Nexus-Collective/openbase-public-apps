@@ -91,6 +91,8 @@ The legal reading behind this has not been reviewed by a lawyer.
 
 A review cycle collects proposals from the managers, up HR Core's reporting line, within a budget (C6, OPEN-282).
 
+A cycle is a **review** (raises, promotions, target bonuses, one-time payments) or a **bonus round**: one-time payments only, within a budget, written back to HR Core as bonus components that Payroll data picks up.
+
 1. **Draft.** HR sets up:
    - a unique name;
    - the legal entities (none means all), and optionally who else takes part: employment types, a team, a location, a start day, no raise since a day;
@@ -151,7 +153,7 @@ Once a cycle is completed, HR makes a reward letter for everyone whose change it
 - a target bonus;
 - a one-time payment.
 
-It also says that everything else stays as it is. The letter carries the day it was made under the company name.
+It names the rating imported for the cycle and, where a target bonus is agreed, on-target earnings a year with the fixed and variable share. It also says that everything else stays as it is. The letter carries the day it was made under the company name.
 
 **Letters from your own template** (Till, 2026-12-10). In Settings, under Reward letters, HR picks a template for each legal entity, for one language or for every language. The template comes from the workspace's template app: whichever app holds `signature-request@1`, found through the contract and not by its name. Today that is OpenSignature, with a Word file or PDF on the company's letterhead.
 
@@ -169,6 +171,10 @@ Compensation fills these values, each written in the person's language. Settings
 | `job.new` | the new job |
 | `bonus.target` | the new target bonus |
 | `bonus.oneTime` | the one-time payment |
+| `rating` | the rating imported for the cycle |
+| `pay.currency` | the pay's currency |
+| `ote.before`, `ote.after` | on-target earnings a year, base pay and target bonus, before and after |
+| `split.base`, `split.bonus` | the fixed and variable share of on-target earnings, in percent |
 
 How it works:
 - **Preview.** HR previews one letter first, filled through the contract's `preview`. Nothing is sent. The preview shows which values the template needs but this letter leaves empty.

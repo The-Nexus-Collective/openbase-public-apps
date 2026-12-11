@@ -895,5 +895,18 @@
   "worksheetFilter_decided": "Zdecydowane",
   "worksheetFilter_below": "Poniżej widełek",
   "worksheetFilter_above": "Powyżej widełek",
-  "worksheetFilter_promotion": "Z awansem"
+  "worksheetFilter_promotion": "Z awansem",
+  "letterRating": "Twoja ocena w tej rundzie: {rating}.",
+  "letterOte": "Twoje wynagrodzenie docelowe rocznie: {amount}, w tym {base} stałe i {bonus} zmienne.",
+  "placeholder_rating": "Ocena zaimportowana do rundy",
+  "placeholder_pay_currency": "Waluta wynagrodzenia, np. PLN",
+  "placeholder_ote_before": "Wynagrodzenie docelowe rocznie przed zmianą: zasadnicze i premia docelowa",
+  "placeholder_ote_after": "Wynagrodzenie docelowe rocznie po zmianie",
+  "placeholder_split_base": "Stała część wynagrodzenia docelowego w procentach",
+  "placeholder_split_bonus": "Zmienna część wynagrodzenia docelowego w procentach",
+  "cycleKind": "Rodzaj",
+  "cycleKind_review": "Przegląd wynagrodzeń",
+  "cycleKind_bonus": "Runda premiowa",
+  "cycleKindHint_review": "Podwyżki, awanse, premie docelowe i wypłaty jednorazowe",
+  "cycleKindHint_bonus": "Tylko wypłaty jednorazowe w ramach budżetu; zapisywane w HR Core jako premie dla płac"
 }

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useAction, useReadAction } from '@openbase/app-sdk/react'
 import { Button, Checkbox, Dialog, Form, PeopleField, Select, Stack, Switch, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import { BUDGET_BASES } from '../../shared/cycles'
+import { BUDGET_BASES, CYCLE_KINDS } from '../../shared/cycles'
 import type { Key } from '../../shared/strings'
 import { attempt, useT } from '../i18n'
 import type { BandData } from '../views'
@@ -14,6 +14,7 @@ export type CycleSettings = {
   currency: string
   rates: Record<string, string>
   budgetPercent: number
+  kind?: 'review' | 'bonus'
   budgetAmount?: string | null
   hiddenColumns?: string[] | null
   filters?: { relationships?: string[]; teams?: string[]; locations?: string[]; startedBy?: string | null; unchangedSince?: string | null } | null
@@ -46,13 +47,13 @@ export function CycleDialog({ open, cycle, onClose, onSaved }: { open: boolean; 
   const save = useAction<{ id: string }>(app, 'saveCycle')
   const places = useReadAction<BandData>(app, 'bandData', open ? {} : null, { collections: [] })
   const draft = !cycle || cycle.state === 'draft'
-  const empty = { name: '', currency: 'EUR', rates: '', percent: '3', amount: '', basis: 'fullTime', effective: '', signOff: false, entities: [] as string[], managers: [] as string[], viewers: [] as string[], relationships: [] as string[], team: ALL, location: ALL, startedBy: '', unchangedSince: '' }
+  const empty = { kind: 'review', name: '', currency: 'EUR', rates: '', percent: '3', amount: '', basis: 'fullTime', effective: '', signOff: false, entities: [] as string[], managers: [] as string[], viewers: [] as string[], relationships: [] as string[], team: ALL, location: ALL, startedBy: '', unchangedSince: '' }
   const [form, setForm] = useState(empty)
   useEffect(() => {
     if (!open) return
     setForm(
       cycle
-        ? { name: cycle.name, currency: cycle.currency, rates: ratesText(cycle.rates), percent: String(cycle.budgetPercent), amount: cycle.budgetAmount ?? '', basis: cycle.budgetBasis, effective: cycle.effectiveDate ?? '', signOff: cycle.signOff, entities: [...cycle.legalEntities], managers: [...cycle.managers], viewers: [...(cycle.viewers ?? [])], relationships: [...(cycle.filters?.relationships ?? [])], team: cycle.filters?.teams?.[0] ?? ALL, location: cycle.filters?.locations?.[0] ?? ALL, startedBy: cycle.filters?.startedBy ?? '', unchangedSince: cycle.filters?.unchangedSince ?? '' }
+        ? { kind: cycle.kind ?? 'review', name: cycle.name, currency: cycle.currency, rates: ratesText(cycle.rates), percent: String(cycle.budgetPercent), amount: cycle.budgetAmount ?? '', basis: cycle.budgetBasis, effective: cycle.effectiveDate ?? '', signOff: cycle.signOff, entities: [...cycle.legalEntities], managers: [...cycle.managers], viewers: [...(cycle.viewers ?? [])], relationships: [...(cycle.filters?.relationships ?? [])], team: cycle.filters?.teams?.[0] ?? ALL, location: cycle.filters?.locations?.[0] ?? ALL, startedBy: cycle.filters?.startedBy ?? '', unchangedSince: cycle.filters?.unchangedSince ?? '' }
         : { ...empty, effective: places.data?.today ?? '', currency: places.data?.legalEntities.find((e) => e.currency)?.currency ?? 'EUR' },
     )
     // Filled when the dialog opens, not on every live update.
@@ -63,6 +64,7 @@ export function CycleDialog({ open, cycle, onClose, onSaved }: { open: boolean; 
     const ok = await attempt(t, async () => {
       const saved = await save.run({
         ...(cycle ? { cycle: cycle.id } : {}),
+        kind: form.kind,
         name: form.name.trim(),
         legalEntities: form.entities,
         currency: form.currency.trim().toUpperCase(),
@@ -100,6 +102,7 @@ export function CycleDialog({ open, cycle, onClose, onSaved }: { open: boolean; 
       <Form onSubmit={() => void submit()}>
         <Stack gap="md">
           {!draft ? <Text tone="muted">{t('cycleLaunchedHint')}</Text> : null}
+          <Select label={t('cycleKind')} value={form.kind} disabled={!draft} options={CYCLE_KINDS.map((k) => ({ value: k, label: t(`cycleKind_${k}` as Key), description: t(`cycleKindHint_${k}` as Key) }))} onChange={(v) => setForm((f) => ({ ...f, kind: v }))} />
           <TextField label={t('name')} placeholder={t('cycleExample')} value={form.name} disabled={!draft} onChange={(v) => setForm((f) => ({ ...f, name: v }))} required autoFocus />
           {(places.data?.legalEntities.length ?? 0) > 1 ? (
             <Stack gap="xs">

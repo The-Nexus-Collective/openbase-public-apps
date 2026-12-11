@@ -1,7 +1,7 @@
 import { defineAction, defineTrigger } from '@openbase/app-sdk/server'
 import { f, type Money } from '@openbase/app-sdk'
 import app from '../openbase.app'
-import { BUDGET_BASES, budgetOf, difference, filtersIssue, mayEdit, nextHolder, passes, percentOf, rateIssues, ratingLines, shareOf, suggestionOf, toMain, type BudgetBasis, type CycleFilters, type Ineligible, type Rates } from '../shared/cycles'
+import { BUDGET_BASES, CYCLE_KINDS, budgetOf, difference, filtersIssue, mayEdit, nextHolder, passes, percentOf, rateIssues, ratingLines, shareOf, suggestionOf, toMain, type BudgetBasis, type CycleFilters, type Ineligible, type Rates } from '../shared/cycles'
 import { amountIssue, bandFor, cents, fromCents, fullTimeYearly, midOf, positionBetween, positionIn, effectiveYearly, type PayInterval, type Standing } from '../shared/pay'
 import { strings, type Key } from '../shared/strings'
 import { companyDay, everyOf, formats, inEffect, nameOf, num, quietly, text, type Item } from './hr'
@@ -56,7 +56,7 @@ export const cycleList = defineAction(
       hr: await isHr(ctx),
       cycles: cycles
         .filter((c) => c.state !== 'archived')
-        .map((c) => ({ id: c.id, name: c.name, state: c.state, currency: c.currency, budgetPercent: c.budgetPercent ?? 0, effectiveDate: c.effectiveDate ?? null, snapshotOn: c.snapshotOn ?? null, writtenAt: c.writtenAt ?? null }))
+        .map((c) => ({ id: c.id, name: c.name, kind: c.kind ?? 'review', state: c.state, currency: c.currency, budgetPercent: c.budgetPercent ?? 0, budgetAmount: c.budgetAmount ?? null, effectiveDate: c.effectiveDate ?? null, snapshotOn: c.snapshotOn ?? null, writtenAt: c.writtenAt ?? null }))
         .sort((a, b) => (b.snapshotOn ?? '9999').localeCompare(a.snapshotOn ?? '9999') || a.name.localeCompare(b.name)),
     }
   },
@@ -67,7 +67,7 @@ export const saveCycle = defineAction(
   {
     title: 'Save a review cycle',
     description:
-      'Adds a compensation review cycle as a draft, or changes one: its name (unique), the legal entities it covers (empty: all), its currency and the rates HR types for other currencies (C9), the budget as a percent of base pay counted at full time or as paid, the default effective date, whether the result needs a sign-off in the Approvals app, the cycle managers who may edit every proposal and the viewers who read every row. Rates, the effective date and the viewers may change until the cycle is completed; the rest only while it is a draft. HR (compensation).',
+      'Adds a compensation review cycle or a bonus round (one-time payments only) as a draft, or changes one: its kind, its name (unique), the legal entities it covers (empty: all), its currency and the rates HR types for other currencies (C9), the budget as a percent of base pay counted at full time or as paid, the default effective date, whether the result needs a sign-off in the Approvals app, the cycle managers who may edit every proposal and the viewers who read every row. Rates, the effective date and the viewers may change until the cycle is completed; the rest only while it is a draft. HR (compensation).',
     effect: 'write',
     api: true,
     input: {
@@ -76,6 +76,7 @@ export const saveCycle = defineAction(
       legalEntities: f.json<string[]>({ label: 'Legal entities', description: 'legal-entity@1 refs; empty: all.' }),
       currency: f.string({ required: true, maxLength: 3, label: 'Currency' }),
       rates: f.json<Record<string, string>>({ label: 'Rates', description: '{ "PLN": "0.23" }: one unit of that currency in the cycle’s currency.' }),
+      kind: f.enum(CYCLE_KINDS, { label: 'Kind', description: 'review (default) or bonus: one-time payments only.' }),
       budgetPercent: f.number({ required: true, min: 0, max: 50, label: 'Budget in percent' }),
       budgetAmount: f.string({ maxLength: 20, label: 'Budget as an amount', description: 'A total in the cycle’s currency, e.g. "120000.00"; set, the percent is not used.' }),
       filters: f.json<Record<string, unknown>>({ label: 'Who takes part', description: '{ relationships: relationship values, teams: team@1 refs, locations: location@1 refs, startedBy: day, unchangedSince: day } besides the legal entities.' }),
@@ -101,12 +102,12 @@ export const saveCycle = defineAction(
     const [same] = await ctx.db.collection('cycles').list({ where: { name: name! }, limit: 1 })
     if (same && same.id !== input.cycle) throw conflict(`A cycle named ${name} exists already`)
     const late = { rates: rates as Rates, effectiveDate: input.effectiveDate, viewers: input.viewers ?? [] }
-    const all = { ...late, name: name!, legalEntities: input.legalEntities ?? [], currency, budgetPercent: input.budgetPercent, budgetAmount: budgetAmount === null ? null : fromCents(cents(budgetAmount)), filters: (input.filters as Record<string, unknown> | null | undefined) ?? null, budgetBasis: input.budgetBasis, signOff: input.signOff ?? false, managers: input.managers ?? [] }
+    const all = { ...late, name: name!, legalEntities: input.legalEntities ?? [], currency, kind: input.kind ?? 'review', budgetPercent: input.budgetPercent, budgetAmount: budgetAmount === null ? null : fromCents(cents(budgetAmount)), filters: (input.filters as Record<string, unknown> | null | undefined) ?? null, budgetBasis: input.budgetBasis, signOff: input.signOff ?? false, managers: input.managers ?? [] }
     if (!input.cycle) return ctx.db.collection('cycles').insert({ ...all, state: 'draft' })
     const have = await cycleOf(ctx, input.cycle)
     if (have.state === 'draft') return ctx.db.collection('cycles').update(have.id, all)
     if (have.state === 'completed' || have.state === 'archived') throw conflict('A completed cycle stays as it was decided')
-    if (all.name !== have.name || all.currency !== have.currency || all.budgetPercent !== have.budgetPercent || all.budgetBasis !== have.budgetBasis || (all.budgetAmount ?? null) !== (have.budgetAmount ?? null) || JSON.stringify(all.filters ?? null) !== JSON.stringify(have.filters ?? null)) throw conflict('Once launched, only the rates and the effective date change')
+    if (all.name !== have.name || all.currency !== have.currency || all.budgetPercent !== have.budgetPercent || all.budgetBasis !== have.budgetBasis || (all.budgetAmount ?? null) !== (have.budgetAmount ?? null) || JSON.stringify(all.filters ?? null) !== JSON.stringify(have.filters ?? null) || all.kind !== (have.kind ?? 'review')) throw conflict('Once launched, only the rates and the effective date change')
     const rowsNow = await listAll(ctx, 'participants', { cycle: have.id })
     // New rates change what the cycle's base pay is in its currency, and so each worksheet's share of an amount budget.
     const saved = await ctx.db.collection('cycles').update(have.id, { ...late, ...(have.budgetAmount ? { budgetBase: baseOf(rowsNow, { ...have, rates: late.rates }) } : {}) })
@@ -368,7 +369,7 @@ function worksheetFigures(r: Rec<'participants'>, c: Rec<'cycles'>, newFullTime:
   const newBase = money(r.newBase)
   const hours = { weeklyHours: r.weeklyHours ?? null, fullTimeHours: r.fullTimeHours ?? null }
   const yearly = newBase && r.interval ? (basis === 'fullTime' ? fullTimeYearly : effectiveYearly)({ amount: newBase, interval: r.interval as PayInterval, paymentsPerYear: r.paymentsPerYear ?? null }, hours) : null
-  const increase = base && yearly ? difference(base, yearly) : null
+  const increase = c.kind === 'bonus' ? money(r.oneTime) : base && yearly ? difference(base, yearly) : null
   const inMain = increase ? toMain(increase, c.currency, (c.rates ?? {}) as Rates) : null
   const yearOf = (m: Money | null) => (m ? cents(m.amount) * (TIMES_A_YEAR[r.targetRecurrence ?? 'yearly'] ?? 1) : 0)
   const ote = (pay: Money | null, target: Money | null) => (pay ? cents(pay.amount) + yearOf(target) : null)
@@ -456,6 +457,8 @@ function budgetView(rows: readonly Rec<'participants'>[], c: Rec<'cycles'>, all:
       if (!base) return []
       const newBase = money(r.newBase)
       const hours = { weeklyHours: r.weeklyHours ?? null, fullTimeHours: r.fullTimeHours ?? null }
+      // A bonus round spends its one-time payments; a review the raise of base pay over a year.
+      if (c.kind === 'bonus') return [{ base, increase: money(r.oneTime) }]
       const yearly = newBase && r.interval ? (basis === 'fullTime' ? fullTimeYearly : effectiveYearly)({ amount: newBase, interval: r.interval as PayInterval, paymentsPerYear: r.paymentsPerYear ?? null }, hours) : null
       return [{ base, increase: yearly ? difference(base, yearly) : null }]
     })
@@ -487,7 +490,7 @@ export const worksheet = defineAction(
     const mine = visible.filter((r) => r.holder === ctx.user.id && r.state === 'proposing')
     const guides = manages ? await listAll(ctx, 'guidelines', { cycle: c.id }) : []
     return {
-      cycle: { id: c.id, name: c.name, state: c.state, currency: c.currency, rates: c.rates ?? {}, budgetPercent: c.budgetPercent ?? 0, budgetAmount: c.budgetAmount ?? null, filters: c.filters ?? null, hiddenColumns: c.hiddenColumns ?? null, budgetBasis: c.budgetBasis ?? 'fullTime', effectiveDate: c.effectiveDate ?? null, signOff: Boolean(c.signOff), legalEntities: c.legalEntities ?? [], managers: c.managers ?? [], viewers: c.viewers ?? [], snapshotOn: c.snapshotOn ?? null, writtenAt: c.writtenAt ?? null, secondNeeded: Boolean(c.secondNeeded), letterHint: c.letterHint ?? null },
+      cycle: { id: c.id, name: c.name, state: c.state, currency: c.currency, rates: c.rates ?? {}, budgetPercent: c.budgetPercent ?? 0, kind: c.kind ?? 'review', budgetAmount: c.budgetAmount ?? null, filters: c.filters ?? null, hiddenColumns: c.hiddenColumns ?? null, budgetBasis: c.budgetBasis ?? 'fullTime', effectiveDate: c.effectiveDate ?? null, signOff: Boolean(c.signOff), legalEntities: c.legalEntities ?? [], managers: c.managers ?? [], viewers: c.viewers ?? [], snapshotOn: c.snapshotOn ?? null, writtenAt: c.writtenAt ?? null, secondNeeded: Boolean(c.secondNeeded), letterHint: c.letterHint ?? null },
       templates: manages && c.state === 'completed' ? (await listAll(ctx, 'letterTemplates')).some((x) => x.template) : false,
       manages,
       views,
@@ -529,6 +532,7 @@ export const propose = defineAction(
     if (!['open', 'closed'].includes(c.state) || !['proposing', 'submitted'].includes(r.state)) throw conflict('Proposals change only until the cycle is completed')
     if (!mayPropose(c, r, ctx.user.id, manages)) throw forbidden('Only the manager holding this person’s row, those above them, HR and the cycle managers change it')
     const currency = money(r.base)?.currency ?? c.currency
+    if (c.kind === 'bonus' && (input.newBase || input.newJob || input.newTargetBonus)) throw invalid('A bonus round proposes one-time payments only', ['oneTime'])
     const patch: Record<string, unknown> = {}
     if (input.newBase !== undefined) {
       const m = checkAmount(input.newBase as Money | null, currency, 'newBase')
