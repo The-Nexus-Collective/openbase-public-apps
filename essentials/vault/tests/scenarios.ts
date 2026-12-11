@@ -1,6 +1,6 @@
 import { beforeAll, afterAll, expect, it } from 'vitest'
 import { createClient } from '@openbase/app-sdk/client'
-import { createTestClient, TEST_PEOPLE } from '@openbase/app-sdk/testing'
+import { createTestClient, TEST_PAGE_SIZE, TEST_PEOPLE } from '@openbase/app-sdk/testing'
 import type { RecordOf } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { Identity, VaultKey, type LockedProfile } from '../src/crypto/vault'
@@ -79,9 +79,9 @@ export function vaultScenarios(makeClient: (as: 'employee' | 'colleague' | 'memb
   const startRotation = async (t: Team) => {
     moved(t, await alice.action<Answer>('startRotation', { vault: t.vault.id, expectedVersion: t.vault.version, keyVersion: 2, grants: [identity, viewerIdentity].map((target) => ({ recipient: target.personId, wrappedKey: grant(target, t.next) })) }))
   }
-  const rotating = async () => {
+  const rotating = async (count = 3) => {
     const t = await team()
-    moved(t, await alice.action<Answer>('importItems', { vault: t.vault.id, expectedVersion: t.vault.version, keyVersion: 1, items: imports(t, 3) }))
+    moved(t, await alice.action<Answer>('importItems', { vault: t.vault.id, expectedVersion: t.vault.version, keyVersion: 1, items: imports(t, count) }))
     const [, page] = await Promise.all([revoke(t, bobIdentity), allItems(alice, t.vault.id)])
     await startRotation(t)
     return { t, items: page.items }
@@ -472,7 +472,7 @@ export function vaultScenarios(makeClient: (as: 'employee' | 'colleague' | 'memb
     expect(await link()).toEqual({ vault: destination.vault.id, item: target.id })
   })
   it('[S7] batched rotation switches keys, drops old grants and re-enables writes', async () => {
-    const { t, items } = await rotating()
+    const { t, items } = await rotating(TEST_PAGE_SIZE + 1)
     await finishRotation(t, items)
     const item = items[0]!
     const [status, remaining] = await Promise.all([

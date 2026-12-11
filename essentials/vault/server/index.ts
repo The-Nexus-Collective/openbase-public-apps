@@ -1,5 +1,5 @@
 import { boundedDeleted, boundedHistory, HISTORY_SCAN_LIMIT } from '../src/recovery-limits'
-import { createWorker, defineAction, OpenBaseError, type ActionContext, type AtomicRecordOperation } from '@openbase/app-sdk/server'
+import { createWorker, defineAction, OpenBaseError, pageSize, type ActionContext, type AtomicRecordOperation } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
 import { encrypted, invalid, publicKey, uuid } from './envelopes'
 import { MAX_BATCH, MAX_BATCH_CHARS } from '../src/batches'
@@ -101,6 +101,12 @@ async function purgeMemberShares(ctx: Context, vaultId: string, member: string):
     if (shares.length < 200) break
     offset += shares.length - removed
   }
+}
+async function itemsById(ctx: Context, ids: string[]) {
+  const size = pageSize(ctx, 50)
+  const parts = Array.from({ length: Math.ceil(ids.length / size) }, (_, i) => ids.slice(i * size, (i + 1) * size))
+  const found = new Map((await Promise.all(parts.map((part) => ctx.db.collection('items').list({ where: { id: { in: part } }, limit: size })))).flat().map((item) => [item.id, item]))
+  return ids.map((id) => found.get(id))
 }
 const memberIds = (v: Awaited<ReturnType<typeof vaultFor>>) => [...new Set([v.owner, ...(v.editors ?? []), ...(v.viewers ?? [])])]
 type Row = Record<string, unknown>
@@ -291,7 +297,7 @@ const updateItems = defineAction(app, {
   editor(ctx, vault)
   if (input.keyVersion !== vault.keyVersion) conflict()
   const rows = batch<UpdateRow>(input.items, ['id', 'keyId', 'expectedItemVersion', 'payload'], 'id', (row) => { if (typeof row.id !== 'string' || !Number.isSafeInteger(row.expectedItemVersion)) invalid(); uuid(row.keyId as string) })
-  const records = await Promise.all(rows.map((row) => ctx.db.collection('items').get(row.id as string)))
+  const records = await itemsById(ctx, rows.map((row) => row.id as string))
   records.forEach((item, i) => { if (!item || item.vault !== vault.id || item.keyId !== rows[i]!.keyId || item.keyVersion !== vault.keyVersion || item.version !== rows[i]!.expectedItemVersion) conflict() })
   const { results } = await ctx.db.atomic({ operations: [
     { op: 'update', collection: 'vaults', id: vault.id, expectedVersion: vault.version, patch: {} },
@@ -432,7 +438,7 @@ const rotateItems = defineAction(app, {
   owner(ctx, vault)
   if (!vault.pendingKeyVersion || input.keyVersion !== vault.pendingKeyVersion) conflict()
   const rows = batch<RotateRow>(input.items, ['id', 'expectedItemVersion', 'payload'], 'id', (row) => { if (typeof row.id !== 'string' || !Number.isSafeInteger(row.expectedItemVersion)) invalid() })
-  const records = await Promise.all(rows.map((row) => ctx.db.collection('items').get(row.id as string)))
+  const records = await itemsById(ctx, rows.map((row) => row.id as string))
   records.forEach((item, i) => { if (!item || item.vault !== vault.id || item.keyVersion !== vault.keyVersion || item.version !== rows[i]!.expectedItemVersion) conflict() })
   const { results } = await ctx.db.atomic({ operations: [
     { op: 'update', collection: 'vaults', id: vault.id, expectedVersion: vault.version, patch: {} },

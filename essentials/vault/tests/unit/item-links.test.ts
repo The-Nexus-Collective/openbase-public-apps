@@ -32,9 +32,9 @@ it('keeps the date and date sort unchanged after re-encryption', async () => {
   const edited = '2026-03-16T08:00:00.000Z', rotated = '2026-04-17T09:00:00.000Z'
   const original = { id, createdAt: '2026-02-13T08:00:00.000Z', updatedAt: edited, vault: 'mine', keyVersion: 1, version: 2 }
   const atomic = vi.fn().mockResolvedValue({ results: [] })
-  const ctx = { user: { id: 'owner' }, db: { collection: (collection: string) => collection === 'vaults'
+  const ctx = { env: 'test-unit', user: { id: 'owner' }, db: { collection: (collection: string) => collection === 'vaults'
     ? { get: async () => ({ id: 'mine', owner: 'owner', version: 7, keyVersion: 1, pendingKeyVersion: 2 }) }
-    : { get: async () => original }, atomic } } as unknown as Parameters<typeof actions.rotateItems>[1]
+    : { list: async () => [original] }, atomic } } as unknown as Parameters<typeof actions.rotateItems>[1]
   await actions.rotateItems({ vault: 'mine', keyVersion: 2, items: [{ id, expectedItemVersion: 2, payload }] }, ctx)
   expect(atomic).toHaveBeenCalledWith({ operations: [
     { op: 'update', collection: 'vaults', id: 'mine', expectedVersion: 7, patch: {} },
