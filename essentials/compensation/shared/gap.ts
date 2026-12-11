@@ -5,7 +5,11 @@
  * and the women's figure in percent of the men's; positive when women earn less. Not legal advice.
  */
 
-export type GapMember = { sex: 'female' | 'male' | 'diverse' | 'not-stated' | null; base: number; extra: number; category: string | null }
+/** `hours`: the hours of a full-time year where the person works (the full-time week × 52), for the hourly pay level; 2080 when unknown. */
+export type GapMember = { sex: 'female' | 'male' | 'diverse' | 'not-stated' | null; base: number; extra: number; category: string | null; hours?: number | null }
+
+/** Hours of a full-time year when the working time names no full-time week. */
+export const DEFAULT_YEAR_HOURS = 40 * 52
 
 /** A gap figure, or null when a sex has fewer people than the minimum, so no one's pay can be read from it. */
 export type Gap = number | null
@@ -16,6 +20,9 @@ export type Indicators = {
   /** (a) mean gap of all pay, (c) median gap of all pay. */
   meanGap: Gap
   medianGap: Gap
+  /** (a), (c) on the hourly pay level (Art. 3(1)(b)): gross pay of the year per hour of a full-time year where the person works. */
+  meanGapHourly: Gap
+  medianGapHourly: Gap
   /** (b), (d) the same for complementary or variable components, among those who receive them. */
   meanGapExtra: Gap
   medianGapExtra: Gap
@@ -48,6 +55,7 @@ export function indicatorsOf(members: readonly GapMember[], min: number): Indica
   const w = members.filter((m) => m.sex === 'female')
   const m = members.filter((x) => x.sex === 'male')
   const total = (x: GapMember) => x.base + x.extra
+  const hourly = (x: GapMember) => total(x) / (x.hours && x.hours > 0 ? x.hours : DEFAULT_YEAR_HOURS)
   const ok = w.length >= min && m.length >= min
   const wExtra = w.filter((x) => x.extra > 0)
   const mExtra = m.filter((x) => x.extra > 0)
@@ -65,6 +73,8 @@ export function indicatorsOf(members: readonly GapMember[], min: number): Indica
     men: m.length,
     meanGap: gapOf(w.map(total), m.map(total), mean, min),
     medianGap: gapOf(w.map(total), m.map(total), median, min),
+    meanGapHourly: gapOf(w.map(hourly), m.map(hourly), mean, min),
+    medianGapHourly: gapOf(w.map(hourly), m.map(hourly), median, min),
     meanGapExtra: gapOf(wExtra.map((x) => x.extra), mExtra.map((x) => x.extra), mean, min),
     medianGapExtra: gapOf(wExtra.map((x) => x.extra), mExtra.map((x) => x.extra), median, min),
     extraShareWomen: ok ? pct((wExtra.length / w.length) * 100) : null,

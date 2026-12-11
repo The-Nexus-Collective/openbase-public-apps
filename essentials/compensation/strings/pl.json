@@ -751,5 +751,7 @@
   "payListEmptyHint": "HR Core nie pokazuje Ci aktywnego zatrudnienia z wynagrodzeniem w tej spółce.",
   "viaCouncil": "Przez radę zakładową",
   "viaCouncilHint": "Rada zakładowa przekaże wniosek bez Twojego nazwiska i przekaże Ci odpowiedź. Jeśli firma jest związana układem zbiorowym, a zakład ma ponad 200 osób, wnioski zawsze idą tą drogą.",
-  "payListOnce": "Płatności jednorazowe"
+  "payListOnce": "Płatności jednorazowe",
+  "indicatorAHourly": "(a) Luka w całym wynagrodzeniu, średnia, za godzinę",
+  "indicatorCHourly": "(c) Luka w całym wynagrodzeniu, mediana, za godzinę"
 }

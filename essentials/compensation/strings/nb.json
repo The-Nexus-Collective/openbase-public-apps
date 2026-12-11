@@ -751,5 +751,7 @@
   "payListEmptyHint": "HR Core viser deg ingen løpende ansettelse med lønn i dette selskapet.",
   "viaCouncil": "Via bedriftsutvalget",
   "viaCouncilHint": "Bedriftsutvalget sender forespørselen videre uten navnet ditt og gir deg svaret. Er selskapet bundet av tariffavtale og virksomheten har over 200 ansatte, går forespørsler alltid slik.",
-  "payListOnce": "Engangsutbetalinger"
+  "payListOnce": "Engangsutbetalinger",
+  "indicatorAHourly": "(a) Forskjell i all lønn, gjennomsnitt, per time",
+  "indicatorCHourly": "(c) Forskjell i all lønn, median, per time"
 }

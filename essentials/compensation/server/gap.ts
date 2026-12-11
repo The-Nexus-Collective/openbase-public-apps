@@ -113,7 +113,9 @@ export const runGapReport = defineAction(
       const full = num(hours?.fullTimeHours)
       const factor = weekly && full && weekly > 0 ? full / weekly : 1
       const extra = Math.round(extraOfYear(of(components, e.ref) as unknown as Component[], input.year, day, currency) * factor)
-      members.push({ sex, base: cents(yearly.amount), extra, category: categoryOf.get(text(e.job) ?? '') ?? (text(e.jobTitle) ? `job:${text(e.jobTitle)}` : null) })
+      // The hourly pay level divides by the hours of a full-time year where the person works (CE2).
+      const fullWeek = full ?? places.locations.find((l) => l.ref === text(e.location))?.fullTimeHours ?? entity.fullTimeHours ?? 40
+      members.push({ sex, base: cents(yearly.amount), extra, hours: fullWeek * 52, category: categoryOf.get(text(e.job) ?? '') ?? (text(e.jobTitle) ? `job:${text(e.jobTitle)}` : null) })
     }
     const values = {
       legalEntity: input.legalEntity,

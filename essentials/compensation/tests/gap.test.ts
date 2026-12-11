@@ -15,6 +15,11 @@ describe('gap report indicators', () => {
     // Women 5000 + 200 on average, men 6000 + 600: (6600 − 5200) / 6600.
     expect(ind.meanGap).toBe(21.2)
     expect(ind.medianGap).toBe(8.3)
+    // CE2: with the same full-time week the hourly basis gives the same gaps.
+    expect(ind).toMatchObject({ meanGapHourly: 21.2, medianGapHourly: 8.3 })
+    // The same yearly pay where men's full-time week is 35 hours and women's 40: men earn 12.5 % more per hour.
+    const byHour = indicatorsOf([p('female', 5000, 0), { ...p('male', 5000, 0), hours: 35 * 52 }], 1)
+    expect(byHour).toMatchObject({ meanGap: 0, meanGapHourly: 12.5, medianGapHourly: 12.5 })
     expect(ind.meanGapExtra).toBe(50)
     expect(ind).toMatchObject({ extraShareWomen: 40, extraShareMen: 60 })
     expect(ind.quartiles).toHaveLength(4)
@@ -74,7 +79,7 @@ describe('gender pay gap report', () => {
     const { as } = await import('./helpers')
     const report = await hr.action<Report>('runGapReport', { legalEntity: core.entities[1], year: 2026 })
     // Women 9000 a month on average, men 10000: 10 %. The EUR salary is not counted.
-    expect(report).toMatchObject({ state: 'draft', people: 10, left: 1, min: 5, indicators: { women: 5, men: 5, meanGap: 10 } })
+    expect(report).toMatchObject({ state: 'draft', people: 10, left: 1, min: 5, indicators: { women: 5, men: 5, meanGap: 10, meanGapHourly: 10 } })
     expect(report.categories).toEqual([expect.objectContaining({ category: 'grade:G6', gapBase: 10, hidden: false })])
     expect(JSON.stringify(report)).not.toContain('female')
     expect(await status(hr.action('runGapReport', { legalEntity: core.entities[1], year: 2099 }))).toBe(400)

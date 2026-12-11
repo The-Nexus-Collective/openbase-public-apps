@@ -151,8 +151,11 @@ function ReportDialog({ report, findings, hr, onClose }: { report: Report | null
   const mine = findings.filter((f) => f.report === r.id)
   const lines: [Key, string][] = [
     ['indicatorA', gap(i.meanGap)],
+    // Reports computed before the hourly basis (CE2) have no hourly figures; those lines are left out, not shown as too few.
+    ...(i.meanGapHourly !== undefined ? [['indicatorAHourly', gap(i.meanGapHourly)] as [Key, string]] : []),
     ['indicatorB', gap(i.meanGapExtra)],
     ['indicatorC', gap(i.medianGap)],
+    ...(i.medianGapHourly !== undefined ? [['indicatorCHourly', gap(i.medianGapHourly)] as [Key, string]] : []),
     ['indicatorD', gap(i.medianGapExtra)],
     ['indicatorE', i.extraShareWomen === null ? t('tooFewToShow') : t('sharesWomenMen', { women: percent(i.extraShareWomen), men: percent(i.extraShareMen) })],
     ...((i.quartiles ?? []).map((q, n) => [`quartile${n + 1}` as Key, t('sharesWomenMen', { women: percent(q.women), men: percent(q.men) })]) as [Key, string][]),

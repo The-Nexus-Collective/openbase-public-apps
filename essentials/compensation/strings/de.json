@@ -751,5 +751,7 @@
   "payListEmptyHint": "HR Core zeigt dir keine laufende Beschäftigung mit Entgelt in dieser Gesellschaft.",
   "viaCouncil": "Über den Betriebsrat",
   "viaCouncilHint": "Der Betriebsrat gibt dein Verlangen ohne deinen Namen weiter und reicht dir die Antwort weiter. Ist dein Unternehmen tarifgebunden und hat dein Betrieb mehr als 200 Beschäftigte, laufen Verlangen immer so.",
-  "payListOnce": "Einmalzahlungen"
+  "payListOnce": "Einmalzahlungen",
+  "indicatorAHourly": "(a) Gefälle der Gesamtvergütung, Mittelwert, je Stunde",
+  "indicatorCHourly": "(c) Gefälle der Gesamtvergütung, Median, je Stunde"
 }

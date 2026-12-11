@@ -751,5 +751,7 @@
   "payListEmptyHint": "HR Core shows you no running employment with pay in this legal entity.",
   "viaCouncil": "Through the works council",
   "viaCouncilHint": "The works council passes your request on without your name and passes the answer back. Where a collective agreement binds your company and your site has more than 200 people, requests always go this way.",
-  "payListOnce": "One-time payments"
+  "payListOnce": "One-time payments",
+  "indicatorAHourly": "(a) Gap in all pay, mean, per hour",
+  "indicatorCHourly": "(c) Gap in all pay, median, per hour"
 }
