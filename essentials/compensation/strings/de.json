@@ -984,5 +984,6 @@
   "proposalCompleted": "Die Runde ist abgeschlossen: Diese Änderung gilt wie freigegeben. Nur lesen.",
   "countFromLeave": "Aus HR Leave zählen",
   "leaveReturnUnavailable": "Keine Rückkehrdaten zu zählen: HR Leave führt sie, und sie zu lesen braucht das HR-Recht in HR Leave.",
-  "leaveReturnCounted": "{year}: {wRaised} von {wReturned} Frauen ({wShare}) und {mRaised} von {mReturned} Männern ({mShare}), die aus Mutterschutz, Vaterschafts-, Eltern- oder Pflegezeit zurückkamen, erhielten innerhalb eines Jahres eine höhere Grundvergütung."
+  "leaveReturnCounted": "{year}: {wRaised} von {wReturned} Frauen ({wShare}) und {mRaised} von {mReturned} Männern ({mShare}), die aus Mutterschutz, Vaterschafts-, Eltern- oder Pflegezeit zurückkamen, erhielten innerhalb eines Jahres eine höhere Grundvergütung.",
+  "leaveReturnNone": "Niemand kam {year} aus Mutterschutz, Vaterschafts-, Eltern- oder Pflegezeit zurück."
 }

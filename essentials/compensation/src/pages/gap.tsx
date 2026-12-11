@@ -274,6 +274,8 @@ function FindingDialog({ finding, onClose }: { finding: Finding | null; onClose:
       return
     }
     const share = (g: Group) => (g.returned ? percent((g.raised / g.returned) * 100) : '–')
+    // Nobody came back: say so, rather than "0 of 0 women (–)".
+    if (!shares.women.returned && !shares.men.returned) return set('leaveReturn')(t('leaveReturnNone', { year: String(shares.year) }))
     set('leaveReturn')(t('leaveReturnCounted', { year: String(shares.year), wRaised: shares.women.raised, wReturned: shares.women.returned, wShare: share(shares.women), mRaised: shares.men.raised, mReturned: shares.men.returned, mShare: share(shares.men) }))
   }
   async function submit() {

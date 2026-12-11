@@ -984,5 +984,6 @@
   "proposalCompleted": "The cycle is completed: this change applies as approved. Read only.",
   "countFromLeave": "Count from HR Leave",
   "leaveReturnUnavailable": "No returns from leave to count: HR Leave keeps them, and reading them needs HR Leave’s HR right.",
-  "leaveReturnCounted": "{year}: {wRaised} of {wReturned} women ({wShare}) and {mRaised} of {mReturned} men ({mShare}) who came back from maternity, paternity, parental or carers’ leave got a raise of base pay within a year."
+  "leaveReturnCounted": "{year}: {wRaised} of {wReturned} women ({wShare}) and {mRaised} of {mReturned} men ({mShare}) who came back from maternity, paternity, parental or carers’ leave got a raise of base pay within a year.",
+  "leaveReturnNone": "Nobody came back in {year} from maternity, paternity, parental or carers’ leave."
 }

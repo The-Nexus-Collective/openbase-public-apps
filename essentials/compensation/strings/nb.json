@@ -984,5 +984,6 @@
   "proposalCompleted": "Runden er avsluttet: Denne endringen gjelder slik den ble godkjent. Bare lesing.",
   "countFromLeave": "Tell fra HR Leave",
   "leaveReturnUnavailable": "Ingen returer fra permisjon å telle: HR Leave fører dem, og å lese dem krever HR-rettigheten i HR Leave.",
-  "leaveReturnCounted": "{year}: {wRaised} av {wReturned} kvinner ({wShare}) og {mRaised} av {mReturned} menn ({mShare}) som kom tilbake fra svangerskaps-, fedre-, foreldre- eller omsorgspermisjon, fikk høyere grunnlønn innen et år."
+  "leaveReturnCounted": "{year}: {wRaised} av {wReturned} kvinner ({wShare}) og {mRaised} av {mReturned} menn ({mShare}) som kom tilbake fra svangerskaps-, fedre-, foreldre- eller omsorgspermisjon, fikk høyere grunnlønn innen et år.",
+  "leaveReturnNone": "Ingen kom tilbake i {year} fra svangerskaps-, fedre-, foreldre- eller omsorgspermisjon."
 }
