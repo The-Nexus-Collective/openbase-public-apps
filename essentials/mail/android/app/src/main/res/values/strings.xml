@@ -31,6 +31,7 @@
     <string name="created_at">Created at</string>
     <string name="decline">Decline</string>
     <string name="delete_draft">Delete draft</string>
+    <string name="delete_forever">Delete forever</string>
     <string name="density_default">Default</string>
     <string name="deselect_all">Deselect all</string>
     <string name="done">Done</string>
@@ -39,8 +40,8 @@
     <string name="ferry">Ferry</string>
     <string name="file">File</string>
     <string name="filter">Filter</string>
-    <string name="flag">Flag</string>
-    <string name="flagged">Flagged</string>
+    <string name="star">Star</string>
+    <string name="starred">Starred</string>
     <string name="flight">Flight</string>
     <string name="forward">Forward</string>
     <string name="forwarded_message">Forwarded message</string>
@@ -132,7 +133,7 @@
     <string name="undo">Undo</string>
     <string name="undo_send">Undo send</string>
     <string name="undo_send_detail">How long you can take a mail back after sending it.</string>
-    <string name="unflag">Unflag</string>
+    <string name="unstar">Remove star</string>
     <string name="unread">Unread</string>
     <string name="view_light_original">View light original</string>
     <string name="waiting_to_send">Waiting to send</string>

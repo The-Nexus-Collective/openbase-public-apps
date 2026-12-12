@@ -43,6 +43,7 @@
 "Decline" = "Decline";
 "Default" = "Default";
 "Delete draft" = "Delete draft";
+"Delete forever" = "Delete forever";
 "Deselect all" = "Deselect all";
 "Done" = "Done";
 "Draft" = "Draft";
@@ -50,8 +51,8 @@
 "Ferry" = "Ferry";
 "File" = "File";
 "Filter" = "Filter";
-"Flag" = "Flag";
-"Flagged" = "Flagged";
+"Star" = "Star";
+"Starred" = "Starred";
 "Flight" = "Flight";
 "Forward" = "Forward";
 "Forwarded message" = "Forwarded message";
@@ -139,7 +140,7 @@
 "Travellers" = "Travellers";
 "Undo" = "Undo";
 "Undo send" = "Undo send";
-"Unflag" = "Unflag";
+"Remove star" = "Remove star";
 "Unread" = "Unread";
 "View light original" = "View light original";
 "Waiting to send" = "Waiting to send";

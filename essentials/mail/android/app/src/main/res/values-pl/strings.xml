@@ -31,6 +31,7 @@
     <string name="created_at">Utworzono</string>
     <string name="decline">Odrzuć</string>
     <string name="delete_draft">Usuń wersję roboczą</string>
+    <string name="delete_forever">Usuń na zawsze</string>
     <string name="density_default">Domyślna</string>
     <string name="deselect_all">Odznacz wszystko</string>
     <string name="done">Gotowe</string>
@@ -39,8 +40,8 @@
     <string name="ferry">Prom</string>
     <string name="file">Plik</string>
     <string name="filter">Filtr</string>
-    <string name="flag">Oznacz flagą</string>
-    <string name="flagged">Oznaczone flagą</string>
+    <string name="star">Oznacz gwiazdką</string>
+    <string name="starred">Oznaczone gwiazdką</string>
     <string name="flight">Lot</string>
     <string name="forward">Przekaż dalej</string>
     <string name="forwarded_message">Przekazana wiadomość</string>
@@ -132,7 +133,7 @@
     <string name="undo">Cofnij</string>
     <string name="undo_send">Cofnij wysyłanie</string>
     <string name="undo_send_detail">Ile masz czasu, aby cofnąć wysłaną wiadomość.</string>
-    <string name="unflag">Usuń flagę</string>
+    <string name="unstar">Usuń gwiazdkę</string>
     <string name="unread">Nieprzeczytane</string>
     <string name="view_light_original">Pokaż jasny oryginał</string>
     <string name="waiting_to_send">Czeka na wysłanie</string>

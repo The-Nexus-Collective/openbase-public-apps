@@ -83,9 +83,9 @@ struct MailMenus: Commands {
             Divider()
             Group {
                 Button(L("Archive")) { desk.act(.archive, model) }.keyboardShortcut("a", modifiers: [.command, .control])
-                Button(L("Trash")) { desk.act(.trash, model) }.keyboardShortcut(.delete)
+                Button(trashLabel(model.list.role)) { desk.act(.trash, model) }.keyboardShortcut(.delete)
                 Button(L("Mark as unread")) { desk.act(.unread, model) }.keyboardShortcut("u", modifiers: [.command, .shift])
-                Button(desk.flagged(model) ? L("Unflag") : L("Flag")) { desk.act(.flag, model) }.keyboardShortcut("l", modifiers: [.command, .shift])
+                Button(desk.flagged(model) ? L("Remove star") : L("Star")) { desk.act(.flag, model) }.keyboardShortcut("l", modifiers: [.command, .shift])
                 Button(desk.junk(model) ? L("Not spam") : L("Report spam")) { desk.act(.spam, model) }.keyboardShortcut("j", modifiers: [.command, .shift])
             }
             .disabled(!targets)

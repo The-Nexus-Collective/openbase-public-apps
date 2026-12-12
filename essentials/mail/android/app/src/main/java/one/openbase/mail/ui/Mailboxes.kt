@@ -14,7 +14,7 @@ import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Inbox
@@ -55,7 +55,8 @@ import uniffi.openmail_engine.Place
 import uniffi.openmail_engine.SpaceState
 
 /**
- * The lists that join every workspace first, then each workspace with its mail accounts and
+ * The lists that join every workspace first (every inbox, unread and starred mail, then every
+ * sent, drafts, archive, spam and trash folder), then each workspace with its mail accounts and
  * their folders; at the foot, the person with the settings and signing out.
  */
 @Composable
@@ -70,7 +71,11 @@ fun Mailboxes(model: AppModel, onPicked: () -> Unit) {
             }
             item { Entry(stringResource(R.string.all_inboxes), Icons.Outlined.Inbox, model.mailboxes.inboxUnread, place == Place.AllInboxes) { pick(Place.AllInboxes) } }
             item { Entry(stringResource(R.string.unread), Icons.Outlined.MarkEmailUnread, model.mailboxes.inboxUnread, place == Place.AllUnread) { pick(Place.AllUnread) } }
-            item { Entry(stringResource(R.string.flagged), Icons.Outlined.Flag, 0u, place == Place.AllFlagged) { pick(Place.AllFlagged) } }
+            item { Entry(stringResource(R.string.starred), Icons.Outlined.StarOutline, 0u, place == Place.AllFlagged) { pick(Place.AllFlagged) } }
+            items(model.mailboxes.joined, key = { "joined-${it.role}" }) { joined ->
+                val here = Place.AllOf(joined.role)
+                Entry(joined.title, joined.role.icon, joined.count, place == here) { pick(here) }
+            }
             for (section in model.mailboxes.sections) {
                 item(key = "head-${section.workspace}") {
                     HorizontalDivider(Modifier.padding(vertical = 8.dp))
@@ -178,6 +183,9 @@ val FolderRole.icon: ImageVector
         FolderRole.TRASH -> Icons.Outlined.Delete
         FolderRole.OTHER -> Icons.Outlined.Folder
     }
+
+/** What deleting is called where the mail lies: from the trash it is gone for good. */
+val FolderRole?.trashLabel: Int get() = if (this == FolderRole.TRASH) R.string.delete_forever else R.string.trash
 
 /** Back to the inbox, from spam. */
 val NotSpamIcon: ImageVector get() = Icons.Outlined.MoveToInbox

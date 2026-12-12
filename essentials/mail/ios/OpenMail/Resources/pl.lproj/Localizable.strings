@@ -43,6 +43,7 @@
 "Decline" = "Odrzuć";
 "Default" = "Domyślna";
 "Delete draft" = "Usuń wersję roboczą";
+"Delete forever" = "Usuń na zawsze";
 "Deselect all" = "Odznacz wszystko";
 "Done" = "Gotowe";
 "Draft" = "Wersja robocza";
@@ -50,8 +51,8 @@
 "Ferry" = "Prom";
 "File" = "Plik";
 "Filter" = "Filtr";
-"Flag" = "Oznacz flagą";
-"Flagged" = "Oznaczone flagą";
+"Star" = "Oznacz gwiazdką";
+"Starred" = "Oznaczone gwiazdką";
 "Flight" = "Lot";
 "Forward" = "Przekaż dalej";
 "Forwarded message" = "Przekazana wiadomość";
@@ -139,7 +140,7 @@
 "Travellers" = "Podróżni";
 "Undo" = "Cofnij";
 "Undo send" = "Cofnij wysyłanie";
-"Unflag" = "Usuń flagę";
+"Remove star" = "Usuń gwiazdkę";
 "Unread" = "Nieprzeczytane";
 "View light original" = "Pokaż jasny oryginał";
 "Waiting to send" = "Czeka na wysłanie";

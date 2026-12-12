@@ -47,7 +47,7 @@ struct ThreadItems: View {
                             .lineLimit(1)
                         Spacer(minLength: 6)
                         if item.attachments { Image(systemName: "paperclip").font(.caption2).foregroundStyle(.secondary) }
-                        if item.flagged { Image(systemName: "flag.fill").font(.caption2).foregroundStyle(.orange) }
+                        if item.flagged { Image(systemName: "star.fill").font(.caption2).foregroundStyle(.orange) }
                         Text(shortDate(item.date)).font(.caption).foregroundStyle(.secondary)
                     }
                     Text(item.preview).font(.footnote).foregroundStyle(.secondary).lineLimit(1)

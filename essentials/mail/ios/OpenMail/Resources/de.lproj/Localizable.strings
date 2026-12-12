@@ -43,6 +43,7 @@
 "Decline" = "Absagen";
 "Default" = "Standard";
 "Delete draft" = "Entwurf löschen";
+"Delete forever" = "Endgültig löschen";
 "Deselect all" = "Auswahl aufheben";
 "Done" = "Fertig";
 "Draft" = "Entwurf";
@@ -50,8 +51,8 @@
 "Ferry" = "Fähre";
 "File" = "Datei";
 "Filter" = "Filter";
-"Flag" = "Markieren";
-"Flagged" = "Markiert";
+"Star" = "Markieren";
+"Starred" = "Markiert";
 "Flight" = "Flug";
 "Forward" = "Weiterleiten";
 "Forwarded message" = "Weitergeleitete Nachricht";
@@ -139,7 +140,7 @@
 "Travellers" = "Reisende";
 "Undo" = "Rückgängig";
 "Undo send" = "Senden rückgängig machen";
-"Unflag" = "Markierung entfernen";
+"Remove star" = "Markierung entfernen";
 "Unread" = "Ungelesen";
 "View light original" = "Helles Original anzeigen";
 "Waiting to send" = "Wartet auf Versand";

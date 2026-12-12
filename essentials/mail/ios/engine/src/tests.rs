@@ -68,9 +68,33 @@ fn flagged_mail_of_every_workspace_and_a_search_over_all() {
     let engine = demo();
     until("the inboxes", || engine.list().items.len() == 8);
     engine.show(Place::AllFlagged);
-    until("flagged", || engine.list().title == "Flagged" && engine.list().items.len() == 1 && !engine.list().loading);
+    until("flagged", || engine.list().title == "Starred" && engine.list().items.len() == 1 && !engine.list().loading);
     engine.show(Place::Search { query: "photos".into() });
     until("found", || engine.list().items.len() == 1 && engine.list().items[0].reference.workspace == "nordlicht");
+}
+
+#[test]
+fn sent_drafts_archive_spam_and_trash_of_every_account_are_lists_of_their_own() {
+    let engine = demo();
+    until("the inboxes", || engine.list().items.len() == 8 && !engine.list().loading);
+    let joined: Vec<(FolderRole, String)> = engine.mailboxes().joined.into_iter().map(|j| (j.role, j.title)).collect();
+    assert_eq!(
+        joined,
+        [
+            (FolderRole::Sent, "Sent".to_string()),
+            (FolderRole::Drafts, "Drafts".to_string()),
+            (FolderRole::Archive, "Archive".to_string()),
+            (FolderRole::Junk, "Spam".to_string()),
+            (FolderRole::Trash, "Trash".to_string()),
+        ]
+    );
+    let junk = engine.mailboxes().sections[0].accounts[0].folders.iter().find(|f| f.role == FolderRole::Junk).unwrap().name.clone();
+    assert_eq!(junk, "Spam", "a folder with a role is named as on the web, not as the server named it");
+
+    engine.show(Place::AllOf { role: FolderRole::Drafts });
+    until("every draft", || engine.list().title == "Drafts" && engine.list().items.len() == 1 && !engine.list().loading);
+    assert_eq!(engine.list().role, Some(FolderRole::Drafts));
+    assert!(engine.list().items[0].draft);
 }
 
 #[test]
@@ -81,11 +105,43 @@ fn switching_between_all_inboxes_unread_and_flagged_changes_the_list() {
     until("only unread", || engine.list().title == "Unread" && !engine.list().loading && engine.list().items.iter().all(|r| !r.seen));
     assert!(!engine.list().items.is_empty());
     engine.show(Place::AllFlagged);
-    until("flagged", || engine.list().title == "Flagged" && engine.list().items.len() == 1 && !engine.list().loading);
+    until("flagged", || engine.list().title == "Starred" && engine.list().items.len() == 1 && !engine.list().loading);
     engine.show(Place::AllUnread);
     until("unread again", || engine.list().title == "Unread" && !engine.list().loading && engine.list().items.iter().all(|r| !r.seen));
     engine.show(Place::AllInboxes);
     until("every inbox again", || engine.list().items.len() == 8 && !engine.list().loading);
+}
+
+#[test]
+fn an_answer_to_ones_own_mail_goes_to_the_people_it_went_to() {
+    let engine = demo();
+    until("the inboxes", || engine.list().items.len() == 8);
+    engine.show(Place::AllOf { role: FolderRole::Sent });
+    until("the sent mail", || engine.list().items.len() == 1 && !engine.list().loading);
+    engine.open(engine.list().items[0].reference.clone());
+    until("the mail", || engine.message().is_some_and(|m| !m.loading && !m.from.is_empty()));
+    let reply = engine.compose(ComposeMode::Reply).unwrap();
+    assert_eq!(reply.to, ["jonas@acme.example"], "not back to Anna herself");
+    let all = engine.compose(ComposeMode::ReplyAll).unwrap();
+    assert_eq!(all.to, ["jonas@acme.example"]);
+    assert!(all.cc.is_empty());
+}
+
+#[test]
+fn deleting_from_the_trash_says_it_is_for_good() {
+    let engine = demo();
+    until("the inboxes", || engine.list().items.len() == 8 && !engine.list().loading);
+    let first = engine.list().items.remove(0);
+    engine.trash(first.members.clone());
+    until("in the trash", || engine.take_notice().as_deref() == Some("Moved to the trash."));
+    engine.show(Place::AllOf { role: FolderRole::Trash });
+    until("the trash", || engine.list().role == Some(FolderRole::Trash) && !engine.list().loading && !engine.list().items.is_empty());
+    let trashed = engine.list().items.remove(0);
+    assert_eq!(trashed.members.len(), first.members.len());
+    assert!(trashed.members.iter().all(|r| r.mailbox == "anna:trash"), "the mail just trashed");
+    engine.trash(trashed.members);
+    until("gone for good", || engine.take_notice().as_deref() == Some("Deleted forever."));
+    until("out of the trash", || engine.list().items.is_empty());
 }
 
 #[test]

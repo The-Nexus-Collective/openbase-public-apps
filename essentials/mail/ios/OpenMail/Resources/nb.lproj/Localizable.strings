@@ -43,6 +43,7 @@
 "Decline" = "Avslå";
 "Default" = "Standard";
 "Delete draft" = "Slett utkast";
+"Delete forever" = "Slett for godt";
 "Deselect all" = "Fjern alle valg";
 "Done" = "Ferdig";
 "Draft" = "Utkast";
@@ -50,8 +51,8 @@
 "Ferry" = "Ferje";
 "File" = "Fil";
 "Filter" = "Filter";
-"Flag" = "Flagg";
-"Flagged" = "Flagget";
+"Star" = "Stjernemerk";
+"Starred" = "Stjernemerket";
 "Flight" = "Fly";
 "Forward" = "Videresend";
 "Forwarded message" = "Videresendt melding";
@@ -139,7 +140,7 @@
 "Travellers" = "Reisende";
 "Undo" = "Angre";
 "Undo send" = "Angre sending";
-"Unflag" = "Fjern flagg";
+"Remove star" = "Fjern stjerne";
 "Unread" = "Ulest";
 "View light original" = "Vis lys original";
 "Waiting to send" = "Venter på å bli sendt";

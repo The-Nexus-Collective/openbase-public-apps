@@ -31,6 +31,7 @@
     <string name="created_at">Erstellt am</string>
     <string name="decline">Absagen</string>
     <string name="delete_draft">Entwurf löschen</string>
+    <string name="delete_forever">Endgültig löschen</string>
     <string name="density_default">Standard</string>
     <string name="deselect_all">Auswahl aufheben</string>
     <string name="done">Fertig</string>
@@ -39,8 +40,8 @@
     <string name="ferry">Fähre</string>
     <string name="file">Datei</string>
     <string name="filter">Filter</string>
-    <string name="flag">Markieren</string>
-    <string name="flagged">Markiert</string>
+    <string name="star">Markieren</string>
+    <string name="starred">Markiert</string>
     <string name="flight">Flug</string>
     <string name="forward">Weiterleiten</string>
     <string name="forwarded_message">Weitergeleitete Nachricht</string>
@@ -132,7 +133,7 @@
     <string name="undo">Rückgängig</string>
     <string name="undo_send">Senden rückgängig machen</string>
     <string name="undo_send_detail">So lange kannst du eine Mail nach dem Senden noch zurückholen.</string>
-    <string name="unflag">Markierung entfernen</string>
+    <string name="unstar">Markierung entfernen</string>
     <string name="unread">Ungelesen</string>
     <string name="view_light_original">Helles Original anzeigen</string>
     <string name="waiting_to_send">Wartet auf Versand</string>

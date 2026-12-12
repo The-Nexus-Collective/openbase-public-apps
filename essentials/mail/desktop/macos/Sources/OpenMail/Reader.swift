@@ -81,8 +81,8 @@ struct Reader: View {
                 Button { desk.act(.archive, model) } label: { Label(L("Archive"), systemImage: "archivebox") }
                     .help(L("Archive")).disabled(!some)
             }
-            Button { desk.act(.trash, model) } label: { Label(L("Trash"), systemImage: "trash") }
-                .help(L("Trash")).disabled(!some)
+            Button { desk.act(.trash, model) } label: { Label(trashLabel(model.list.role), systemImage: "trash") }
+                .help(trashLabel(model.list.role)).disabled(!some)
             Button { desk.act(.spam, model) } label: {
                 Label(desk.junk(model) ? L("Not spam") : L("Report spam"), systemImage: desk.junk(model) ? "tray.and.arrow.down" : "xmark.bin")
             }
@@ -91,9 +91,9 @@ struct Reader: View {
         ToolbarSpacing()
         ToolbarItemGroup(placement: .primaryAction) {
             Button { desk.act(.flag, model) } label: {
-                Label(desk.flagged(model) ? L("Unflag") : L("Flag"), systemImage: desk.flagged(model) ? "flag.fill" : "flag")
+                Label(desk.flagged(model) ? L("Remove star") : L("Star"), systemImage: desk.flagged(model) ? "star.fill" : "star")
             }
-            .help(desk.flagged(model) ? L("Unflag") : L("Flag")).disabled(!some)
+            .help(desk.flagged(model) ? L("Remove star") : L("Star")).disabled(!some)
             Menu {
                 ForEach(desk.folders(model), id: \.id) { folder in
                     Button { model.engine.moveTo(references: desk.targets(model), folder: folder.id) } label: {

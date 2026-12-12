@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -124,7 +124,7 @@ fun MailRowView(row: MailRow, origin: MailOrigin?, compact: Boolean, picked: Boo
                     }
                 }
                 if (row.attachments) Icon(Icons.Outlined.AttachFile, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (row.flagged) Icon(Icons.Filled.Flag, null, Modifier.size(16.dp), tint = FlagOrange)
+                if (row.flagged) Icon(Icons.Filled.Star, null, Modifier.size(16.dp), tint = FlagOrange)
                 Text(
                     dates.short(row.date, stringResource(R.string.yesterday)),
                     style = MaterialTheme.typography.labelMedium,

@@ -71,7 +71,7 @@ class MainActivity : ComponentActivity() {
             Shortcut(R.string.archive, KeyEvent.KEYCODE_A, ctrl or KeyEvent.META_ALT_ON) { model.act(MailAction.ARCHIVE) },
             Shortcut(R.string.trash, KeyEvent.KEYCODE_DEL, ctrl) { model.act(MailAction.TRASH) },
             Shortcut(R.string.mark_as_unread, KeyEvent.KEYCODE_U, ctrl or shift) { model.act(MailAction.UNREAD) },
-            Shortcut(R.string.flag, KeyEvent.KEYCODE_L, ctrl or shift) { model.act(MailAction.FLAG) },
+            Shortcut(R.string.star, KeyEvent.KEYCODE_L, ctrl or shift) { model.act(MailAction.FLAG) },
             Shortcut(R.string.report_spam, KeyEvent.KEYCODE_J, ctrl or shift) { model.act(MailAction.SPAM) },
             Shortcut(R.string.newer, KeyEvent.KEYCODE_DPAD_UP, ctrl) { model.step(-1) },
             Shortcut(R.string.older, KeyEvent.KEYCODE_DPAD_DOWN, ctrl) { model.step(1) },

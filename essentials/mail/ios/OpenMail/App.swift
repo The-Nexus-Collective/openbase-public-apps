@@ -91,9 +91,9 @@ struct MailCommands: Commands {
                 Button(L("Forward")) { model.act(.forward) }.keyboardShortcut("f", modifiers: [.command, .shift])
                 Divider()
                 Button(L("Archive")) { model.act(.archive) }.keyboardShortcut("a", modifiers: [.command, .control])
-                Button(L("Trash")) { model.act(.trash) }.keyboardShortcut(.delete)
+                Button(trashLabel(model.message?.role)) { model.act(.trash) }.keyboardShortcut(.delete)
                 Button(L("Mark as unread")) { model.act(.unread) }.keyboardShortcut("u", modifiers: [.command, .shift])
-                Button(model.message?.flagged == true ? L("Unflag") : L("Flag")) { model.act(.flag) }.keyboardShortcut("l", modifiers: [.command, .shift])
+                Button(model.message?.flagged == true ? L("Remove star") : L("Star")) { model.act(.flag) }.keyboardShortcut("l", modifiers: [.command, .shift])
                 Button(model.message?.role == .junk ? L("Not spam") : L("Report spam")) { model.act(.spam) }.keyboardShortcut("j", modifiers: [.command, .shift])
             }
             .disabled(model.message == nil)

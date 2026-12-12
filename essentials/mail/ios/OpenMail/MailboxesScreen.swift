@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// The lists that join every workspace first, then each workspace with its mail accounts and
+/// The lists that join every workspace first (every inbox, unread and starred mail, then every
+/// sent, drafts, archive, spam and trash folder), then each workspace with its mail accounts and
 /// their folders.
 struct MailboxesScreen: View {
     @Environment(AppModel.self) private var model
@@ -13,7 +14,10 @@ struct MailboxesScreen: View {
             Section {
                 row(L("All inboxes"), "tray.2", count: model.mailboxes.inboxUnread).tag(Place.allInboxes)
                 row(L("Unread"), "envelope.badge", count: model.mailboxes.inboxUnread).tag(Place.allUnread)
-                row(L("Flagged"), "flag", count: 0).tag(Place.allFlagged)
+                row(L("Starred"), "star", count: 0).tag(Place.allFlagged)
+                ForEach(model.mailboxes.joined, id: \.role) { joined in
+                    row(joined.title, joined.role.symbol, count: joined.count).tag(Place.allOf(role: joined.role))
+                }
             }
             ForEach(model.mailboxes.sections, id: \.workspace) { section in
                 Section {

@@ -5,6 +5,8 @@ use std::sync::atomic::{AtomicU8, Ordering};
 
 use openbase_desktop::ApiError;
 
+use crate::view::FolderRole;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Lang {
     En,
@@ -42,10 +44,21 @@ pub fn current() -> Lang {
     Lang::ALL.get(CURRENT.load(Ordering::Relaxed) as usize).copied().unwrap_or(Lang::En)
 }
 
+pub struct Roles {
+    pub inbox: &'static str,
+    pub drafts: &'static str,
+    pub sent: &'static str,
+    pub archive: &'static str,
+    pub junk: &'static str,
+    pub trash: &'static str,
+}
+
 pub struct Texts {
     pub all_inboxes: &'static str,
-    pub flagged: &'static str,
+    pub starred: &'static str,
     pub unread: &'static str,
+    /// The folders whose role the server named, as Mail on the web calls them.
+    pub roles: Roles,
     pub sign_in_again: &'static str,
     pub forbidden: &'static str,
     pub not_found: &'static str,
@@ -62,6 +75,7 @@ pub struct Texts {
     pub no_archive: &'static str,
     pub archived: &'static str,
     pub trashed: &'static str,
+    pub deleted_forever: &'static str,
     pub answered: &'static str,
     pub draft_saved: &'static str,
     pub draft_discarded: &'static str,
@@ -80,8 +94,9 @@ pub struct Texts {
 
 const EN: Texts = Texts {
     all_inboxes: "All inboxes",
-    flagged: "Flagged",
+    starred: "Starred",
     unread: "Unread",
+    roles: Roles { inbox: "Inbox", drafts: "Drafts", sent: "Sent", archive: "Archive", junk: "Spam", trash: "Trash" },
     sign_in_again: "Please sign in again.",
     forbidden: "You do not have permission for this.",
     not_found: "Not found.",
@@ -98,6 +113,7 @@ const EN: Texts = Texts {
     no_archive: "This account has no archive folder.",
     archived: "Archived.",
     trashed: "Moved to the trash.",
+    deleted_forever: "Deleted forever.",
     answered: "Your answer was sent.",
     draft_saved: "Draft saved.",
     draft_discarded: "Draft discarded.",
@@ -116,8 +132,9 @@ const EN: Texts = Texts {
 
 const DE: Texts = Texts {
     all_inboxes: "Alle Posteingänge",
-    flagged: "Markiert",
+    starred: "Markiert",
     unread: "Ungelesen",
+    roles: Roles { inbox: "Posteingang", drafts: "Entwürfe", sent: "Gesendet", archive: "Archiv", junk: "Spam", trash: "Papierkorb" },
     sign_in_again: "Bitte melde dich erneut an.",
     forbidden: "Dafür fehlen dir die Rechte.",
     not_found: "Nicht gefunden.",
@@ -134,6 +151,7 @@ const DE: Texts = Texts {
     no_archive: "Dieses Konto hat keinen Archivordner.",
     archived: "Archiviert.",
     trashed: "In den Papierkorb verschoben.",
+    deleted_forever: "Endgültig gelöscht.",
     answered: "Deine Antwort wurde gesendet.",
     draft_saved: "Entwurf gespeichert.",
     draft_discarded: "Entwurf verworfen.",
@@ -152,8 +170,9 @@ const DE: Texts = Texts {
 
 const PL: Texts = Texts {
     all_inboxes: "Wszystkie skrzynki odbiorcze",
-    flagged: "Oznaczone",
+    starred: "Oznaczone gwiazdką",
     unread: "Nieprzeczytane",
+    roles: Roles { inbox: "Odebrane", drafts: "Wersje robocze", sent: "Wysłane", archive: "Archiwum", junk: "Spam", trash: "Kosz" },
     sign_in_again: "Zaloguj się ponownie.",
     forbidden: "Nie masz do tego uprawnień.",
     not_found: "Nie znaleziono.",
@@ -170,6 +189,7 @@ const PL: Texts = Texts {
     no_archive: "To konto nie ma folderu archiwum.",
     archived: "Zarchiwizowano.",
     trashed: "Przeniesiono do kosza.",
+    deleted_forever: "Usunięto na zawsze.",
     answered: "Twoja odpowiedź została wysłana.",
     draft_saved: "Zapisano wersję roboczą.",
     draft_discarded: "Odrzucono wersję roboczą.",
@@ -188,8 +208,9 @@ const PL: Texts = Texts {
 
 const NB: Texts = Texts {
     all_inboxes: "Alle innbokser",
-    flagged: "Flagget",
+    starred: "Stjernemerket",
     unread: "Uleste",
+    roles: Roles { inbox: "Innboks", drafts: "Utkast", sent: "Sendt", archive: "Arkiv", junk: "Søppelpost", trash: "Papirkurv" },
     sign_in_again: "Logg inn på nytt.",
     forbidden: "Du har ikke tillatelse til dette.",
     not_found: "Ikke funnet.",
@@ -206,6 +227,7 @@ const NB: Texts = Texts {
     no_archive: "Denne kontoen har ingen arkivmappe.",
     archived: "Arkivert.",
     trashed: "Flyttet til papirkurven.",
+    deleted_forever: "Slettet for godt.",
     answered: "Svaret ditt ble sendt.",
     draft_saved: "Utkast lagret.",
     draft_discarded: "Utkast forkastet.",
@@ -229,6 +251,21 @@ pub fn t() -> &'static Texts {
         Lang::Pl => &PL,
         Lang::Nb => &NB,
     }
+}
+
+/// A folder's name: its role's, in the person's language, when the server named one.
+pub fn folder_name(role: FolderRole, name: &str) -> String {
+    let r = &t().roles;
+    match role {
+        FolderRole::Inbox => r.inbox,
+        FolderRole::Drafts => r.drafts,
+        FolderRole::Sent => r.sent,
+        FolderRole::Archive => r.archive,
+        FolderRole::Junk => r.junk,
+        FolderRole::Trash => r.trash,
+        FolderRole::Other => name,
+    }
+    .to_string()
 }
 
 pub fn fill(text: &str, value: &str) -> String {

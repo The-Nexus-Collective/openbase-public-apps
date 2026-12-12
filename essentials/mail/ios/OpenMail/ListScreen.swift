@@ -131,13 +131,13 @@ struct ListScreen: View {
                     Button {
                         model.engine.setFlagged(references: row.members, flagged: !row.flagged)
                     } label: {
-                        Label(row.flagged ? L("Unflag") : L("Flag"), systemImage: "flag")
+                        Label(row.flagged ? L("Remove star") : L("Star"), systemImage: "star")
                     }
                     .tint(.orange)
                     Button(role: .destructive) {
                         model.engine.trash(references: row.members)
                     } label: {
-                        Label(L("Trash"), systemImage: "trash")
+                        Label(trashLabel(list.role), systemImage: "trash")
                     }
                 }
                 .contextMenu { RowMenu(row: row, role: list.role) }
@@ -165,8 +165,8 @@ private struct BulkActions: View {
         Menu {
             Button { done { model.engine.setSeen(references: references, seen: true) } } label: { Label(L("Mark as read"), systemImage: "envelope.open") }
             Button { done { model.engine.setSeen(references: references, seen: false) } } label: { Label(L("Mark as unread"), systemImage: "envelope.badge") }
-            Button { done { model.engine.setFlagged(references: references, flagged: true) } } label: { Label(L("Flag"), systemImage: "flag") }
-            Button { done { model.engine.setFlagged(references: references, flagged: false) } } label: { Label(L("Unflag"), systemImage: "flag.slash") }
+            Button { done { model.engine.setFlagged(references: references, flagged: true) } } label: { Label(L("Star"), systemImage: "star") }
+            Button { done { model.engine.setFlagged(references: references, flagged: false) } } label: { Label(L("Remove star"), systemImage: "star.slash") }
             if role == .junk {
                 Button { done { model.engine.moveToInbox(references: references) } } label: { Label(L("Not spam"), systemImage: "tray.and.arrow.down") }
             } else {
@@ -194,7 +194,7 @@ private struct BulkActions: View {
                 .disabled(none)
         }
         Button(role: .destructive) { done { model.engine.trash(references: references) } } label: { Image(systemName: "trash") }
-            .accessibilityLabel(L("Trash"))
+            .accessibilityLabel(trashLabel(role))
             .disabled(none)
     }
 

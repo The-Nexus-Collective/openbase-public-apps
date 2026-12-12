@@ -52,6 +52,22 @@ pub enum FolderRole {
 }
 
 impl FolderRole {
+    /// The roles that also have a list joining every account, after the inboxes, in the order
+    /// Mail on the web shows them.
+    pub const JOINED: [FolderRole; 5] = [FolderRole::Sent, FolderRole::Drafts, FolderRole::Archive, FolderRole::Junk, FolderRole::Trash];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            FolderRole::Inbox => "inbox",
+            FolderRole::Drafts => "drafts",
+            FolderRole::Sent => "sent",
+            FolderRole::Archive => "archive",
+            FolderRole::Junk => "junk",
+            FolderRole::Trash => "trash",
+            FolderRole::Other => "other",
+        }
+    }
+
     pub fn of(role: &str) -> FolderRole {
         match role {
             "inbox" => FolderRole::Inbox,
@@ -96,10 +112,22 @@ pub struct SectionView {
     pub accounts: Vec<MailAccountView>,
 }
 
+/// One folder role (sent, drafts, archive, spam, trash) of every account of every workspace, as
+/// one list.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct JoinedView {
+    pub role: FolderRole,
+    pub title: String,
+    /// What its row counts: the drafts waiting, unread spam; nothing for the others.
+    pub count: u32,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct MailboxesView {
     /// Unread mail in every inbox of every workspace.
     pub inbox_unread: u32,
+    /// The joined folders some account has, after the inboxes, unread and starred mail.
+    pub joined: Vec<JoinedView>,
     pub sections: Vec<SectionView>,
 }
 
@@ -108,10 +136,15 @@ pub struct MailboxesView {
 pub enum Place {
     /// The inbox of every account of every workspace, newest first.
     AllInboxes,
-    /// Flagged mail of every account of every workspace.
+    /// Starred mail of every account of every workspace.
     AllFlagged,
     /// Unread mail of every inbox of every workspace.
     AllUnread,
+    /// The folders of one role (sent, drafts, …) of every account of every workspace, newest
+    /// first.
+    AllOf {
+        role: FolderRole,
+    },
     Folder {
         workspace: String,
         folder: String,

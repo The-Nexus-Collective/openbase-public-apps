@@ -34,7 +34,7 @@ struct MessageList: View {
                         Button(role: .destructive) {
                             model.engine.trash(references: row.members)
                         } label: {
-                            Label(L("Trash"), systemImage: "trash")
+                            Label(trashLabel(list.role), systemImage: "trash")
                         }
                     }
                     .onAppear {
@@ -101,7 +101,7 @@ struct SelectionMenu: View {
                 Label(unread ? L("Mark as read") : L("Mark as unread"), systemImage: unread ? "envelope.open" : "envelope.badge")
             }
             Button { model.engine.setFlagged(references: references, flagged: !flagged) } label: {
-                Label(flagged ? L("Unflag") : L("Flag"), systemImage: "flag")
+                Label(flagged ? L("Remove star") : L("Star"), systemImage: "star")
             }
             Divider()
             if role != .archive && !rows.contains(where: \.draft) {
@@ -127,7 +127,7 @@ struct SelectionMenu: View {
                 }
             }
             Divider()
-            Button(role: .destructive) { model.engine.trash(references: references) } label: { Label(L("Trash"), systemImage: "trash") }
+            Button(role: .destructive) { model.engine.trash(references: references) } label: { Label(trashLabel(role), systemImage: "trash") }
         }
     }
 

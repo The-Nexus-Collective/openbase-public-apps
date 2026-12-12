@@ -21,9 +21,9 @@ use crate::model::{Account, Bookings, DraftData, Items, Message, MessagePage, Op
 use crate::store::Store;
 use crate::view::{
     AccountView, AttachmentView, AuthCheckView, BookingGroupView, BookingKind, BookingLegView, BookingPlaceView, BookingsView, ComposeDraft,
-    ComposeMode, Density, DriveFolderView, DriveItem, DriveView, FolderRole, FolderView, InvitationView, ListFilters, ListView, MailAccountView,
-    MailRow, MailboxesView, MessageRef, MessageView, NewFile, OriginalView, OutgoingMail, PersonView, Phase, Place, ReadingPane, SectionView,
-    SenderView, SettingsView, SpaceState, SuggestionView, ThreadItemView, WorkspaceSettingsView, WorkspaceView,
+    ComposeMode, Density, DriveFolderView, DriveItem, DriveView, FolderRole, FolderView, InvitationView, JoinedView, ListFilters, ListView,
+    MailAccountView, MailRow, MailboxesView, MessageRef, MessageView, NewFile, OriginalView, OutgoingMail, PersonView, Phase, Place, ReadingPane,
+    SectionView, SenderView, SettingsView, SpaceState, SuggestionView, ThreadItemView, WorkspaceSettingsView, WorkspaceView,
 };
 use crate::{Config, Listener, Topic, lang, time};
 
@@ -768,12 +768,8 @@ impl Core {
     /// list had keep what they loaded.
     fn rebuild(&mut self) {
         let wanted: Vec<(String, String)> = match &self.place {
-            Place::AllInboxes | Place::AllUnread => self
-                .spaces
-                .iter()
-                .filter(|s| s.state != SpaceState::Unavailable)
-                .flat_map(|s| s.accounts.iter().filter_map(|a| a.folder("inbox")).map(|f| (s.id.clone(), f.id.clone())))
-                .collect(),
+            Place::AllInboxes | Place::AllUnread => self.every(FolderRole::Inbox),
+            Place::AllOf { role } => self.every(*role),
             Place::AllFlagged => self
                 .spaces
                 .iter()
@@ -814,9 +810,18 @@ impl Core {
         self.dirty |= LIST;
     }
 
-    /// Lists that page through folders; flagged mail and search answer all at once.
+    /// The folder of the role of every account of every workspace.
+    fn every(&self, role: FolderRole) -> Vec<(String, String)> {
+        self.spaces
+            .iter()
+            .filter(|s| s.state != SpaceState::Unavailable)
+            .flat_map(|s| s.accounts.iter().filter_map(|a| a.folder(role.key())).map(|f| (s.id.clone(), f.id.clone())))
+            .collect()
+    }
+
+    /// Lists that page through folders; starred mail and search answer all at once.
     fn paged(&self) -> bool {
-        matches!(self.place, Place::AllInboxes | Place::AllUnread | Place::Folder { .. })
+        matches!(self.place, Place::AllInboxes | Place::AllUnread | Place::AllOf { .. } | Place::Folder { .. })
     }
 
     /// Loads a folder of the list: its next page, or (`renew`) its newest page again.
@@ -1323,7 +1328,7 @@ impl Core {
         for ((workspace, mailbox), uids) in Self::grouped(&refs) {
             match self.folder_of_role(&workspace, &mailbox, "trash").filter(|t| *t != mailbox) {
                 Some(trash) => self.act(&workspace, "move", json!({ "mailbox": mailbox, "uids": uids, "to": trash }), Some(lang::t().trashed)),
-                None => self.act(&workspace, "remove", json!({ "mailbox": mailbox, "uids": uids }), None),
+                None => self.act(&workspace, "remove", json!({ "mailbox": mailbox, "uids": uids }), Some(lang::t().deleted_forever)),
             }
         }
         self.take_out(&refs);
@@ -2210,7 +2215,7 @@ impl Core {
                             .map(|f| FolderView {
                                 workspace: s.id.clone(),
                                 id: f.id.clone(),
-                                name: f.name.clone(),
+                                name: lang::folder_name(FolderRole::of(&f.role), &f.name),
                                 role: FolderRole::of(&f.role),
                                 unseen: f.unseen,
                                 total: f.messages,
@@ -2220,7 +2225,21 @@ impl Core {
                     .collect(),
             })
             .collect();
-        MailboxesView { inbox_unread: sections.iter().flat_map(|s| &s.accounts).map(|a| a.unread).sum(), sections }
+        let folders = |role: FolderRole| sections.iter().flat_map(|s| &s.accounts).flat_map(|a| &a.folders).filter(move |f| f.role == role);
+        let joined = FolderRole::JOINED
+            .into_iter()
+            .filter(|role| folders(*role).next().is_some())
+            .map(|role| JoinedView {
+                role,
+                title: lang::folder_name(role, ""),
+                count: match role {
+                    FolderRole::Drafts => folders(role).map(|f| f.total).sum(),
+                    FolderRole::Junk => folders(role).map(|f| f.unseen).sum(),
+                    _ => 0,
+                },
+            })
+            .collect();
+        MailboxesView { inbox_unread: sections.iter().flat_map(|s| &s.accounts).map(|a| a.unread).sum(), joined, sections }
     }
 
     fn senders(&self) -> Vec<SenderView> {
@@ -2254,14 +2273,13 @@ impl Core {
         let t = lang::t();
         let (title, role) = match &self.place {
             Place::AllInboxes => (t.all_inboxes.to_string(), None),
-            Place::AllFlagged => (t.flagged.to_string(), None),
+            Place::AllFlagged => (t.starred.to_string(), None),
             Place::AllUnread => (t.unread.to_string(), None),
+            Place::AllOf { role } => (lang::folder_name(*role, ""), Some(*role)),
             Place::Folder { workspace, folder } => {
                 let found = self.space(workspace).and_then(|s| s.folder(folder));
-                (
-                    found.map(|(_, f)| f.name.clone()).unwrap_or_default(),
-                    Some(found.map(|(_, f)| FolderRole::of(&f.role)).unwrap_or(FolderRole::Other)),
-                )
+                let role = found.map(|(_, f)| FolderRole::of(&f.role)).unwrap_or(FolderRole::Other);
+                (found.map(|(_, f)| lang::folder_name(role, &f.name)).unwrap_or_default(), Some(role))
             }
             Place::Search { query } => (query.clone(), None),
         };
@@ -2407,18 +2425,27 @@ impl Core {
             .or_else(|| mine.first())
             .map(|s| (*s).clone());
         let own: Vec<String> = senders.iter().map(|s| s.address.to_lowercase()).collect();
-        let answer_to = if m.reply_to.is_empty() { &m.from } else { &m.reply_to };
+        let is_own = |address: &str| own.contains(&address.to_lowercase());
+        // An answer to one's own mail goes on to the people it went to, as Mail on the web has it.
+        let from_me = m.from.iter().any(|p| is_own(&p.address));
+        let answer_to = if from_me {
+            &m.to
+        } else if m.reply_to.is_empty() {
+            &m.from
+        } else {
+            &m.reply_to
+        };
+        let to: Vec<String> = answer_to.iter().map(|p| p.address.clone()).filter(|a| from_me || !is_own(a)).collect();
         let (to, cc) = match mode {
             ComposeMode::Forward | ComposeMode::New => (Vec::new(), Vec::new()),
-            ComposeMode::Reply => (answer_to.iter().map(|p| p.address.clone()).collect(), Vec::new()),
+            ComposeMode::Reply => (to, Vec::new()),
             ComposeMode::ReplyAll => {
-                let to: Vec<String> = answer_to.iter().map(|p| p.address.clone()).collect();
-                let cc =
-                    m.to.iter()
-                        .chain(m.cc.iter())
-                        .map(|p| p.address.clone())
-                        .filter(|a| !own.contains(&a.to_lowercase()) && !to.iter().any(|t| t.eq_ignore_ascii_case(a)))
-                        .collect();
+                let mut cc: Vec<String> = Vec::new();
+                for a in m.to.iter().chain(m.cc.iter()).map(|p| &p.address) {
+                    if !is_own(a) && !to.iter().chain(cc.iter()).any(|t| t.eq_ignore_ascii_case(a)) {
+                        cc.push(a.clone());
+                    }
+                }
                 (to, cc)
             }
         };

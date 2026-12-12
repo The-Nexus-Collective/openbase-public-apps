@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// The lists that join every workspace first, as Finder lists Recents; then each workspace with
+/// The lists that join every workspace first (every inbox, unread and starred mail, then every
+/// sent, drafts, archive, spam and trash folder), as Finder lists Recents; then each workspace with
 /// its mail accounts, each account's inbox a row whose other folders fold out beneath it.
 struct Sidebar: View {
     @Environment(AppModel.self) private var model
@@ -14,7 +15,10 @@ struct Sidebar: View {
             Section {
                 Label(L("All inboxes"), systemImage: "tray.2").badge(Int(model.mailboxes.inboxUnread)).tag(Place.allInboxes)
                 Label(L("Unread"), systemImage: "envelope.badge").badge(Int(model.mailboxes.inboxUnread)).tag(Place.allUnread)
-                Label(L("Flagged"), systemImage: "flag").tag(Place.allFlagged)
+                Label(L("Starred"), systemImage: "star").tag(Place.allFlagged)
+                ForEach(model.mailboxes.joined, id: \.role) { joined in
+                    Label(joined.title, systemImage: joined.role.symbol).badge(Int(joined.count)).tag(Place.allOf(role: joined.role))
+                }
             }
             ForEach(model.mailboxes.sections, id: \.workspace) { section in
                 Section(isExpanded: expanded(section.workspace)) {

@@ -23,7 +23,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Forward
 import androidx.compose.material.icons.automirrored.outlined.Reply
 import androidx.compose.material.icons.automirrored.outlined.ReplyAll
-import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.ContentCopy
@@ -36,7 +36,7 @@ import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.MarkEmailUnread
 import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.OutlinedFlag
+import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.Report
 import androidx.compose.material.icons.outlined.SaveAlt
 import androidx.compose.material3.AlertDialog
@@ -227,11 +227,11 @@ private fun Tools(model: AppModel, message: MessageView) {
         }
     }
     IconButton(onClick = { model.act(MailAction.FLAG) }) {
-        if (message.flagged) Icon(Icons.Filled.Flag, stringResource(R.string.unflag), tint = FlagOrange)
-        else Icon(Icons.Outlined.OutlinedFlag, stringResource(R.string.flag))
+        if (message.flagged) Icon(Icons.Filled.Star, stringResource(R.string.unstar), tint = FlagOrange)
+        else Icon(Icons.Outlined.StarBorder, stringResource(R.string.star))
     }
     if (message.role != FolderRole.ARCHIVE) IconButton(onClick = { model.act(MailAction.ARCHIVE) }) { Icon(Icons.Outlined.Archive, stringResource(R.string.archive)) }
-    IconButton(onClick = { model.act(MailAction.TRASH) }) { Icon(Icons.Outlined.Delete, stringResource(R.string.trash)) }
+    IconButton(onClick = { model.act(MailAction.TRASH) }) { Icon(Icons.Outlined.Delete, stringResource(message.role.trashLabel)) }
     Box {
         IconButton(onClick = { more = true }) { Icon(Icons.Outlined.MoreVert, stringResource(R.string.more)) }
         DropdownMenu(more, onDismissRequest = { more = false }) {

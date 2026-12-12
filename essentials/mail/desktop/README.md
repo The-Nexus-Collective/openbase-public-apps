@@ -10,14 +10,15 @@ draws what it computed.
   the original), the list rows, the composer's state and the settings are the iPhone app's own
   files, with the few differences in `Platform.swift`. What only the Mac draws is in
   `macos/Sources/OpenMail`: the window in Mail's style with three columns, the sidebar with all
-  inboxes, the workspaces and their folders and, at its foot as in Teams, you and the menu with
+  inboxes, unread and starred mail, the sent, drafts, archive, spam and trash folders of every
+  account, the workspaces and their folders and, at its foot as in Teams, you and the menu with
   the settings and signing out (`Sidebar.swift`), the list (`MessageList.swift`), the reader with
   its toolbar (`Reader.swift`) and the composer, a window of its own per mail
   (`ComposeWindow.swift`). What the window has picked and searched is in `Desk.swift`.
 - **Mouse and keys.** ⌘ or ⇧ with a click picks several mails; the toolbar, the Message menu and the
   right click act on all of them. Swipe a row to the right to mark it read or unread, to the
   left to archive or delete it. ⌘N writes a new mail, ⌘R replies, ⇧⌘R replies to all, ⇧⌘F
-  forwards, ⌃⌘A archives, Delete moves to the trash, ⇧⌘U marks unread, ⇧⌘L flags, ⇧⌘J marks as spam, ⌥⌘↑ and ⌥⌘↓ go to the newer and the older mail, ⇧⌘N
+  forwards, ⌃⌘A archives, Delete moves to the trash (and from the trash deletes for good), ⇧⌘U marks unread, ⇧⌘L stars, ⇧⌘J marks as spam, ⌥⌘↑ and ⌥⌘↓ go to the newer and the older mail, ⇧⌘N
   refreshes and ⌥⌘F searches. In the composer ⇧⌘↩ sends; files dropped on it are attached, and
   closing it keeps what was written as a draft. A click on an attachment shows it in Quick Look.
 - **Words.** The iPhone app's `Localizable.strings` in English, German, Polish and Norwegian, copied

@@ -19,7 +19,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Close
@@ -107,7 +107,7 @@ private fun ThreadLine(model: AppModel, item: ThreadItemView) {
                     modifier = Modifier.weight(1f),
                 )
                 if (item.attachments) Icon(Icons.Outlined.AttachFile, null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (item.flagged) Icon(Icons.Filled.Flag, null, Modifier.size(12.dp), tint = FlagOrange)
+                if (item.flagged) Icon(Icons.Filled.Star, null, Modifier.size(12.dp), tint = FlagOrange)
                 Text(dates.short(item.date, stringResource(R.string.yesterday)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text(item.preview, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)

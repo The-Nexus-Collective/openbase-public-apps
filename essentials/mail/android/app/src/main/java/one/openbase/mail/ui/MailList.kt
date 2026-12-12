@@ -31,14 +31,14 @@ import androidx.compose.material.icons.outlined.Deselect
 import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.Inbox
 import androidx.compose.material.icons.outlined.MarkEmailRead
 import androidx.compose.material.icons.outlined.MarkEmailUnread
 import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.OutlinedFlag
+import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.Report
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SelectAll
@@ -305,7 +305,7 @@ private fun SelectingBar(model: AppModel, list: ListView, picked: Set<String>, p
                 Icon(if (all) Icons.Outlined.Deselect else Icons.Outlined.SelectAll, stringResource(if (all) R.string.deselect_all else R.string.select_all))
             }
             if (list.role != FolderRole.ARCHIVE) IconButton(onClick = { done { model.engine.archive(references) } }) { Icon(Icons.Outlined.Archive, stringResource(R.string.archive)) }
-            IconButton(onClick = { done { model.engine.trash(references) } }) { Icon(Icons.Outlined.Delete, stringResource(R.string.trash)) }
+            IconButton(onClick = { done { model.engine.trash(references) } }) { Icon(Icons.Outlined.Delete, stringResource(list.role.trashLabel)) }
             Box {
                 IconButton(onClick = { marking = true }) { Icon(Icons.Outlined.MoreVert, stringResource(R.string.more)) }
                 DropdownMenu(marking, onDismissRequest = { marking = false }) {
@@ -314,8 +314,8 @@ private fun SelectingBar(model: AppModel, list: ListView, picked: Set<String>, p
                     }
                     item(R.string.mark_as_read, Icons.Outlined.MarkEmailRead) { model.engine.setSeen(references, true) }
                     item(R.string.mark_as_unread, Icons.Outlined.MarkEmailUnread) { model.engine.setSeen(references, false) }
-                    item(R.string.flag, Icons.Outlined.Flag) { model.engine.setFlagged(references, true) }
-                    item(R.string.unflag, Icons.Outlined.OutlinedFlag) { model.engine.setFlagged(references, false) }
+                    item(R.string.star, Icons.Outlined.StarOutline) { model.engine.setFlagged(references, true) }
+                    item(R.string.unstar, Icons.Outlined.StarBorder) { model.engine.setFlagged(references, false) }
                     if (list.role == FolderRole.JUNK) item(R.string.not_spam, NotSpamIcon) { model.engine.moveToInbox(references) }
                     else item(R.string.report_spam, Icons.Outlined.Report) { model.engine.reportSpam(references) }
                     if (folders.isNotEmpty()) {
@@ -347,7 +347,7 @@ private fun FilterMenu(model: AppModel, filters: ListFilters) {
                 )
             }
             toggle(R.string.unread, Icons.Outlined.MarkEmailUnread, filters.unread, filters.copy(unread = !filters.unread))
-            toggle(R.string.flagged, Icons.Outlined.Flag, filters.flagged, filters.copy(flagged = !filters.flagged))
+            toggle(R.string.starred, Icons.Outlined.StarOutline, filters.flagged, filters.copy(flagged = !filters.flagged))
             toggle(R.string.has_attachment, Icons.Outlined.AttachFile, filters.attachments, filters.copy(attachments = !filters.attachments))
         }
     }

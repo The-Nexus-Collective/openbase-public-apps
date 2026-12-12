@@ -121,9 +121,9 @@ struct ReaderScreen: View {
         ToolbarItem(placement: .topBarTrailing) { MoreMenu(message: message) }
         ToolbarItemGroup(placement: .bottomBar) {
             Button { model.act(.flag) } label: {
-                Image(systemName: message.flagged ? "flag.fill" : "flag")
+                Image(systemName: message.flagged ? "star.fill" : "star")
             }
-            .accessibilityLabel(message.flagged ? L("Unflag") : L("Flag"))
+            .accessibilityLabel(message.flagged ? L("Remove star") : L("Star"))
             Menu {
                 ForEach(model.folders(of: message.reference), id: \.id) { folder in
                     Button { model.engine.moveTo(references: [message.reference], folder: folder.id) } label: {
@@ -139,7 +139,7 @@ struct ReaderScreen: View {
                     .accessibilityLabel(L("Archive"))
             }
             Button(role: .destructive) { model.act(.trash) } label: { Image(systemName: "trash") }
-                .accessibilityLabel(L("Trash"))
+                .accessibilityLabel(trashLabel(message.role))
             Spacer()
             Menu {
                 Button { model.act(.reply) } label: { Label(L("Reply"), systemImage: "arrowshape.turn.up.left") }

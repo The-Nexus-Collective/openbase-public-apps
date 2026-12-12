@@ -62,7 +62,7 @@ struct MailRowView: View {
                     }
                     Spacer(minLength: 6)
                     if row.attachments { Image(systemName: "paperclip").font(.caption).foregroundStyle(.secondary) }
-                    if row.flagged { Image(systemName: "flag.fill").font(.caption).foregroundStyle(.orange) }
+                    if row.flagged { Image(systemName: "star.fill").font(.caption).foregroundStyle(.orange) }
                     Text(shortDate(row.date)).font(.subheadline).foregroundStyle(.secondary)
                 }
                 Text(row.subject.isEmpty ? L("(no subject)") : row.subject)
@@ -95,7 +95,7 @@ struct RowMenu: View {
             Label(row.seen ? L("Mark as unread") : L("Mark as read"), systemImage: row.seen ? "envelope.badge" : "envelope.open")
         }
         Button { model.engine.setFlagged(references: row.members, flagged: !row.flagged) } label: {
-            Label(row.flagged ? L("Unflag") : L("Flag"), systemImage: "flag")
+            Label(row.flagged ? L("Remove star") : L("Star"), systemImage: "star")
         }
         if !row.draft {
             if role == .junk {
@@ -107,7 +107,7 @@ struct RowMenu: View {
                 Button { model.engine.archive(references: row.members) } label: { Label(L("Archive"), systemImage: "archivebox") }
             }
         }
-        Button(role: .destructive) { model.engine.trash(references: row.members) } label: { Label(L("Trash"), systemImage: "trash") }
+        Button(role: .destructive) { model.engine.trash(references: row.members) } label: { Label(trashLabel(role), systemImage: "trash") }
     }
 }
 
@@ -120,7 +120,7 @@ struct FilterMenu: View {
         let active = filters.unread || filters.flagged || filters.attachments
         Menu {
             Toggle(isOn: set(\.unread)) { Label(L("Unread"), systemImage: "envelope.badge") }
-            Toggle(isOn: set(\.flagged)) { Label(L("Flagged"), systemImage: "flag") }
+            Toggle(isOn: set(\.flagged)) { Label(L("Starred"), systemImage: "star") }
             Toggle(isOn: set(\.attachments)) { Label(L("Has attachment"), systemImage: "paperclip") }
         } label: {
             Image(systemName: active ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
@@ -136,6 +136,9 @@ struct FilterMenu: View {
         })
     }
 }
+
+/// What deleting is called where the mail lies: from the trash it is gone for good.
+func trashLabel(_ role: FolderRole?) -> String { role == .trash ? L("Delete forever") : L("Trash") }
 
 extension FolderRole {
     var symbol: String {

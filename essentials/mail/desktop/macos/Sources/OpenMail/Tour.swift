@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// `OPENMAIL_TOUR=DIR` (with `--demo`): walks through all inboxes, a mail with its conversation,
-/// a booking, an invitation, one account's folder, several picked conversations and a reply in
+/// a booking, an invitation, the sent mail of every account, one account's folder, several picked conversations and a reply in
 /// its window, keeps a picture of each in DIR, lists them in `tour.txt` and quits.
 @MainActor
 enum Tour {
@@ -41,6 +41,11 @@ enum Tour {
         desk.picked = Set(model.list.items.prefix(3).map(\.id))
         await shoot("05-picked")
         desk.picked = []
+        model.place = .allOf(role: .sent)
+        await wait { !model.list.loading && model.list.role == .sent }
+        await shoot("06a-sent")
+        model.place = .allInboxes
+        await wait { !model.list.loading && model.list.role == nil }
         if let support = model.mailboxes.sections.first?.accounts.first(where: \.shared),
            let inbox = support.folders.first(where: { $0.role == .inbox }) {
             model.place = .folder(workspace: inbox.workspace, folder: inbox.id)

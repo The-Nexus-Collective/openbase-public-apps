@@ -31,6 +31,7 @@
     <string name="created_at">Opprettet</string>
     <string name="decline">Avslå</string>
     <string name="delete_draft">Slett utkast</string>
+    <string name="delete_forever">Slett for godt</string>
     <string name="density_default">Standard</string>
     <string name="deselect_all">Fjern alle valg</string>
     <string name="done">Ferdig</string>
@@ -39,8 +40,8 @@
     <string name="ferry">Ferje</string>
     <string name="file">Fil</string>
     <string name="filter">Filter</string>
-    <string name="flag">Flagg</string>
-    <string name="flagged">Flagget</string>
+    <string name="star">Stjernemerk</string>
+    <string name="starred">Stjernemerket</string>
     <string name="flight">Fly</string>
     <string name="forward">Videresend</string>
     <string name="forwarded_message">Videresendt melding</string>
@@ -132,7 +133,7 @@
     <string name="undo">Angre</string>
     <string name="undo_send">Angre sending</string>
     <string name="undo_send_detail">Hvor lenge du kan trekke tilbake en e-post etter at du har sendt den.</string>
-    <string name="unflag">Fjern flagg</string>
+    <string name="unstar">Fjern stjerne</string>
     <string name="unread">Ulest</string>
     <string name="view_light_original">Vis lys original</string>
     <string name="waiting_to_send">Venter på å bli sendt</string>
