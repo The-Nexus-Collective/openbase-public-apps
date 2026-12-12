@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useReadAction } from '@openbase/app-sdk/react'
 import { Banner, Badge, Button, Dialog, Divider, Form, List, ListItem, Select, SegmentedControl, Stack, Switch, Text, TextField, Toggle, Toolbar } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import type { Busy, CalendarSummary, EventDetail, EventInput, Occurrence, Repeat, Suggestion } from '../../shared/calendar'
+import { isOwnVideo, type Busy, type CalendarSummary, type EventDetail, type EventInput, type Occurrence, type Repeat, type Suggestion } from '../../shared/calendar'
 import { addDays, DAY_CODES, dayString, fmt, fromLocal, localInput, nthOfMonth, parseDay, rruleOf, type CalendarLook, type Prefs } from '../cal'
 import type { T } from '../i18n'
 import { askScope, useEventActions } from './actions'
@@ -32,7 +32,7 @@ export function draftFrom(o: Occurrence, detail: EventDetail | null): Draft {
     location: o.location,
     description: o.description,
     guests: o.guests.map((g) => ({ address: g.address, name: g.name, optional: g.optional })),
-    video: o.conferences.some((c) => c.label === 'Video-Meeting'),
+    video: o.conferences.some(isOwnVideo),
     transparent: o.transparent,
     reminders: detail?.reminders ?? [],
     rrule: detail?.rrule ?? null,

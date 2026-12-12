@@ -24,6 +24,17 @@ export type Guest = {
 
 export type Conference = { url: string; label: string }
 
+/** A room this app opened itself, when no app of the workspace keeps meetings (meeting@1). */
+export const VIDEO_LABEL = 'Video-Meeting'
+/** The member link of a meeting from the app keeping meeting@1; the same label Meet writes when it plans a meeting itself. */
+export const MEET_LABEL = 'OpenBase.one Meet'
+const GUEST_LINK = /^https:\/\/[^/]+\/meet\/g\/[^/?#]+/i
+
+/** The links the app put on an event for its video meeting: its own room, or the meeting and its guest link from the meetings app. */
+export function isOwnVideo(c: Conference): boolean {
+  return c.label === VIDEO_LABEL || c.label === MEET_LABEL || GUEST_LINK.test(c.url)
+}
+
 /** One occurrence as the screens draw it. */
 export type Occurrence = {
   /** Unique per occurrence: calendar, uid and recurrence id. */

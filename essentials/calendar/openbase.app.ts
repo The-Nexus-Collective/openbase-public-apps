@@ -56,4 +56,5 @@ export default defineApp({
   desktop: { name: 'Calendar', program: true, targets: ['macos-universal'] },
   services: ['calendars', 'contacts', 'meetings'],
   collections: { prefs, calendarPrefs, calls },
+  contracts: { asks: ['meeting@1'] },
 })

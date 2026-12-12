@@ -1,5 +1,5 @@
 {
-  "summary": "The calendar of every person in the workspace: see their own calendars and those of shared accounts in day, three-day, week, month and schedule views, plan events with repetition, guests, reminders and a video meeting, answer invitations, find times when colleagues are free, and move events by dragging. The events stay in the OS calendars (CalDAV, so phones and desktop programs see the same); the app keeps only each person's display preferences and the video meetings it created for events.",
+  "summary": "The calendar of every person in the workspace: see their own calendars and those of shared accounts in day, three-day, week, month and schedule views, plan events with repetition, guests, reminders and a video meeting, answer invitations, find times when colleagues are free, and move events by dragging. The events stay in the OS calendars (CalDAV, so phones and desktop programs see the same); the app keeps only each person's display preferences and the video meetings it opened itself for events. When an app of the workspace keeps meetings (meeting@1, such as Meet), an event's video meeting is made and joined there.",
   "collections": {
     "prefs": {
       "label": "Calendar preferences",
@@ -313,6 +313,14 @@
       "enforcedBy": [
         "save"
       ]
+    },
+    {
+      "id": "R13",
+      "text": "When an app of the workspace keeps meetings (meeting@1, such as Meet), an event's new video meeting is made there and joined there, on the web in a new tab; deleting the event or turning its video off ends that meeting. Only without such an app does the calendar open a room of its own.",
+      "enforcedBy": [
+        "save",
+        "remove"
+      ]
     }
   ],
   "scenarios": [
@@ -487,8 +495,28 @@
       "covers": [
         "join"
       ]
+    },
+    {
+      "id": "S16",
+      "rule": "R13",
+      "expect": "allowed",
+      "given": "a workspace where an app keeps meetings",
+      "when": "a person saves an event with a video meeting and later deletes it",
+      "then": "the meeting is asked from that app for the event, the event carries the meeting's link once and no room of the calendar's own, and deleting the event ends the meeting",
+      "covers": [
+        "save",
+        "events",
+        "remove"
+      ]
     }
   ],
   "answers": {},
-  "confirmed": true
+  "confirmed": true,
+  "contracts": {
+    "asks": {
+      "meeting@1": {
+        "for": "An event's video meeting is made in the workspace's meetings app, such as Meet, so people join it there and it ends with the event"
+      }
+    }
+  }
 }

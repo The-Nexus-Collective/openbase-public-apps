@@ -1,7 +1,7 @@
 import { useReadAction } from '@openbase/app-sdk/react'
 import { Badge, Button, Dialog, Divider, Link, List, ListItem, Menu, SegmentedControl, Stack, Text, useNavigate } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import type { CalendarSummary, EventDetail, Occurrence, PartStat } from '../../shared/calendar'
+import { VIDEO_LABEL, type CalendarSummary, type EventDetail, type Occurrence, type PartStat } from '../../shared/calendar'
 import { whenText, type CalendarLook } from '../cal'
 import type { T } from '../i18n'
 import { useEventActions } from './actions'
@@ -83,7 +83,7 @@ export function EventDetails({ event, calendars, i18n, onClose, onEdit, onDuplic
   const webLinks = event.conferences.filter((c) => /^https?:/i.test(c.url))
   // The public page when the event has one, so an older event that also carries the in-app address still opens for guests.
   const guestLink = webLinks.find((c) => /\/meet\/g\//i.test(c.url)) ?? webLinks.find((c) => !/\/apps\/meet\/j\//i.test(c.url)) ?? webLinks[0]
-  const ownVideo = event.conferences.some((c) => c.label === 'Video-Meeting')
+  const ownVideo = event.conferences.some((c) => c.label === VIDEO_LABEL)
   const joinPath = event.call ? `/call/${event.call}` : ownVideo ? `/join/${encodeURIComponent(event.calendar)}/${encodeURIComponent(event.uid)}` : null
   const phone = event.conferences.find((c) => /^tel:/i.test(c.url))
   const summary = [

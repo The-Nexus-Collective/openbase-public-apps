@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { createTestClient, TEST_PEOPLE } from '@openbase/app-sdk/testing'
+import { createTestClient, fakeHolder, TEST_PEOPLE } from '@openbase/app-sdk/testing'
 import app from '../openbase.app'
+import { MEET_LABEL, type Conference } from '../shared/calendar'
 import { conferencesOf, detailOf, editEvent, newEvent, nextStart, parse, remindersOf, removeOccurrences, withConferences } from '../server/ics'
 import { layoutDay, segments, type GridEvent } from '../src/canvas/grid-model'
 
@@ -222,6 +223,36 @@ describe('calendar', () => {
     expect(after).not.toEqual(before)
     await admin.action('remove', { calendar: mine.id, uid: changed.split! })
     await admin.action('remove', { calendar: mine.id, uid: created.uid })
+  })
+
+  it('[S16] with a meetings app in the workspace, the video meeting is made there, joined there and ended with the event', async () => {
+    const admin = createTestClient(app, { as: 'admin' })
+    const { calendars } = await admin.action<{ calendars: { id: string; own: boolean }[] }>('overview', {})
+    const mine = calendars.find((c) => c.own)
+    if (!mine) return
+    const link = 'https://workspace.test/meet/g/guest-token'
+    const meet = await fakeHolder('meeting@1', { records: [{ id: 'm1', title: 'Review' }], answers: { schedule: { result: { id: 'm1', joinUrl: link, guestUrl: link } } } })
+    let uid = ''
+    try {
+      const start = new Date(Math.ceil(Date.now() / 3_600_000) * 3_600_000 + 3 * 86_400_000)
+      const end = new Date(start.getTime() + 30 * 60_000)
+      uid = (await admin.action<{ uid: string }>('save', { calendar: mine.id, timeZone: 'UTC', event: { title: 'Review', start: start.toISOString(), end: end.toISOString(), video: true } })).uid
+      expect((await meet.calls()).filter((c) => c.action === 'schedule').map((c) => c.input)).toEqual([{ title: 'Review', start: start.toISOString(), end: end.toISOString(), calendar: mine.id, event: uid }])
+      expect(await admin.collection('calls').list({ where: { uid } })).toEqual([])
+      const listed = await admin.action<{ items: { uid: string; conferences: Conference[]; call: string | null }[] }>('events', { from: start.toISOString(), to: end.toISOString() })
+      const item = listed.items.find((e) => e.uid === uid)!
+      expect(item.call).toBeNull()
+      expect(item.conferences).toEqual([{ url: link, label: MEET_LABEL }])
+
+      await meet.remove()
+      const held = await fakeHolder('meeting@1', { records: [{ id: 'm1', title: 'Review', calendar: mine.id, event: uid }], answers: { cancel: { result: { id: 'm1' } } } })
+      await admin.action('remove', { calendar: mine.id, uid })
+      uid = ''
+      expect((await held.calls()).filter((c) => c.action === 'cancel').map((c) => c.input)).toEqual([{ meeting: held.refs[0] }])
+    } finally {
+      if (uid) await admin.action('remove', { calendar: mine.id, uid }).catch(() => undefined)
+      await meet.remove()
+    }
   })
 
   it('[S12] an event with a video meeting reminds each person in their own language', async () => {

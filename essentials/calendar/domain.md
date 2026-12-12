@@ -2,7 +2,7 @@
 
 Design version 4, status: confirmed.
 
-The calendar of every person in the workspace: see their own calendars and those of shared accounts in day, three-day, week, month and schedule views, plan events with repetition, guests, reminders and a video meeting, answer invitations, find times when colleagues are free, and move events by dragging. The events stay in the OS calendars (CalDAV, so phones and desktop programs see the same); the app keeps only each person's display preferences and the video meetings it created for events.
+The calendar of every person in the workspace: see their own calendars and those of shared accounts in day, three-day, week, month and schedule views, plan events with repetition, guests, reminders and a video meeting, answer invitations, find times when colleagues are free, and move events by dragging. The events stay in the OS calendars (CalDAV, so phones and desktop programs see the same); the app keeps only each person's display preferences and the video meetings it opened itself for events. When an app of the workspace keeps meetings (meeting@1, such as Meet), an event's video meeting is made and joined there.
 
 ## Rules
 
@@ -30,6 +30,8 @@ The calendar of every person in the workspace: see their own calendars and those
   - Enforced by: calls.access, join
 - **R12** A reminder reaches each person in the language they chose in OpenBase.one (English, German, Polish or Norwegian), English when they chose none; an untitled event's video meeting is named in its organizer's language.
   - Enforced by: save
+- **R13** When an app of the workspace keeps meetings (meeting@1, such as Meet), an event's new video meeting is made there and joined there, on the web in a new tab; deleting the event or turning its video off ends that meeting. Only without such an app does the calendar open a room of its own.
+  - Enforced by: save, remove
 
 ## Scenarios
 
@@ -77,7 +79,7 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - Then the overlapping ones share the width, the later one takes all of it
 - Covers: events
 
-### S7 (R7)
+### S7 (R7) - refused
 
 - Given a person saved calendar preferences
 - When a colleague lists or changes them
@@ -117,3 +119,34 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When each saves an event with a video meeting and a 10-minute reminder, with or without a title, and the reminder is due
 - Then the meeting and the reminder carry the event's title or the word for event in their language, and the reminder says in their language when it starts
 - Covers: save, remove
+
+### S13 (R3)
+
+- Given a daily meeting with a video meeting in a person's own calendar
+- When they change the second occurrence and all following ones
+- Then the new series has a video meeting of its own with its own link, which its organizer joins, and the old series keeps its own
+- Covers: overview, save, join, source, remove
+
+### S14 (R7)
+
+- Given a person saved calendar preferences
+- When they open them again
+- Then they see them as they saved them
+
+### S15 (R11)
+
+- Given an event with a video meeting in a person's own calendar
+- When its organizer lists the meeting and joins it
+- Then they see the meeting and get in
+- Covers: join
+
+### S16 (R13)
+
+- Given a workspace where an app keeps meetings
+- When a person saves an event with a video meeting and later deletes it
+- Then the meeting is asked from that app for the event, the event carries the meeting's link once and no room of the calendar's own, and deleting the event ends the meeting
+- Covers: save, events, remove
+
+## Shared data
+
+- Asks for **meeting@1**: An event's video meeting is made in the workspace's meetings app, such as Meet, so people join it there and it ends with the event

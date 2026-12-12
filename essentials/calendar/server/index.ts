@@ -3,9 +3,13 @@ import { f, type AppDefinition, type Language } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import {
   MAX_REMINDER_MINUTES,
+  isOwnVideo,
+  MEET_LABEL,
   occurrenceKey,
+  VIDEO_LABEL,
   type Busy,
   type CalendarSummary,
+  type Conference,
   type EventDetail,
   type EventInput,
   type EventsPage,
@@ -22,7 +26,6 @@ type Ctx = ActionContext<typeof app extends AppDefinition<infer C> ? C : never>
 type RawCalendar = Awaited<ReturnType<Ctx['calendars']['calendars']>>[number]
 type RawEvent = Awaited<ReturnType<Ctx['calendars']['events']>>[number]
 
-const VIDEO_LABEL = 'Video-Meeting'
 const REMINDER_TRIGGER = 'reminder'
 const ADMIT_TRIGGER = 'admit'
 const DAY = 86_400_000
@@ -226,18 +229,33 @@ const event = defineAction(
 
 /* ---------- Video meetings ---------- */
 
-async function createCall(ctx: Ctx, data: { title: string; calendar: string; uid: string; start: string; end: string }): Promise<{ url: string; id: string }> {
+/** The event's video meeting: from the app keeping meeting@1 (such as Meet) when the workspace has one, so it opens there, else a room of this app. */
+async function videoFor(ctx: Ctx, data: { title: string; calendar: string; uid: string; start: string; end: string }): Promise<Conference[]> {
+  const x = TEXT[(await ctx.people.get(ctx.user.id).catch(() => null))?.locale ?? 'en']
+  const title = data.title || x.event
+  const timed = /T/.test(data.start) && /T/.test(data.end) ? { start: data.start, end: data.end } : {}
+  const key = ctx.idempotencyKey ? { idempotencyKey: `${ctx.idempotencyKey}:meet:${data.uid}`.replace(/[^\w:./-]/g, '_').slice(0, 200) } : undefined
+  const made = await ctx.formats.call('meeting@1', 'schedule', { title: title.slice(0, 200), ...timed, calendar: data.calendar, event: data.uid }, key)
+  if (made.status === 'ok') {
+    const { joinUrl, guestUrl } = made.result
+    return [{ url: joinUrl, label: MEET_LABEL }, ...(guestUrl && guestUrl !== joinUrl ? [{ url: guestUrl, label: x.guestLink }] : [])]
+  }
   const existing = (await ctx.db.collection('calls').list({ where: { uid: data.uid }, limit: 1 }))[0]
-  const untitled = TEXT[(await ctx.people.get(ctx.user.id).catch(() => null))?.locale ?? 'en'].event
-  const record = existing ?? (await ctx.db.collection('calls').insert({ title: data.title || untitled, calendar: data.calendar, uid: data.uid, start: data.start, end: data.end, organizer: ctx.user.id }))
+  const record = existing ?? (await ctx.db.collection('calls').insert({ title, calendar: data.calendar, uid: data.uid, start: data.start, end: data.end, organizer: ctx.user.id }))
   if (!existing) await ctx.meetings.configure({ collection: 'calls', record: record.id, moderators: [ctx.user.id], guests: true, lobby: false })
   const end = Math.max(new Date(data.end).getTime() + DAY, Date.now() + DAY)
   const expiresAt = new Date(Math.min(end, Date.now() + GUEST_LINK_DAYS * DAY - 60_000)).toISOString()
-  const invite = await ctx.meetings.invite({ collection: 'calls', record: record.id, label: data.title.slice(0, 100) || untitled, expiresAt })
-  return { url: invite.url, id: record.id }
+  const invite = await ctx.meetings.invite({ collection: 'calls', record: record.id, label: title.slice(0, 100), expiresAt })
+  return [{ url: invite.url, label: VIDEO_LABEL }]
 }
 
-async function dropCall(ctx: Ctx, uid: string) {
+/** Ends the event's video meeting in the meetings app, or revokes the guest links of this app's own room. */
+async function dropVideo(ctx: Ctx, calendar: string, uid: string, conferences: Conference[]) {
+  if (conferences.some((c) => c.label === MEET_LABEL)) {
+    const { items } = await ctx.formats.list('meeting@1', { where: { calendar, event: uid }, limit: 5 }).catch(() => ({ items: [] }))
+    await Promise.all(items.map((m) => ctx.formats.call('meeting@1', 'cancel', { meeting: m.ref }).catch(() => undefined)))
+  }
+  if (!conferences.some((c) => c.label === VIDEO_LABEL)) return
   const record = (await ctx.db.collection('calls').list({ where: { uid }, limit: 1 }))[0]
   if (!record) return
   const invites = await ctx.meetings.invites({ collection: 'calls', record: record.id }).catch(() => [])
@@ -273,11 +291,11 @@ async function scheduleReminders(ctx: Ctx, calendar: string, uid: string, ics: s
   }
 }
 
-const TEXT: Record<Language, { event: string; now: string; minutes: string; tomorrow: string; days: string; hour: string; hours: string; at: string }> = {
-  en: { event: 'Event', now: 'Now', minutes: 'In {n} minutes', tomorrow: 'Tomorrow', days: 'In {n} days', hour: 'In an hour', hours: 'In {n} hours', at: 'At {time} UTC' },
-  de: { event: 'Termin', now: 'Jetzt', minutes: 'In {n} Minuten', tomorrow: 'Morgen', days: 'In {n} Tagen', hour: 'In einer Stunde', hours: 'In {n} Stunden', at: 'Um {time} UTC' },
-  pl: { event: 'Wydarzenie', now: 'Teraz', minutes: 'Za {n} min', tomorrow: 'Jutro', days: 'Za {n} dni', hour: 'Za godzinę', hours: 'Za {n} godz.', at: 'O {time} UTC' },
-  nb: { event: 'Avtale', now: 'Nå', minutes: 'Om {n} minutter', tomorrow: 'I morgen', days: 'Om {n} dager', hour: 'Om en time', hours: 'Om {n} timer', at: 'Kl. {time} UTC' },
+const TEXT: Record<Language, { event: string; now: string; minutes: string; tomorrow: string; days: string; hour: string; hours: string; at: string; guestLink: string }> = {
+  en: { event: 'Event', now: 'Now', minutes: 'In {n} minutes', tomorrow: 'Tomorrow', days: 'In {n} days', hour: 'In an hour', hours: 'In {n} hours', at: 'At {time} UTC', guestLink: 'Guest link' },
+  de: { event: 'Termin', now: 'Jetzt', minutes: 'In {n} Minuten', tomorrow: 'Morgen', days: 'In {n} Tagen', hour: 'In einer Stunde', hours: 'In {n} Stunden', at: 'Um {time} UTC', guestLink: 'Gäste-Link' },
+  pl: { event: 'Wydarzenie', now: 'Teraz', minutes: 'Za {n} min', tomorrow: 'Jutro', days: 'Za {n} dni', hour: 'Za godzinę', hours: 'Za {n} godz.', at: 'O {time} UTC', guestLink: 'Link dla gości' },
+  nb: { event: 'Avtale', now: 'Nå', minutes: 'Om {n} minutter', tomorrow: 'I morgen', days: 'Om {n} dager', hour: 'Om en time', hours: 'Om {n} timer', at: 'Kl. {time} UTC', guestLink: 'Gjestelenke' },
 }
 
 function reminderBody(minutes: number, start: string, language: Language): string {
@@ -363,7 +381,7 @@ const save = defineAction(
       if (isNew) {
         const uid = crypto.randomUUID()
         const organizer = change.guests?.length ? organizerOf(calendar) : { address: calendar.addresses[0] ?? '', name: calendar.accountName }
-        const conferences = change.video ? [{ url: (await createCall(ctx, { title: change.title ?? '', calendar: calendar.id, uid, start: change.start!, end: change.end! })).url, label: VIDEO_LABEL }] : undefined
+        const conferences = change.video ? await videoFor(ctx, { title: change.title ?? '', calendar: calendar.id, uid, start: change.start!, end: change.end! }) : undefined
         const ics = newEvent({ ...change, start: change.start!, end: change.end!, ...(conferences ? { conferences } : {}) }, { uid, timeZone, organizer })
         const r = await ctx.calendars.put({ calendar: calendar.id, uid, ics })
         await scheduleReminders(ctx, calendar.id, uid, ics, [])
@@ -395,13 +413,12 @@ const save = defineAction(
       let conferences: { url: string; label: string }[] | undefined
       if (change.video !== undefined) {
         const list = master ? conferencesOf(master) : []
-        const ours = list.filter((c) => c.label === VIDEO_LABEL)
+        const ours = list.filter(isOwnVideo)
         if (change.video && !ours.length) {
-          const call = await createCall(ctx, { title: change.title ?? String(master?.getFirstPropertyValue('summary') ?? ''), calendar: calendar.id, uid: s.uid, start: change.start ?? fallback.start, end: change.end ?? fallback.end })
-          conferences = [...list, { url: call.url, label: VIDEO_LABEL }]
+          conferences = [...list, ...(await videoFor(ctx, { title: change.title ?? String(master?.getFirstPropertyValue('summary') ?? ''), calendar: calendar.id, uid: s.uid, start: change.start ?? fallback.start, end: change.end ?? fallback.end }))]
         } else if (!change.video && ours.length) {
-          await dropCall(ctx, s.uid)
-          conferences = list.filter((c) => c.label !== VIDEO_LABEL)
+          await dropVideo(ctx, calendar.id, s.uid, ours)
+          conferences = list.filter((c) => !isOwnVideo(c))
         }
       }
       const { video: _video, ...fields } = change
@@ -420,9 +437,9 @@ const save = defineAction(
       if (result.split) {
         const split = result.split
         const carried = conferencesOf(parse(split.ics).getFirstSubcomponent('vevent')!)
-        if (carried.some((c) => c.label === VIDEO_LABEL)) {
-          const call = await createCall(ctx, { title: change.title ?? String(master?.getFirstPropertyValue('summary') ?? ''), calendar: calendar.id, uid: split.uid, start: change.start ?? fallback.start, end: change.end ?? fallback.end })
-          split.ics = withConferences(split.ics, [...carried.filter((c) => c.label !== VIDEO_LABEL), { url: call.url, label: VIDEO_LABEL }])
+        if (carried.some(isOwnVideo)) {
+          const video = await videoFor(ctx, { title: change.title ?? String(master?.getFirstPropertyValue('summary') ?? ''), calendar: calendar.id, uid: split.uid, start: change.start ?? fallback.start, end: change.end ?? fallback.end })
+          split.ics = withConferences(split.ics, [...carried.filter((c) => !isOwnVideo(c)), ...video])
         }
         await ctx.calendars.put({ calendar: calendar.id, uid: split.uid, ics: split.ics })
         await scheduleReminders(ctx, calendar.id, split.uid, split.ics, [])
@@ -468,7 +485,7 @@ const remove = defineAction(
     }
     await ctx.calendars.remove(calendar.id, s.uid, { ifMatch: s.etag })
     for (const m of before) await ctx.timers.cancel({ trigger: REMINDER_TRIGGER, key: reminderKey(calendar.id, s.uid, m) }).catch(() => undefined)
-    if (editable) await dropCall(ctx, s.uid)
+    if (editable) await dropVideo(ctx, calendar.id, s.uid, root.getAllSubcomponents('vevent').flatMap(conferencesOf))
     return { removed: true }
   },
 )
