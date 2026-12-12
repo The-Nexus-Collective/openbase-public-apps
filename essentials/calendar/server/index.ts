@@ -230,7 +230,7 @@ const event = defineAction(
 /* ---------- Video meetings ---------- */
 
 /** The event's video meeting: from the app keeping meeting@1 (such as Meet) when the workspace has one, so it opens there, else a room of this app. */
-async function videoFor(ctx: Ctx, data: { title: string; calendar: string; uid: string; start: string; end: string }): Promise<Conference[]> {
+async function videoFor(ctx: Ctx, data: { title: string; calendar: string; uid: string; start: string; end: string; repeats: boolean }): Promise<Conference[]> {
   const x = TEXT[(await ctx.people.get(ctx.user.id).catch(() => null))?.locale ?? 'en']
   const title = data.title || x.event
   const timed = /T/.test(data.start) && /T/.test(data.end) ? { start: data.start, end: data.end } : {}
@@ -243,7 +243,8 @@ async function videoFor(ctx: Ctx, data: { title: string; calendar: string; uid: 
   const existing = (await ctx.db.collection('calls').list({ where: { uid: data.uid }, limit: 1 }))[0]
   const record = existing ?? (await ctx.db.collection('calls').insert({ title, calendar: data.calendar, uid: data.uid, start: data.start, end: data.end, organizer: ctx.user.id }))
   if (!existing) await ctx.meetings.configure({ collection: 'calls', record: record.id, moderators: [ctx.user.id], guests: true, lobby: false })
-  const end = Math.max(new Date(data.end).getTime() + DAY, Date.now() + DAY)
+  // start and end are the first occurrence's: a series' guest link lives as long as a link may, not one day past its first meeting.
+  const end = data.repeats ? Infinity : Math.max(new Date(data.end).getTime() + DAY, Date.now() + DAY)
   const expiresAt = new Date(Math.min(end, Date.now() + GUEST_LINK_DAYS * DAY - 60_000)).toISOString()
   const invite = await ctx.meetings.invite({ collection: 'calls', record: record.id, label: title.slice(0, 100), expiresAt })
   return [{ url: invite.url, label: VIDEO_LABEL }]
@@ -381,7 +382,7 @@ const save = defineAction(
       if (isNew) {
         const uid = crypto.randomUUID()
         const organizer = change.guests?.length ? organizerOf(calendar) : { address: calendar.addresses[0] ?? '', name: calendar.accountName }
-        const conferences = change.video ? await videoFor(ctx, { title: change.title ?? '', calendar: calendar.id, uid, start: change.start!, end: change.end! }) : undefined
+        const conferences = change.video ? await videoFor(ctx, { title: change.title ?? '', calendar: calendar.id, uid, start: change.start!, end: change.end!, repeats: Boolean(change.rrule) }) : undefined
         const ics = newEvent({ ...change, start: change.start!, end: change.end!, ...(conferences ? { conferences } : {}) }, { uid, timeZone, organizer })
         const r = await ctx.calendars.put({ calendar: calendar.id, uid, ics })
         await scheduleReminders(ctx, calendar.id, uid, ics, [])
@@ -410,12 +411,13 @@ const save = defineAction(
       const hadGuests = s.attendees.some((a) => !calendar.addresses.includes(a.address))
       const guestsAfter = change.guests ?? s.attendees.filter((a) => a.address !== s.organizer).map((a) => ({ address: a.address, name: a.name }))
       const organizer = guestsAfter.some((g) => !calendar.addresses.includes(g.address)) || hadGuests ? organizerOf(calendar) : { address: calendar.addresses[0] ?? '', name: calendar.accountName }
+      const repeats = change.rrule !== undefined ? Boolean(change.rrule) : Boolean(master?.hasProperty('rrule'))
       let conferences: { url: string; label: string }[] | undefined
       if (change.video !== undefined) {
         const list = master ? conferencesOf(master) : []
         const ours = list.filter(isOwnVideo)
         if (change.video && !ours.length) {
-          conferences = [...list, ...(await videoFor(ctx, { title: change.title ?? String(master?.getFirstPropertyValue('summary') ?? ''), calendar: calendar.id, uid: s.uid, start: change.start ?? fallback.start, end: change.end ?? fallback.end }))]
+          conferences = [...list, ...(await videoFor(ctx, { title: change.title ?? String(master?.getFirstPropertyValue('summary') ?? ''), calendar: calendar.id, uid: s.uid, start: change.start ?? fallback.start, end: change.end ?? fallback.end, repeats }))]
         } else if (!change.video && ours.length) {
           await dropVideo(ctx, calendar.id, s.uid, ours)
           conferences = list.filter((c) => !isOwnVideo(c))
@@ -438,7 +440,7 @@ const save = defineAction(
         const split = result.split
         const carried = conferencesOf(parse(split.ics).getFirstSubcomponent('vevent')!)
         if (carried.some(isOwnVideo)) {
-          const video = await videoFor(ctx, { title: change.title ?? String(master?.getFirstPropertyValue('summary') ?? ''), calendar: calendar.id, uid: split.uid, start: change.start ?? fallback.start, end: change.end ?? fallback.end })
+          const video = await videoFor(ctx, { title: change.title ?? String(master?.getFirstPropertyValue('summary') ?? ''), calendar: calendar.id, uid: split.uid, start: change.start ?? fallback.start, end: change.end ?? fallback.end, repeats })
           split.ics = withConferences(split.ics, [...carried.filter((c) => !isOwnVideo(c)), ...video])
         }
         await ctx.calendars.put({ calendar: calendar.id, uid: split.uid, ics: split.ics })

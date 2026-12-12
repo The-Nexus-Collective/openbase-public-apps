@@ -148,12 +148,13 @@ export function EventDetails({ event, calendars, i18n, onClose, onEdit, onDuplic
         {joinPath || guestLink ? (
           <Stack gap="xs">
             <Stack direction="horizontal" gap="sm" wrap align="center">
-              {guestLink ? (
-                <Button variant="primary" icon="video" href={guestLink.url}>
+              {/* A room of this app opens inside it: its guest link is for people outside the workspace and may have run out. */}
+              {joinPath ? (
+                <Button variant="primary" icon="video" onPress={() => navigate(joinPath)}>
                   {t('joinVideo')}
                 </Button>
-              ) : joinPath ? (
-                <Button variant="primary" icon="video" onPress={() => navigate(joinPath)}>
+              ) : guestLink ? (
+                <Button variant="primary" icon="video" href={guestLink.url}>
                   {t('joinVideo')}
                 </Button>
               ) : null}
