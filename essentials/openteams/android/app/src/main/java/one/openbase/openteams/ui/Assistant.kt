@@ -63,6 +63,7 @@ import one.openbase.openteams.R
 import uniffi.openteams_engine.AssistantChatView
 import uniffi.openteams_engine.AssistantLineKind
 import uniffi.openteams_engine.AssistantLineView
+import uniffi.openteams_engine.AssistantConsentView
 import uniffi.openteams_engine.AssistantPendingView
 import uniffi.openteams_engine.AssistantPlace
 import uniffi.openteams_engine.StepState
@@ -126,7 +127,7 @@ fun AssistantSheet(model: AppModel) {
 @Composable
 private fun AssistantChat(model: AppModel, chat: AssistantChatView, beside: Boolean) {
     val state = rememberLazyListState()
-    val count = chat.lines.size + chat.pending.size
+    val count = chat.lines.size + chat.pending.size + (if (chat.consent != null) 1 else 0)
     LaunchedEffect(count, chat.lines.lastOrNull()?.spans?.size) { if (count > 0) state.animateScrollToItem(count) }
     Column(Modifier.fillMaxSize()) {
         LazyColumn(state = state, modifier = Modifier.weight(1f), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -134,6 +135,7 @@ private fun AssistantChat(model: AppModel, chat: AssistantChatView, beside: Bool
             if (chat.lines.isEmpty() && !chat.loading) item { Intro(model, beside, chat.context) }
             items(chat.lines, key = { it.id }) { line -> Line(model, line) }
             items(chat.pending, key = { "p:${it.id}" }) { pending -> Pending(model, pending) }
+            chat.consent?.let { consent -> item(key = "consent") { Consent(model, consent) } }
             if (chat.loading) item { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp) } }
         }
         Input(model, chat)
@@ -208,6 +210,21 @@ private fun Pending(model: AppModel, pending: AssistantPendingView) {
                     OutlinedButton(onClick = { model.engine.decideAssistant(pending.id, false) }) { Text(stringResource(R.string.decline)) }
                     Button(onClick = { model.engine.decideAssistant(pending.id, true) }) { Text(stringResource(R.string.allow)) }
                 }
+            }
+        }
+    }
+}
+
+/** Asked once before the assistant sends anything to the AI; "Not now" sends nothing. */
+@Composable
+private fun Consent(model: AppModel, consent: AssistantConsentView) {
+    Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
+        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(consent.title, style = MaterialTheme.typography.titleSmall)
+            Text(consent.text)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
+                OutlinedButton(onClick = { model.engine.answerAssistantConsent(false) }) { Text(consent.no) }
+                Button(onClick = { model.engine.answerAssistantConsent(true) }) { Text(consent.yes) }
             }
         }
     }

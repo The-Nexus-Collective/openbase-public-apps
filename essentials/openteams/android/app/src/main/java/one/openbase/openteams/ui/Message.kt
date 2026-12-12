@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.FolderZip
 import androidx.compose.material.icons.filled.Image
@@ -53,6 +54,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -394,6 +396,7 @@ private fun MessageActions(model: AppModel, message: MessageView, thread: Boolea
     val scope = rememberCoroutineScope()
     var picking by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
+    var reporting by remember { mutableStateOf(false) }
     ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             for (emoji in quickReactions()) {
@@ -422,6 +425,9 @@ private fun MessageActions(model: AppModel, message: MessageView, thread: Boolea
             Action(Icons.Filled.Edit, stringResource(R.string.edit), item) { close(); model.editing = thread to message }
             Action(Icons.Filled.Delete, stringResource(R.string.delete), item, destructive = true) { deleting = true }
         }
+        if (!message.mine && !message.pending && !message.notice && message.bot == null) {
+            Action(Icons.Filled.Flag, stringResource(R.string.report), item, destructive = true) { reporting = true }
+        }
         Spacer(Modifier.height(24.dp))
     }
     if (picking) EmojiSheet(stringResource(R.string.add_reaction), { picking = false }) { model.engine.react(message.id, it); picking = false; close() }
@@ -432,6 +438,21 @@ private fun MessageActions(model: AppModel, message: MessageView, thread: Boolea
             text = { Text(stringResource(R.string.delete_message_detail)) },
             confirmButton = { TextButton(onClick = { deleting = false; close(); model.engine.delete(message.id) }) { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) } },
             dismissButton = { TextButton(onClick = { deleting = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+    if (reporting) {
+        var reason by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { reporting = false },
+            title = { Text(stringResource(R.string.report_message_question)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(stringResource(R.string.report_message_detail))
+                    OutlinedTextField(reason, { reason = it }, label = { Text(stringResource(R.string.report_reason)) }, modifier = Modifier.fillMaxWidth())
+                }
+            },
+            confirmButton = { TextButton(onClick = { reporting = false; close(); model.engine.report(message.id, reason) }) { Text(stringResource(R.string.report), color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { reporting = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
 }

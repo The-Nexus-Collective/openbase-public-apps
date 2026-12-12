@@ -106,6 +106,8 @@ pub struct ProfileView {
     pub role: String,
     /// The person themselves, who has nobody to write to here.
     pub me: bool,
+    /// Blocked by the person: their messages are not shown and do not notify.
+    pub blocked: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -587,6 +589,17 @@ pub struct AssistantChatView {
     /// The message the person asked about, shown above the chat.
     pub about: Option<MessageView>,
     pub placeholder: String,
+    /// The question whether the assistant may send to the AI: shown while a message waits for it.
+    pub consent: Option<AssistantConsentView>,
+}
+
+/// Asked once before the assistant sends anything to the AI; "Not now" sends nothing.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct AssistantConsentView {
+    pub title: String,
+    pub text: String,
+    pub yes: String,
+    pub no: String,
 }
 
 /// A message the assistant wrote for the person, for the composer; they send it themselves.
@@ -676,6 +689,7 @@ impl Ctx<'_> {
             }
             .into(),
             me: id == self.me,
+            blocked: false,
         }
     }
 

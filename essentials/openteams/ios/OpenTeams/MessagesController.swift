@@ -453,6 +453,11 @@ final class MessagesController: UIViewController, UICollectionViewDelegate, UICo
                 self?.confirmDelete(message)
             })
         }
+        if !message.mine && !message.notice && message.bot == nil {
+            own.append(UIAction(title: L("Report"), image: UIImage(systemName: "flag"), attributes: .destructive) { [weak self] _ in
+                self?.report(message)
+            })
+        }
         return UIMenu(children: [react, more, UIMenu(options: .displayInline, children: actions), UIMenu(options: .displayInline, children: own)])
     }
 
@@ -474,6 +479,16 @@ final class MessagesController: UIViewController, UICollectionViewDelegate, UICo
         alert.addAction(UIAlertAction(title: L("Cancel"), style: .cancel))
         alert.addAction(UIAlertAction(title: L("Delete"), style: .destructive) { [model = self.model] _ in
             model.engine.delete(message: message.id)
+        })
+        present(alert, animated: true)
+    }
+
+    private func report(_ message: MessageView) {
+        let alert = UIAlertController(title: L("Report message?"), message: L("Your workspace's admins see the message, who wrote it and your reason. The person who wrote it is not told."), preferredStyle: .alert)
+        alert.addTextField { $0.placeholder = L("Reason (optional)") }
+        alert.addAction(UIAlertAction(title: L("Cancel"), style: .cancel))
+        alert.addAction(UIAlertAction(title: L("Report"), style: .destructive) { [model = self.model, weak alert] _ in
+            model.engine.report(message: message.id, reason: alert?.textFields?.first?.text ?? "")
         })
         present(alert, animated: true)
     }

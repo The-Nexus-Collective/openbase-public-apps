@@ -228,4 +228,11 @@
         <item quantity="one">%1$d conversation stays unread for later.</item>
         <item quantity="other">%1$d conversations stay unread for later.</item>
     </plurals>
+    <string name="report">Report</string>
+    <string name="report_message_question">Report message?</string>
+    <string name="report_message_detail">Your workspace\'s admins see the message, who wrote it and your reason. The person who wrote it is not told.</string>
+    <string name="report_reason">Reason (optional)</string>
+    <string name="block">Block</string>
+    <string name="unblock">Unblock</string>
+    <string name="blocked_detail">Blocked: you don\'t see their messages and get no notifications from them.</string>
 </resources>

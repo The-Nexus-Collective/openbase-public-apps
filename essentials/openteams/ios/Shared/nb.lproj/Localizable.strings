@@ -312,3 +312,10 @@
 "%@ conversations stay unread for later.|one" = "%@ samtale forblir ulest til senere.";
 "%@ conversations stay unread for later.|few" = "%@ samtaler forblir uleste til senere.";
 "%@ conversations stay unread for later.|other" = "%@ samtaler forblir uleste til senere.";
+"Report" = "Rapporter";
+"Report message?" = "Rapportere meldingen?";
+"Your workspace's admins see the message, who wrote it and your reason. The person who wrote it is not told." = "Administratorene i arbeidsområdet ditt ser meldingen, hvem som skrev den og grunnen din. Den som skrev den, får ikke vite det.";
+"Reason (optional)" = "Grunn (valgfritt)";
+"Block" = "Blokker";
+"Unblock" = "Opphev blokkering";
+"Blocked: you don't see their messages and get no notifications from them." = "Blokkert: du ser ikke meldingene deres og får ingen varsler fra dem.";

@@ -282,4 +282,11 @@
   <data name="Remove admin" xml:space="preserve"><value>Fjern som administrator</value></data>
   <data name="Remove from channel" xml:space="preserve"><value>Fjern fra kanalen</value></data>
   <data name="Nobody found" xml:space="preserve"><value>Fant ingen</value></data>
+  <data name="Report" xml:space="preserve"><value>Rapporter</value></data>
+  <data name="Report message?" xml:space="preserve"><value>Rapportere meldingen?</value></data>
+  <data name="Your workspace's admins see the message, who wrote it and your reason. The person who wrote it is not told." xml:space="preserve"><value>Administratorene i arbeidsområdet ditt ser meldingen, hvem som skrev den og grunnen din. Den som skrev den, får ikke vite det.</value></data>
+  <data name="Reason (optional)" xml:space="preserve"><value>Grunn (valgfritt)</value></data>
+  <data name="Block" xml:space="preserve"><value>Blokker</value></data>
+  <data name="Unblock" xml:space="preserve"><value>Opphev blokkering</value></data>
+  <data name="Blocked: you don't see their messages and get no notifications from them." xml:space="preserve"><value>Blokkert: du ser ikke meldingene deres og får ingen varsler fra dem.</value></data>
 </root>

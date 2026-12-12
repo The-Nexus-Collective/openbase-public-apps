@@ -182,6 +182,48 @@ describe('teams', () => {
     expect((await admin().action<Extras>('extras', { files: [], threads: [root.id] })).replies[root.id]).toBe(1)
   })
 
+  it('[S57] a message is reported to the admins once, never by its author', async () => {
+    const c = await newChannel({ members: [COLLEAGUE] })
+    const sent = await admin().action<Posted>('post', { channel: c.id, text: 'Das gehört hier nicht hin' })
+    expect(await colleague().action('report', { id: sent.id, reason: 'beleidigend' })).toMatchObject({ reported: true })
+    await colleague().action('report', { id: sent.id, reason: 'noch mal' })
+    const reports = await colleague().collection('reports').list({ where: { message: sent.id } })
+    expect(reports).toHaveLength(1)
+    expect(reports[0]).toMatchObject({ reporter: COLLEAGUE, author: ADMIN, channel: c.id, reason: 'beleidigend' })
+    expect((await failure(admin().action('report', { id: sent.id }))).status).toBe(400)
+  })
+
+  it('[S58] a blocked person neither notifies nor counts as unread, and unblocking undoes it', async () => {
+    const c = await newChannel({ members: [COLLEAGUE] })
+    await colleague().action('block', { person: ADMIN, blocked: true })
+    expect((await colleague().action<Sidebar>('sidebar', {})).blocked).toEqual([ADMIN])
+    expect((await admin().action<Sidebar>('sidebar', {})).blocked).toEqual([])
+    const sent = await admin().action<Posted>('post', { channel: c.id, text: 'Hallo' })
+    await admin().triggers.settle()
+    expect(rowOf(await colleague().action<Sidebar>('sidebar', {}), c.id)?.unread).toBe(0)
+    expect(await message(colleague(), sent.id)).toMatchObject({ text: 'Hallo' })
+    await colleague().action('block', { person: ADMIN, blocked: false })
+    expect((await colleague().action<Sidebar>('sidebar', {})).blocked).toEqual([])
+    expect((await failure(colleague().action('block', { person: COLLEAGUE, blocked: true }))).status).toBe(400)
+  })
+
+  it('[S59] a report reaches the admins, not its author or other members', async () => {
+    const c = await newChannel({ members: [COLLEAGUE, EMPLOYEE] })
+    const sent = await colleague().action<Posted>('post', { channel: c.id, text: 'Unfreundlich' })
+    await employee().action('report', { id: sent.id })
+    expect(await colleague().collection('reports').list({ where: { message: sent.id } })).toEqual([])
+    expect(await createTestClient(app, { as: 'member' }).collection('reports').list({ where: { message: sent.id } })).toEqual([])
+    expect(await admin().collection('reports').list({ where: { message: sent.id } })).toHaveLength(1)
+  })
+
+  it('[S60] nobody but the one who blocked sees the block', async () => {
+    await colleague().action('block', { person: EMPLOYEE, blocked: true })
+    expect(await employee().collection('blocks').list({ where: { person: COLLEAGUE } })).toEqual([])
+    expect(await createTestClient(app, { as: 'member' }).collection('blocks').list({ where: { person: COLLEAGUE } })).toEqual([])
+    expect(await colleague().collection('blocks').list({ where: { blocked: EMPLOYEE } })).toHaveLength(1)
+    await colleague().action('block', { person: EMPLOYEE, blocked: false })
+  })
+
   it('[S9] a reaction is added and taken back', async () => {
     const c = await newChannel({ members: [COLLEAGUE] })
     const sent = await admin().action<Posted>('post', { channel: c.id, text: 'Release ist raus' })

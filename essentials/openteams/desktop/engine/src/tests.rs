@@ -570,6 +570,26 @@ fn a_workspace_without_openteams_stays_out_of_the_rail() {
 }
 
 #[test]
+fn a_blocked_person_s_messages_are_hidden_until_unblocked() {
+    let (engine, rx) = demo();
+    let conv = until(&engine, &rx, "the first channel", |e| e.conversation().filter(|c| c.fresh && !c.messages.is_empty()));
+    let other = conv.messages.iter().find(|m| !m.mine && m.bot.is_none()).expect("a message of someone else").clone();
+    let author = other.author.id.clone();
+    let theirs = conv.messages.iter().filter(|m| m.author.id == author).count();
+
+    engine.block(author.clone(), true);
+    let hidden = until(&engine, &rx, "their messages hidden", |e| e.conversation().filter(|c| c.messages.iter().all(|m| m.author.id != author)));
+    assert_eq!(hidden.messages.len(), conv.messages.len() - theirs);
+    until(&engine, &rx, "blocked on their card", |e| e.profile(author.clone()).filter(|p| p.blocked));
+
+    engine.block(author.clone(), false);
+    until(&engine, &rx, "their messages back", |e| e.conversation().filter(|c| c.messages.iter().any(|m| m.author.id == author)));
+
+    engine.report(other.id.clone(), "beleidigend".into());
+    until(&engine, &rx, "the notice", |e| e.take_notice().filter(|n| n.starts_with("Gemeldet")));
+}
+
+#[test]
 fn the_assistant_is_a_contact_with_its_recent_chats() {
     let (engine, rx) = demo();
     let a = until(&engine, &rx, "the assistant's chats", |e| Some(e.assistant()).filter(|a| a.available && !a.chats.is_empty()));
@@ -593,7 +613,17 @@ fn the_assistant_is_a_contact_with_its_recent_chats() {
 
     engine.new_assistant_chat();
     until(&engine, &rx, "a new chat", |e| Some(e.assistant()).filter(|a| a.chat.id.is_none() && a.chat.lines.is_empty()));
+    // Nothing goes to the AI before the person agreed; "Not now" sends nothing.
     engine.send_to_assistant("Was kannst du hier?".into());
+    let asked = until(&engine, &rx, "the question", |e| Some(e.assistant()).filter(|a| a.chat.consent.is_some()));
+    assert!(asked.chat.lines.is_empty() && !asked.chat.busy && asked.chat.id.is_none());
+    assert!(asked.chat.consent.as_ref().is_some_and(|c| c.text.starts_with("Assistent ist eine KI") && c.text.contains("OpenRouter")));
+    engine.answer_assistant_consent(false);
+    let declined = until(&engine, &rx, "the question gone", |e| Some(e.assistant()).filter(|a| a.chat.consent.is_none()));
+    assert!(declined.chat.lines.is_empty() && declined.chat.id.is_none());
+    engine.send_to_assistant("Was kannst du hier?".into());
+    until(&engine, &rx, "asked again", |e| Some(e.assistant()).filter(|a| a.chat.consent.is_some()));
+    engine.answer_assistant_consent(true);
     let started =
         until(&engine, &rx, "the reply", |e| Some(e.assistant()).filter(|a| a.chat.id.is_some() && !a.chat.busy && a.chat.lines.len() == 2));
     assert_eq!(started.chat.lines[1].kind, view::AssistantLineKind::Reply);
@@ -620,6 +650,8 @@ fn beside_a_conversation_the_assistant_reads_it_and_drafts_a_reply() {
     engine.send_message(false, "Release **morgen**:\n- Changelog\n> Bitte melden\n```\nnpm run release\n```".into(), false);
     until(&engine, &rx, "the formatted message", |e| e.conversation().filter(|c| c.messages.last().filter(|m| m.mine && m.delivery == view::Delivery::Delivered).is_some()));
     engine.send_to_assistant("Fass zusammen".into());
+    until(&engine, &rx, "the question", |e| Some(e.assistant()).filter(|a| a.chat.consent.is_some()));
+    engine.answer_assistant_consent(true);
     let summary = until(&engine, &rx, "the summary", |e| Some(e.assistant()).filter(|a| !a.chat.busy && a.chat.lines.len() == 2));
     assert!(summary.chat.lines[1].spans.iter().any(|s| s.text.contains("Nachrichten gelesen")), "it read the channel: {:?}", summary.chat.lines[1]);
     // The messages it read come as plain text, not as Markdown flattened into one line.

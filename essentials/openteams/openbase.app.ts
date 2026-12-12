@@ -155,6 +155,31 @@ export const saved = defineCollection({
   },
 })
 
+export const reports = defineCollection({
+  label: 'Reported messages', titles: { de: 'Gemeldete Nachrichten', pl: 'Zgłoszone wiadomości', nb: 'Rapporterte meldinger' },
+  classification: 'personal',
+  access: { owner: 'reporter', read: ['owner', 'admin', 'app'], write: ['owner', 'app'] },
+  unique: [['reporter', 'message']],
+  fields: {
+    reporter: f.person({ required: true, label: 'Reported by' }),
+    author: f.person({ required: true, label: 'Written by' }),
+    message: f.ref('messages', { onDelete: 'nullify', label: 'Message' }),
+    channel: f.ref('channels', { onDelete: 'nullify', label: 'Channel' }),
+    reason: f.text({ maxLength: 500, label: 'Why, in the words of the person who reported it' }),
+  },
+})
+
+export const blocks = defineCollection({
+  label: 'Blocked people', titles: { de: 'Blockierte Personen', pl: 'Zablokowane osoby', nb: 'Blokkerte personer' },
+  classification: 'personal',
+  access: { owner: 'person', read: ['owner', 'app'], write: ['owner'] },
+  unique: [['person', 'blocked']],
+  fields: {
+    person: f.person({ required: true, label: 'Who blocked' }),
+    blocked: f.person({ required: true, label: 'Whose messages and notifications they no longer get' }),
+  },
+})
+
 export const imports = defineCollection({
   label: 'Imports from another chat tool', titles: { de: 'Importe aus einem anderen Chat-Tool', pl: 'Importy z innego narzędzia czatu', nb: 'Importer fra et annet chatverktøy' },
   classification: 'personal',
@@ -377,7 +402,7 @@ export default defineApp({
   icon: 'message',
   color: 'purple',
   category: 'communication',
-  collections: { channels, memberships, messages, attachments, states, unread, drafts, saved, imports, importPeople, importFiles, slackUsers, slackApps, slackCommands, slackSecrets, appChannels, ephemerals, slackDeliveries, slackInteractions, slackViews },
+  collections: { channels, memberships, messages, attachments, states, unread, drafts, saved, reports, blocks, imports, importPeople, importFiles, slackUsers, slackApps, slackCommands, slackSecrets, appChannels, ephemerals, slackDeliveries, slackInteractions, slackViews },
   contracts: {
     asks: ['meeting@1'],
     defines: { 'chat-channel@1': chatChannelContract, 'chat-message@1': chatMessageContract },

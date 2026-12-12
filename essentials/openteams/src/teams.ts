@@ -21,7 +21,7 @@ export function useSidebar() {
   const me = useMe(app).user?.id
   const shown = useRef(new Set<string>())
   const r = useReadAction<Sidebar>(app, 'sidebar', {}, {
-    collections: ['channels', 'memberships', 'states', 'unread'],
+    collections: ['channels', 'memberships', 'states', 'unread', 'blocks'],
     touches: (change) => !change.record || !me || (change.collection === 'channels' ? shown.current.has(change.id) : change.record.person === me),
   })
   if (r.data) shown.current = new Set([...r.data.starred, ...r.data.channels, ...r.data.direct].map((c) => c.id))
@@ -102,6 +102,7 @@ export function toMessage(m: MessageRecord, me: string, t: T, opts: { saved: Set
         { id: 'link', label: t('copyLink'), icon: 'link', share: { path: linkPath(m) } },
         ...(mine && m.kind === 'message' ? [{ id: 'edit', label: t('edit'), icon: 'edit' } as MenuEntry] : []),
         ...(mine || opts.admin ? [{ id: 'delete', label: t('delete'), icon: 'trash', tone: 'danger' } as MenuEntry] : []),
+        ...(!mine && !m.bot && m.kind === 'message' ? [{ id: 'report', label: t('report'), icon: 'flag', tone: 'danger' } as MenuEntry] : []),
         ...(m.app && m.blocks && opts.canWrite ? controlMenu(m.blocks, m.bot ?? '') : []),
       ]
   const badges = [

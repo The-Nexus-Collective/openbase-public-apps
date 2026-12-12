@@ -321,3 +321,10 @@
 "Workspaces" = "Workspaces";
 "New in your other workspaces" = "New in your other workspaces";
 "You and your workspaces" = "You and your workspaces";
+"Report" = "Report";
+"Report message?" = "Report message?";
+"Your workspace's admins see the message, who wrote it and your reason. The person who wrote it is not told." = "Your workspace's admins see the message, who wrote it and your reason. The person who wrote it is not told.";
+"Reason (optional)" = "Reason (optional)";
+"Block" = "Block";
+"Unblock" = "Unblock";
+"Blocked: you don't see their messages and get no notifications from them." = "Blocked: you don't see their messages and get no notifications from them.";

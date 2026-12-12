@@ -321,3 +321,10 @@
 "Workspaces" = "Arbeidsområder";
 "New in your other workspaces" = "Nytt i de andre arbeidsområdene dine";
 "You and your workspaces" = "Du og arbeidsområdene dine";
+"Report" = "Rapporter";
+"Report message?" = "Rapportere meldingen?";
+"Your workspace's admins see the message, who wrote it and your reason. The person who wrote it is not told." = "Administratorene i arbeidsområdet ditt ser meldingen, hvem som skrev den og grunnen din. Den som skrev den, får ikke vite det.";
+"Reason (optional)" = "Grunn (valgfritt)";
+"Block" = "Blokker";
+"Unblock" = "Opphev blokkering";
+"Blocked: you don't see their messages and get no notifications from them." = "Blokkert: du ser ikke meldingene deres og får ingen varsler fra dem.";

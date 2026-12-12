@@ -235,6 +235,7 @@ internal sealed class AssistantPanel : UserControl
             wanted.Add((line.Id, sig, () => Line(line)));
         }
         foreach (var p in c.Pending) wanted.Add(("p:" + p.Id, $"{p.Summary}|{p.Deciding}", () => Pending(p, a.Name)));
+        if (c.Consent is AssistantConsentView consent) wanted.Add(("consent", consent.Text, () => Consent(consent)));
 
         var atEnd = scroll.VerticalOffset >= scroll.ScrollableHeight - 40;
         var keep = new HashSet<string>(wanted.Select(w => w.Id));
@@ -353,6 +354,27 @@ internal sealed class AssistantPanel : UserControl
         });
         row.Children.Add(Ui.Label(step.Label, 12, Ui.Secondary));
         return row;
+    }
+
+    // Asked once before the assistant sends anything to the AI; "Not now" sends nothing.
+    private static UIElement Consent(AssistantConsentView consent)
+    {
+        var accent = (SolidColorBrush)Application.Current.Resources["AccentFillColorDefaultBrush"];
+        var tint = accent.Color;
+        var card = new StackPanel { Spacing = 8, Padding = new Thickness(12), CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1) };
+        card.Background = new SolidColorBrush(Windows.UI.Color.FromArgb(20, tint.R, tint.G, tint.B));
+        card.BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(90, tint.R, tint.G, tint.B));
+        card.Children.Add(new TextBlock { Text = consent.Title, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+        card.Children.Add(new TextBlock { Text = consent.Text, TextWrapping = TextWrapping.Wrap });
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
+        var no = new Button { Content = consent.No };
+        no.Click += (_, _) => Model.Engine.AnswerAssistantConsent(false);
+        var yes = new Button { Content = consent.Yes, Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
+        yes.Click += (_, _) => Model.Engine.AnswerAssistantConsent(true);
+        buttons.Children.Add(no);
+        buttons.Children.Add(yes);
+        card.Children.Add(buttons);
+        return card;
     }
 
     private static UIElement Pending(AssistantPendingView p, string name)

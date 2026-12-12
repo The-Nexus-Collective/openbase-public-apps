@@ -282,4 +282,11 @@
   <data name="Remove admin" xml:space="preserve"><value>Remove admin</value></data>
   <data name="Remove from channel" xml:space="preserve"><value>Remove from channel</value></data>
   <data name="Nobody found" xml:space="preserve"><value>Nobody found</value></data>
+  <data name="Report" xml:space="preserve"><value>Report</value></data>
+  <data name="Report message?" xml:space="preserve"><value>Report message?</value></data>
+  <data name="Your workspace's admins see the message, who wrote it and your reason. The person who wrote it is not told." xml:space="preserve"><value>Your workspace's admins see the message, who wrote it and your reason. The person who wrote it is not told.</value></data>
+  <data name="Reason (optional)" xml:space="preserve"><value>Reason (optional)</value></data>
+  <data name="Block" xml:space="preserve"><value>Block</value></data>
+  <data name="Unblock" xml:space="preserve"><value>Unblock</value></data>
+  <data name="Blocked: you don't see their messages and get no notifications from them." xml:space="preserve"><value>Blocked: you don't see their messages and get no notifications from them.</value></data>
 </root>

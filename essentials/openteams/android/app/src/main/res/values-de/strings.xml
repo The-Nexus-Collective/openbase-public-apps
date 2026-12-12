@@ -228,4 +228,11 @@
         <item quantity="one">%1$d Unterhaltung bleibt für später ungelesen.</item>
         <item quantity="other">%1$d Unterhaltungen bleiben für später ungelesen.</item>
     </plurals>
+    <string name="report">Melden</string>
+    <string name="report_message_question">Nachricht melden?</string>
+    <string name="report_message_detail">Die Admins deines Workspace sehen die Nachricht, wer sie geschrieben hat und deinen Grund. Wer sie geschrieben hat, erfährt es nicht.</string>
+    <string name="report_reason">Grund (optional)</string>
+    <string name="block">Blockieren</string>
+    <string name="unblock">Nicht mehr blockieren</string>
+    <string name="blocked_detail">Blockiert: Du siehst ihre Nachrichten nicht und wirst nicht benachrichtigt.</string>
 </resources>

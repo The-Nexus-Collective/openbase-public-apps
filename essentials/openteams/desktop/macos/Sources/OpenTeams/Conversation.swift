@@ -474,6 +474,16 @@ struct ProfilePane: View {
                         }
                     }
                     .controlSize(.large)
+                    if !profile.me {
+                        if profile.blocked {
+                            Text(L("Blocked: you don't see their messages and get no notifications from them."))
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Button(profile.blocked ? L("Unblock") : L("Block"), role: profile.blocked ? nil : .destructive) {
+                            model.engine.block(person: profile.person.id, blocked: !profile.blocked)
+                        }
+                    }
                 }
                 .frame(width: 288, alignment: .leading)
                 .padding(16)
@@ -1053,6 +1063,10 @@ struct Toolbar: View {
                     Button(L("Edit"), action: edit)
                     Button(L("Delete"), role: .destructive) { model.engine.delete(message: message.id) }
                 }
+                if !message.mine && !message.notice && message.bot == nil {
+                    Divider()
+                    Button(L("Report"), role: .destructive) { report(message.id, engine: model.engine) }
+                }
             } label: {
                 ToolLabel(hover: overMore) { Image(systemName: "ellipsis") }
             }
@@ -1067,6 +1081,23 @@ struct Toolbar: View {
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.separator))
         .shadow(color: .black.opacity(0.1), radius: 4, y: 1)
+    }
+}
+
+/// Asks for an optional reason, then reports the message to the workspace admins.
+@MainActor
+func report(_ message: String, engine: Engine) {
+    let alert = NSAlert()
+    alert.messageText = L("Report message?")
+    alert.informativeText = L("Your workspace's admins see the message, who wrote it and your reason. The person who wrote it is not told.")
+    let reason = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
+    reason.placeholderString = L("Reason (optional)")
+    alert.accessoryView = reason
+    alert.addButton(withTitle: L("Report")).hasDestructiveAction = true
+    alert.addButton(withTitle: L("Cancel"))
+    alert.window.initialFirstResponder = reason
+    if alert.runModal() == .alertFirstButtonReturn {
+        engine.report(message: message, reason: reason.stringValue)
     }
 }
 

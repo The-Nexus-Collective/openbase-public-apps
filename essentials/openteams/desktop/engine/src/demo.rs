@@ -224,6 +224,8 @@ struct World {
     forms: Vec<Value>,
     /// The person's notifications, newest first, as `_notifications` lists them.
     notices: Vec<Value>,
+    /// The people the person blocked.
+    blocked: Vec<String>,
 }
 
 /// Small, fixed pseudo-random numbers, so the sample workspace is the same on every computer.
@@ -440,6 +442,7 @@ impl World {
             ephemerals: Vec::new(),
             forms: Vec::new(),
             notices: Vec::new(),
+            blocked: Vec::new(),
         };
         // The unread direct message and mentions have their notifications; older ones were read.
         for (channel, count, read) in [("d-chris", 1, true), ("d-dana", 1, true), ("c-vertrieb", 2, false), ("d-ben", 2, false)] {
@@ -523,7 +526,7 @@ impl World {
     }
 
     fn sidebar(&self) -> Value {
-        let mut out = json!({ "channels": [], "direct": [], "starred": [], "unread": 0, "mentions": 0 });
+        let mut out = json!({ "channels": [], "direct": [], "starred": [], "unread": 0, "mentions": 0, "blocked": self.blocked });
         for c in self.channels.values().filter(|c| c.members.contains(&ME)) {
             let mut r = c.row.clone();
             r["unread"] = json!(c.unread);
@@ -657,6 +660,15 @@ impl World {
                 m["text"] = json!("");
                 m["reactions"] = json!({});
                 self.touch(&id);
+                Ok(json!({}))
+            }
+            "block" => {
+                let person = input["person"].as_str().unwrap_or_default().to_string();
+                self.blocked.retain(|p| *p != person);
+                if input["blocked"] == true {
+                    self.blocked.push(person.clone());
+                }
+                self.changed("blocks", &person, Some(json!({ "person": ME })));
                 Ok(json!({}))
             }
             "pinMessage" => {

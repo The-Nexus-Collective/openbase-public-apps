@@ -74,6 +74,10 @@ Chat for the workspace, like Slack: public and private channels, direct messages
   - Enforced by: huddleStarted, huddleJoined, huddleLeft, huddleEnded, channels.access, channels.huddle, messages.huddle
 - **R34** A huddle started in a direct message between two rings the other person, as in Slack: in front of what they do and with a sound while an app is open, as a phone call on the iPhone also while it is locked or the app is closed, through a notification elsewhere while no app is open, unless the conversation is muted or set to nothing or their status keeps it quiet. Whoever it rings joins it or answers Not now, which stops it ringing on all their devices and tells nobody; the huddle stays to join from the conversation. It rings no more once they are in it, it ended or it rang for a while; a huddle in a channel or a group never rings.
   - Enforced by: dismissHuddle, sidebar, channel, channels.huddleSession, states.huddleDismissed
+- **R35** Anyone may report a message someone else wrote that they can read, once, with an optional reason. The workspace admins are notified with who reported whom, where, the message and the reason, and the person who wrote it is not told; the report is kept for its reporter and the admins.
+  - Enforced by: report, reports.access
+- **R36** Each person may block another and unblock them again. Blocking hides the other's messages from them and stops the other's messages notifying them or counting as unread for them; the other is not told.
+  - Enforced by: block, sidebar, blocks.access
 
 ## Scenarios
 
@@ -476,6 +480,34 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When an admin uploads it, names one person, leaves the others out, matches again and runs the import
 - Then every active person and the deactivated account that reacted are listed with what they wrote, the other deactivated accounts are not, the decisions hold, and the import brings the channel over
 - Covers: startSlackImport, slackImport, setImportPerson, decideImportPerson, rematchImportPeople, runSlackImport
+
+### S57 (R35)
+
+- Given a message in a channel
+- When a member reports it with a reason, reports it again, and its author tries to report their own
+- Then one report holds the reason, the second changes nothing and the author is refused
+- Covers: report
+
+### S58 (R36)
+
+- Given two members of a channel
+- When one blocks the other, the other writes, and the first unblocks them
+- Then the sidebar lists the blocked person, the message counts as unread for nobody but stays for everyone else, and unblocking empties the list
+- Covers: block, sidebar
+
+### S59 (R35) - refused
+
+- Given a member's message that another member reported
+- When its author and a third member look for the report, and an admin does
+- Then neither member gets it, the admin does
+- Covers: report
+
+### S60 (R36) - refused
+
+- Given a member who blocked another
+- When the blocked person and a third member look for the block
+- Then neither gets it, so nobody learns they were blocked
+- Covers: block
 
 ## Shared data
 

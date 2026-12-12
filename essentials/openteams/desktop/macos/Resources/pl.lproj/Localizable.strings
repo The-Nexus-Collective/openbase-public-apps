@@ -321,3 +321,10 @@
 "Workspaces" = "Obszary robocze";
 "New in your other workspaces" = "Nowe w innych obszarach roboczych";
 "You and your workspaces" = "Ty i twoje obszary robocze";
+"Report" = "Zgłoś";
+"Report message?" = "Zgłosić wiadomość?";
+"Your workspace's admins see the message, who wrote it and your reason. The person who wrote it is not told." = "Administratorzy Twojego workspace zobaczą wiadomość, jej autora i Twój powód. Autor nie dowie się o zgłoszeniu.";
+"Reason (optional)" = "Powód (opcjonalnie)";
+"Block" = "Zablokuj";
+"Unblock" = "Odblokuj";
+"Blocked: you don't see their messages and get no notifications from them." = "Zablokowano: nie widzisz wiadomości tej osoby i nie dostajesz od niej powiadomień.";

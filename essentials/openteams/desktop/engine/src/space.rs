@@ -133,6 +133,8 @@ pub enum Reply {
     /// A person's picture on disk: their id and the path.
     Face(String, Answer<String>),
     Done(Answer<()>),
+    /// Done, and then the notice to show.
+    DoneSaying(Answer<()>, String),
     Presence(ConvKey, PresenceSnapshot),
     Live(LiveEvent),
     /// A file's next transfer, ready to run.
@@ -403,7 +405,7 @@ impl Space {
         space
     }
 
-    fn kept<T>(&self, f: impl FnOnce(&mut Store) -> T) -> T {
+    pub(crate) fn kept<T>(&self, f: impl FnOnce(&mut Store) -> T) -> T {
         f(&mut self.store.lock().unwrap_or_else(PoisonError::into_inner))
     }
 
@@ -1228,6 +1230,30 @@ impl Space {
         self.run(move |b| Reply::Done(answer(b.action(name, &input, None).map(|_| ()))));
     }
 
+    /// Reports someone else's message to the workspace admins; the reason may be empty.
+    pub fn report(&mut self, id: &str, reason: &str) {
+        let reason = reason.trim();
+        let input = if reason.is_empty() { json!({ "id": id }) } else { json!({ "id": id, "reason": reason }) };
+        let said = lang::t().reported.to_string();
+        self.run(move |b| Reply::DoneSaying(answer(b.action("report", &input, None).map(|_| ())), said));
+    }
+
+    pub fn is_blocked(&self, person: &str) -> bool {
+        self.sidebar.as_ref().is_some_and(|s| s.blocked.iter().any(|p| p == person))
+    }
+
+    /// Blocks a person or unblocks them: at once here, then on the server.
+    pub fn block(&mut self, person: &str, blocked: bool) {
+        if let Some(s) = self.sidebar.as_mut() {
+            s.blocked.retain(|p| p != person);
+            if blocked {
+                s.blocked.push(person.to_string());
+            }
+        }
+        self.dirty |= MAIN | THREAD | PEOPLE;
+        self.act("block", json!({ "person": person, "blocked": blocked }));
+    }
+
     pub fn react(&mut self, id: &str, emoji: &str) {
         let Some(emoji) = model::reaction_text(emoji) else {
             return;
@@ -1506,6 +1532,8 @@ impl Space {
             Reply::File(Err(e)) => self.say(lang::fill(lang::t().file_not_opened, &[("error", &e)])),
             Reply::EchoRoot(Err(e), _) | Reply::Opened(Err(e), _) | Reply::Meeting(Err(e)) | Reply::Done(Err(e)) => self.say(e),
             Reply::Done(Ok(())) => {}
+            Reply::DoneSaying(Ok(()), text) => self.say(text),
+            Reply::DoneSaying(Err(e), _) => self.say(e),
             Reply::Presence(conv, snapshot) => {
                 if let Some(c) = self.conv_mut(&conv)
                     && c.typing != snapshot.typing
@@ -1639,6 +1667,9 @@ impl Space {
                     .take(PRELOAD)
                     .map(|r| (r.id.clone(), r.unread))
                     .collect();
+                if self.sidebar.as_ref().map(|old| &old.blocked) != Some(&s.blocked) {
+                    self.dirty |= MAIN | THREAD | PEOPLE;
+                }
                 self.sidebar = Some(s);
                 self.error = None;
                 for (id, unread) in ahead {
@@ -1820,7 +1851,7 @@ impl Space {
                 if matches!(change.collection.as_str(), "slackApps" | "slackCommands" | "ephemerals" | "slackViews") {
                     self.slack_due.get_or_insert(now + SETTLE);
                 }
-                if matches!(change.collection.as_str(), "channels" | "memberships" | "states" | "unread") {
+                if matches!(change.collection.as_str(), "channels" | "memberships" | "states" | "unread" | "blocks") {
                     self.sidebar_due.get_or_insert(now + SETTLE);
                 }
             }
@@ -2320,6 +2351,15 @@ impl Space {
             all.sort_by(|a, b| a.created_at.cmp(&b.created_at));
             merged = all;
             &merged
+        };
+        // Messages of people the person blocked are not shown; apps' messages always are.
+        let unblocked: Vec<Message>;
+        let messages: &[Message] = match self.sidebar.as_ref().filter(|s| !s.blocked.is_empty()) {
+            None => messages,
+            Some(s) => {
+                unblocked = messages.iter().filter(|m| m.bot.is_some() || !s.blocked.contains(&m.author)).cloned().collect();
+                &unblocked
+            }
         };
         let parts = ConvParts {
             key: &c.key,

@@ -564,6 +564,91 @@
         ]
       ]
     },
+    "reports": {
+      "label": "Reported messages",
+      "access": {
+        "owner": "reporter",
+        "read": [
+          "owner",
+          "admin",
+          "app"
+        ],
+        "write": [
+          "owner",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "reporter": {
+          "type": "person",
+          "required": true,
+          "label": "Reported by"
+        },
+        "author": {
+          "type": "person",
+          "required": true,
+          "label": "Written by"
+        },
+        "message": {
+          "type": "ref",
+          "collection": "messages",
+          "onDelete": "nullify",
+          "label": "Message"
+        },
+        "channel": {
+          "type": "ref",
+          "collection": "channels",
+          "onDelete": "nullify",
+          "label": "Channel"
+        },
+        "reason": {
+          "type": "text",
+          "maxLength": 500,
+          "label": "Why, in the words of the person who reported it"
+        }
+      },
+      "unique": [
+        [
+          "reporter",
+          "message"
+        ]
+      ]
+    },
+    "blocks": {
+      "label": "Blocked people",
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner",
+          "app"
+        ],
+        "write": [
+          "owner"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Who blocked"
+        },
+        "blocked": {
+          "type": "person",
+          "required": true,
+          "label": "Whose messages and notifications they no longer get"
+        }
+      },
+      "unique": [
+        [
+          "person",
+          "blocked"
+        ]
+      ]
+    },
     "imports": {
       "label": "Imports from another chat tool",
       "access": {
@@ -1437,6 +1522,14 @@
       "effect": "write",
       "description": "Saves a message for later in the person’s own list, or takes it off"
     },
+    "report": {
+      "effect": "write",
+      "description": "Reports someone else’s message to the workspace admins as abusive or unwanted, with an optional reason; each person reports a message once"
+    },
+    "block": {
+      "effect": "write",
+      "description": "Blocks a person for the one who asks, or unblocks them: their messages are hidden and they no longer notify"
+    },
     "read": {
       "effect": "write",
       "description": "Remembers the newest message the person has seen in a conversation, so it no longer counts as unread"
@@ -1944,6 +2037,23 @@
         "channel",
         "channels.huddleSession",
         "states.huddleDismissed"
+      ]
+    },
+    {
+      "id": "R35",
+      "text": "Anyone may report a message someone else wrote that they can read, once, with an optional reason. The workspace admins are notified with who reported whom, where, the message and the reason, and the person who wrote it is not told; the report is kept for its reporter and the admins.",
+      "enforcedBy": [
+        "report",
+        "reports.access"
+      ]
+    },
+    {
+      "id": "R36",
+      "text": "Each person may block another and unblock them again. Blocking hides the other's messages from them and stops the other's messages notifying them or counting as unread for them; the other is not told.",
+      "enforcedBy": [
+        "block",
+        "sidebar",
+        "blocks.access"
       ]
     }
   ],
@@ -2663,6 +2773,51 @@
       "given": "a Slack export of a workspace with 900 people in a channel, a few of whom wrote messages, and 50 deactivated accounts that were only members, one of which reacted",
       "when": "an admin uploads it, names one person, leaves the others out, matches again and runs the import",
       "then": "every active person and the deactivated account that reacted are listed with what they wrote, the other deactivated accounts are not, the decisions hold, and the import brings the channel over"
+    },
+    {
+      "id": "S57",
+      "rule": "R35",
+      "covers": [
+        "report"
+      ],
+      "expect": "allowed",
+      "given": "a message in a channel",
+      "when": "a member reports it with a reason, reports it again, and its author tries to report their own",
+      "then": "one report holds the reason, the second changes nothing and the author is refused"
+    },
+    {
+      "id": "S58",
+      "rule": "R36",
+      "covers": [
+        "block",
+        "sidebar"
+      ],
+      "expect": "allowed",
+      "given": "two members of a channel",
+      "when": "one blocks the other, the other writes, and the first unblocks them",
+      "then": "the sidebar lists the blocked person, the message counts as unread for nobody but stays for everyone else, and unblocking empties the list"
+    },
+    {
+      "id": "S59",
+      "rule": "R35",
+      "covers": [
+        "report"
+      ],
+      "expect": "refused",
+      "given": "a member's message that another member reported",
+      "when": "its author and a third member look for the report, and an admin does",
+      "then": "neither member gets it, the admin does"
+    },
+    {
+      "id": "S60",
+      "rule": "R36",
+      "covers": [
+        "block"
+      ],
+      "expect": "refused",
+      "given": "a member who blocked another",
+      "when": "the blocked person and a third member look for the block",
+      "then": "neither gets it, so nobody learns they were blocked"
     }
   ],
   "answers": {},

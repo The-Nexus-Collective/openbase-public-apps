@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAction, useClient, useCollection, useMe, useOutbox, usePeople, usePresence, useReadAction, useWindow } from '@openbase/app-sdk/react'
 import type { FileRef } from '@openbase/app-sdk'
-import { Avatar, Button, Checkbox, Conversation, Dialog, notify, Stack, Text, useNavigate, type ConversationMessage, type MenuEntry } from '@openbase/app-sdk/ui'
+import { Avatar, Button, Checkbox, Conversation, Dialog, notify, Stack, Text, TextField, useNavigate, type ConversationMessage, type MenuEntry } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { type ChannelDetail, draftKeyOf, type Extras, type MessageRecord, quote, type Sidebar } from '../../shared/teams'
 import { useReadNotices } from '../activity'
@@ -39,9 +39,15 @@ const newKey = () => `${Date.now().toString(36)}-${Math.random().toString(36).sl
  * their picture, their role in the workspace, how they are reachable, the status they wrote,
  * and the way into the direct conversation with them. The conversation stays usable beside it.
  */
-function ProfileDialog({ person, name, me, onClose }: { person: string | undefined; name: string; me: string; onClose: () => void }) {
+function ProfileDialog({ person, name, me, blocked, onClose }: { person: string | undefined; name: string; me: string; blocked: boolean; onClose: () => void }) {
   const { t } = useT()
   const navigate = useNavigate()
+  const block = useAction(app, 'block')
+  const toggle = (person: string) =>
+    void block
+      .run({ person, blocked: !blocked })
+      .then(() => notify({ message: blocked ? t('unblocked', { name }) : t('blocked', { name }) }))
+      .catch((err: unknown) => notify({ message: errorText(err, t), tone: 'danger' }))
   // Read when the profile opens, so it shows how they are reachable and what they wrote now.
   const { byId } = usePeople(app, { ids: person ? [person] : [] })
   const known = person ? byId.get(person) : undefined
@@ -57,15 +63,22 @@ function ProfileDialog({ person, name, me, onClose }: { person: string | undefin
       onClose={onClose}
       actions={
         person ? (
-          <Button
-            variant="primary"
-            onPress={() => {
-              onClose()
-              navigate(`/dm/${person}`)
-            }}
-          >
-            {t('profileMessage')}
-          </Button>
+          <>
+            {person !== me && (
+              <Button variant={blocked ? 'secondary' : 'danger'} onPress={() => toggle(person)}>
+                {blocked ? t('unblock') : t('block')}
+              </Button>
+            )}
+            <Button
+              variant="primary"
+              onPress={() => {
+                onClose()
+                navigate(`/dm/${person}`)
+              }}
+            >
+              {t('profileMessage')}
+            </Button>
+          </>
         ) : undefined
       }
     >
@@ -78,6 +91,7 @@ function ProfileDialog({ person, name, me, onClose }: { person: string | undefin
           {role && <Text tone="muted">{role}</Text>}
           <Text tone="muted">{reachable}</Text>
           {(known?.statusEmoji || known?.statusText) && <Text>{[known.statusEmoji, known.statusText].filter(Boolean).join(' ')}</Text>}
+          {blocked && <Text tone="muted">{t('blockedText')}</Text>}
         </Stack>
       )}
     </Dialog>
@@ -130,6 +144,9 @@ export function Chat({ channel, root, draftFiles, focus, placeholder, sidebar }:
   const remove = useAction(app, 'deleteMessage')
   const pin = useAction(app, 'pinMessage')
   const save = useAction(app, 'saveMessage')
+  const report = useAction(app, 'report')
+  const [reporting, setReporting] = useState<string>()
+  const [reason, setReason] = useState('')
   const read = useAction(app, 'read')
   const [editing, setEditing] = useState<string>()
   const [insert, setInsert] = useState<{ id: string; text: string }>()
@@ -184,7 +201,8 @@ export function Chat({ channel, root, draftFiles, focus, placeholder, sidebar }:
     })
 
   const opts = { saved: savedIds, admin: channel.admin, locale, extras: extras ?? null, canWrite: !channel.archived }
-  const messages = [...items.filter((m) => m.id !== thread).map((m) => toMessage(m, me, t, { ...opts, inThread: Boolean(thread) })), ...ownOnly]
+  const blocked = new Set(sidebar?.blocked ?? [])
+  const messages = [...items.filter((m) => m.id !== thread && !(blocked.has(m.author) && !m.bot)).map((m) => toMessage(m, me, t, { ...opts, inThread: Boolean(thread) })), ...ownOnly]
     .sort((a, b) => (a.at ?? '').localeCompare(b.at ?? ''))
     .concat(pending)
   const head = root ? toMessage(root, me, t, { ...opts, inThread: true }) : undefined
@@ -262,6 +280,15 @@ export function Chat({ channel, root, draftFiles, focus, placeholder, sidebar }:
     else if (actionId === 'delete') run(remove.run({ id: messageId }))
     else if (actionId === 'pin' || actionId === 'unpin') run(pin.run({ id: messageId, pinned: actionId === 'pin' }))
     else if (actionId === 'save' || actionId === 'unsave') run(save.run({ id: messageId, saved: actionId === 'save' }))
+    else if (actionId === 'report') {
+      setReason('')
+      setReporting(messageId)
+    }
+  }
+
+  const sendReport = (id: string) => {
+    setReporting(undefined)
+    run(report.run({ id, ...(reason.trim() ? { reason: reason.trim() } : {}) }).then(() => notify({ message: t('reported') })))
   }
 
   const saveDraft = (d: { key: string | null; value: string; attachments: FileRef[] }) => {
@@ -351,7 +378,26 @@ export function Chat({ channel, root, draftFiles, focus, placeholder, sidebar }:
       onPerson={setProfile}
       fill
     />
-    <ProfileDialog person={profile} name={name(profile)} me={me} onClose={() => setProfile(undefined)} />
+    <ProfileDialog person={profile} name={name(profile)} me={me} blocked={Boolean(profile && blocked.has(profile))} onClose={() => setProfile(undefined)} />
+    <Dialog
+      open={!!reporting}
+      size="sm"
+      title={t('reportTitle')}
+      onClose={() => setReporting(undefined)}
+      actions={
+        <>
+          <Button onPress={() => setReporting(undefined)}>{t('cancel')}</Button>
+          <Button variant="danger" onPress={() => reporting && sendReport(reporting)}>
+            {t('reportSend')}
+          </Button>
+        </>
+      }
+    >
+      <Stack gap="sm">
+        <Text>{t('reportText')}</Text>
+        <TextField label={t('reportReason')} multiline value={reason} onChange={setReason} />
+      </Stack>
+    </Dialog>
     {!thread && <SlackForms channel={channel.id} />}
     {controls.dialog}
     {thread && writable && (

@@ -113,6 +113,8 @@ pub enum Command {
     Browse(String),
     FindPeople(String),
     ShowProfile(String),
+    Report(String, String),
+    Block(String, bool),
     OpenNew(&'static str, Value),
     /// Opens the direct conversation with someone and goes into its huddle.
     HuddleWith(String, Devices),
@@ -1283,6 +1285,8 @@ fn on_space(space: &mut Space, command: Command, now: f64) {
         Command::Browse(query) => space.browse(&query),
         Command::FindPeople(query) => space.find_people(&query),
         Command::ShowProfile(person) => space.read_again(&person),
+        Command::Report(message, reason) => space.report(&message, &reason),
+        Command::Block(person, blocked) => space.block(&person, blocked),
         Command::OpenNew(name, input) => space.open_new(name, input),
         Command::HuddleWith(person, devices) => space.huddle_with(person, devices),
         Command::Meeting => space.start_meeting(),
@@ -1373,7 +1377,15 @@ fn fill(v: &mut Views, space: &Space, dirty: u16) -> u16 {
         let mut people: Vec<PersonView> =
             space.people.keys().filter(|id| Some(id.as_str()) != space.me.as_deref()).map(|id| ctx.person(id)).collect();
         people.sort_by_key(|p| p.name.to_lowercase());
-        let profiles = space.people.keys().map(|id| (id.clone(), ctx.profile(id))).collect();
+        let profiles = space
+            .people
+            .keys()
+            .map(|id| {
+                let mut p = ctx.profile(id);
+                p.blocked = space.is_blocked(id);
+                (id.clone(), p)
+            })
+            .collect();
         let found = space
             .found
             .iter()

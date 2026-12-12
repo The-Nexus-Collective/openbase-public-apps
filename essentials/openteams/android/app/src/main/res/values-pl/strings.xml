@@ -246,4 +246,11 @@
         <item quantity="many">%1$d rozmów zostaje nieprzeczytanych na później.</item>
         <item quantity="other">%1$d rozmowy zostaje nieprzeczytanej na później.</item>
     </plurals>
+    <string name="report">Zgłoś</string>
+    <string name="report_message_question">Zgłosić wiadomość?</string>
+    <string name="report_message_detail">Administratorzy Twojego workspace zobaczą wiadomość, jej autora i Twój powód. Autor nie dowie się o zgłoszeniu.</string>
+    <string name="report_reason">Powód (opcjonalnie)</string>
+    <string name="block">Zablokuj</string>
+    <string name="unblock">Odblokuj</string>
+    <string name="blocked_detail">Zablokowano: nie widzisz wiadomości tej osoby i nie dostajesz od niej powiadomień.</string>
 </resources>

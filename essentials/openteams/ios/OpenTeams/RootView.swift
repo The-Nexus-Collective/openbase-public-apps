@@ -116,6 +116,18 @@ struct ProfileSheet: View {
             }
             .buttonBorderShape(.roundedRectangle(radius: 14))
             .padding(.top, 6)
+            if !profile.me {
+                if profile.blocked {
+                    Text(L("Blocked: you don't see their messages and get no notifications from them."))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                Button(profile.blocked ? L("Unblock") : L("Block"), role: profile.blocked ? nil : .destructive) {
+                    model.engine.block(person: profile.person.id, blocked: !profile.blocked)
+                }
+                .font(.callout)
+            }
         }
         .padding(.horizontal, 24)
         .padding(.top, 28)

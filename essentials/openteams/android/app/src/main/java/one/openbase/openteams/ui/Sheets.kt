@@ -447,6 +447,12 @@ fun ProfileSheet(model: AppModel, profile: ProfileView) {
                     }
                 }
             }
+            if (!profile.me) {
+                if (profile.blocked) Text(stringResource(R.string.blocked_detail), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+                TextButton(onClick = { model.engine.block(profile.person.id, !profile.blocked) }) {
+                    Text(stringResource(if (profile.blocked) R.string.unblock else R.string.block), color = if (profile.blocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+                }
+            }
         }
     }
 }

@@ -312,3 +312,10 @@
 "%@ conversations stay unread for later.|one" = "%@ Unterhaltung bleibt für später ungelesen.";
 "%@ conversations stay unread for later.|few" = "%@ Unterhaltungen bleiben für später ungelesen.";
 "%@ conversations stay unread for later.|other" = "%@ Unterhaltungen bleiben für später ungelesen.";
+"Report" = "Melden";
+"Report message?" = "Nachricht melden?";
+"Your workspace's admins see the message, who wrote it and your reason. The person who wrote it is not told." = "Die Admins deines Workspace sehen die Nachricht, wer sie geschrieben hat und deinen Grund. Wer sie geschrieben hat, erfährt es nicht.";
+"Reason (optional)" = "Grund (optional)";
+"Block" = "Blockieren";
+"Unblock" = "Nicht mehr blockieren";
+"Blocked: you don't see their messages and get no notifications from them." = "Blockiert: Du siehst ihre Nachrichten nicht und wirst nicht benachrichtigt.";

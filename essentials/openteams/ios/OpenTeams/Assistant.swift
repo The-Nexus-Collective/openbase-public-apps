@@ -169,6 +169,7 @@ struct AssistantTranscript: View {
                     }
                     ForEach(chat.lines, id: \.id) { AssistantLine(line: $0) }
                     ForEach(chat.pending, id: \.id) { PendingCard(pending: $0, name: name) }
+                    if let consent = chat.consent { ConsentCard(consent: consent) }
                     Color.clear.frame(height: 4).id("end")
                 }
                 .padding(.horizontal, 16)
@@ -178,6 +179,7 @@ struct AssistantTranscript: View {
             .scrollDismissesKeyboard(.interactively)
             .onChange(of: chat.lines) { _, _ in proxy.scrollTo("end", anchor: .bottom) }
             .onChange(of: chat.pending) { _, _ in withAnimation(.snappy) { proxy.scrollTo("end", anchor: .bottom) } }
+            .onChange(of: chat.consent) { _, _ in proxy.scrollTo("end", anchor: .bottom) }
         }
     }
 }
@@ -316,6 +318,30 @@ struct PendingCard: View {
         .padding(12)
         .background(Color.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.orange.opacity(0.35)))
+    }
+}
+
+/// Asked once before the assistant sends anything to the AI; "Not now" sends nothing.
+struct ConsentCard: View {
+    @Environment(AppModel.self) private var model
+    let consent: AssistantConsentView
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label(consent.title, systemImage: "sparkle")
+                .font(.subheadline.weight(.semibold))
+            Text(consent.text).font(.callout).fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Spacer()
+                Button(consent.no) { model.engine.answerAssistantConsent(yes: false) }
+                    .buttonStyle(.bordered)
+                Button(consent.yes) { model.engine.answerAssistantConsent(yes: true) }
+                    .primaryButton()
+            }
+        }
+        .padding(12)
+        .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.accentColor.opacity(0.35)))
     }
 }
 

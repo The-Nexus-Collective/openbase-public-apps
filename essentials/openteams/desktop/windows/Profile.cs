@@ -73,6 +73,11 @@ internal static class Profile
                 model.Engine.OpenDirect([p.Person.Id]);
             };
             panel.Children.Add(message);
+            if (p.Me) return;
+            if (p.Blocked) panel.Children.Add(new TextBlock { Text = L("Blocked: you don't see their messages and get no notifications from them."), TextWrapping = TextWrapping.Wrap, Foreground = Ui.Secondary });
+            var block = new HyperlinkButton { Content = p.Blocked ? L("Unblock") : L("Block") };
+            block.Click += (_, _) => model.Engine.Block(p.Person.Id, !p.Blocked);
+            panel.Children.Add(block);
         }
 
         // The engine reads them again; the profile follows when it knows more of them.

@@ -228,4 +228,11 @@
         <item quantity="one">%1$d samtale forblir ulest til senere.</item>
         <item quantity="other">%1$d samtaler forblir uleste til senere.</item>
     </plurals>
+    <string name="report">Rapporter</string>
+    <string name="report_message_question">Rapportere meldingen?</string>
+    <string name="report_message_detail">Administratorene i arbeidsområdet ditt ser meldingen, hvem som skrev den og grunnen din. Den som skrev den, får ikke vite det.</string>
+    <string name="report_reason">Grunn (valgfritt)</string>
+    <string name="block">Blokker</string>
+    <string name="unblock">Opphev blokkering</string>
+    <string name="blocked_detail">Blokkert: du ser ikke meldingene deres og får ingen varsler fra dem.</string>
 </resources>

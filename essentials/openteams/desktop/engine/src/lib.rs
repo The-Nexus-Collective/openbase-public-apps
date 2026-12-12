@@ -593,6 +593,17 @@ impl Engine {
         self.send(Command::ShowProfile(person));
     }
 
+    /// Reports someone else's message to the workspace admins, with a reason or none; the
+    /// notice says when it went.
+    pub fn report(&self, message: String, reason: String) {
+        self.send(Command::Report(message, reason));
+    }
+
+    /// Blocks a person, hiding their messages, or unblocks them.
+    pub fn block(&self, person: String, blocked: bool) {
+        self.send(Command::Block(person, blocked));
+    }
+
     pub fn create_channel(&self, name: String, topic: String, public: bool) {
         self.send(Command::OpenNew("createChannel", json!({ "name": model::channel_name(&name), "topic": topic.trim(), "public": public })));
     }
@@ -869,6 +880,12 @@ impl Engine {
 
     pub fn send_to_assistant(&self, text: String) {
         self.send(Command::Assistant(Ask::Send(model::lines(&text))));
+    }
+
+    /// The person's answer to the question whether the assistant may send to the AI; a yes sends
+    /// the message that waited for it.
+    pub fn answer_assistant_consent(&self, yes: bool) {
+        self.send(Command::Assistant(Ask::Consent(yes)));
     }
 
     pub fn stop_assistant(&self) {

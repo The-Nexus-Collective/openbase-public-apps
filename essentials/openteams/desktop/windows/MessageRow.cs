@@ -289,7 +289,23 @@ internal sealed class MessageRow : UserControl
             Add(L("Edit"), "\uE70F", () => Edit(m));
             Add(L("Delete"), "\uE74D", () => Model.Engine.Delete(m.Id));
         }
+        if (!m.Mine && !m.Notice && m.Bot is null)
+        {
+            menu.Items.Add(new MenuFlyoutSeparator());
+            Add(L("Report"), "\uE7C1", () => _ = Report(m.Id));
+        }
         return menu;
+    }
+
+    /// Asks for an optional reason, then reports the message to the workspace admins.
+    private async Task Report(string id)
+    {
+        var reason = new TextBox { PlaceholderText = L("Reason (optional)"), AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MaxHeight = 160 };
+        var panel = new StackPanel { Spacing = 12 };
+        panel.Children.Add(new TextBlock { Text = L("Your workspace's admins see the message, who wrote it and your reason. The person who wrote it is not told."), TextWrapping = TextWrapping.Wrap });
+        panel.Children.Add(reason);
+        var dialog = new ContentDialog { Title = L("Report message?"), Content = panel, PrimaryButtonText = L("Report"), CloseButtonText = L("Cancel"), DefaultButton = ContentDialogButton.Primary, XamlRoot = XamlRoot };
+        if (await dialog.ShowAsync() == ContentDialogResult.Primary) Model.Engine.Report(id, reason.Text);
     }
 
     private void Edit(MessageView m)

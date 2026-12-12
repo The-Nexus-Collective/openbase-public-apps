@@ -282,4 +282,11 @@
   <data name="Remove admin" xml:space="preserve"><value>Odbierz uprawnienia administratora</value></data>
   <data name="Remove from channel" xml:space="preserve"><value>Usuń z kanału</value></data>
   <data name="Nobody found" xml:space="preserve"><value>Nikogo nie znaleziono</value></data>
+  <data name="Report" xml:space="preserve"><value>Zgłoś</value></data>
+  <data name="Report message?" xml:space="preserve"><value>Zgłosić wiadomość?</value></data>
+  <data name="Your workspace's admins see the message, who wrote it and your reason. The person who wrote it is not told." xml:space="preserve"><value>Administratorzy Twojego workspace zobaczą wiadomość, jej autora i Twój powód. Autor nie dowie się o zgłoszeniu.</value></data>
+  <data name="Reason (optional)" xml:space="preserve"><value>Powód (opcjonalnie)</value></data>
+  <data name="Block" xml:space="preserve"><value>Zablokuj</value></data>
+  <data name="Unblock" xml:space="preserve"><value>Odblokuj</value></data>
+  <data name="Blocked: you don't see their messages and get no notifications from them." xml:space="preserve"><value>Zablokowano: nie widzisz wiadomości tej osoby i nie dostajesz od niej powiadomień.</value></data>
 </root>

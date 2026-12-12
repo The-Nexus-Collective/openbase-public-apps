@@ -302,10 +302,11 @@ const sidebar = defineAction(
   { description: 'The person’s channels and direct messages with unread messages and mentions, starred ones first', effect: 'read', input: {} },
   async (_input, ctx): Promise<Sidebar> => {
     const me = ctx.user.id
-    const [mine, stateRows, counts] = await Promise.all([
+    const [mine, stateRows, counts, blocked] = await Promise.all([
       ctx.db.collection('memberships').list({ where: { person: me }, limit: LIMIT }) as unknown as Promise<Membership[]>,
       ctx.db.collection('states').list({ where: { person: me }, limit: LIMIT }) as unknown as Promise<State[]>,
       countsOf(ctx, { person: me }),
+      blockedBy(ctx, me),
     ])
     const states = new Map(stateRows.map((s) => [s.channel, s]))
     const channels = await inBatches(mine, (m) => ctx.db.collection('channels').get(m.channel).catch(() => null) as unknown as Promise<Channel | null>)
@@ -325,6 +326,7 @@ const sidebar = defineAction(
       direct: open.filter((r) => !r.starred && r.kind === 'direct').sort(byRecent),
       unread: open.filter((r) => !r.muted).reduce((n, r) => n + (r.kind === 'direct' ? r.unread : 0), 0),
       mentions: open.filter((r) => !r.muted).reduce((n, r) => n + r.mentions, 0),
+      blocked,
     }
   },
 )
@@ -926,6 +928,64 @@ const saveMessage = defineAction(
   },
 )
 
+/* ---------- Reporting and blocking ---------- */
+
+type Block = { id: string; person: string; blocked: string }
+
+async function blockedBy(ctx: Ctx, person: string): Promise<string[]> {
+  return ((await ctx.db.collection('blocks').list({ where: { person }, limit: LIMIT })) as unknown as Block[]).map((b) => b.blocked)
+}
+
+const REPORTED: Record<Language, { title: string; direct: string }> = {
+  en: { title: 'Message reported', direct: 'a direct message' },
+  de: { title: 'Nachricht gemeldet', direct: 'einer Direktnachricht' },
+  pl: { title: 'Zgłoszono wiadomość', direct: 'wiadomości bezpośredniej' },
+  nb: { title: 'Melding rapportert', direct: 'en direktemelding' },
+}
+
+const report = defineAction(
+  app,
+  {
+    description: 'Reports someone else’s message to the workspace admins as abusive or unwanted, with an optional reason; each person reports a message once',
+    effect: 'write',
+    input: { id: f.string({ required: true, maxLength: 64 }), reason: f.text({ maxLength: 500 }) },
+  },
+  async (input, ctx) => {
+    const m = await messageOf(ctx, input.id)
+    const me = ctx.user.id
+    if (m.kind !== 'message' || m.author === me) throw new OpenBaseError(400, 'invalid', 'Only messages of others can be reported')
+    const c = await channelOf(ctx, m.channel)
+    if ((await ctx.db.collection('reports').list({ where: { reporter: me, message: m.id }, limit: 1 })).length) return { id: m.id, reported: true }
+    const reason = typeof input.reason === 'string' ? clip(input.reason.trim(), 500) : ''
+    const r = await ctx.db.collection('reports').insert({ reporter: me, author: m.author, message: m.id, channel: c.id, reason: reason || null })
+    const admins = (await ctx.people.list({ limit: 500 })).filter((p) => p.role === 'admin' && p.id !== m.author).map((p) => p.id)
+    if (admins.length) {
+      const byId = await names(ctx, [me, m.author])
+      const text = (language: Language) => {
+        const x = REPORTED[language]
+        const where = c.kind === 'direct' ? x.direct : `#${c.name ?? ''}`
+        const lines = [`${byId.get(me) ?? NOTICE[language].someone} → ${byId.get(m.author) ?? NOTICE[language].someone}, ${where}`, plainText(m.text ?? ''), reason]
+        return { title: x.title, body: clip(lines.filter(Boolean).join('\n'), 4000) }
+      }
+      await ctx.notify({ to: admins, record: { collection: 'reports', id: r.id }, ...text('en'), translations: { de: text('de'), pl: text('pl'), nb: text('nb') }, path: m.parent ? `/t/${m.parent}/m/${m.id}` : `/c/${c.id}/m/${m.id}`, key: `report:${r.id}` })
+    }
+    return { id: m.id, reported: true }
+  },
+)
+
+const block = defineAction(
+  app,
+  { description: 'Blocks a person for the one who asks, or unblocks them: their messages are hidden and they no longer notify', effect: 'write', input: { person: f.person({ required: true }), blocked: f.boolean({ required: true }) } },
+  async (input, ctx) => {
+    const me = ctx.user.id
+    if (input.person === me) throw new OpenBaseError(400, 'invalid', 'You cannot block yourself')
+    const found = (await ctx.db.collection('blocks').list({ where: { person: me, blocked: input.person }, limit: 1 }))[0]
+    if (input.blocked && !found) await ctx.db.collection('blocks').insert({ person: me, blocked: input.person })
+    if (!input.blocked && found) await ctx.db.collection('blocks').delete(found.id)
+    return { person: input.person, blocked: input.blocked }
+  },
+)
+
 /* ---------- Read state and settings ---------- */
 
 async function markRead(ctx: Ctx, channel: string, message: string, at: string): Promise<void> {
@@ -1167,11 +1227,13 @@ const delivered = defineTrigger(
     const online = m.everyone && m.here ? await onlineOf(ctx, members.map((x) => x.person)) : null
     const root = m.parent ? ((await ctx.db.collection('messages').get(m.parent)) as unknown as MessageRecord | null) : null
     const followers = new Set(root ? [root.author, ...(root.repliers ?? []), ...(root.mentions ?? [])] : [])
+    // An app's messages reach everyone; a person's skip those who blocked them.
+    const blocking = new Set(m.bot ? [] : ((await ctx.db.collection('blocks').list({ where: { blocked: m.author }, limit: LIMIT })) as unknown as Block[]).map((b) => b.person))
     const to: string[] = []
     const entries: { person: string; channel: string; count: number; mentions: number }[] = []
     for (const member of members) {
       const p = member.person
-      if (p === m.author && !m.bot) continue
+      if ((p === m.author && !m.bot) || blocking.has(p)) continue
       const named = mentioned.has(p) || (Boolean(m.everyone) && (!online || online.has(p)))
       const s = states.get(p) ?? null
       if (!root) {
@@ -1183,7 +1245,7 @@ const delivered = defineTrigger(
       }
     }
     for (let i = 0; i < entries.length; i += 100) await ctx.db.collection('unread').post(entries.slice(i, i + 100))
-    if (c.public && !m.echo) for (const p of mentioned) if (p !== m.author && !members.some((x) => x.person === p)) to.push(p)
+    if (c.public && !m.echo) for (const p of mentioned) if (p !== m.author && !blocking.has(p) && !members.some((x) => x.person === p)) to.push(p)
     if (!to.length) return
     const author = m.bot || (await names(ctx, [m.author])).get(m.author)
     const text = (language: Language) => {
@@ -1368,6 +1430,8 @@ export default createWorker(app, {
     react,
     pinMessage,
     saveMessage,
+    report,
+    block,
     read,
     settings,
     dismissHuddle,

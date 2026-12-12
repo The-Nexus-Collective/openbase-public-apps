@@ -67,6 +67,8 @@ pub struct Sidebar {
     pub starred: Vec<ChannelRow>,
     pub unread: u32,
     pub mentions: u32,
+    /// The people the person blocked: their messages are not shown.
+    pub blocked: Vec<String>,
 }
 
 impl Sidebar {

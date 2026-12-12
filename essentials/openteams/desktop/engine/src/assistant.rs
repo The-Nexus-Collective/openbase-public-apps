@@ -13,7 +13,7 @@ use crate::backend::why;
 use crate::model::{self, Extras, Message};
 use crate::space::{ASSISTANT, Reply, Space};
 use crate::view::{
-    self, AssistantChatRow, AssistantChatView, AssistantDraft, AssistantLineKind, AssistantLineView, AssistantPendingView, AssistantPlace,
+    self, AssistantChatRow, AssistantChatView, AssistantConsentView, AssistantDraft, AssistantLineKind, AssistantLineView, AssistantPendingView, AssistantPlace,
     AssistantStepView, AssistantView, StepState,
 };
 use crate::{lang, time};
@@ -27,6 +27,8 @@ const ABSENT_EVERY: f64 = 900.0;
 const SEEN_MESSAGES: usize = 60;
 const STATE_LIMIT: usize = 3900;
 const DRAFT_TOOL: &str = "write_draft";
+/// The person's yes to sending what they write, and the conversation beside, to the AI.
+const CONSENT_KEY: &str = "assistant_consent";
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Line {
@@ -48,6 +50,8 @@ pub struct Chat {
     pub beside: Option<String>,
     /// The message the person asked about.
     pub about: Option<Message>,
+    /// What the person wrote before saying yes to the AI: sent after a yes, dropped after a no.
+    pub asking: Option<String>,
 }
 
 #[derive(Debug, Default)]
@@ -100,6 +104,8 @@ pub enum Ask {
     Stop,
     Decide(String, bool),
     Search(String),
+    /// The person's answer to the question whether the assistant may send to the AI.
+    Consent(bool),
 }
 
 fn explain(message: &str) -> String {
@@ -234,6 +240,16 @@ impl Space {
                 }
             }
             Ask::Search(query) => self.assistant_search(query),
+            Ask::Consent(yes) => {
+                let text = self.assistant.chat.asking.take();
+                if yes {
+                    let tenant = self.tenant.clone();
+                    self.kept(|store| store.set(&tenant, CONSENT_KEY, &json!(true)));
+                    if let Some(text) = text {
+                        self.assistant_send(text);
+                    }
+                }
+            }
         }
         self.dirty |= ASSISTANT;
     }
@@ -362,9 +378,19 @@ impl Space {
         window
     }
 
+    fn assistant_consented(&self) -> bool {
+        self.kept(|store| store.get(&self.tenant, CONSENT_KEY)).and_then(|v| v.as_bool()) == Some(true)
+    }
+
     fn assistant_send(&mut self, text: String) {
         let text = text.trim().to_string();
         if text.is_empty() || self.assistant.chat.busy || self.assistant.chat.loading {
+            return;
+        }
+        // Nothing reaches the AI before the person agreed to it (App Store guideline 5.1.2(i)).
+        if !self.assistant_consented() {
+            self.assistant.chat.asking = Some(text);
+            self.dirty |= ASSISTANT;
             return;
         }
         let window = self.assistant_window();
@@ -565,6 +591,12 @@ impl Space {
                     Some(c) => lang::fill(lang::t().ask_about, &[("name", &name), ("conversation", c)]),
                     None => lang::fill(lang::t().message_to, &[("name", &name)]),
                 },
+                consent: chat.asking.as_ref().map(|_| AssistantConsentView {
+                    title: lang::t().ai_consent_title.into(),
+                    text: lang::fill(lang::t().ai_consent_text, &[("name", &name)]),
+                    yes: lang::t().ai_consent_yes.into(),
+                    no: lang::t().ai_consent_no.into(),
+                }),
                 context,
                 about: chat.about.as_ref().map(|m| view::message(&ctx, m, &Extras::default(), today)),
             },

@@ -76,7 +76,7 @@ export function ringOf(c: RingConversation, s: RingState | null, me: string, peo
 /** The start of a conversation's newest message: its Markdown text, cut short, and its author. */
 export type LastMessage = { author: string; text: string; files: boolean }
 
-export type Sidebar = { channels: ChannelRow[]; direct: ChannelRow[]; starred: ChannelRow[]; unread: number; mentions: number }
+export type Sidebar = { channels: ChannelRow[]; direct: ChannelRow[]; starred: ChannelRow[]; unread: number; mentions: number; blocked: string[] }
 
 export type ChannelDetail = ChannelRow & {
   purpose: string
