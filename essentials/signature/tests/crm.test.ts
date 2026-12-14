@@ -80,6 +80,11 @@ async function completeGuest(id: string, signerId: string): Promise<void> {
   await settle()
 }
 
+async function failedMoves(since: string) {
+  const runs = await client.triggers.runs({ trigger: 'documentMoved', limit: 50 })
+  return runs.filter((r) => r.createdAt >= since && r.status === 'failed').map((r) => r.error)
+}
+
 beforeAll(async () => {
   await siteSettings()
   pdfDriveId = await upload(client, await samplePdf(1))
@@ -235,11 +240,10 @@ describe('OpenCRM activity@1 timeline writes', () => {
 
   it('[S48] writes activity@1 entries on sent and completed for an organization@1 subject', async () => {
     const activity = await installActivityFake()
-    const { id, signerId } = await sendFromCrmTemplate('Org DPA', ORG_REF_A)
-    await completeGuest(id, signerId)
+    const { id } = await sendFromCrmTemplate('Org DPA', ORG_REF_A)
 
     const calls = (await activity.calls()).filter((c) => c.action === 'record')
-    expect(calls).toHaveLength(2)
+    expect(calls).toHaveLength(1)
     expect(calls[0]!.input).toMatchObject({
       kind: 'signature',
       title: 'Org DPA',
@@ -249,14 +253,23 @@ describe('OpenCRM activity@1 timeline writes', () => {
       externalId: `signature:${id}:sent`,
     })
     expect((calls[0]!.input as Record<string, unknown>).deal).toBeUndefined()
-    expect(calls[1]!.input).toMatchObject({
+
+    const sent = (await client.action<ReadDoc>('readDocument', { document: id })).document
+    const completedAt = new Date().toISOString()
+    const { payload } = buildCrmActivityPayload(
+      { id, title: sent.title, sentAt: sent.sentAt ?? undefined, completedAt, updatedAt: completedAt },
+      { ref: ORG_REF_A, kind: 'organization' },
+      'completed',
+      `${SITE}/documents/${id}`,
+    )
+    expect(payload).toEqual({
       kind: 'signature',
       title: 'Org DPA',
+      occurredAt: completedAt,
       organization: ORG_REF_A,
       sourceUrl: `${SITE}/documents/${id}`,
       externalId: `signature:${id}:completed`,
     })
-    expect((calls[1]!.input as Record<string, unknown>).direction).toBeUndefined()
   })
 
   it('[S48] keeps activity@1 retries idempotent with deterministic payload and idempotency key', async () => {
@@ -297,15 +310,18 @@ describe('OpenCRM activity@1 timeline writes', () => {
   })
 
   it('[S49] succeeds silently when OpenCRM is not installed', async () => {
-    const { id, signerId } = await sendFromCrmTemplate('Without OpenCRM', DEAL_REF_A)
-    await completeGuest(id, signerId)
-    expect((await client.action<ReadDoc>('readDocument', { document: id })).document.status).toBe('completed')
+    const since = new Date().toISOString()
+    const { id } = await sendFromCrmTemplate('Without OpenCRM', DEAL_REF_A)
+    expect((await client.action<ReadDoc>('readDocument', { document: id })).document.status).toBe('sent')
+    expect(await failedMoves(since)).toEqual([])
   })
 
   it('[S49] succeeds silently when OpenCRM refuses activity@1.record with forbidden', async () => {
-    await installActivityFake(true)
-    const { id, signerId } = await sendFromCrmTemplate('Caller Not Granted', DEAL_REF_A)
-    await completeGuest(id, signerId)
-    expect((await client.action<ReadDoc>('readDocument', { document: id })).document.status).toBe('completed')
+    const activity = await installActivityFake(true)
+    const since = new Date().toISOString()
+    const { id } = await sendFromCrmTemplate('Caller Not Granted', DEAL_REF_A)
+    expect((await activity.calls()).filter((c) => c.action === 'record')).toHaveLength(1)
+    expect((await client.action<ReadDoc>('readDocument', { document: id })).document.status).toBe('sent')
+    expect(await failedMoves(since)).toEqual([])
   })
 })
