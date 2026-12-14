@@ -3,7 +3,7 @@ import { useAction, useClient, usePeople, useReadAction } from '@openbase/app-sd
 import { Badge, Banner, Button, Dialog, EmptyState, FileLink, Form, Page, Section, Select, Skeleton, Stack, Switch, Table, Text, TextField, notify, saveFileDialog } from '@openbase/app-sdk/ui'
 import type { FileRef } from '@openbase/app-sdk'
 import app from '../../openbase.app'
-import type { CategoryFigures, Indicators } from '../../shared/gap'
+import { firstRead, type CategoryFigures, type Indicators } from '../../shared/gap'
 import type { Key } from '../../shared/strings'
 import { CSV_TYPE, csvFileName, tableCsv } from '../../shared/table-csv'
 import { Help } from '../help'
@@ -33,6 +33,12 @@ type Finding = { id: string; report: string; category: string; gapBase: number |
 type Duty = { applies: string; params: Record<string, string | number> }
 type Question = { id: string; report: string; asker: string; asRepresentative: boolean | null; question: string; askedOn: string; answer: string | null; answeredOn: string | null }
 type GapData = { hr: boolean; today: string | null; entities: { ref: string; name: string; headcount: number; duty: Duty | null }[]; reports: Report[]; findings: Finding[]; questions: Question[] }
+
+/** Said where HR Core shows the HR person no one of the legal entity: no empty result that reads like a finding. */
+function NobodyRead({ entities, entity }: { entities: GapData['entities']; entity: string }) {
+  const { t } = useT()
+  return <EmptyState icon="lock" title={t('gapNobodyReadTitle')} description={t('gapNobodyRead', { entity: entities.find((e) => e.ref === entity)?.name ?? '' })} />
+}
 
 const FINDING_TONES = { open: 'warning', justified: 'info', remedied: 'success' } as const
 
@@ -105,7 +111,7 @@ function ComputeDialog({ open, entities, onClose }: { open: boolean; entities: G
   const run = useAction(app, 'runGapReport')
   const [form, setForm] = useState({ legalEntity: '', year: String(new Date().getFullYear() - 1) })
   useEffect(() => {
-    if (open) setForm({ legalEntity: entities[0]?.ref ?? '', year: String(new Date().getFullYear() - 1) })
+    if (open) setForm({ legalEntity: firstRead(entities), year: String(new Date().getFullYear() - 1) })
     // Filled each time the dialog opens.
   }, [open])
   if (!open) return null
@@ -385,7 +391,7 @@ type Pairs = { day: string; currency: string; people: number; rows: { employee: 
 function PairwiseSection({ entities }: { entities: GapData['entities'] }) {
   const { t, date, percent, locale } = useT()
   const category = useCategory()
-  const [entity, setEntity] = useState(entities[0]?.ref ?? '')
+  const [entity, setEntity] = useState(() => firstRead(entities))
   const pairs = useReadAction<Pairs>(app, 'pairwiseCheck', { legalEntity: entity }, { collections: [] })
   const p = pairs.data
   const money = (cents: number) => new Intl.NumberFormat(locale, { style: 'currency', currency: p?.currency ?? 'EUR' }).format(cents / 100)
@@ -395,6 +401,8 @@ function PairwiseSection({ entities }: { entities: GapData['entities'] }) {
         {entities.length > 1 ? <Select label={t('legalEntity')} value={entity} options={entities.map((e) => ({ value: e.ref, label: e.name }))} onChange={setEntity} /> : null}
         {!p ? (
           <Skeleton lines={3} />
+        ) : !p.people ? (
+          <NobodyRead entities={entities} entity={entity} />
         ) : p.rows.length ? (
           <Table
             caption={t('pairCounted', { people: p.people, day: date(p.day) })}
@@ -427,7 +435,7 @@ function AnalysisSection({ entities, today }: { entities: GapData['entities']; t
   const { t, percent } = useT()
   const category = useCategory()
   const lastYear = String(Number((today ?? new Date().toISOString()).slice(0, 4)) - 1)
-  const [form, setForm] = useState({ entity: entities[0]?.ref ?? '', year: lastYear, pay: 'total', segment: 'category' })
+  const [form, setForm] = useState({ entity: firstRead(entities), year: lastYear, pay: 'total', segment: 'category' })
   const a = useReadAction<Analysis>(app, 'gapAnalysis', form.entity && /^\d{4}$/.test(form.year) ? { legalEntity: form.entity, year: Number(form.year), pay: form.pay, segment: form.segment } : null, { collections: [] })
   const set = (k: keyof typeof form) => (v: string) => setForm((f) => ({ ...f, [k]: v }))
   const name = (s: string) => (s === 'all' ? t('segmentAll') : s.startsWith('tenure:') ? t(`tenure_${s.slice(7).replace('+', '_plus')}` as Key) : form.segment === 'category' ? category(s) : s)
@@ -444,6 +452,8 @@ function AnalysisSection({ entities, today }: { entities: GapData['entities']; t
         </Stack>
         {!a.data ? (
           <Skeleton lines={3} />
+        ) : !a.data.people && !entities.find((e) => e.ref === form.entity)?.headcount ? (
+          <NobodyRead entities={entities} entity={form.entity} />
         ) : a.data.rows.length ? (
           <Table
             columns={[

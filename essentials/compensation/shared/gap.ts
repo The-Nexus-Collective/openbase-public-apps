@@ -223,3 +223,8 @@ export function cycleGaps(rows: readonly { sex: GapMember['sex']; category: stri
     })
     .sort((a, b) => Number(b.widens) - Number(a.widens) || a.category.localeCompare(b.category))
 }
+
+/** The legal entity a form starts on: the first where the HR person reads anyone, else the first; '' without any. */
+export function firstRead(entities: readonly { ref: string; headcount: number }[]): string {
+  return (entities.find((e) => e.headcount > 0) ?? entities[0])?.ref ?? ''
+}

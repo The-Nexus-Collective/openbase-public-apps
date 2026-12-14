@@ -2173,6 +2173,10 @@
       "effect": "read",
       "description": "Whether the caller is HR for compensation."
     },
+    "myMenu": {
+      "effect": "read",
+      "description": "Which pages the caller has something on, for the navigation: everything for HR (compensation); for others Review cycles, Pay changes and the pay gap report where they take part, lead people or read a shared report."
+    },
     "setupState": {
       "effect": "read",
       "description": "What the setup checklist shows: catalog with levels, pay the caller reads in HR Core, bands, evaluated jobs, own weights, categories, done. HR (compensation)."
@@ -2894,6 +2898,16 @@
       "text": "HR exports everyone running today (or of one legal entity) with what they are paid this year, as HR Core lets them read it: FTE, base pay a year as paid and at full time, the hourly rate at full time, recurring components a year, one-time payments and bonuses paid this year, the target bonus a year, on-target earnings, the total payout, and the band with position and compa-ratio. Never added across currencies; overtime payouts are Time's. Only HR (compensation).",
       "enforcedBy": [
         "payReport"
+      ]
+    },
+    {
+      "id": "R39",
+      "text": "The navigation offers each person only the pages they can use (UI rule 1, OPEN-302): Pay transparency to everyone; Review cycles to HR and to whoever takes part in a cycle that is not archived; Pay changes to HR, to people who lead others in HR Core and to whoever asked for one; the pay gap report to HR and, once HR shared a report, to members; positions in band, salary bands, job evaluation and the settings only to HR (compensation), together under For HR. Where HR reads no one of a legal entity, the pay gap page starts on one they read and says so instead of showing an empty result.",
+      "enforcedBy": [
+        "myMenu",
+        "gapData",
+        "pairwiseCheck",
+        "gapAnalysis"
       ]
     }
   ],
@@ -3911,6 +3925,42 @@
       "given": "a report for 2026 of a Polish legal entity; two women and two men came back from leave in 2026, one man in 2025; one woman got a raise after coming back, one man before and one after",
       "when": "HR counts the raises after leave, and a member tries",
       "then": "women 1 of 2, men 1 of 2; the return of 2025 does not count; the member is refused"
+    },
+    {
+      "id": "S87",
+      "rule": "R39",
+      "covers": [
+        "myMenu"
+      ],
+      "expect": "allowed",
+      "given": "HR, the manager who leads people in HR Core, an employee and a member; later a draft cycle naming the employee as its manager and a shared gap report",
+      "when": "each opens the app, and another app asks as itself",
+      "then": "HR gets every page; the employee and the other app nothing beyond Pay transparency; the manager Pay changes; the employee Review cycles while the cycle exists; members the pay gap report once it is shared"
+    },
+    {
+      "id": "S88",
+      "rule": "R22",
+      "covers": [
+        "askPayInfo",
+        "requestList"
+      ],
+      "expect": "allowed",
+      "given": "Erik at Acme GmbH (DE) with no request yet",
+      "when": "Erik sends a request and the list on the page has not loaded again yet, then it has",
+      "then": "his own list shows the request from the answer at once and once only after the list has it; a request through the works council or of someone else is not among his own"
+    },
+    {
+      "id": "S89",
+      "rule": "R39",
+      "covers": [
+        "gapData",
+        "pairwiseCheck",
+        "gapAnalysis"
+      ],
+      "expect": "allowed",
+      "given": "HR Core lets HR read no one at Acme GmbH and Ana and Jan at the Polish legal entity",
+      "when": "HR opens the pay gap page",
+      "then": "Acme GmbH counts 0 people and the Polish one 2, so the pairwise view and the analysis start on the Polish one; for Acme GmbH both count nobody, which the page says plainly"
     }
   ],
   "answers": {},

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createTestClient } from '@openbase/app-sdk/testing'
 import app from '../openbase.app'
-import { as, clean, eur, hr, hrCore } from './helpers'
+import { as, clean, eur, hr, hrCore, people } from './helpers'
 
 type Band = { id: string; job: string; legalEntity: string | null; location: string | null; min: { amount: string }; mid: { amount: string }; midGiven: boolean; max: { amount: string }; validFrom: string }
 type Position = { name: string; jobName: string | null; pay: { amount: string; currency: string } | null; band: Band | null; position: number | null; compaRatio: number | null; standing: string; hourly: boolean }
@@ -140,5 +140,21 @@ describe('access', () => {
       for (const action of ['bandData', 'positions', 'evaluationData', 'setupState']) expect(await status(client.action(action, {}))).toBe(403)
     }
     expect(await status(hr.action('bandData', {}))).toBe(200)
+  })
+
+  it('[S87] the navigation offers HR every page; anyone else only what they have something on: a cycle they take part in, people they lead, a shared report', async () => {
+    type Menu = { hr: boolean; cycles: boolean; changes: boolean; gap: boolean }
+    await hrCore()
+    const none = { hr: false, cycles: false, changes: false, gap: false }
+    expect(await hr.action<Menu>('myMenu', {})).toEqual({ hr: true, cycles: true, changes: true, gap: true })
+    expect(await as('employee').action<Menu>('myMenu', {})).toEqual(none)
+    expect(await createTestClient(app, { app: 'caller' }).action<Menu>('myMenu', {})).toEqual(none)
+    // The manager leads people in HR Core, so they may ask a pay change for them.
+    expect(await as('manager').action<Menu>('myMenu', {})).toEqual({ ...none, changes: true })
+    const cycle = await hr.action<{ id: string }>('saveCycle', { name: `Menu ${crypto.randomUUID()}`, currency: 'EUR', rates: {}, budgetPercent: 3, budgetBasis: 'fullTime', effectiveDate: '2027-04-01', managers: [people.employee.id] })
+    expect(await as('employee').action<Menu>('myMenu', {})).toEqual({ ...none, cycles: true })
+    expect((await as('member').action<Menu>('myMenu', {})).cycles).toBe(false)
+    await hr.action('deleteCycle', { cycle: cycle.id })
+    expect(await as('employee').action<Menu>('myMenu', {})).toEqual(none)
   })
 })

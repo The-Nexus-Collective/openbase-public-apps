@@ -107,3 +107,12 @@ export function dueSoon<T extends { state: string; dueOn: string; remindedOn?: s
 export function mainlyBy(sexes: readonly (Sex | null)[], sex: 'female' | 'male'): boolean {
   return sexes.length > 0 && sexes.filter((s) => s === sex).length * 2 > sexes.length
 }
+
+/**
+ * The person's own requests on the transparency page: those just sent, from askPayInfo's answer, until the list has
+ * them, then the list's; never twice, and never one that went to the works council (its list is the council's).
+ */
+export function ownRequests<T extends { id: string; requester: string; channel: string }>(listed: readonly T[], sent: readonly T[], me: string | null): T[] {
+  const known = new Set(listed.map((r) => r.id))
+  return [...sent.filter((r) => !known.has(r.id)), ...listed].filter((r) => r.requester === me && r.channel !== 'worksCouncil')
+}

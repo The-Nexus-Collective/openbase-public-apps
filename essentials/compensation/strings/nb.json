@@ -833,6 +833,8 @@
   "pairNoneTitle": "Ingen par å se på",
   "pairNone": "Ingen i dette selskapet har en kollega av det andre kjønnet i sin gruppe som tjener mer.",
   "pairCounted": "{people} personer telt {day}",
+  "gapNobodyReadTitle": "Du ser ingen her",
+  "gapNobodyRead": "HR Core viser deg ingen lønn og kjønn i {entity}, så det er ingenting å sammenligne her. Velg et annet selskap; hvem du ser, bestemmes i HR Core.",
   "employerAnswers": "Arbeidsgiveren svarer selv på forespørsler",
   "employerAnswersHint": "Tyskland, § 14 (2) EntgTranspG: forespørsler går til HR i stedet for bedriftsrådet, og bedriftsrådet får vite om hver forespørsel og hvert svar, uten navn.",
   "notifyCouncilInformed": "En forespørsel om lønnsinformasjon kom inn til HR",

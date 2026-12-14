@@ -14,11 +14,12 @@ import { deleteContribution, makeStatements, saveContribution, statementData, st
 import { forwardCouncilRequest, passOnCouncilAnswer, payList } from './council'
 import { askPayInfo, draftAnswer, remindDue, requestList, sendAnswer, sendNotice, tellCouncil, tellDelay, withdrawRequest } from './requests'
 import { saveAnswering, savePolicy, saveRangeApps, transparencyData } from './transparency'
-import { finishSetup, myAccess, setupState } from './setup'
+import { finishSetup, myAccess, myMenu, setupState } from './setup'
 
 export default createWorker(app, {
   actions: {
     myAccess,
+    myMenu,
     setupState,
     finishSetup,
     bandData,

@@ -833,6 +833,8 @@
   "pairNoneTitle": "No pair to look at",
   "pairNone": "No one in this legal entity has a colleague of the other sex in their category who is paid more.",
   "pairCounted": "{people} people counted on {day}",
+  "gapNobodyReadTitle": "No one you read here",
+  "gapNobodyRead": "HR Core shows you no one's pay and sex in {entity}, so there is nothing to compare here. Choose another legal entity; whom you read is set in HR Core.",
   "employerAnswers": "The employer answers requests itself",
   "employerAnswersHint": "Germany, § 14(2) EntgTranspG: requests go to HR instead of the works council, and the works council is told of each request and answer, without the name.",
   "notifyCouncilInformed": "A pay information request reached HR",

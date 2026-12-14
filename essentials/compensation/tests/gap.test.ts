@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { categoriesOf, flagged, gapOf, indicatorsOf, pairwise, segmentGaps, tenureBand, type GapMember } from '../shared/gap'
+import { categoriesOf, firstRead, flagged, gapOf, indicatorsOf, pairwise, segmentGaps, tenureBand, type GapMember } from '../shared/gap'
 import { methodHtml, reportHtml } from '../shared/method'
 
 const p = (sex: GapMember['sex'], base: number, extra: number, category: string | null = 'A'): GapMember => ({ sex, base, extra, category })
@@ -56,7 +56,7 @@ describe('pay of a year beyond base pay', () => {
 type Report = { id: string; state: string; approval?: string | null; method?: { id: string } | null; people: number; left: number; min: number; indicators: { meanGap: number | null; women: number; men: number }; categories: { category: string; gapBase: number | null; hidden: boolean }[]; shared?: boolean; submittedOn?: string }
 type Finding = { id: string; report: string; category: string; state: string; assessmentDue?: string | null }
 type Question = { id: string; report: string; asker: string; question: string; asRepresentative: boolean; answer?: string | null; answeredOn?: string | null }
-type GapData = { hr: boolean; reports: Report[]; findings: Finding[]; questions: Question[]; entities: { ref: string; duty: { applies: string } | null }[] }
+type GapData = { hr: boolean; reports: Report[]; findings: Finding[]; questions: Question[]; entities: { ref: string; headcount: number; duty: { applies: string } | null }[] }
 
 describe('gender pay gap report', () => {
   const status = (call: Promise<unknown>) => call.then(() => 200, (err: { status?: number }) => err.status)
@@ -129,8 +129,11 @@ describe('gender pay gap report', () => {
     const finding = data.findings.find((g) => g.report === report.id)!
     expect(finding).toMatchObject({ category: 'grade:G6', state: 'open', assessmentDue: '2026-12-01' })
     expect((await as('member').action<GapData>('gapData', {})).reports.map((r) => r.id)).not.toContain(report.id)
+    // S87: the pay gap page is in a member's navigation only once HR shared a report.
+    expect(await as('member').action('myMenu', {})).toMatchObject({ gap: false })
     await hr.action('saveGapReport', { report: report.id, shared: true })
     expect((await as('member').action<GapData>('gapData', {})).reports.map((r) => r.id)).toContain(report.id)
+    expect(await as('member').action('myMenu', {})).toMatchObject({ gap: true })
   })
 
   it('[S47] a gap is justified only with a reason and remedied only with a remedy and a day; the joint assessment is recorded; only HR', async () => {
@@ -256,6 +259,29 @@ describe('pairwise view', () => {
     expect(await status(as('member').action('pairwiseCheck', { legalEntity: core.entities[1] }))).toBe(403)
     const view = await hr.action<{ people: number; rows: { name: string; higher: number; largest: number }[] }>('pairwiseCheck', { legalEntity: core.entities[1] })
     expect(view).toMatchObject({ people: 2, rows: [{ name: 'Ana Pair', higher: 1, largest: 25 }] })
+  })
+})
+
+describe('the legal entity HR starts on', () => {
+  it('[S89] HR who reads no one of the first legal entity starts on one they read; there the pairwise view and the analysis count nobody, which the page says instead of a result', async () => {
+    const { hr, hrCore } = await import('./helpers')
+    const { fakeHolder } = await import('@openbase/app-sdk/testing')
+    const monthly = (amount: string, currency: string) => ({ amount: { amount, currency }, interval: 'month', paymentsPerYear: 12 })
+    const full = { weeklyHours: 40, fullTimeHours: 40 }
+    const core = await hrCore([
+      { first: 'Greta', last: 'Hidden', job: 0, entity: 0, pay: monthly('5000', 'EUR'), hours: full, hidden: true },
+      { first: 'Ana', last: 'Read', job: 0, entity: 1, pay: monthly('4000', 'PLN'), hours: full },
+      { first: 'Jan', last: 'Read', job: 0, entity: 1, pay: monthly('5000', 'PLN'), hours: full },
+    ])
+    await fakeHolder('personal-details@1', { records: core.employees.map((employee, i) => ({ employee, gender: i === 2 ? 'male' : 'female' })) })
+    const data = await hr.action<GapData>('gapData', {})
+    expect(data.entities.map((e) => [e.ref, e.headcount])).toEqual([[core.entities[0], 0], [core.entities[1], 2]])
+    expect(firstRead(data.entities)).toBe(core.entities[1])
+    expect(firstRead(data.entities.map((e) => ({ ...e, headcount: 0 })))).toBe(core.entities[0])
+    expect(firstRead([])).toBe('')
+    expect(await hr.action('pairwiseCheck', { legalEntity: core.entities[0] })).toMatchObject({ people: 0, rows: [] })
+    expect(await hr.action('pairwiseCheck', { legalEntity: core.entities[1] })).toMatchObject({ people: 2 })
+    expect(await hr.action('gapAnalysis', { legalEntity: core.entities[0], year: 2025, pay: 'total', segment: 'none' })).toMatchObject({ people: 0, rows: [] })
   })
 })
 

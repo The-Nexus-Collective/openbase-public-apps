@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addDays, addMonths, comparedSexes, componentsIssue, dueSoon, figureOf, lockedUntil, mainlyBy, statisticOf, type Member } from '../shared/requests'
+import { addDays, addMonths, comparedSexes, componentsIssue, dueSoon, figureOf, lockedUntil, mainlyBy, ownRequests, statisticOf, type Member } from '../shared/requests'
 import { averageMonth } from '../shared/year-pay'
 
 const m = (sex: Member['sex'], yearly: number, hourly: number | null = null): Member => ({ sex, yearly, hourly })
@@ -83,6 +83,19 @@ describe('pay information requests', () => {
     expect(await status(as('member').action('withdrawRequest', { request: asked.id }))).toBe(404)
     expect(await erik.action('withdrawRequest', { request: asked.id })).toMatchObject({ state: 'withdrawn' })
     expect(await status(erik.action('withdrawRequest', { request: asked.id }))).toBe(409)
+  })
+
+  it('[S88] a request just sent is in the person’s own list at once, from the answer, and only once when the list has it; a request through the works council or of someone else is not', async () => {
+    const { as, hrCore, people } = await import('./helpers')
+    await hrCore([{ first: 'Erik', last: unique('Sent'), job: 0, account: people.employee.id, pay: { amount: { amount: '5000', currency: 'EUR' }, interval: 'month', paymentsPerYear: 12 }, hours: { weeklyHours: 40, fullTimeHours: 40 } }])
+    const me = people.employee.id
+    const asked = await as('employee').action<Req>('askPayInfo', {})
+    expect(asked).toMatchObject({ id: expect.any(String), requester: me, channel: 'self', state: 'open', receivedOn: expect.any(String), dueOn: expect.any(String) })
+    expect(ownRequests([], [asked], me).map((r) => r.id)).toEqual([asked.id])
+    const listed = (await as('employee').action<List>('requestList', {})).requests
+    expect(ownRequests(listed, [asked], me).filter((r) => r.id === asked.id)).toHaveLength(1)
+    expect(ownRequests([], [asked], people.member.id)).toEqual([])
+    expect(ownRequests([{ ...asked, id: 'council', channel: 'worksCouncil' }], [], me)).toEqual([])
   })
 
   it('[S27][S29] HR drafts the answer from pay and gender read as HR, keeps only figures, leaves out groups too small, and sends it in the person’s language', async () => {

@@ -2,12 +2,40 @@ import { defineAction } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { everyOf, jobsOf } from './hr'
-import { isHr, listAll, requireHr } from './model'
+import { CYCLE_STATES } from '../shared/cycles'
+import { isHr, isPerson, listAll, requireHr } from './model'
 
 export const myAccess = defineAction(
   app,
   { description: 'Whether the caller is HR for compensation (workspace admins and the role).', effect: 'read', input: {}, output: { hr: f.boolean({ required: true }) } },
   async (_input, ctx) => ({ hr: await isHr(ctx) }),
+)
+
+/**
+ * What the navigation offers the caller, so nobody sees a page that only says it is for HR (UI rule 1). HR's pages are
+ * HR's alone; Review cycles, Pay changes and the pay gap page also go to those who have something there.
+ */
+export const myMenu = defineAction(
+  app,
+  {
+    description:
+      'Which pages the caller has something on: everything for HR (compensation); for others Review cycles while a cycle they take part in is not archived, Pay changes when they lead people or asked for a change, and the pay gap page once HR shared a report.',
+    effect: 'read',
+    input: {},
+    output: { hr: f.boolean({ required: true }), cycles: f.boolean({ required: true }), changes: f.boolean({ required: true }), gap: f.boolean({ required: true }) },
+  },
+  async (_input, ctx) => {
+    if (!isPerson(ctx)) return { hr: false, cycles: false, changes: false, gap: false }
+    const me = await ctx.access.me()
+    if (me.isAdmin || me.roles.includes('hr')) return { hr: true, cycles: true, changes: true, gap: true }
+    // The collections' access leaves each count with what the caller reads: their cycles, the changes they asked for, shared reports.
+    const [cycles, changes, gap] = await Promise.all([
+      ctx.db.collection('cycles').count({ state: { in: CYCLE_STATES.filter((s) => s !== 'archived') } }),
+      me.reports.length ? Promise.resolve(1) : ctx.db.collection('changes').count(),
+      ctx.db.collection('gapReports').count(),
+    ])
+    return { hr: false, cycles: cycles > 0, changes: changes > 0, gap: gap > 0 }
+  },
 )
 
 export const setupState = defineAction(

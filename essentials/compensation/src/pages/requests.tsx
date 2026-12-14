@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react'
 import { useAction, useMe, useReadAction } from '@openbase/app-sdk/react'
 import { Banner, Button, Dialog, EmptyState, Form, Section, Select, Stack, Switch, Table, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
+import { ownRequests } from '../../shared/requests'
 import type { Key } from '../../shared/strings'
 import { Help } from '../help'
-import { CouncilSection } from './council'
+import { CouncilSection, type CouncilData } from './council'
 import { attempt, useT } from '../i18n'
 
 type Request = {
@@ -30,10 +31,13 @@ type Request = {
 }
 type Notice = { id: string; legalEntity: string; year: number; sentOn: string; people: number }
 type Job = { ref: string; name: string }
-type Requests = { jobs: Job[]; componentKinds: string[]; councilRoutes: boolean; hr: boolean; today: string; requests: Request[]; notices: Notice[]; entities: { ref: string; name: string; country: string | null }[] }
+type Requests = CouncilData & { jobs: Job[]; componentKinds: string[]; councilRoutes: boolean; hr: boolean; today: string; requests: Request[]; notices: Notice[]; entities: { ref: string; name: string; country: string | null }[] }
 
 /** A pay component kind in the reader's language. */
 const kindName = (t: (k: Key) => string, k: string) => t(k === 'other' ? 'kindOtherPay' : (`kind_${k}` as Key))
+
+/** What askPayInfo answers: the request made, or the works council's request when it went that way. */
+type Sent = Omit<Request, 'late'> & { routed?: true }
 
 const STATE_TONES = { open: 'info', drafted: 'warning', answered: 'success', withdrawn: 'neutral', late: 'danger' } as const
 
@@ -44,7 +48,9 @@ const STATE_TONES = { open: 'info', drafted: 'warning', answered: 'success', wit
 export function RequestSections() {
   const { t } = useT()
   const me = useMe(app).user?.id ?? null
-  const data = useReadAction<Requests>(app, 'requestList', {}, { collections: ['requests', 'notices'] })
+  const data = useReadAction<Requests>(app, 'requestList', {}, { collections: ['requests', 'notices', 'councilRequests', 'councilNotices'] })
+  // Requests the person just sent, from askPayInfo's answer, until the list has them: the list shows them at once (OPEN-302).
+  const [sent, setSent] = useState<Request[]>([])
   const [asking, setAsking] = useState(false)
   const [open, setOpen] = useState<Request | null>(null)
   const [notice, setNotice] = useState<{ ref: string; name: string } | null>(null)
@@ -52,7 +58,11 @@ export function RequestSections() {
   if (!d) return null
   const stateOf = (r: Request) => t(r.late ? 'requestLate' : (`requestState_${r.state}` as Key))
   const tones = Object.fromEntries(Object.entries(STATE_TONES).map(([k, tone]) => [t(k === 'late' ? 'requestLate' : (`requestState_${k}` as Key)), tone]))
-  const mine = d.requests.filter((r) => r.requester === me && r.channel !== 'worksCouncil')
+  const mine = ownRequests(d.requests, sent, me)
+  const onSent = (made: Sent) => {
+    if (!made.routed) setSent((s) => [{ ...made, late: false }, ...s])
+    void data.refresh()
+  }
   const year = Number(d.today.slice(0, 4))
   return (
     <>
@@ -80,7 +90,7 @@ export function RequestSections() {
           <EmptyState icon="message-circle" title={t('noMyRequestsTitle')} description={t('noMyRequestsHint')} />
         )}
       </Section>
-      <CouncilSection />
+      <CouncilSection data={d} />
       {d.hr ? (
         <Section title={t('requestsTitle')} description={t('requestsHint')}>
           {d.requests.some((r) => r.late) ? <Banner tone="danger" title={t('lateTitle', { n: d.requests.filter((r) => r.late).length })}>{t('lateHint')}</Banner> : null}
@@ -117,16 +127,16 @@ export function RequestSections() {
           />
         </Section>
       ) : null}
-      <AskDialog open={asking} council={d.councilRoutes} jobs={d.jobs} kinds={d.componentKinds} onClose={() => setAsking(false)} />
-      <RequestDialog request={open} hr={d.hr && open?.requester !== me} jobs={d.jobs} onClose={() => setOpen(null)} />
+      <AskDialog open={asking} council={d.councilRoutes} jobs={d.jobs} kinds={d.componentKinds} onSent={onSent} onClose={() => setAsking(false)} />
+      <RequestDialog request={open} hr={d.hr && open?.requester !== me} jobs={d.jobs} onSent={onSent} onClose={() => setOpen(null)} />
       <NoticeDialog entity={notice} onClose={() => setNotice(null)} />
     </>
   )
 }
 
-function AskDialog({ open, council, jobs, kinds, onClose }: { open: boolean; council: boolean; jobs: Job[]; kinds: string[]; onClose: () => void }) {
+function AskDialog({ open, council, jobs, kinds, onSent, onClose }: { open: boolean; council: boolean; jobs: Job[]; kinds: string[]; onSent: (made: Sent) => void; onClose: () => void }) {
   const { t } = useT()
-  const ask = useAction(app, 'askPayInfo')
+  const ask = useAction<Sent>(app, 'askPayInfo')
   const [question, setQuestion] = useState('')
   const [viaCouncil, setViaCouncil] = useState(false)
   const [job, setJob] = useState('')
@@ -135,7 +145,7 @@ function AskDialog({ open, council, jobs, kinds, onClose }: { open: boolean; cou
   const kindOptions = (except: string) => [{ value: '', label: t('componentNone') }, ...kinds.filter((k) => k !== except).map((k) => ({ value: k, label: kindName(t, k) }))]
   async function submit() {
     const components = [...new Set([first, second].filter(Boolean))]
-    if (await attempt(t, () => ask.run({ question: question.trim() || null, viaCouncil, comparisonJob: job || null, components }))) {
+    if (await attempt(t, () => ask.run({ question: question.trim() || null, viaCouncil, comparisonJob: job || null, components }).then(onSent))) {
       setQuestion('')
       setViaCouncil(false)
       setJob('')
@@ -172,12 +182,12 @@ function AskDialog({ open, council, jobs, kinds, onClose }: { open: boolean; cou
   )
 }
 
-function RequestDialog({ request, hr, jobs, onClose }: { request: Request | null; hr: boolean; jobs: Job[]; onClose: () => void }) {
+function RequestDialog({ request, hr, jobs, onSent, onClose }: { request: Request | null; hr: boolean; jobs: Job[]; onSent: (made: Sent) => void; onClose: () => void }) {
   const { t, date } = useT()
   const draft = useAction(app, 'draftAnswer')
   const send = useAction(app, 'sendAnswer')
   const withdraw = useAction(app, 'withdrawRequest')
-  const ask = useAction(app, 'askPayInfo')
+  const ask = useAction<Sent>(app, 'askPayInfo')
   const delay = useAction(app, 'tellDelay')
   const [text, setText] = useState('')
   const [editing, setEditing] = useState(false)
@@ -223,7 +233,7 @@ function RequestDialog({ request, hr, jobs, onClose }: { request: Request | null
       {followUp !== null ? (
         <>
           <Button variant="secondary" onPress={() => setFollowUp(null)}>{t('cancel')}</Button>
-          <Button variant="primary" loading={ask.loading} disabled={!followUp.trim()} onPress={() => void attempt(t, () => ask.run({ followUpOf: r.id, question: followUp.trim() })).then((ok) => ok && onClose())}>{t('sendFollowUp')}</Button>
+          <Button variant="primary" loading={ask.loading} disabled={!followUp.trim()} onPress={() => void attempt(t, () => ask.run({ followUpOf: r.id, question: followUp.trim() }).then(onSent)).then((ok) => ok && onClose())}>{t('sendFollowUp')}</Button>
         </>
       ) : (
         <Button variant="primary" onPress={onClose}>{t('close')}</Button>

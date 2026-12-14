@@ -20,7 +20,8 @@ type CouncilRequest = {
   answerReady: boolean
 }
 type CouncilNotice = { id: string; kind: 'directive' | 'entgtranspg'; comparisonJob: string | null; receivedOn: string; answeredOn: string | null }
-type Data = { council: CouncilRequest[]; councilNotices: CouncilNotice[]; jobs: { ref: string; name: string }[] }
+export type CouncilData = { council: CouncilRequest[]; councilNotices: CouncilNotice[]; jobs: { ref: string; name: string }[] }
+type Data = CouncilData
 
 const TONES = { atCouncil: 'info', forwarded: 'warning', answered: 'success' } as const
 
@@ -28,11 +29,9 @@ const TONES = { atCouncil: 'info', forwarded: 'warning', answered: 'success' } a
  * Requests through the works council (§ 14 EntgTranspG): the person sees theirs; the works council's members pass them
  * on to HR without the name and pass the answer back. HR never sees this list.
  */
-export function CouncilSection() {
+export function CouncilSection({ data: d }: { data: Data }) {
   const { t } = useT()
-  const data = useReadAction<Data>(app, 'requestList', {}, { collections: ['requests', 'councilRequests', 'councilNotices'] })
-  const d = data.data
-  if (!d?.council.length && !d?.councilNotices.length) return null
+  if (!d.council.length && !d.councilNotices.length) return null
   const member = d.council.some((c) => c.member)
   const tones = Object.fromEntries(Object.entries(TONES).map(([k, tone]) => [t(`councilState_${k}` as Key), tone]))
   const jobName = (ref: string | null) => (ref ? (d.jobs.find((j) => j.ref === ref)?.name ?? '') : t('ownJobOfAsker'))

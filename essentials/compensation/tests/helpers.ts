@@ -7,11 +7,12 @@ export const people = TEST_PEOPLE
 
 export const eur = (amount: string) => ({ amount, currency: 'EUR' })
 
-type Person = { first: string; last: string; job?: number | null; entity?: number; location?: number | null; pay?: Record<string, unknown> | null; hours?: { weeklyHours: number; fullTimeHours: number } | null; exitDate?: string | null; account?: string; executive?: boolean }
+type Person = { first: string; last: string; job?: number | null; entity?: number; location?: number | null; pay?: Record<string, unknown> | null; hours?: { weeklyHours: number; fullTimeHours: number } | null; exitDate?: string | null; account?: string; executive?: boolean; hidden?: boolean }
 
 /**
  * HR Core as fake holders: a job catalog of three jobs, two legal entities (German, Polish), a location of the first,
- * and people with an employment, base pay and working time each. Returns the refs the tests use.
+ * and people with an employment, base pay and working time each. Returns the refs the tests use. A `hidden` person is
+ * one HR Core lets the caller read nothing of.
  */
 /** What HR Core keeps about the German legal entity's organisation: its establishments (the first takes the Berlin location), binding and works council. */
 export type Org = { establishments?: string[]; collectiveBinding?: 'none' | 'bound' | 'applying'; worksCouncil?: boolean }
@@ -39,7 +40,7 @@ export async function hrCore(staff: Person[] = [], org: Org = {}) {
   })
   const establishments = org.establishments?.length ? await fakeHolder('establishment@1', { records: org.establishments.map((name) => ({ name, legalEntity: entities.refs[0], validFrom: '2024-01-01' })) }) : null
   const locations = await fakeHolder('location@1', { records: [{ name: 'Berlin', legalEntity: entities.refs[0], currency: 'EUR', timeZone: 'Europe/Berlin', ...(establishments ? { establishment: establishments.refs[0] } : {}) }] })
-  const employees = await fakeHolder('employee@1', { records: staff.map((p) => ({ id: crypto.randomUUID(), firstName: p.first, lastName: p.last, account: p.account ?? null })) })
+  const employees = await fakeHolder('employee@1', { records: staff.map((p) => ({ id: crypto.randomUUID(), firstName: p.first, lastName: p.last, account: p.account ?? null, ...(p.hidden ? { readable: false } : {}) })) })
   const employments = await fakeHolder('employment@1', {
     records: staff.map((p, i) => ({
       id: crypto.randomUUID(),
@@ -52,13 +53,14 @@ export async function hrCore(staff: Person[] = [], org: Org = {}) {
       jobTitle: p.job === null || p.job === undefined ? 'Free title' : ['Software Engineer', 'Senior Software Engineer', 'Financial Analyst'][p.job],
       job: p.job === null || p.job === undefined ? null : jobs.refs[p.job],
       ...(p.executive ? { executive: true } : {}),
+      ...(p.hidden ? { readable: false } : {}),
     })),
   })
   const pay = await fakeHolder('compensation@1', {
-    records: staff.flatMap((p, i) => (p.pay ? [{ employment: employments.refs[i], validFrom: '2024-01-01', validTo: null, ...p.pay }] : [])),
+    records: staff.flatMap((p, i) => (p.pay ? [{ employment: employments.refs[i], validFrom: '2024-01-01', validTo: null, ...p.pay, ...(p.hidden ? { readable: false } : {}) }] : [])),
   })
   const time = await fakeHolder('working-time@1', {
-    records: staff.flatMap((p, i) => (p.hours ? [{ employment: employments.refs[i], validFrom: '2024-01-01', validTo: null, ...p.hours }] : [])),
+    records: staff.flatMap((p, i) => (p.hours ? [{ employment: employments.refs[i], validFrom: '2024-01-01', validTo: null, ...p.hours, ...(p.hidden ? { readable: false } : {}) }] : [])),
   })
   return { jobs: jobs.refs as string[], entities: entities.refs as string[], locations: locations.refs as string[], establishments: (establishments?.refs ?? []) as string[], employees: employees.refs as string[], employments: employments.refs as string[], pay, time }
 }

@@ -833,6 +833,8 @@
   "pairNoneTitle": "Brak par do sprawdzenia",
   "pairNone": "Nikt w tej spółce nie ma w swojej kategorii współpracownika innej płci, który zarabia więcej.",
   "pairCounted": "Uwzględniono {people} osób, stan na {day}",
+  "gapNobodyReadTitle": "Nikogo tu nie widzisz",
+  "gapNobodyRead": "HR Core nie pokazuje Ci w {entity} niczyjego wynagrodzenia ani płci, więc nie ma tu czego porównać. Wybierz inną spółkę; kogo widzisz, ustala HR Core.",
   "employerAnswers": "Pracodawca sam odpowiada na wnioski",
   "employerAnswersHint": "Niemcy, § 14 ust. 2 EntgTranspG: wnioski trafiają do HR zamiast do rady zakładowej, a rada jest informowana o każdym wniosku i odpowiedzi, bez nazwiska.",
   "notifyCouncilInformed": "Do HR wpłynął wniosek o informację o wynagrodzeniu",

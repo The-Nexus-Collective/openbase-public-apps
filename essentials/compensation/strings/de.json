@@ -833,6 +833,8 @@
   "pairNoneTitle": "Kein Paar zu prüfen",
   "pairNone": "Niemand in dieser Gesellschaft hat eine Person des anderen Geschlechts in der eigenen Entgeltgruppe, die mehr verdient.",
   "pairCounted": "{people} Personen gezählt am {day}",
+  "gapNobodyReadTitle": "Hier liest du niemanden",
+  "gapNobodyRead": "HR Core zeigt dir in {entity} bei niemandem Vergütung und Geschlecht, also gibt es hier nichts zu vergleichen. Wähle eine andere Gesellschaft; wen du liest, legt HR Core fest.",
   "employerAnswers": "Arbeitgeber beantwortet Auskunftsverlangen selbst",
   "employerAnswersHint": "§ 14 Abs. 2 EntgTranspG: Verlangen gehen an HR statt an den Betriebsrat; der Betriebsrat erfährt von jedem Verlangen und jeder Antwort, ohne Namen.",
   "notifyCouncilInformed": "Ein Auskunftsverlangen ist bei HR eingegangen",
