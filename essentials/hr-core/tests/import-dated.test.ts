@@ -57,7 +57,7 @@ describe('import of dated entries, pay, documents and added fields', () => {
     ]))
     expect(checked.mapping).toMatchObject({ workEmail: 0, validFrom: 1, team: 2, jobTitle: 3 })
     expect(checked.counts).toMatchObject({ update: 1, create: 2, failed: 1 })
-    expect(byLine(checked)[5]?.reason).toMatch(/outside the employment/)
+    expect(byLine(checked)[5]?.reason).toMatch(/^The date lies outside the employment: from .+ on$/)
     const done = await runIt(hr, checked.id)
     expect(done.counts).toMatchObject({ updated: 1, created: 2, failed: 1 })
     const entries = (await hr.collection('orgAssignments').list({ where: { employment: made.id } })).sort((x, y) => x.validFrom.localeCompare(y.validFrom))

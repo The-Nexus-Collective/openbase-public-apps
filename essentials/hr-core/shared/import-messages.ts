@@ -1,5 +1,6 @@
-// What the people import says about a row, in every language: the dry run and the report show it to the person
-// who imports, in their language (the run's). `{name}` and the like are filled in.
+// What HR Core's imports say about a row, in every language: the dry run and the report show it to the person
+// who imports, in their language (the run's), and an undo in the language of the person undoing. `{value}`, `{from}`
+// and the like are filled in.
 
 type Labels = { en: string; de: string; pl: string; nb: string }
 
@@ -124,14 +125,191 @@ export const IMPORT_MESSAGES = {
     pl: 'Ponowne zatrudnienie zostaje: zakończ nowe zatrudnienie w HR Core, jeśli było błędne',
     nb: 'En ny ansettelse blir stående: avslutt det nye ansettelsesforholdet i HR Core hvis det var feil',
   },
+  // Every target
+  importOnlyHr: {
+    en: 'Only HR imports here: workspace admins, people with the HR role of HR Core, and HR teams with the import right',
+    de: 'Hier importiert nur HR: Admins des Workspace, Personen mit der HR-Rolle von HR Core und HR-Teams mit dem Recht für Importe',
+    pl: 'Importuje tu tylko HR: administratorzy przestrzeni roboczej, osoby z rolą HR w HR Core i zespoły HR z uprawnieniem do importu',
+    nb: 'Bare HR importerer her: administratorer for arbeidsområdet, personer med HR-rollen i HR Core og HR-team med retten til import',
+  },
+  importRight: {
+    en: 'Only HR with the import right for this legal entity, location and team imports this row',
+    de: 'Diese Zeile importiert nur HR mit dem Recht für Importe für diese Gesellschaft, diesen Standort und dieses Team',
+    pl: 'Ten wiersz importuje tylko HR z uprawnieniem do importu dla tego podmiotu prawnego, lokalizacji i zespołu',
+    nb: 'Bare HR med retten til import for denne juridiske enheten, lokasjonen og teamet importerer denne raden',
+  },
+  noRunningEmployment: {
+    en: 'Only HR of the whole company changes someone without a running employment',
+    de: 'Jemanden ohne laufende Beschäftigung ändert nur HR des ganzen Unternehmens',
+    pl: 'Osobę bez trwającego zatrudnienia zmienia tylko HR całej firmy',
+    nb: 'Bare HR for hele selskapet endrer noen uten et løpende ansettelsesforhold',
+  },
+  deletionRightPeople: {
+    en: 'Only HR with the deletion right undoes an import of people',
+    de: 'Einen Import von Personen macht nur HR mit dem Recht zum Löschen rückgängig',
+    pl: 'Import osób cofa tylko HR z uprawnieniem do usuwania',
+    nb: 'Bare HR med retten til sletting angrer en import av personer',
+  },
+  orgWaits: {
+    en: 'The org change waits for approval, as the legal entity asks',
+    de: 'Die organisatorische Änderung wartet auf Freigabe, wie die Gesellschaft es verlangt',
+    pl: 'Zmiana organizacyjna czeka na zatwierdzenie, zgodnie z wymogiem podmiotu prawnego',
+    nb: 'Organisasjonsendringen venter på godkjenning, slik den juridiske enheten krever',
+  },
+  // Teams and locations
+  teamsOnlyHr: {
+    en: 'Only HR of the whole company imports teams',
+    de: 'Teams importiert nur HR des ganzen Unternehmens',
+    pl: 'Zespoły importuje tylko HR całej firmy',
+    nb: 'Bare HR for hele selskapet importerer team',
+  },
+  teamName: {
+    en: 'A team needs a name',
+    de: 'Ein Team braucht einen Namen',
+    pl: 'Zespół potrzebuje nazwy',
+    nb: 'Et team trenger et navn',
+  },
+  locationsOnlyHr: {
+    en: 'Only HR of the whole company imports locations',
+    de: 'Standorte importiert nur HR des ganzen Unternehmens',
+    pl: 'Lokalizacje importuje tylko HR całej firmy',
+    nb: 'Bare HR for hele selskapet importerer lokasjoner',
+  },
+  locationName: {
+    en: 'A location needs a name',
+    de: 'Ein Standort braucht einen Namen',
+    pl: 'Lokalizacja potrzebuje nazwy',
+    nb: 'En lokasjon trenger et navn',
+  },
+  // Rows about someone HR Core knows: org history, working time, pay, pay components, documents
+  unknownPerson: {
+    en: 'Nobody in HR Core has this work email or personnel number; import the people first',
+    de: 'Niemand in HR Core hat diese E-Mail (Arbeit) oder Personalnummer; importiere zuerst die Personen',
+    pl: 'Nikt w HR Core nie ma tego e-maila służbowego ani numeru kadrowego; najpierw zaimportuj osoby',
+    nb: 'Ingen i HR Core har denne e-posten (jobb) eller dette ansattnummeret; importer personene først',
+  },
+  noEmployment: {
+    en: 'This person has no employment with that legal entity',
+    de: 'Diese Person hat keine Beschäftigung bei dieser Gesellschaft',
+    pl: 'Ta osoba nie ma zatrudnienia w tym podmiocie prawnym',
+    nb: 'Denne personen har ikke noe ansettelsesforhold i den juridiske enheten',
+  },
+  needsValidFrom: {
+    en: 'Each row needs the date it is valid from',
+    de: 'Jede Zeile braucht das Datum, ab dem sie gilt',
+    pl: 'Każdy wiersz potrzebuje daty, od której obowiązuje',
+    nb: 'Hver rad trenger datoen den gjelder fra',
+  },
+  outsideEmployment: {
+    en: 'The date lies outside the employment: between {from} and {to}',
+    de: 'Das Datum liegt außerhalb der Beschäftigung: zwischen {from} und {to}',
+    pl: 'Data wykracza poza zatrudnienie: między {from} a {to}',
+    nb: 'Datoen ligger utenfor ansettelsesforholdet: mellom {from} og {to}',
+  },
+  outsideEmploymentOpen: {
+    en: 'The date lies outside the employment: from {from} on',
+    de: 'Das Datum liegt außerhalb der Beschäftigung: ab {from}',
+    pl: 'Data wykracza poza zatrudnienie: od {from}',
+    nb: 'Datoen ligger utenfor ansettelsesforholdet: fra {from}',
+  },
+  changePlanned: {
+    en: 'A change is already planned for {value}: cancel it first, or change it from another day',
+    de: 'Für den {value} ist schon eine Änderung geplant: storniere sie zuerst oder ändere ab einem anderen Tag',
+    pl: 'Na {value} zaplanowano już zmianę: najpierw ją anuluj albo wprowadź zmianę od innego dnia',
+    nb: 'En endring er allerede planlagt for {value}: avbryt den først, eller endre fra en annen dag',
+  },
+  waitsApproval: {
+    en: 'Sent for approval, as the legal entity asks; it takes effect once approved',
+    de: 'Zur Freigabe geschickt, wie die Gesellschaft es verlangt; sie gilt, sobald sie freigegeben ist',
+    pl: 'Wysłano do zatwierdzenia, zgodnie z wymogiem podmiotu prawnego; obowiązuje po zatwierdzeniu',
+    nb: 'Sendt til godkjenning, slik den juridiske enheten krever; den gjelder når den er godkjent',
+  },
+  hoursOrTemplate: {
+    en: 'Give the hours of the weekdays or a working-time template',
+    de: 'Gib die Stunden der Wochentage oder ein Arbeitszeitmodell an',
+    pl: 'Podaj godziny w dniach tygodnia albo wzorzec czasu pracy',
+    nb: 'Oppgi timene for ukedagene eller en arbeidstidsmal',
+  },
+  payAmount: {
+    en: 'Each pay row needs the amount',
+    de: 'Jede Zeile zur Vergütung braucht den Betrag',
+    pl: 'Każdy wiersz wynagrodzenia potrzebuje kwoty',
+    nb: 'Hver lønnsrad trenger beløpet',
+  },
+  payRowRight: {
+    en: 'Pay rows need the pay right for this person',
+    de: 'Zeilen zur Vergütung brauchen das Recht für Vergütung für diese Person',
+    pl: 'Wiersze wynagrodzenia wymagają uprawnienia do wynagrodzeń tej osoby',
+    nb: 'Lønnsrader krever retten til lønn for denne personen',
+  },
+  componentDay: {
+    en: 'Each row needs the day the component starts or is paid',
+    de: 'Jede Zeile braucht den Tag, an dem der Bestandteil beginnt oder ausgezahlt wird',
+    pl: 'Każdy wiersz potrzebuje dnia, w którym składnik się zaczyna lub jest wypłacany',
+    nb: 'Hver rad trenger dagen komponenten starter eller utbetales',
+  },
+  amountOrPercent: {
+    en: 'Each row gives an amount or a percent of base pay, not both',
+    de: 'Jede Zeile nennt einen Betrag oder einen Prozentsatz des Grundgehalts, nicht beides',
+    pl: 'Każdy wiersz podaje kwotę albo procent wynagrodzenia zasadniczego, nie oba',
+    nb: 'Hver rad oppgir et beløp eller en prosent av grunnlønnen, ikke begge',
+  },
+  fileNamed: {
+    en: 'Each row names a file uploaded with the list',
+    de: 'Jede Zeile nennt eine Datei, die mit der Liste hochgeladen wurde',
+    pl: 'Każdy wiersz podaje plik przesłany razem z listą',
+    nb: 'Hver rad oppgir en fil som ble lastet opp med listen',
+  },
+  categoryNamed: {
+    en: 'Each row names a category of the personnel file',
+    de: 'Jede Zeile nennt eine Kategorie der Personalakte',
+    pl: 'Każdy wiersz podaje kategorię akt osobowych',
+    nb: 'Hver rad oppgir en kategori i personalmappen',
+  },
+  categoryArchived: {
+    en: 'This category takes no new documents',
+    de: 'Diese Kategorie nimmt keine neuen Dokumente auf',
+    pl: 'Ta kategoria nie przyjmuje nowych dokumentów',
+    nb: 'Denne kategorien tar ikke imot nye dokumenter',
+  },
+  healthRight: {
+    en: 'Health documents need the personal-details right',
+    de: 'Gesundheitsdokumente brauchen das Recht für persönliche Daten',
+    pl: 'Dokumenty zdrowotne wymagają uprawnienia do danych osobowych',
+    nb: 'Helsedokumenter krever retten til personopplysninger',
+  },
+  // Undo of dated rows, pay components and documents
+  deletionPayRight: {
+    en: 'Only HR with the deletion and the pay right undoes pay components',
+    de: 'Bestandteile der Vergütung macht nur HR mit dem Recht zum Löschen und dem Recht für Vergütung rückgängig',
+    pl: 'Składniki wynagrodzenia cofa tylko HR z uprawnieniem do usuwania i do wynagrodzeń',
+    nb: 'Bare HR med retten til sletting og retten til lønn angrer lønnskomponenter',
+  },
+  deletionRightEntries: {
+    en: 'Only HR with the deletion right (and for pay the pay right) undoes these entries',
+    de: 'Diese Einträge macht nur HR mit dem Recht zum Löschen (und bei Vergütung dem Recht für Vergütung) rückgängig',
+    pl: 'Te wpisy cofa tylko HR z uprawnieniem do usuwania (a przy wynagrodzeniu z uprawnieniem do wynagrodzeń)',
+    nb: 'Bare HR med retten til sletting (og for lønn retten til lønn) angrer disse oppføringene',
+  },
+  employmentGone: {
+    en: 'The employment of this entry is no longer there',
+    de: 'Die Beschäftigung dieses Eintrags gibt es nicht mehr',
+    pl: 'Zatrudnienie tego wpisu już nie istnieje',
+    nb: 'Ansettelsesforholdet til denne oppføringen finnes ikke lenger',
+  },
 } satisfies Record<string, Labels>
 
 export type ImportMessage = keyof typeof IMPORT_MESSAGES
 
-/** A message in a language (else English), with `{value}` filled in. */
-export function importMessage(language: string, key: ImportMessage, value?: string | number): string {
-  const labels: Labels = IMPORT_MESSAGES[key]
-  const lang = language.toLowerCase().split(/[-_]/)[0] as keyof Labels
-  const text = labels[lang] ?? labels.en
-  return value === undefined ? text : text.replace('{value}', String(value))
+/** Words in a language (else English). */
+export function labelIn(labels: Labels, language: string): string {
+  return labels[language.toLowerCase().split(/[-_]/)[0] as keyof Labels] ?? labels.en
+}
+
+/** A message in a language (else English), with `{value}` (or each `{name}` of an object) filled in. */
+export function importMessage(language: string, key: ImportMessage, value?: string | number | Record<string, string | number>): string {
+  const text = labelIn(IMPORT_MESSAGES[key], language)
+  if (value === undefined) return text
+  const values: Record<string, string | number> = typeof value === 'object' ? value : { value }
+  return text.replace(/\{(\w+)\}/g, (all, name: string) => (name in values ? String(values[name]) : all))
 }

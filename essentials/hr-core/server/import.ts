@@ -1,15 +1,15 @@
 import { f } from '@openbase/app-sdk'
 import { defineImport, parseNumber, readTable, type ImportField, type ImportLookup, type ImportRow, type ImportTarget, type ImportWritten, type WrittenRecord } from '@openbase/app-sdk/import'
 import app from '../openbase.app'
-import { inEffect } from '../shared/dates'
+import { dateIn, inEffect } from '../shared/dates'
 import { GENDERS, RELATIONSHIPS, TEAM_KINDS, WEEKDAYS, WORKING_TIME_KINDS, WORK_MODES } from '../shared/hr'
 import { PERSONIO_COLUMNS as P, PERSONIO_EMPLOYMENT_TYPES, PERSONIO_GENDERS, PERSONIO_INTERVALS, PERSONIO_RELATIONSHIPS, PERSONIO_STATUSES, folded } from '../shared/personio'
 import { COMPONENT_KINDS, MAX_PAYMENTS, MAX_PERCENT, MIN_PAYMENTS, MIN_PERCENT, PAY_INTERVALS, PAY_REASONS, RECURRENCES } from '../shared/pay'
 import { FILE_PARTS, SYSTEM_CATEGORIES } from '../shared/documents'
 import { customFieldOptions, type CustomField } from '@openbase/app-sdk'
 import { IMPORT_LABELS as L } from '../shared/import-labels'
-import { importMessage, type ImportMessage } from '../shared/import-messages'
-import { conflict, forbidden, hrOf, hrScope, invalid, isHr, listAll, meOf, notFound, trimmed, type Collections, type Ctx, type HrRight, type HrScope, type Place, type Rec } from './model'
+import { importMessage, labelIn, type ImportMessage } from '../shared/import-messages'
+import { conflict, forbidden, hrOf, hrScope, invalid, isHr, listAll, meOf, trimmed, type Collections, type Ctx, type HrRight, type HrScope, type Place, type Rec } from './model'
 import { assign, planHire, updateEmployment, updatePerson, writeDetails, writeHire, type HireInput, type HirePlan } from './people'
 import { deleteLocation, deleteTeam, saveCostCenter, saveJobTitle, saveLocation, saveTeam } from './org'
 import { removeEverything } from './retention'
@@ -29,12 +29,12 @@ type Lookup = ImportLookup<Collections>
  */
 export async function importScope(ctx: Ctx): Promise<HrScope> {
   const scope = await hrScope(ctx)
-  if (!scope.all && !scope.teams.some((t) => t.imports)) throw forbidden('Only HR imports here: workspace admins, people with the HR role of HR Core, and HR teams with the import right')
+  if (!scope.all && !scope.teams.some((t) => t.imports)) throw forbidden(importMessage(await languageOfUser(ctx), 'importOnlyHr'))
   return scope
 }
 
-function requireImportOf(scope: HrScope, place: Place): void {
-  if (!hrOf(scope, place, 'imports')) throw forbidden('Only HR with the import right for this legal entity, location and team imports this row')
+async function requireImportOf(ctx: Ctx, row: ImportRow, scope: HrScope, place: Place): Promise<void> {
+  if (!hrOf(scope, place, 'imports')) throw forbidden(await say(ctx, row, 'importRight'))
 }
 
 const lower = (v: string) => v.trim().toLowerCase()
@@ -505,8 +505,10 @@ async function supervisorsOf(ctx: Ctx, row: ImportRow, person: Pick<Rec<'employe
 
 async function needsForNew(ctx: Ctx, row: ImportRow): Promise<void> {
   const missing = (['firstName', 'lastName', 'startDate'] as const).filter((k) => row.values[k] === undefined)
-  if (!row.values.workEmail && !row.values.personnelNumber) throw invalid(await say(ctx, row, 'needsKey'), ['workEmail or personnelNumber: required for someone new'])
-  if (missing.length) throw invalid(await say(ctx, row, 'needsNames'), missing.map((k) => `${k}: required for someone new`))
+  if (!row.values.workEmail && !row.values.personnelNumber) throw invalid(await say(ctx, row, 'needsKey'))
+  if (!missing.length) return
+  const lang = await languageOfRun(ctx, row.run)
+  throw invalid(importMessage(lang, 'needsNames'), [missing.map((k) => labelIn(L[k], lang)).join(', ')])
 }
 
 /** Whether a row brings back someone whose employments all ended: a start after the last exit. */
@@ -587,7 +589,7 @@ async function removeImportedPerson(records: readonly WrittenRecord[], ctx: Ctx)
   }
   const scope = await hrScope(ctx)
   const employments = await listAll(ctx, 'employments', { employee: person.id })
-  if (!scope.all && !employments.every((e) => hrOf(scope, e, 'deletion'))) throw forbidden('Only HR with the deletion right undoes an import of people')
+  if (!scope.all && !employments.every((e) => hrOf(scope, e, 'deletion'))) throw forbidden(importMessage(await languageOfUser(ctx), 'deletionRightPeople'))
   await removeEverything(ctx, person.id, employments)
 }
 
@@ -617,14 +619,14 @@ export const people: Target = {
     if (m && !m.employment && (await rehireOf(ctx, row, m))) {
       const input = asRehire(await hireInputOf(ctx, row), m.person.id)
       const plan = await planHire(ctx, input)
-      requireImportOf(scope, placeOfPlan(plan))
+      await requireImportOf(ctx, row, scope, placeOfPlan(plan))
       await checkExtras(ctx, scope, row, placeOfPlan(plan), plan.legalEntity.currency ?? 'EUR')
       checkedRows.set(row, { m, input, plan })
       return 'create'
     }
     if (m) {
-      if (m.employment) requireImportOf(scope, placeOfRow(m.employment))
-      else if (!scope.all) throw forbidden('Only HR of the whole company changes someone without a running employment')
+      if (m.employment) await requireImportOf(ctx, row, scope, placeOfRow(m.employment))
+      else if (!scope.all) throw forbidden(await say(ctx, row, 'noRunningEmployment'))
       if (row.existing === 'skip') return 'skip'
       if (m.employment) await checkExtras(ctx, scope, row, placeOfRow(m.employment), (await ctx.db.collection('legalEntities').get(m.employment.legalEntity))?.currency ?? 'EUR')
       const { person, employment } = changesOf(row, m)
@@ -637,10 +639,10 @@ export const people: Target = {
     }
     await needsForNew(ctx, row)
     const input = await hireInputOf(ctx, row)
-    if (!input.legalEntity && !row.refs.legalEntity && row.values.personnelNumber && (await ctx.db.collection('legalEntities').count()) > 1) throw invalid(await say(ctx, row, 'nameEntity'), ['legalEntity: required with a personnel number when there are several'])
+    if (!input.legalEntity && !row.refs.legalEntity && row.values.personnelNumber && (await ctx.db.collection('legalEntities').count()) > 1) throw invalid(await say(ctx, row, 'nameEntity'))
     const plan = await planHire(ctx, input, { emailFree: true })
     const place = placeOfPlan(plan)
-    requireImportOf(scope, place)
+    await requireImportOf(ctx, row, scope, place)
     await checkExtras(ctx, scope, row, place, plan.legalEntity.currency ?? 'EUR')
     if (await numberTaken(ctx, plan.legalEntity.id, input.personnelNumber)) throw conflict(await say(ctx, row, 'numberTaken', String(input.personnelNumber)))
     if (row.planned.some((k) => k === 'team' || k === 'location') && !scope.all) throw forbidden(await say(ctx, row, 'onlyHrCreates'))
@@ -657,7 +659,7 @@ export const people: Target = {
     if (m && !m.employment && (checked?.plan || (await rehireOf(ctx, row, m)))) {
       const input = checked?.input ?? asRehire(await hireInputOf(ctx, row), m.person.id)
       const plan = checked?.plan ?? (await planHire(ctx, input))
-      requireImportOf(scope, placeOfPlan(plan))
+      await requireImportOf(ctx, row, scope, placeOfPlan(plan))
       const made = await writeHire(ctx, input, plan)
       const e = await ctx.db.collection('employments').get(made.id)
       if (e) await writeExtras(ctx, e, row, true, plan)
@@ -678,7 +680,7 @@ export const people: Target = {
         }
       }
       plan ??= await planHire(ctx, input, { emailFree: true })
-      requireImportOf(scope, placeOfPlan(plan))
+      await requireImportOf(ctx, row, scope, placeOfPlan(plan))
       const made = await writeHire(ctx, input, plan)
       const e = await ctx.db.collection('employments').get(made.id)
       if (e) await writeExtras(ctx, e, row, true, plan)
@@ -687,8 +689,8 @@ export const people: Target = {
       const records: WrittenRecord[] = [{ collection: 'employees', id: made.employee, version: 1 }, ...(e ? [{ collection: 'employments', id: e.id, version: e.version }] : [])]
       return { status: 'created', records, ...(reports ? { message: await say(ctx, row, 'supervisorOf', reports) } : {}) }
     }
-    if (m.employment) requireImportOf(scope, placeOfRow(m.employment))
-    else if (!scope.all) throw forbidden('Only HR of the whole company changes someone without a running employment')
+    if (m.employment) await requireImportOf(ctx, row, scope, placeOfRow(m.employment))
+    else if (!scope.all) throw forbidden(await say(ctx, row, 'noRunningEmployment'))
     // A matched row names its person too, so "Invite these people" after the run finds them; undo removes only created rows.
     const matched = { collection: 'employees', id: m.person.id, version: m.person.version }
     if (row.existing === 'skip') return { status: 'skipped', records: [matched] }
@@ -712,7 +714,7 @@ export const people: Target = {
       // The file says how things are now: the entry in effect today is corrected; history comes with dated rows of their own.
       const current = inEffect(await listAll(ctx, 'orgAssignments', { employment: m.employment.id }), await dayOf(ctx, m.employment))
       const result = (await assign({ employment: m.employment.id, validFrom: current?.validFrom ?? m.employment.startDate, ...org } as Parameters<typeof assign>[0], ctx)) as { proposal?: unknown }
-      if (result && 'proposal' in result && result.proposal) message = 'The org change waits for approval, as the legal entity asks'
+      if (result && 'proposal' in result && result.proposal) message = await say(ctx, row, 'orgWaits')
     }
     return { status: 'updated', records: [matched], before, ...(message ? { message } : {}) }
   },
@@ -753,10 +755,10 @@ export const teams: Target = {
   allowed: async (ctx) => void (await importScope(ctx as Ctx)),
   async check(row, c) {
     const ctx = c as Ctx
-    if (!(await isHr(ctx))) throw forbidden('Only HR of the whole company imports teams')
+    if (!(await isHr(ctx))) throw forbidden(await say(ctx, row, 'teamsOnlyHr'))
     const had = await matchTeam(ctx, row)
     if (had) return row.existing === 'skip' ? 'skip' : 'update'
-    if (!str(row.values.name)) throw invalid('A team needs a name', ['name: required'])
+    if (!str(row.values.name)) throw invalid(await say(ctx, row, 'teamName'))
     return 'create'
   },
   async write(row, c) {
@@ -797,10 +799,10 @@ export const locations: Target = {
   allowed: async (ctx) => void (await importScope(ctx as Ctx)),
   async check(row, c) {
     const ctx = c as Ctx
-    if (!(await isHr(ctx))) throw forbidden('Only HR of the whole company imports locations')
+    if (!(await isHr(ctx))) throw forbidden(await say(ctx, row, 'locationsOnlyHr'))
     const had = await matchLocation(ctx, row)
     if (had) return row.existing === 'skip' ? 'skip' : 'update'
-    if (!str(row.values.name)) throw invalid('A location needs a name', ['name: required'])
+    if (!str(row.values.name)) throw invalid(await say(ctx, row, 'locationName'))
     return 'create'
   },
   async write(row, c) {
@@ -897,13 +899,13 @@ const whoFields = {
 /** The employment a dated row is about: of the person it names, with its legal entity, running on its date. */
 async function employmentOfRow(ctx: Ctx, row: ImportRow): Promise<Rec<'employments'>> {
   const m = await matchPerson(ctx, row)
-  if (!m) throw invalid('Nobody in HR Core has this work email or personnel number; import the people first', ['workEmail or personnelNumber: someone HR Core knows'])
+  if (!m) throw invalid(await say(ctx, row, 'unknownPerson'))
   const day = str(row.values.validFrom) ?? str(row.values.date)
   const entity = row.refs.legalEntity
   const all = (await listAll(ctx, 'employments', { employee: m.person.id })).filter((e) => !entity || e.legalEntity === entity)
   const fits = all.filter((e) => !day || (e.startDate <= day && (!e.exitDate || e.exitDate >= day)))
   const e = [...(fits.length ? fits : all)].sort((a, b) => b.startDate.localeCompare(a.startDate))[0]
-  if (!e) throw invalid('This person has no employment with that legal entity', ['legalEntity: one the person is employed by'])
+  if (!e) throw invalid(await say(ctx, row, 'noEmployment'))
   return e
 }
 
@@ -923,8 +925,7 @@ function dated(opts: {
   collection: Dated
   fields: Record<string, ImportField>
   lookups?: Target['lookups']
-  right?: HrRight
-  rightMessage?: string
+  right?: { name: HrRight; refused: ImportMessage }
   keys: readonly string[]
   checkRow?: (row: ImportRow, e: Rec<'employments'>, ctx: Ctx) => Promise<void>
   write: (row: ImportRow, e: Rec<'employments'>, ctx: Ctx) => Promise<{ proposal?: unknown } | unknown>
@@ -932,12 +933,16 @@ function dated(opts: {
   const prepare = async (row: ImportRow, ctx: Ctx) => {
     const scope = await importScope(ctx)
     const e = await employmentOfRow(ctx, row)
-    requireImportOf(scope, placeOfRow(e))
-    if (opts.right && !hrOf(scope, e, opts.right)) throw forbidden(opts.rightMessage ?? 'This row needs a right the HR team does not have')
+    await requireImportOf(ctx, row, scope, placeOfRow(e))
+    if (opts.right && !hrOf(scope, e, opts.right.name)) throw forbidden(await say(ctx, row, opts.right.refused))
     const day = str(row.values.validFrom)!
-    if (day < e.startDate || (e.exitDate && day > e.exitDate)) throw invalid('The date lies outside the employment', [`validFrom: between ${e.startDate} and ${e.exitDate ?? 'its end'}`])
+    if (day < e.startDate || (e.exitDate && day > e.exitDate)) {
+      const lang = await languageOfRun(ctx, row.run)
+      const from = dateIn(lang, e.startDate)
+      throw invalid(e.exitDate ? importMessage(lang, 'outsideEmployment', { from, to: dateIn(lang, e.exitDate) }) : importMessage(lang, 'outsideEmploymentOpen', { from }))
+    }
     const [had] = (await ctx.db.collection(opts.collection).list({ where: { employment: e.id, validFrom: day }, limit: 1 })) as unknown as (Record<string, unknown> & { id: string })[]
-    if (had && day > (await dayOf(ctx, e))) throw conflict(`A change is already planned for ${day}: cancel it first, or change it from another day`)
+    if (had && day > (await dayOf(ctx, e))) throw conflict(await say(ctx, row, 'changePlanned', dateIn(await languageOfRun(ctx, row.run), day)))
     return { e, had: had ?? null, day }
   }
   return {
@@ -948,19 +953,19 @@ function dated(opts: {
     allowed: async (ctx) => void (await importScope(ctx as Ctx)),
     async check(row, c) {
       const ctx = c as Ctx
-      if (!row.values.validFrom) throw invalid('Each row needs the date it is valid from', ['validFrom: required'])
+      if (!row.values.validFrom) throw invalid(await say(ctx, row, 'needsValidFrom'))
       const { e, had } = await prepare(row, ctx)
       await opts.checkRow?.(row, e, ctx)
-      if (row.planned.some((k) => k === 'team' || k === 'location') && !(await isHr(ctx))) throw forbidden('Only HR of the whole company creates teams and locations; create them first, or leave the column out')
+      if (row.planned.some((k) => k === 'team' || k === 'location') && !(await isHr(ctx))) throw forbidden(await say(ctx, row, 'onlyHrCreates'))
       return had ? (row.existing === 'skip' ? 'skip' : 'update') : 'create'
     },
     async write(row, c): Promise<ImportWritten> {
       const ctx = c as Ctx
-      if (!row.values.validFrom) throw invalid('Each row needs the date it is valid from', ['validFrom: required'])
+      if (!row.values.validFrom) throw invalid(await say(ctx, row, 'needsValidFrom'))
       const { e, had, day } = await prepare(row, ctx)
       if (had && row.existing === 'skip') return { status: 'skipped' }
       const result = await opts.write(row, e, ctx)
-      if (result && typeof result === 'object' && 'proposal' in result && (result as { proposal?: unknown }).proposal) return { status: 'skipped', message: 'Sent for approval, as the legal entity asks; it takes effect once approved' }
+      if (result && typeof result === 'object' && 'proposal' in result && (result as { proposal?: unknown }).proposal) return { status: 'skipped', message: await say(ctx, row, 'waitsApproval') }
       if (had) return { status: 'updated', before: pick(had, opts.keys) }
       const [made] = (await ctx.db.collection(opts.collection).list({ where: { employment: e.id, validFrom: day }, limit: 1 })) as unknown as { id: string; version: number }[]
       return { status: 'created', records: made ? [{ collection: opts.collection, id: made.id, version: made.version }] : [] }
@@ -987,7 +992,7 @@ async function removeImportedEntries(records: readonly WrittenRecord[], ctx: Ctx
       const part = await ctx.db.collection('payComponents').get(r.id)
       const e = part?.employment ? await ctx.db.collection('employments').get(part.employment) : null
       if (!part || !e) continue
-      if (!hrOf(scope, e, 'deletion') || !hrOf(scope, e, 'pay')) throw forbidden('Only HR with the deletion and the pay right undoes pay components')
+      if (!hrOf(scope, e, 'deletion') || !hrOf(scope, e, 'pay')) throw forbidden(importMessage(await languageOfUser(ctx), 'deletionPayRight'))
       await removePayComponent({ component: part.id }, ctx)
       continue
     }
@@ -995,8 +1000,8 @@ async function removeImportedEntries(records: readonly WrittenRecord[], ctx: Ctx
     const entry = (await ctx.db.collection(collection).get(r.id)) as (Record<string, unknown> & { id: string; version: number; employment: string; validFrom: string; validTo?: string | null }) | null
     if (!entry) continue
     const e = await ctx.db.collection('employments').get(entry.employment)
-    if (!e) throw notFound('Employment')
-    if (!hrOf(scope, e, 'deletion') || (collection === 'payEntries' && !hrOf(scope, e, 'pay'))) throw forbidden('Only HR with the deletion right (and for pay the pay right) undoes these entries')
+    if (!e) throw conflict(importMessage(await languageOfUser(ctx), 'employmentGone'))
+    if (!hrOf(scope, e, 'deletion') || (collection === 'payEntries' && !hrOf(scope, e, 'pay'))) throw forbidden(importMessage(await languageOfUser(ctx), 'deletionRightEntries'))
     const entries = (await listAll(ctx, collection, { employment: e.id })) as unknown as { id: string; version: number; validFrom: string }[]
     const before = entries.filter((x) => x.validFrom < entry.validFrom).sort((a, b) => b.validFrom.localeCompare(a.validFrom))[0]
     if (collection === 'orgAssignments') for (const s of await listAll(ctx, 'costShares', { assignment: entry.id })) await ctx.db.collection('costShares').delete(s.id)
@@ -1048,8 +1053,8 @@ export const workingTime = dated({
   },
   lookups: { template: lookups.template },
   keys: ['template', 'kind', ...WEEKDAYS, 'leaveEntitlement', 'weeklyHours'],
-  async checkRow(row) {
-    if (!row.refs.template && !WEEKDAYS.some((d) => row.values[d] !== undefined)) throw invalid('Give the hours of the weekdays or a working-time template', ['hoursMon … hoursSun or template'])
+  async checkRow(row, _e, ctx) {
+    if (!row.refs.template && !WEEKDAYS.some((d) => row.values[d] !== undefined)) throw invalid(await say(ctx, row, 'hoursOrTemplate'))
   },
   async write(row, e, ctx) {
     const input = Object.fromEntries(
@@ -1062,8 +1067,7 @@ export const workingTime = dated({
 export const pay = dated({
   labels: L.pay_base,
   collection: 'payEntries',
-  right: 'pay',
-  rightMessage: 'Pay rows need the pay right for this person',
+  right: { name: 'pay', refused: 'payRowRight' },
   fields: {
     amount: { input: f.money({ required: true }), labels: L.pay_amount, aliases: ['Salary', 'Gehalt', 'Amount', 'Betrag'] },
     interval: { input: f.enum(PAY_INTERVALS), labels: L.payInterval, values: { month: L.pay_interval_month, year: L.pay_interval_year, hour: L.pay_interval_hour } },
@@ -1072,8 +1076,8 @@ export const pay = dated({
     note: { input: f.text({ maxLength: 1000 }), labels: L.pay_note },
   },
   keys: ['amount', 'interval', 'paymentsPerYear', 'reason'],
-  async checkRow(row) {
-    if (!row.values.amount) throw invalid('Each pay row needs the amount', ['amount: e.g. 4.250,00 EUR'])
+  async checkRow(row, _e, ctx) {
+    if (!row.values.amount) throw invalid(await say(ctx, row, 'payAmount'))
   },
   async write(row, e, ctx) {
     const v = row.values
@@ -1113,14 +1117,14 @@ export const payComponents: Target = {
   allowed: async (ctx) => void (await importScope(ctx as Ctx)),
   async check(row, c) {
     const ctx = c as Ctx
-    if (!row.values.validFrom) throw invalid('Each row needs the day the component starts or is paid', ['validFrom: required'])
+    if (!row.values.validFrom) throw invalid(await say(ctx, row, 'componentDay'))
     const byAmount = Boolean(row.values.amount)
     const byPercent = row.values.percent !== undefined && row.values.percent !== null
-    if (byAmount === byPercent) throw invalid('Each row gives an amount or a percent of base pay, not both', ['amount or percent'])
+    if (byAmount === byPercent) throw invalid(await say(ctx, row, 'amountOrPercent'))
     const scope = await importScope(ctx)
     const e = await employmentOfRow(ctx, row)
-    requireImportOf(scope, placeOfRow(e))
-    if (!hrOf(scope, e, 'pay')) throw forbidden('Pay rows need the pay right for this person')
+    await requireImportOf(ctx, row, scope, placeOfRow(e))
+    if (!hrOf(scope, e, 'pay')) throw forbidden(await say(ctx, row, 'payRowRight'))
     const had = await componentOfRow(ctx, row, e)
     return had ? (row.existing === 'skip' ? 'skip' : 'update') : 'create'
   },
@@ -1128,8 +1132,8 @@ export const payComponents: Target = {
     const ctx = c as Ctx
     const scope = await importScope(ctx)
     const e = await employmentOfRow(ctx, row)
-    requireImportOf(scope, placeOfRow(e))
-    if (!hrOf(scope, e, 'pay')) throw forbidden('Pay rows need the pay right for this person')
+    await requireImportOf(ctx, row, scope, placeOfRow(e))
+    if (!hrOf(scope, e, 'pay')) throw forbidden(await say(ctx, row, 'payRowRight'))
     const had = await componentOfRow(ctx, row, e)
     if (had && row.existing === 'skip') return { status: 'skipped' }
     const v = row.values
@@ -1201,19 +1205,19 @@ export const documents: Target = {
     const ctx = c as Ctx
     const scope = await importScope(ctx)
     const e = await employmentOfRow(ctx, row)
-    requireImportOf(scope, placeOfRow(e))
-    if (!row.values.file) throw invalid('Each row names a file uploaded with the list', ['file: its file name'])
-    if (!row.refs.category) throw invalid('Each row names a category of the personnel file', ['category: its name'])
+    await requireImportOf(ctx, row, scope, placeOfRow(e))
+    if (!row.values.file) throw invalid(await say(ctx, row, 'fileNamed'))
+    if (!row.refs.category) throw invalid(await say(ctx, row, 'categoryNamed'))
     const category = await ctx.db.collection('documentCategories').get(row.refs.category)
-    if (category?.archived) throw conflict('This category takes no new documents')
-    if (category?.health && !hrOf(scope, e, 'personalDetails')) throw forbidden('Health documents need the personal-details right')
+    if (category?.archived) throw conflict(await say(ctx, row, 'categoryArchived'))
+    if (category?.health && !hrOf(scope, e, 'personalDetails')) throw forbidden(await say(ctx, row, 'healthRight'))
     return 'create'
   },
   async write(row, c) {
     const ctx = c as Ctx
     const scope = await importScope(ctx)
     const e = await employmentOfRow(ctx, row)
-    requireImportOf(scope, placeOfRow(e))
+    await requireImportOf(ctx, row, scope, placeOfRow(e))
     const file = row.values.file as { id: string; name: string }
     const title = str(row.values.title) ?? file.name.replace(/\.[a-z0-9]+$/i, '')
     const doc = (await addDocument({ employee: e.employee, category: row.refs.category!, title, date: str(row.values.date), comment: str(row.values.comment), validUntil: str(row.values.validUntil), file: file as never, notify: false, ...(row.values.part ? { part: row.values.part } : {}) } as Parameters<typeof addDocument>[0], ctx)) as { id: string }

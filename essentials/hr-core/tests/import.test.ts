@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { strToU8, zipSync } from 'fflate'
 import { describe, expect, it } from 'vitest'
 import { OpenBaseError, type FileRef } from '@openbase/app-sdk'
@@ -5,6 +6,7 @@ import { TEST_PAGE_SIZE } from '@openbase/app-sdk/testing'
 import { IMPORT_LIMITS } from '@openbase/app-sdk/import'
 import { IMPORT_INVITE_STEP, importInviteSlice, importInviteStep } from '../server/accounts'
 import type { Rec } from '../server/model'
+import { IMPORT_MESSAGES, importMessage, type ImportMessage } from '../shared/import-messages'
 import { UPKEEP_MS, as, day, hr, people, settle, unique, type Hired } from './helpers'
 
 type Run = {
@@ -39,6 +41,45 @@ async function runIt(client: Client, run: string, create: string[] = []): Promis
 }
 
 const csv = (rows: string[][]) => rows.map((r) => r.join(';')).join('\n')
+
+// What each target may say about a row (F14 of the Personio migration): every reason comes from HR Core's strings.
+const REASONS: Record<string, ImportMessage[]> = {
+  every: ['importOnlyHr', 'importRight'],
+  people: ['needsKey', 'needsNames', 'inactiveNoExit', 'unknownStatus', 'unclearType', 'notAnAmount', 'sharesNot100', 'birthDate', 'personalRight', 'payRight', 'supervisorSeveral', 'supervisorNobody', 'emailTaken', 'numberTaken', 'nameEntity', 'onlyHrCreates', 'rehired', 'supervisorOf', 'notStarted', 'rehireStays', 'noRunningEmployment', 'deletionRightPeople', 'orgWaits'],
+  teams: ['teamsOnlyHr', 'teamName'],
+  locations: ['locationsOnlyHr', 'locationName'],
+  orgHistory: ['unknownPerson', 'noEmployment', 'needsValidFrom', 'outsideEmployment', 'outsideEmploymentOpen', 'changePlanned', 'onlyHrCreates', 'waitsApproval', 'employmentGone', 'deletionRightEntries'],
+  workingTime: ['unknownPerson', 'noEmployment', 'needsValidFrom', 'outsideEmployment', 'outsideEmploymentOpen', 'changePlanned', 'waitsApproval', 'hoursOrTemplate', 'employmentGone', 'deletionRightEntries'],
+  pay: ['unknownPerson', 'noEmployment', 'needsValidFrom', 'outsideEmployment', 'outsideEmploymentOpen', 'changePlanned', 'waitsApproval', 'payAmount', 'payRowRight', 'employmentGone', 'deletionRightEntries'],
+  payComponents: ['unknownPerson', 'noEmployment', 'componentDay', 'amountOrPercent', 'payRowRight', 'deletionPayRight'],
+  documents: ['unknownPerson', 'noEmployment', 'fileNamed', 'categoryNamed', 'categoryArchived', 'healthRight'],
+}
+
+describe('the reasons an import gives a row', () => {
+  it('exist for every target in every language, with the same blanks to fill', () => {
+    const blanks = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort()
+    for (const [target, keys] of Object.entries(REASONS)) {
+      for (const key of keys) {
+        const m = IMPORT_MESSAGES[key]
+        expect(Object.keys(m).sort(), `${target}: ${key}`).toEqual(['de', 'en', 'nb', 'pl'])
+        for (const lang of ['de', 'pl', 'nb'] as const) {
+          expect(m[lang], `${target}: ${key} in ${lang}`).not.toBe(m.en)
+          expect(blanks(m[lang]), `${target}: ${key} in ${lang}`).toEqual(blanks(m.en))
+        }
+      }
+    }
+    expect(new Set(Object.values(REASONS).flat())).toEqual(new Set(Object.keys(IMPORT_MESSAGES)))
+    expect(importMessage('de-DE', 'outsideEmployment', { from: '01.01.2025', to: '31.12.2025' })).toBe('Das Datum liegt außerhalb der Beschäftigung: zwischen 01.01.2025 und 31.12.2025')
+    expect(importMessage('nb', 'changePlanned', '1. jan. 2027')).toMatch(/^En endring er allerede planlagt for 1\. jan\. 2027:/)
+  })
+
+  it('leaves no English reason in the server code of the imports', () => {
+    const code = readFileSync(new URL('../server/import.ts', import.meta.url), 'utf8')
+    expect(code.match(/\b(invalid|forbidden|conflict|notFound)\(\s*['"`]/g) ?? []).toEqual([])
+    expect(code.match(/\bmessage:\s*['"`]/g) ?? []).toEqual([])
+    expect(code.match(/\b(invalid|forbidden|conflict)\([^)]*,\s*\[\s*['"`]/g) ?? []).toEqual([])
+  })
+})
 
 describe('import', () => {
   it('[S216] HR imports people from a spreadsheet: a dry run that writes nothing, missing teams created when ticked, managers from the same file', async () => {
