@@ -13,7 +13,7 @@ import { runDuties, tellNoCountry } from './duties'
 import { keepHolidays } from './holidays'
 import { hrPeople } from './scopes'
 import { usesPlan } from './plan'
-import { accountOf, countryOf, employmentOn, employmentsOf, formats, getEmployment, payrollChildren, plannedDays, type Employment } from './hr'
+import { accountOf, countryOf, employmentOn, employmentsOf, factsOf, formats, getEmployment, payrollChildren, plannedDays, type Employment } from './hr'
 import { conflict, forbidden, invalid, isHealth, isHr, listAll, manages, notFound, type Absence, type Ctx } from './model'
 import { dayOf } from './zones'
 
@@ -926,10 +926,10 @@ export const syncTimer = defineTrigger(app, { on: { timer: true }, as: 'app', de
  * fails, and the failure still fails the run, so it shows in the run log.
  */
 export async function bringInLine(ctx: Ctx, employment: Employment): Promise<void> {
-  const person = await accountOf(ctx, employment)
+  const [person, facts] = await Promise.all([accountOf(ctx, employment), factsOf(ctx, employment)])
   if (!person) return
   try {
-    await countedOrTold(ctx, employment, person, () => runDuties(ctx, employment, person))
+    await countedOrTold(ctx, employment, person, () => runDuties(ctx, employment, person, facts))
   } finally {
     await keepHolidays(ctx, employment, person)
   }

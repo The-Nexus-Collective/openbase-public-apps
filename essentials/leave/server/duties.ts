@@ -9,7 +9,7 @@ import { inNumber, strings, type Key } from '../shared/strings'
 import { askApproval, countedFrom, OPEN_AHEAD_DAYS, periodVars, recounted, tell } from './absences'
 import { sameDays, totalOf, type CountedDay } from '../shared/counting'
 import { accountLines, longAbsences, ownSickness, standing, stateOf, syncAccount, yearsOf, type AccountState } from './account'
-import { extraLeave, needsPermit, payrollInsurance, polishRetention, type Employment } from './hr'
+import { extraLeave, factsOf, needsPermit, payrollInsurance, polishRetention, type Employment } from './hr'
 import { giveBackFor } from './hr-desk'
 import { listAll, type Ctx, type Rec } from './model'
 import { healthPeople, hrPeople } from './scopes'
@@ -97,8 +97,10 @@ async function send(ctx: Ctx, input: { state: AccountState; person: string; to: 
 }
 
 /** Expected or not: a sick note for each sick period, from the day the pack says (L9, L10, PQ15). */
-async function certificatesFor(ctx: Ctx, state: AccountState, person: string): Promise<void> {
+/** Answers whether it made a certificate. */
+async function certificatesFor(ctx: Ctx, state: AccountState, person: string): Promise<boolean> {
   const existing = new Set((await listAll(ctx, 'certificates', { employment: state.employment.ref })).map((c) => c.absence))
+  let made = false
   for (const a of state.absences) {
     if (a.state !== 'approved' || existing.has(a.id) || !ownSickness(state.types, a)) continue
     const s = state.pack.sickness({ facts: state.facts, sick: [{ span: { from: a.startDate, to: a.endDate }, certificate: 'expected' }], on: a.startDate })
@@ -113,7 +115,9 @@ async function certificatesFor(ctx: Ctx, state: AccountState, person: string): P
       dueFrom: due && due <= a.endDate ? due : null,
       kind: insurance === 'private' || insurance === 'other' ? 'paper' : s.certificate,
     })
+    made = true
   }
+  return made
 }
 
 /**
@@ -198,9 +202,10 @@ const DISABILITY = 'disability'
  * back. Where HR Core does not answer, or says no, what is booked stays, so days already owed are not lost when
  * the decision runs out during the year; HR corrects with its own adjustment.
  */
-async function disabilityLeaveFor(ctx: Ctx, state: AccountState, person: string): Promise<void> {
+async function disabilityLeaveFor(ctx: Ctx, state: AccountState, person: string): Promise<boolean> {
   const pack = state.pack
-  if (!pack.disabilityLeave) return
+  if (!pack.disabilityLeave) return false
+  let booked = false
   const ledger = ctx.db.collection('ledger')
   const live = standing(state.posted)
   const current = leaveYearOf(state.today, state.yearStart)
@@ -209,18 +214,20 @@ async function disabilityLeaveFor(ctx: Ctx, state: AccountState, person: string)
     if (state.employment.start > end) continue
     const own = live.filter((e) => e.year === year && e.kind === 'adjustment' && e.label === DISABILITY && e.rule)
     const byHr = live.some((e) => e.year === year && e.kind === 'adjustment' && e.label?.trim().toLowerCase() === DISABILITY && !e.rule)
-    const booked = round(own.reduce((s, e) => s + e.amount, 0), 4)
+    const had = round(own.reduce((s, e) => s + e.amount, 0), 4)
     let should: { amount: number; on: Day; rule: string; keys: readonly string[] } | null = null
     if (!byHr) {
       const answer = await extraLeave(ctx, state.employment.ref, minDay(state.today, end))
       if (!answer?.entitled) continue
       should = pack.disabilityLeave({ facts: state.facts, year, since: answer.since })
     }
-    if (Math.abs((should?.amount ?? 0) - booked) < 1e-6) continue
+    if (Math.abs((should?.amount ?? 0) - had) < 1e-6) continue
     for (const e of own) await ledger.reverse(e.id)
+    booked = true
     if (!should || should.amount <= 0) continue
     await ledger.post([{ person, employment: state.employment.ref, account: ANNUAL, year, part: 'statutory', kind: 'adjustment', amount: should.amount, unit: state.unit.unit, label: DISABILITY, note: null, rule: should.rule, keys: [...should.keys], absence: null, on: should.on }])
   }
+  return booked
 }
 
 /**
@@ -381,25 +388,32 @@ async function retentionFor(ctx: Ctx, state: AccountState, untilOf: UntilOf): Pr
  * expected, the notices the pack schedules (kept as evidence), HR told of duties around sickness, statutory
  * reductions proposed, and records past their retention deleted.
  */
-export async function runDuties(ctx: Ctx, employment: Employment, person: string): Promise<{ notices: number; purged: number }> {
-  const before = await stateOf(ctx, employment)
+export async function runDuties(ctx: Ctx, employment: Employment, person: string, known?: Facts): Promise<{ notices: number; purged: number }> {
+  // HR Core's facts and the flags and settings HR keeps in Leave stay as they are while the duties run: they are read
+  // once, and only what the duties write (bookings, absences, notices, certificates) is read again.
+  const facts = known ?? (await factsOf(ctx, employment))
+  const seen: { state?: AccountState } = {}
+  const load = async () => (seen.state = await stateOf(ctx, employment, facts))
+  const before = await load()
   await askAgain(ctx, before)
   await keepTeam(ctx, before)
   await endWithExit(ctx, before)
   await runOpenEnds(ctx, before)
   await recountFuture(ctx, before, person)
-  await syncAccount(ctx, employment, person)
-  let state = await stateOf(ctx, employment)
+  // With nothing booked, the state the sync read last is still the account's.
+  const synced = await syncAccount(ctx, employment, person, load)
+  let state = synced.posted || synced.reversed || !seen.state ? await load() : seen.state
   const untilOf = await retentionOf(ctx, state)
-  await certificatesFor(ctx, state, person)
-  if (await giveBackCertified(ctx, state)) state = await stateOf(ctx, employment)
+  let stale = await certificatesFor(ctx, state, person)
+  if (await giveBackCertified(ctx, state)) {
+    state = await load()
+    stale = false
+  }
   await remindCertificates(ctx, state, person)
+  // Reminders and open reductions change nothing the state holds (it reads declared reductions only).
   await reductionsFor(ctx, state, person, untilOf)
-  await disabilityLeaveFor(ctx, state, person)
-
-  state = await stateOf(ctx, employment)
-  await keepReturns(ctx, state)
-  const sent = await listAll(ctx, 'notices', { employment: employment.ref })
+  if ((await disabilityLeaveFor(ctx, state, person)) || stale) state = await load()
+  const [, sent] = await Promise.all([keepReturns(ctx, state), listAll(ctx, 'notices', { employment: employment.ref })])
   const { lines } = accountLines(state)
   const unit = state.unit.unit
   const left = (year: number) => round(lines.filter((l) => l.year === year && l.part === 'statutory').reduce((s, l) => s + l.left, 0), 4)
