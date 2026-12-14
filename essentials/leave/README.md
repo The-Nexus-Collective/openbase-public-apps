@@ -5,9 +5,9 @@ each legal entity's country. HR Leave will hold `absence@1`
 ([ADR 0007](../../docs/adr/0007-hr-core-contracts.md) §5) and reads people,
 employments and working time from [HR Core](../hr-core/README.md).
 
-It is being built for M2 in steps (OpenProject OPEN-187) and stays
-experimental and held back (`../experimental.json`, `../held.json`) until
-Till releases it. What it does and why is in
+It is being built for M2 in steps (OpenProject OPEN-187) and is
+experimental (`../experimental.json`) and visible in the App Store since
+2026-12-14. What it does and why is in
 `docs/designs/hr-bundle/leave/checklist.md` (L1–L28, PQ1–PQ16) and
 `docs/designs/hr-bundle/country-rule-packs.md` (CP1–CP4).
 

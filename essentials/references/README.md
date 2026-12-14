@@ -6,8 +6,8 @@ simple or qualified, for employees, trainees (§ 16 BBiG) and interns. It is an
 optional app of the HR suite (O12): HR Offboarding's reference step asks for one
 through `reference@1` when HR References is installed.
 
-It is built for M3 (OpenProject OPEN-204) and stays experimental and held back
-until Till releases it. What it does and why is in
+It is built for M3 (OpenProject OPEN-204) and is experimental and visible
+in the App Store since 2026-12-14. What it does and why is in
 `docs/designs/hr-bundle/onboarding/` (checklist §18, decisions O12, O19,
 O23–O27, case law Z1–Z8).
 

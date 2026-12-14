@@ -122,6 +122,5 @@ edge cases against an in-memory reader.
 
 ## Release
 
-Held back (`essentials/held.json`): published hidden and installed only in
-the OpenBase.one workspace, like HR Core, until it is tried there. Its
+Experimental and visible in the App Store since 2026-12-14, like HR Core. Its
 publish waits for HR Core's, whose contracts it asks for.

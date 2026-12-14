@@ -5,7 +5,7 @@ data no other app keeps, each month's figures from HR Core, HR Leave and HR Time
 a close per legal entity and month, and the files for the tax advisor or the
 accounting office. HR Payroll data never computes pay, tax or contributions
 (P1): the advisor's software does. Built for M3 of the HR bundle
-(OPEN-197); held back and experimental until the whole M3 scope is in.
+(OPEN-197); experimental and visible in the App Store since 2026-12-14.
 
 The design is in `docs/designs/hr-bundle/payroll-data/` (the checklist with
 Till's decisions P1–P10, the German obligations PD1–PD56 and the Polish

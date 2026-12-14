@@ -5,8 +5,8 @@ for, from the recorded exit to the last papers. It reacts to HR Core's
 `employment@1` and `employee@1` events and never writes HR Core's data
 (ADR 0007).
 
-It is built for M3 in steps (OpenProject OPEN-204) and stays experimental and
-held back (`../experimental.json`, `../held.json`) until Till releases it.
+It is built for M3 in steps (OpenProject OPEN-204) and is experimental
+(`../experimental.json`) and visible in the App Store since 2026-12-14.
 What it does and why is in `docs/designs/hr-bundle/onboarding/` (checklist
 Parts A and C, decisions O1–O27) and `docs/designs/hr-bundle/country-rule-packs.md`.
 

@@ -1,8 +1,8 @@
 # HR Time
 
 Working time for every employment HR Core holds, checked against the law of
-the legal entity's country. Built for M2 of the HR bundle (OPEN-188); held
-back and experimental until the whole M2 scope is in.
+the legal entity's country. Built for M2 of the HR bundle (OPEN-188); experimental
+and visible in the App Store since 2026-12-14.
 
 The design is in `docs/designs/hr-bundle/time/checklist.md` (T1–T18, §22
 Germany, §23 Poland), `docs/designs/hr-bundle/country-rule-packs.md`
