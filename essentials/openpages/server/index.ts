@@ -1574,7 +1574,7 @@ const startImportAction = defineAction(
     if (!Array.isArray(parts) || parts.length >= MAX_PARTS || parts.some((id) => typeof id !== 'string' || id.length > 64)) throw invalid(`At most ${MAX_PARTS - 1} further parts`, ['parts'])
     const left = Array.isArray(input.left) ? input.left.filter((p): p is string => typeof p === 'string').map((p) => p.slice(0, 300)).slice(0, 20) : []
     const record = (await imports(ctx).insert({ person: ctx.user.id, parent: input.parent, archive: input.archive, phase: 'planning', made: 0, filled: 0, skipped: left } as never)) as unknown as ImportRecord
-    for (const [i, archive] of parts.entries()) await ctx.db.collection('importItems').insert({ import: record.id, key: partKey(i + 1), archive } as never)
+    await Promise.all(parts.map((archive, i) => ctx.db.collection('importItems').insert({ import: record.id, key: partKey(i + 1), archive } as never)))
     return importState(record)
   },
 )

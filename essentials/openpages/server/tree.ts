@@ -274,7 +274,11 @@ export async function insertNew(ctx: Ctx, title: string, placement: Placement, s
 }
 
 export async function newPage(ctx: Ctx, input: { parent: string; title: string; inBody?: boolean }, content: Promise<Stored | null> | null = null): Promise<PageState> {
-  const parent = await writableParent(ctx, input.parent)
+  return pageIn(ctx, await writableParent(ctx, input.parent), input, content)
+}
+
+/** A new page in a parent `writableParent` let through. */
+export async function pageIn(ctx: Ctx, parent: PageState, input: { title: string; inBody?: boolean }, content: Promise<Stored | null> | null = null): Promise<PageState> {
   if (parent.kind === 'database') throw refused('database_rows', 'A database holds rows; add a row instead')
   const unplaced = input.inBody === true && (parent.kind === 'page' || (parent.kind === null && !!parent.parent))
   return insertNew(ctx, input.title, { parent: parent.id, kind: 'page', ...(unplaced ? { unplaced: true as const } : {}) }, await content)

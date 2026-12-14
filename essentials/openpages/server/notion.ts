@@ -2,9 +2,9 @@ import type { FileRef } from '@openbase/app-sdk'
 import { ARCHIVE_LIMITS, BadArchive, entriesOf, inflate, INVISIBLE, parseCsv, textOf, type Budget, type Entry, type Limits } from './archive'
 import { confluencePage, confluenceParent, confluenceSpaceIndex, confluenceTitle, csvOf, docxMarkdown, enexNotes, epubMarkdown, htmlToMarkdown, NOTES_FILE, odsSheets, opmlMarkdown, PAGE_FILE, TABLE_FILE, tsvToCsv, xlsxSheets } from './convert-import'
 import { addProperty, addRow, createDatabase, databaseById } from './database'
-import { archivePage, editPage, isConflict, pageById, refused, sized, type Ctx, type PageState } from './engine'
+import { archivePage, editPage, isConflict, pageById, pagesByIds, refused, sized, type Ctx, type PageState } from './engine'
 import type { DatabaseProperty, PropertyType } from '../openbase.app'
-import { newPage } from './tree'
+import { pageIn, writableParent } from './tree'
 import { bodyFits, fitBody, sha256 } from './wiki'
 
 const ID = /\s([0-9a-f]{32})$/
@@ -215,8 +215,8 @@ async function partsOf(ctx: Ctx, record: ImportRecord): Promise<FileRef[]> {
 export async function prepare(ctx: Ctx, record: ImportRecord): Promise<{ total: number; plan: FileRef; archive: FileRef; skipped: string[] }> {
   if (!record.archive) throw new BadArchive('no_archive', 'The import has no archive')
   let archive = record.archive
-  let open = await readArchive(ctx, archive)
-  const more = await partsOf(ctx, record)
+  const [first, more] = await Promise.all([readArchive(ctx, archive), partsOf(ctx, record)])
+  let open = first
   const limits = limitsFor(more.length + 1)
   const budget: Budget = { bytes: 0, input: 0 }
   const listed = [...open.entries.values()]
@@ -405,17 +405,27 @@ export async function createStep(ctx: Ctx, record: ImportRecord, plan: Plan): Pr
   const claims = await claimsOf(ctx, record.id)
   const children = new Map<string, Planned[]>()
   for (const item of plan.items) if (item.parent) children.set(item.parent, [...(children.get(item.parent) ?? []), item])
+  // The pages of a step mostly share a parent: each parent is checked once a step, not once per page.
+  const parents = new Map<string, Promise<PageState>>()
+  const checked = (id: string) => {
+    const known = parents.get(id)
+    if (known) return known
+    const parent = writableParent(ctx, id)
+    parents.set(id, parent)
+    return parent
+  }
   let count = 0
   for (const item of plan.items) {
     if (claims.get(item.key)?.page) continue
     if (count === sized(ctx, CREATE_BATCH, 2)) return { made: [...claims.values()].filter((c) => c.page).length, done: false }
     const parent = item.parent ? claims.get(item.parent)?.page : record.parent
     if (!parent) continue
-    const held = claims.get(item.key) ?? (await claim(ctx, record, item.key, !item.md))
+    const plain = item.kind !== 'database' && item.kind !== 'row'
+    const [held, place] = await Promise.all([claims.get(item.key) ?? claim(ctx, record, item.key, !item.md), plain ? checked(parent) : null])
     let page: string
     if (item.kind === 'database') page = await makeDatabase(ctx, item, parent, children.get(item.key) ?? [])
     else if (item.kind === 'row') page = await makeRow(ctx, item, parent)
-    else page = (await newPage(ctx, { parent, title: item.title })).id
+    else page = (await pageIn(ctx, place!, { title: item.title })).id
     await ctx.db.collection('importItems').update(held.id, { page })
     claims.set(item.key, { ...held, page })
     count++
@@ -498,9 +508,9 @@ async function filledBody(ctx: Ctx, page: PageState, item: Planned, plan: Plan, 
 export const budgetOf = (record: ImportRecord): Budget => ({ bytes: record.unpacked ?? 0, input: record.read ?? 0 })
 
 export async function fillStep(ctx: Ctx, record: ImportRecord, plan: Plan, budget: Budget): Promise<{ filled: number; done: boolean }> {
-  const claims = await claimsOf(ctx, record.id)
+  const [claims, more] = await Promise.all([claimsOf(ctx, record.id), plan.parts ? partsOf(ctx, record) : Promise.resolve([])])
   const filledCount = () => [...claims.values()].filter((c) => c.filled).length
-  const files = plan.parts ? [record.archive!, ...(await partsOf(ctx, record))] : [record.archive!]
+  const files = [record.archive!, ...more]
   const limits = fillLimitsFor(files.length)
   const open = new Map<number, Opened>()
   const locate = async (path: string): Promise<Located | null> => {
@@ -515,21 +525,38 @@ export async function fillStep(ctx: Ctx, record: ImportRecord, plan: Plan, budge
     const entry = archive.entries.get(path)
     return entry ? { archive, entry, limits } : null
   }
-  let count = 0
-  for (const item of plan.items) {
+  const todo = plan.items.filter((item) => {
     const at = claims.get(item.key)
-    if (!at?.page || at.filled || !item.md) continue
-    if (count === sized(ctx, FILL_BATCH, 2)) return { filled: filledCount(), done: false }
-    const page = await pageById(ctx, at.page)
-    if (page && page.status === 'active') {
-      const body = await filledBody(ctx, page, item, plan, locate, budget, claims)
-      if (body.trim()) await editPage(ctx, page, { body })
+    return at?.page && !at.filled && item.md
+  })
+  const batch = todo.slice(0, sized(ctx, FILL_BATCH, 2))
+  const pages = await pagesByIds(ctx, batch.map((item) => claims.get(item.key)!.page!))
+  // The bodies are worked out one after another, so no more than PARTS_OPEN parts are open at once; the pages are then
+  // saved together, each marked filled once it is saved.
+  // A page whose body fails stops the step after the pages before it are saved, as their bytes already count.
+  const filled: { at: Claim; page: PageState | null; body: string }[] = []
+  let stopped: { reason: unknown } | null = null
+  for (const [i, item] of batch.entries()) {
+    const page = pages[i] ?? null
+    try {
+      const body = page && page.status === 'active' ? await filledBody(ctx, page, item, plan, locate, budget, claims) : ''
+      filled.push({ at: claims.get(item.key)!, page, body })
+    } catch (err) {
+      stopped = { reason: err }
+      break
     }
-    await ctx.db.collection('importItems').update(at.id, { filled: true })
-    at.filled = true
-    count++
   }
-  return { filled: filledCount(), done: true }
+  const saved = await Promise.allSettled(
+    filled.map(async ({ at, page, body }) => {
+      if (page && body.trim()) await editPage(ctx, page, { body })
+      await ctx.db.collection('importItems').update(at.id, { filled: true })
+      at.filled = true
+    }),
+  )
+  const failed = saved.find((r): r is PromiseRejectedResult => r.status === 'rejected')
+  if (stopped) throw stopped.reason
+  if (failed) throw failed.reason
+  return { filled: filledCount(), done: todo.length <= batch.length }
 }
 
 export async function holdLease(ctx: Ctx, record: ImportRecord): Promise<ImportRecord | null> {
