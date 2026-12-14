@@ -144,20 +144,18 @@ describe('CSV/Excel import with dry run and undo', () => {
       externalIds: [parentExt],
     })
 
-    const c1Dom = domainOf('imp-c1')
-    const c2Dom = domainOf('imp-c2')
-    const c3Dom = domainOf('imp-c3')
     const c1Ext = `hubspot:${unique('imp-c1')}`
     const c1ExtAlt = `product:${unique('imp-c1a')}`
+    const names = [unique('Sub By Ext'), unique('Sub By Domain'), unique('Sub By Name')]
 
     const orgFile = await uploadCsv(
       admin,
       'orgs-extended.csv',
       csv([
-        ['Name', 'Domain', 'Phone', 'External IDs', 'Parent organization'],
-        ['Sub By Ext', c1Dom, '+49 30 5550001', `${c1Ext}, ${c1ExtAlt}`, parentExt],
-        ['Sub By Domain', c2Dom, '+49 30 5550002', '', parentDom],
-        ['Sub By Name', c3Dom, '', '', parentName],
+        ['Name', 'Phone', 'External IDs', 'Parent organization'],
+        [names[0]!, '+49 30 5550001', `${c1Ext}, ${c1ExtAlt}`, parentExt],
+        [names[1]!, '+49 30 5550002', '', parentDom],
+        [names[2]!, '', '', parentName],
       ]),
     )
     const oStart = await admin.action<{ id: string }>('importStart', { target: 'organizations', file: orgFile })
@@ -171,9 +169,8 @@ describe('CSV/Excel import with dry run and undo', () => {
     const oDone = await admin.action<ImportRunView>('importStatus', { run: oStart.id })
     expect(oDone.counts).toMatchObject({ created: 3 })
 
-    const [sub1] = await admin.collection('organizations').list({ where: { primaryDomain: c1Dom }, limit: 1 })
-    const [sub2] = await admin.collection('organizations').list({ where: { primaryDomain: c2Dom }, limit: 1 })
-    const [sub3] = await admin.collection('organizations').list({ where: { primaryDomain: c3Dom }, limit: 1 })
+    const subs = await admin.collection('organizations').list({ where: { name: { in: names } } })
+    const [sub1, sub2, sub3] = names.map((n) => subs.find((o) => o.name === n))
     expect(sub1).toMatchObject({ phone: '+49 30 5550001', parent: parentOrg.id, externalIds: [c1Ext, c1ExtAlt].sort() })
     expect(sub2).toMatchObject({ phone: '+49 30 5550002', parent: parentOrg.id })
     expect(sub3).toMatchObject({ parent: parentOrg.id })

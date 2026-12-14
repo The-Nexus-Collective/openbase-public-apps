@@ -31,7 +31,6 @@ import { ensureDefaultPipeline, openDealCore, validateAmountCurrency } from './d
 import { assertNoParentCycle, collectExternalIds, matchByContact, updatePersonCore, upsertOrganizationCore, upsertPersonCore, validateOptionalPhone, validateOptionalUrl } from './identity'
 import {
   conflict,
-  deleteAndPurge,
   invalid,
   listAll,
   requireAdmin,
@@ -217,25 +216,25 @@ async function resolveImportPersonMatch(
 }
 
 async function reverseRecords(records: readonly WrittenRecord[], ctx: Ctx): Promise<void> {
-  const order = [
-    'dealHistory',
-    'deals',
-    'affiliations',
-    'consents',
-    'customerNumbers',
-    'personPhones',
-    'personEmails',
-    'personExternalIds',
-    'people',
-    'organizationDomains',
-    'organizationExternalIds',
-    'organizations',
+  // Each level only after the one before: a level's records refer to the levels after it, never to each other.
+  const levels = [
+    ['dealHistory'],
+    ['deals'],
+    ['affiliations', 'consents', 'customerNumbers', 'personPhones', 'personEmails', 'personExternalIds'],
+    ['people'],
+    ['organizationDomains', 'organizationExternalIds'],
+    ['organizations'],
   ]
-  const sorted = [...records].sort((a, b) => order.indexOf(a.collection) - order.indexOf(b.collection))
-  for (const r of sorted) {
-    const existing = await ctx.db.collection(r.collection as keyof Collections & string).get(r.id)
-    if (existing) await deleteAndPurge(ctx, r.collection as keyof Collections & string, r.id)
+  const levelOf = (collection: string) => levels.findIndex((l) => l.includes(collection))
+  const steps = [...new Set(records.map((r) => levelOf(r.collection)))].sort((a, b) => a - b)
+  for (const step of steps) {
+    const due = records.filter((r) => levelOf(r.collection) === step)
+    await Promise.all(due.map((r) => removeIfPresent(ctx, r.collection as keyof Collections & string, r.id)))
   }
+}
+
+async function removeIfPresent(ctx: Ctx, collection: keyof Collections & string, id: string): Promise<void> {
+  if (await ctx.db.collection(collection).delete(id)) await ctx.db.collection(collection).purge(id)
 }
 
 export const organizationsTarget: Target = {
@@ -287,16 +286,14 @@ export const organizationsTarget: Target = {
     }
 
     const survivorIds = new Set<string>()
-    if (externalIds.length) {
-      const extRows = await ctx.db.collection('organizationExternalIds').list({ where: { externalId: { in: externalIds } }, limit: externalIds.length })
-      for (const r of extRows) {
-        survivorIds.add((await resolveMergedOrganization(ctx, r.organization)).id)
-      }
+    const [extRows, [existing]] = await Promise.all([
+      externalIds.length ? ctx.db.collection('organizationExternalIds').list({ where: { externalId: { in: externalIds } }, limit: externalIds.length }) : [],
+      domain ? ctx.db.collection('organizationDomains').list({ where: { domain }, limit: 1 }) : [],
+    ])
+    for (const r of extRows) {
+      survivorIds.add((await resolveMergedOrganization(ctx, r.organization)).id)
     }
-    if (domain) {
-      const [existing] = await ctx.db.collection('organizationDomains').list({ where: { domain }, limit: 1 })
-      if (existing) survivorIds.add((await resolveMergedOrganization(ctx, existing.organization)).id)
-    }
+    if (existing) survivorIds.add((await resolveMergedOrganization(ctx, existing.organization)).id)
     if (survivorIds.size > 1) {
       throw conflict('Supplied identifiers point to different organizations')
     }
@@ -363,15 +360,8 @@ export const organizationsTarget: Target = {
     }
 
     if (!res.created) return { status: 'updated' }
-    const records: WrittenRecord[] = [await recordOf(ctx, 'organizations', res.id)]
-    if (domain) {
-      const [domRow] = await ctx.db.collection('organizationDomains').list({ where: { organization: res.id, domain }, limit: 1 })
-      if (domRow) records.push(await recordOf(ctx, 'organizationDomains', domRow.id))
-    }
-    if (externalIds.length) {
-      const extRows = await listAll(ctx, 'organizationExternalIds', { organization: res.id })
-      for (const e of extRows) records.push(await recordOf(ctx, 'organizationExternalIds', e.id))
-    }
+    // The upsert's own inserts: the organization with its domains and external IDs, as written.
+    const records: WrittenRecord[] = [...(res.inserted ?? [])]
     if (cnIndexId) {
       records.push(await recordOf(ctx, 'customerNumbers', cnIndexId))
     }

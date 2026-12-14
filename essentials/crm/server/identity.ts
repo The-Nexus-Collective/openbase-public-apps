@@ -292,7 +292,7 @@ export async function upsertOrganizationCore(
   ctx: Ctx,
   input: UpsertOrganizationInput,
   opts: { mode: UpsertMode },
-): Promise<{ id: string; created: boolean; record: Rec<'organizations'> }> {
+): Promise<{ id: string; created: boolean; record: Rec<'organizations'>; inserted?: Array<{ collection: string; id: string; version: number }> }> {
   const name = cleanText(input.name)
   if (!name) throw invalid('Organization name is required', ['name: required'])
   const domains = collectDomains(input.domain, input.domains)
@@ -303,17 +303,16 @@ export async function upsertOrganizationCore(
   const country = input.country !== undefined ? normalizeCountry(input.country) : undefined
   const address = input.address !== undefined ? cleanText(input.address) : undefined
   const phone = validateOptionalPhone(input.phone, 'phone')
-  const parent = await resolveOptionalParent(ctx, input.parent)
   const owner = input.owner !== undefined ? (cleanText(input.owner) ?? null) : undefined
-  const { readers } = await readerGrant(ctx)
+  const [parent, { readers }] = await Promise.all([resolveOptionalParent(ctx, input.parent), readerGrant(ctx)])
 
   for (let attempt = 0; attempt < MAX_IDENTITY_RETRIES; attempt++) {
-    const extRows = externalIds.length
-      ? await ctx.db.collection('organizationExternalIds').list({ where: { externalId: { in: externalIds } }, limit: externalIds.length })
-      : []
-    const domainRows = domains.length
-      ? await ctx.db.collection('organizationDomains').list({ where: { domain: { in: domains } }, limit: domains.length })
-      : []
+    const [extRows, domainRows] = await Promise.all([
+      externalIds.length
+        ? ctx.db.collection('organizationExternalIds').list({ where: { externalId: { in: externalIds } }, limit: externalIds.length })
+        : [],
+      domains.length ? ctx.db.collection('organizationDomains').list({ where: { domain: { in: domains } }, limit: domains.length }) : [],
+    ])
 
     const survivorIds = new Set<string>()
     for (const row of extRows) {
@@ -473,7 +472,11 @@ export async function upsertOrganizationCore(
     try {
       const res = await ctx.db.atomic({ operations: ops })
       const created = res.results[0] as Rec<'organizations'>
-      return { id: created.id, created: true, record: created }
+      const inserted = ops.map((op, i) => {
+        const r = res.results[i] as { id: string; version: number }
+        return { collection: op.collection, id: r.id, version: r.version }
+      })
+      return { id: created.id, created: true, record: created, inserted }
     } catch (err) {
       if (isConflictError(err) && (domains.length > 0 || externalIds.length > 0)) continue
       throw err
