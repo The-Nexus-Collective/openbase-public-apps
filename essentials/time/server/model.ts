@@ -69,6 +69,45 @@ export async function hrTeamFor(ctx: Ctx, legalEntity: string | null | undefined
   return rows.filter((r) => Array.isArray(r.legalEntities) && (r.legalEntities as string[]).includes(legalEntity)).map((r) => r.person)
 }
 
+/** A record another run already deleted for good: gone, which is what was asked ("No deleted record with this id", OPEN-306). */
+export const alreadyGone = (err: unknown): boolean => {
+  const e = err as { status?: unknown; code?: unknown } | null
+  return e?.code === 'not_found' || e?.status === 404
+}
+
+type Droppable = { delete(id: string): Promise<unknown>; purge(id: string): Promise<unknown> }
+
+/**
+ * Deletes a record and purges it. Runs that overlap (a sweep's next page while
+ * the run goes on, an erasure) reach the same record: one another run already
+ * deleted is only purged, one it already purged is done.
+ */
+export async function dropRecord(collection: Droppable, id: string): Promise<void> {
+  try {
+    await collection.delete(id)
+  } catch (err) {
+    if (!alreadyGone(err)) throw err
+  }
+  try {
+    await collection.purge(id)
+  } catch (err) {
+    if (!alreadyGone(err)) throw err
+  }
+}
+
+/** Runs every step, also after one failed, then answers the first failure: one step never keeps the others from running (OPEN-306). */
+export async function everyStep(steps: readonly (() => Promise<void>)[]): Promise<void> {
+  let failed: { err: unknown } | null = null
+  for (const step of steps) {
+    try {
+      await step()
+    } catch (err) {
+      failed ??= { err }
+    }
+  }
+  if (failed) throw failed.err
+}
+
 /** How often a computation starts again after another run changed the same records first. */
 const ATTEMPTS = 8
 

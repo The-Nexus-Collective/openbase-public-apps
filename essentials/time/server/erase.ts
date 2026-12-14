@@ -4,7 +4,7 @@ import { addDays, lastOfMonth } from '../rules/core'
 import { quietly, text } from '../shared/hr'
 import { today } from '../shared/day'
 import { polishRetentionOf } from './facts'
-import { reader, stable, type Ctx, type Rec } from './model'
+import { dropRecord, reader, stable, type Ctx, type Rec } from './model'
 import { dueCheck, SWEPT, sweep } from './months'
 import { restamp } from './scopes'
 import { zonesOf } from './zones'
@@ -124,8 +124,8 @@ const later = (a: string | null, b: string | null): string | null => (a && b ? (
 /** Deletes a record for good; else whether the collection's own floor still keeps it, and until when. */
 async function drop(ctx: Ctx, name: Name | 'payrollMonths' | 'leavers', id: string): Promise<{ gone: boolean; retainedUntil: string | null }> {
   try {
-    await collection(ctx, name).delete(id)
-    await collection(ctx, name).purge(id)
+    // A record the nightly retention or another page already took is gone too, not kept (OPEN-306).
+    await dropRecord(collection(ctx, name), id)
     return { gone: true, retainedUntil: null }
   } catch (err) {
     return { gone: false, retainedUntil: retainedUntilOf(err) }

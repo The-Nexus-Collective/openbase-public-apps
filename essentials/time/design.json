@@ -4237,6 +4237,17 @@
       "then": "the balance is minus eight hours, the day before yesterday's, with its warning below the floor; today's target counts only once the day is over, and until then only what was worked on it"
     },
     {
+      "id": "S158",
+      "rule": "R32",
+      "covers": [
+        "saveEntry"
+      ],
+      "expect": "allowed",
+      "given": "a leaver's expired entry and four expired workdays, one of them the entry's, listed by the night's run before the entries' sweep purged it, and one the database fails on",
+      "when": "the night's retention sweeps them",
+      "then": "the workday already purged counts as gone, the others after the failing one still go and the next page is set; the night's later steps (accounts, leavers) still run, and the run reports the failure"
+    },
+    {
       "id": "S148",
       "rule": "R18",
       "covers": [

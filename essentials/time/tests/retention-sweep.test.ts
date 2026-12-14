@@ -1,7 +1,8 @@
+import { OpenBaseError } from '@openbase/app-sdk'
 import { fakeHolder } from '@openbase/app-sdk/testing'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { sweepPage, type Sweep } from '../server/months'
-import type { Ctx } from '../server/model'
+import { everyStep, type Ctx } from '../server/model'
 import { berlin, entities, hr, people, settle, warsaw } from './helpers'
 
 /**
@@ -103,5 +104,84 @@ describe('the nightly retention reaches every expired record (OPEN-236)', () => 
     expect(await daysOf(people.member.id, LEAVER_DAY)).toEqual([])
     expect(await weeksOf(people.member.id, LEAVER_WEEK)).toEqual([])
     expect(await daysOf(people.colleague.id, KEPT_DAY)).toHaveLength(1)
+  })
+})
+
+/**
+ * A store that answers as the platform does: deleting a record that is gone is "not found", purging one that is not
+ * in the trash is "No deleted record with this id". Pages are listed once, as a run that started before another one
+ * purged records of it sees them.
+ */
+function platformStore(rows: { entries: Row[]; days: Row[] }, broken: string) {
+  const state = new Map<string, 'live' | 'deleted' | 'purged'>([...rows.entries, ...rows.days].map((r) => [r.id, 'live']))
+  const listed = new Map<string, Row[]>()
+  const timers: { data: Sweep }[] = []
+  const ctx = {
+    db: {
+      collection: (name: 'entries' | 'days') => ({
+        window: async (q: { limit: number; after?: string }) => {
+          if (!listed.has(name)) listed.set(name, rows[name].filter((r) => state.get(r.id) === 'live'))
+          const all = listed.get(name)!
+          const from = q.after ? all.findIndex((r) => r.id === q.after) + 1 : 0
+          const items = all.slice(from, from + q.limit)
+          return { items, hasAfter: from + q.limit < all.length, after: items.at(-1)?.id }
+        },
+        list: async (q: { where: { person: string; date: string } }) => rows.days.filter((r) => r.person === q.where.person && r.date === q.where.date && state.get(r.id) === 'live'),
+        delete: async (id: string) => {
+          if (id === broken) throw new OpenBaseError(500, 'internal', 'The database did not answer')
+          if (state.get(id) !== 'live') throw new OpenBaseError(404, 'not_found', 'Record not found')
+          state.set(id, 'deleted')
+        },
+        purge: async (id: string) => {
+          if (state.get(id) !== 'deleted') throw new OpenBaseError(404, 'not_found', 'No deleted record with this id')
+          state.set(id, 'purged')
+        },
+      }),
+    },
+    timers: { set: async (t: { data: Sweep }) => void timers.push(t) },
+  } as unknown as Ctx
+  const live = (list: Row[]) => list.filter((r) => state.get(r.id) === 'live').map((r) => r.id)
+  return { ctx, timers, listed, live }
+}
+
+describe('the nightly retention runs through (OPEN-306)', () => {
+  it('[S158] a workday another run already purged counts as gone; one record that fails keeps neither the records after it nor the next page', async () => {
+    const rows = {
+      entries: [{ id: 'e1', person: 'leaver', workday: LEAVER_DAY }],
+      days: [
+        { id: 'd1', person: 'leaver', date: LEAVER_DAY, workday: LEAVER_DAY },
+        { id: 'd2', person: 'leaver', date: '2023-06-02', workday: '2023-06-02' },
+        { id: 'd3', person: 'leaver', date: '2023-06-03', workday: '2023-06-03' },
+        { id: 'd4', person: 'leaver', date: '2023-06-04', workday: '2023-06-04' },
+      ],
+    }
+    const { ctx, timers, listed, live } = platformStore(rows, 'd2')
+    const due = async () => true
+    const job = (collection: 'entries' | 'days'): Sweep => ({ collection, cutoff: '2024-01-01' })
+
+    // The run lists its days; meanwhile the entries' sweep takes the first workday with its entry.
+    await ctx.db.collection('days').window({ limit: 3 } as never)
+    expect(listed.get('days')!.map((d) => d.id)).toEqual(['d1', 'd2', 'd3', 'd4'])
+    await sweepPage(ctx, job('entries'), due, 3)
+    expect(live(rows.entries)).toEqual([])
+    expect(live(rows.days)).toEqual(['d2', 'd3', 'd4'])
+
+    // The days' page reaches the workday already gone and one the database fails on: the third still goes, the next page is set.
+    await expect(sweepPage(ctx, job('days'), due, 3)).rejects.toMatchObject({ code: 'internal' })
+    expect(live(rows.days)).toEqual(['d2', 'd4'])
+    expect(timers.map((t) => t.data)).toEqual([{ run: 'sweep', collection: 'days', cutoff: '2024-01-01', after: 'd3' }])
+    await sweepPage(ctx, timers[0]!.data, due, 3)
+    expect(live(rows.days)).toEqual(['d2'])
+  })
+
+  it('[S158] a step of the night that fails keeps none of the steps after it from running, and the run still reports it', async () => {
+    const ran: string[] = []
+    const failing = new OpenBaseError(404, 'not_found', 'No deleted record with this id')
+    const steps = ['keepLeavers', 'entries', 'days', 'forgetAccounts', 'forgetLeavers'].map((name) => async () => {
+      ran.push(name)
+      if (name === 'entries') throw failing
+    })
+    await expect(everyStep(steps)).rejects.toBe(failing)
+    expect(ran).toEqual(['keepLeavers', 'entries', 'days', 'forgetAccounts', 'forgetLeavers'])
   })
 })

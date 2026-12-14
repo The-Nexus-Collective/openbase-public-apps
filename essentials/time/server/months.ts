@@ -11,7 +11,7 @@ import { balanceOf, bySupplement, normsOf, openOvertime, type Norms, type ShownF
 import { owedOf } from './days'
 import { settingsFor, settingsRows } from './entries'
 import { absentOf, contextOf, planOf, polishRetentionOf, retentionWith } from './facts'
-import { conflict, hrTeamFor, invalid, lostRace, notFound, reader, requirePayroll, requireTimeAdmin, type Ctx, type Rec } from './model'
+import { conflict, dropRecord, everyStep, hrTeamFor, invalid, lostRace, notFound, reader, requirePayroll, requireTimeAdmin, type Ctx, type Rec } from './model'
 import { trustBased } from './weeks'
 import { forgetAccounts, forgetLeavers, keepLeavers } from './erase'
 import { zonesOf } from './zones'
@@ -342,43 +342,42 @@ export async function sweepPage(ctx: Ctx, job: Sweep, due: ReturnType<typeof due
       : job.collection === 'weeks'
         ? await ctx.db.collection('weeks').window({ where: { week: { lt: job.cutoff } }, orderBy: { field: 'week', direction: 'asc' }, limit, ...after })
         : await ctx.db.collection('months').window({ where: { month: { lt: job.cutoff.slice(0, 7) }, state: 'closed' }, orderBy: { field: 'month', direction: 'asc' }, limit, ...after })
+  // Each record goes on its own: one another run already took is done, one the platform still keeps (the collection's own
+  // floor of two years from creation keeps a late import) stays for a later night, and any other refusal is answered once
+  // the page is done and its next page is set, so it never keeps the records after it (OPEN-306).
+  const failures: unknown[] = []
+  const drop = async (collection: Parameters<typeof dropRecord>[0], id: string): Promise<void> => {
+    try {
+      await dropRecord(collection, id)
+    } catch (err) {
+      if ((err as { code?: unknown } | null)?.code !== 'conflict') failures.push(err)
+    }
+  }
   if (job.collection === 'entries') {
     for (const e of page.items as Rec<'entries'>[]) {
       if (!(await due(e.person, e.employment ?? null, e.legalEntity ?? null, 'entry', e.workday))) continue
-      try {
-        await ctx.db.collection('entries').delete(e.id)
-        await ctx.db.collection('entries').purge(e.id)
-      } catch {
-        // The collection's own floor (two years from creation) may keep a late import longer: it is tried again tomorrow.
-      }
+      await drop(ctx.db.collection('entries'), e.id)
       const days = await ctx.db.collection('days').list({ where: { person: e.person, date: e.workday }, limit: 5 })
-      for (const d of days) {
-        await ctx.db.collection('days').delete(d.id)
-        await ctx.db.collection('days').purge(d.id)
-      }
+      for (const d of days) await drop(ctx.db.collection('days'), d.id)
     }
   } else if (job.collection === 'days' || job.collection === 'weeks') {
     // A day without an entry, e.g. one marked missing, and a week's approval are working-time records of their own (OPEN-236).
     for (const r of page.items as (Rec<'days'> | Rec<'weeks'>)[]) {
       const day = 'week' in r ? addDays(r.week, 6) : r.date
       if (!(await due(r.person, r.employment ?? null, r.legalEntity ?? null, 'entry', day))) continue
-      await ctx.db.collection(job.collection).delete(r.id)
-      await ctx.db.collection(job.collection).purge(r.id)
+      await drop(job.collection === 'days' ? ctx.db.collection('days') : ctx.db.collection('weeks'), r.id)
     }
   } else {
     // A closed month's totals are working-time records of its days: they go when its last day's records go (T17, PQ8),
     // with its record for payroll. Payroll data keeps the payroll documents it made from them under its own rules.
     for (const m of page.items as Rec<'months'>[]) {
       if (!(await due(m.person, m.employment ?? null, m.legalEntity ?? null, 'month', lastOfMonth(`${m.month}-01`)))) continue
-      for (const p of await ctx.db.collection('payrollMonths').list({ where: { key: m.key }, limit: 2 })) {
-        await ctx.db.collection('payrollMonths').delete(p.id)
-        await ctx.db.collection('payrollMonths').purge(p.id)
-      }
-      await ctx.db.collection('months').delete(m.id)
-      await ctx.db.collection('months').purge(m.id)
+      for (const p of await ctx.db.collection('payrollMonths').list({ where: { key: m.key }, limit: 2 })) await drop(ctx.db.collection('payrollMonths'), p.id)
+      await drop(ctx.db.collection('months'), m.id)
     }
   }
   if (page.hasAfter && page.after) await ctx.timers.set({ trigger: 'continueRun', key: `retention:${job.collection}`, at: new Date(), data: { run: 'sweep', ...job, after: page.after } })
+  if (failures.length) throw failures[0]
 }
 
 /**
@@ -396,10 +395,8 @@ export async function sweepPage(ctx: Ctx, job: Sweep, due: ReturnType<typeof due
 export const retention = defineTrigger(app, { on: { schedule: 'daily', at: '03:00' }, as: 'app', description: 'Deletes time entries, workdays, weeks and closed months past the country’s retention, unless HR holds them (T17, PQ8).' }, async (_event, ctx) => {
   const cutoff = addDays(today((await zonesOf(ctx)).company), -365 * 2)
   // First, so an employment HR Core deletes later still has what its retention needs (OPEN-263).
-  await keepLeavers(ctx)
-  for (const collection of SWEPT) await sweep(ctx, { collection, cutoff })
-  await forgetAccounts(ctx)
-  await forgetLeavers(ctx)
+  // Every step runs, also after one failed: a sweep that stops never keeps that night's accounts and leavers (OPEN-306).
+  await everyStep([() => keepLeavers(ctx), ...SWEPT.map((collection) => () => sweep(ctx, { collection, cutoff })), () => forgetAccounts(ctx), () => forgetLeavers(ctx)])
 })
 
 export const holdRecords = defineAction(
