@@ -3,6 +3,7 @@ import { useCollection } from '@openbase/app-sdk/react'
 import type { RecordOf } from '@openbase/app-sdk'
 import { Button, Card, FileField, Form, Grid, Section, Select, Stack, Switch, TextField, notify } from '@openbase/app-sdk/ui'
 import app, { LOCALES, ticketTypes } from '../../openbase.app'
+import { response } from '../../shared/rsvp'
 import { fill, useStrings } from '../i18n'
 import { EVENTS_QUERY, type EventRow } from './event'
 import { instant } from './home'
@@ -148,6 +149,7 @@ export function DetailsView({ event }: { event: EventRow }) {
     }
   }
 
+  const hasCompanion = response(event.page?.form.questions ?? [], {}).hasCompanion
   const flag = (patch: Parameters<typeof events.update>[1]) => void events.update(event.id, patch)
 
   return (
@@ -213,7 +215,8 @@ export function DetailsView({ event }: { event: EventRow }) {
           />
           <Select
             label={t.details.maxSeats}
-            value={String(event.maxSeats ?? 1)}
+            disabled={hasCompanion}
+            value={hasCompanion ? '2' : String(event.maxSeats ?? 1)}
             options={Array.from({ length: 10 }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }))}
             onChange={(v) => flag({ maxSeats: Number(v) })}
           />

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { RecordOf } from '@openbase/app-sdk'
-import { useCollection } from '@openbase/app-sdk/react'
+import { useCollection, useMe } from '@openbase/app-sdk/react'
 import { EmptyState, Page } from '@openbase/app-sdk/ui'
 import app, { events } from '../../openbase.app'
 import { useFormat, useStrings } from '../i18n'
@@ -8,21 +8,29 @@ import { CheckInView } from './checkin'
 import { DesignView } from './design'
 import { DetailsView } from './details'
 import { GuestsView } from './guests'
+import { TeamView } from './team'
 
 export type EventRow = RecordOf<typeof events>
 
 /** The organizers' list of events, the one home shows, so opening an event reads it from there and stays live. */
 export const EVENTS_QUERY = { orderBy: { field: 'startsAt', direction: 'asc' as const }, limit: 500 }
 
-type View = 'design' | 'details' | 'guests' | 'checkin'
+type View = 'team' | 'design' | 'details' | 'guests' | 'checkin'
 
 export function EventPage({ params }: { params: Record<string, string> }) {
   const t = useStrings()
   const fmt = useFormat()
-  const [view, setView] = useState<View>('design')
+  const me = useMe(app)
+  const [selected, setView] = useState<View | null>(null)
+  const teams = useCollection(app, 'eventTeams', { where: { event: params.id! }, limit: 1 })
+  const team = teams.items[0]
+  const organizer = !!me.access && (me.access.isAdmin || me.access.roles.includes('organizer'))
+  const manage = organizer || !!team?.managers?.includes(me.user?.id ?? '')
+  const allowed = manage || !!team?.viewers?.includes(me.user?.id ?? '')
+  const view = organizer ? (selected ?? 'design') : manage && (selected === 'details' || selected === 'checkin') ? selected : 'guests'
   const { items: data, loading } = useCollection(app, 'events', EVENTS_QUERY)
   const event = data.find((e) => e.id === params.id)
-  if (!event) return <Page title={t.titles.event}>{loading ? null : <EmptyState title={t.common.error} icon="calendar" />}</Page>
+  if (!event || !allowed) return <Page title={t.titles.event}>{loading || teams.loading || !me.access ? null : <EmptyState title={t.team.denied} icon="calendar" />}</Page>
   return (
     <Page
       title={event.title}
@@ -30,17 +38,19 @@ export function EventPage({ params }: { params: Record<string, string> }) {
       width="full"
       icon="calendar"
       views={[
-        { value: 'design', label: t.views.design, icon: 'layout' },
-        { value: 'details', label: t.views.details, icon: 'settings' },
+        ...(organizer ? [{ value: 'design', label: t.views.design, icon: 'layout' as const }] : []),
+        ...(manage ? [{ value: 'details', label: t.views.details, icon: 'settings' as const }] : []),
         { value: 'guests', label: t.views.guests, icon: 'users' },
-        { value: 'checkin', label: t.views.checkin, icon: 'check' },
+        ...(manage ? [{ value: 'checkin', label: t.views.checkin, icon: 'check' as const }] : []),
+        ...(organizer ? [{ value: 'team', label: t.team.title, icon: 'users' as const }] : []),
       ]}
       view={view}
       onViewChange={(v) => setView(v as View)}
     >
       {view === 'design' ? <DesignView event={event} /> : null}
       {view === 'details' ? <DetailsView event={event} /> : null}
-      {view === 'guests' ? <GuestsView event={event} /> : null}
+      {view === 'guests' ? <GuestsView key={event.id} event={event} manage={manage} organizer={organizer} /> : null}
+      {view === 'team' ? <TeamView key={event.id} event={event.id} team={team} /> : null}
       {view === 'checkin' ? <CheckInView event={event} /> : null}
     </Page>
   )

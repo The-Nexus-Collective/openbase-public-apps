@@ -139,8 +139,11 @@ function MemberHome() {
   const [creating, setCreating] = useState(false)
   const { items: data, loading } = useCollection(app, 'events', EVENTS_QUERY)
   const organizer = !!me.access && (me.access.isAdmin || me.access.roles.includes('organizer'))
-  const upcoming = data.filter(isUpcoming)
-  const past = data.filter((e) => !isUpcoming(e)).reverse()
+  const teams = useCollection(app, 'eventTeams', { limit: 500 })
+  const shared = new Set(teams.items.map((team) => team.event))
+  const visible = organizer ? data : data.filter((e) => shared.has(e.id))
+  const upcoming = visible.filter(isUpcoming)
+  const past = visible.filter((e) => !isUpcoming(e)).reverse()
 
   const item = (e: (typeof data)[number]) => (
     <ListItem
@@ -164,7 +167,7 @@ function MemberHome() {
         ) : undefined
       }
     >
-      {!loading && !data.length ? (
+      {!loading && !teams.loading && !visible.length ? (
         <EmptyState title={t.home.empty} description={t.home.emptyText} icon="calendar" />
       ) : (
         <Stack gap="lg">

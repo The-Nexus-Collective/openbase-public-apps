@@ -7,7 +7,7 @@ import type { LandingModel, ReserveOutcome } from '../../shared/render'
 import type { LandingMessage, LandingProps } from '../canvas/landing'
 import { fill, useStrings } from '../i18n'
 
-type ReserveAnswer = { status: 'confirmed' | 'waitlisted'; code: string | null; again: boolean }
+type ReserveAnswer = { status: 'confirmed' | 'waitlisted' | 'declined'; code: string | null; again: boolean }
 
 export function outcomeOf(err: unknown): ReserveOutcome {
   if (err instanceof OpenBaseError) {

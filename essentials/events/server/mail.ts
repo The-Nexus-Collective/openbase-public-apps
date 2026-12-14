@@ -5,7 +5,7 @@ import { ics, qrPng } from './attachments'
 import { loadSettings, siteUrl } from './model'
 import type { Ctx, EventRecord, ReservationRecord, TicketRecord } from './model'
 
-export type MailKind = 'confirmed' | 'waitlisted' | 'promoted' | 'cancelled' | 'reminder'
+export type MailKind = 'declined' | 'confirmed' | 'waitlisted' | 'promoted' | 'cancelled' | 'reminder'
 
 /** The mail a reservation is owed in its state; it changes when the status, the code or a request to send again changes. */
 export function mailKey(r: ReservationRecord): string {
@@ -13,6 +13,7 @@ export function mailKey(r: ReservationRecord): string {
 }
 
 function kindOf(r: ReservationRecord): MailKind {
+  if (r.status === 'declined') return 'declined'
   if (r.status === 'cancelled') return 'cancelled'
   if (r.status === 'waitlisted') return 'waitlisted'
   return r.mailedKey?.startsWith('waitlisted:') ? 'promoted' : 'confirmed'
@@ -34,9 +35,10 @@ function compose(kind: MailKind, r: ReservationRecord, event: EventRecord, ticke
   const title = event.title
   const when = formatRange(event.startsAt, event.endsAt, r.locale, event.timeZone)
   const where = [event.venue, event.address].filter(Boolean).join(', ') || (event.onlineUrl ? s.online : '')
-  const subject = fill({ confirmed: m.confirmedSubject, waitlisted: m.waitlistedSubject, promoted: m.promotedSubject, cancelled: m.cancelledSubject, reminder: m.reminderSubject }[kind], { title })
+  const subject = fill({ declined: m.declinedSubject, confirmed: m.confirmedSubject, waitlisted: m.waitlistedSubject, promoted: m.promotedSubject, cancelled: m.cancelledSubject, reminder: m.reminderSubject }[kind], { title })
   const lead = fill(
     {
+      declined: s.declinedText,
       confirmed: m.confirmedBody,
       waitlisted: m.waitlistedBody,
       promoted: m.promotedBody,
@@ -49,9 +51,9 @@ function compose(kind: MailKind, r: ReservationRecord, event: EventRecord, ticke
   const rows: Array<[string, string]> = [
     [s.when, when],
     ...(where ? ([[s.where, where]] as Array<[string, string]>) : []),
-    ...(ticket ? ([[m.ticket, ticket.name]] as Array<[string, string]>) : []),
+    ...(ticket && kind !== 'declined' ? ([[m.ticket, ticket.name]] as Array<[string, string]>) : []),
     [m.seats, String(r.seats)],
-    ...(kind !== 'cancelled' ? ([[s.code, r.code]] as Array<[string, string]>) : []),
+    ...(kind !== 'cancelled' && kind !== 'declined' ? ([[s.code, r.code]] as Array<[string, string]>) : []),
   ]
   const online = attending && event.onlineUrl && /^https:\/\//i.test(event.onlineUrl) ? event.onlineUrl : null
   const text = [
@@ -105,7 +107,7 @@ async function deliver(ctx: Ctx, kind: MailKind, r: ReservationRecord, idempoten
   if (!event) return 'failed'
   const ticket = await ctx.db.collection('ticketTypes').get(r.ticketType)
   const base = await siteUrl(ctx)
-  const manageUrl = base ? `${base}/r/${r.token}` : null
+  const manageUrl = base && kind !== 'declined' ? `${base}/r/${r.token}` : null
   const mail = compose(kind, r, event, ticket, manageUrl)
   try {
     const out = await ctx.mailboxes.send({ account: account.id, ...(account.from ? { from: account.from } : {}), to: [r.email], ...mail, idempotencyKey })

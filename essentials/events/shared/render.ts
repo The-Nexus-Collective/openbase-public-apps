@@ -2,6 +2,7 @@ import { SVG, VOID, isSlot } from './doc'
 import type { DocNode, DocSlot, FormSpec, PageDoc, Question } from './doc'
 import { fill, formatRange, formatWhen, publicStrings } from './strings'
 import type { Strings } from './strings'
+import { response } from './rsvp'
 import { FONTS } from './fonts'
 
 export type PublicTicket = {
@@ -111,6 +112,7 @@ textarea.ev-input{min-height:96px;resize:vertical}
 .ev-button:hover{filter:brightness(1.08)}
 .ev-button:active{transform:translateY(1px)}
 .ev-button[disabled]{opacity:.6;cursor:progress}
+.ev-form [hidden]{display:none!important}
 .ev-status{min-height:1.2em;margin:0;font-size:.92em}
 .ev-status[data-tone="error"]{color:#d32f2f}
 .ev-invalid{border-color:#d32f2f!important}
@@ -279,14 +281,15 @@ function registration(slot: DocSlot, ctx: Ctx, ref: string | null): string {
   const { model, s } = ctx
   if (ctx.opts.confirmation) return renderOutcome(model, ctx.opts.confirmation)
   const form: FormSpec = model.doc.form
-  if (model.state === 'past' || model.state === 'closed' || model.state === 'full' || ctx.opts.mode === 'static') {
+  const reply = response(form.questions, {})
+  if (model.state === 'past' || model.state === 'closed' || (model.state === 'full' && !reply.hasAttendance) || ctx.opts.mode === 'static') {
     const notice = `<p class="ev-notice">${esc(availabilityText(model.state, model.seatsLeft, s))}</p>`
     const inner = ctx.opts.mode === 'static' && model.state !== 'past' && model.state !== 'closed' ? `${form.title ? `<h3 class="ev-form-title">${esc(form.title)}</h3>` : ''}${ticketList(ctx, false)}` : notice
     return wrap('div', 'ev-registration', slot, ref, inner)
   }
   const e = model.event
   const seats =
-    e.maxSeats > 1
+    !reply.hasCompanion && e.maxSeats > 1
       ? `<label class="ev-field"><span class="ev-label">${esc(s.seats)}</span><select class="ev-input" name="seats">${Array.from({ length: e.maxSeats }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join('')}</select></label>`
       : ''
   const privacy = e.privacyUrl && /^https?:\/\//i.test(e.privacyUrl) ? ` <a href="${esc(e.privacyUrl)}" target="_blank" rel="noopener noreferrer">${esc(s.privacy)}</a>` : ''
@@ -362,13 +365,14 @@ export function renderPage(model: LandingModel, opts: RenderOptions): { html: st
 }
 
 export type ReserveOutcome =
-  | { status: 'confirmed' | 'waitlisted'; code: string; email: string; again?: boolean }
+  | { status: 'confirmed' | 'waitlisted' | 'declined'; code: string; email: string; again?: boolean }
   | { error: 'full' | 'invalid' | 'limit' | 'generic'; fields?: string[] }
 
 /** What the reservation form turns into once it is sent. */
 export function renderOutcome(model: LandingModel, outcome: ReserveOutcome): string {
   const s = publicStrings(model.event.language)
   if ('error' in outcome) return ''
+  if (outcome.status === 'declined') return `<div class="ev-result" role="status" tabindex="-1"><p class="ev-result-title">${esc(s.declinedTitle)}</p><p>${esc(s.declinedText)}</p></div>`
   if (outcome.again) return `<div class="ev-result" role="status" tabindex="-1"><p class="ev-result-title">${esc(s.resendTitle)}</p><p>${esc(s.sentAgain)}</p></div>`
   const title = outcome.status === 'confirmed' ? (model.doc.form.success ?? s.confirmedTitle) : s.waitlistedTitle
   const text = fill(outcome.status === 'confirmed' ? s.confirmedText : s.waitlistedText, { email: outcome.email, code: outcome.code })

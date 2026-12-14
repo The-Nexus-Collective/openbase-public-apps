@@ -65,12 +65,15 @@
         "read": [
           "visitors:published",
           "members",
-          "app"
+          "app",
+          "rel:eventTeams.viewers",
+          "rel:eventTeams.managers"
         ],
         "write": [
           "role:organizer",
           "admin",
-          "app"
+          "app",
+          "rel:eventTeams.managers"
         ]
       },
       "writes": "direct",
@@ -170,13 +173,27 @@
         },
         "page": {
           "type": "json",
-          "label": "Live page"
+          "label": "Live page",
+          "access": {
+            "write": [
+              "admin",
+              "role:organizer",
+              "app"
+            ]
+          }
         },
         "pageVersion": {
           "type": "number",
           "integer": true,
           "min": 0,
-          "label": "Live version"
+          "label": "Live version",
+          "access": {
+            "write": [
+              "admin",
+              "role:organizer",
+              "app"
+            ]
+          }
         },
         "seoTitle": {
           "type": "string",
@@ -487,6 +504,9 @@
         ],
         "sensitive": [
           "app"
+        ],
+        "inherit": [
+          "team"
         ]
       },
       "writes": "actions",
@@ -522,7 +542,7 @@
           "type": "number",
           "required": true,
           "integer": true,
-          "min": 1,
+          "min": 0,
           "max": 10,
           "label": "Seats"
         },
@@ -531,7 +551,8 @@
           "values": [
             "confirmed",
             "waitlisted",
-            "cancelled"
+            "cancelled",
+            "declined"
           ],
           "required": true,
           "label": "Status"
@@ -606,6 +627,11 @@
         "remindedFor": {
           "type": "datetime",
           "label": "Reminded for"
+        },
+        "team": {
+          "type": "ref",
+          "collection": "eventTeams",
+          "label": "Event team"
         }
       },
       "unique": [
@@ -651,6 +677,47 @@
         "requestedBy": {
           "type": "person",
           "label": "Requested by"
+        }
+      }
+    },
+    "eventTeams": {
+      "label": "Event teams",
+      "classification": "personal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "role:organizer",
+          "admin",
+          "app",
+          "field:viewers",
+          "field:managers"
+        ],
+        "write": [
+          "role:organizer",
+          "admin",
+          "app",
+          "field:managers"
+        ]
+      },
+      "unique": [
+        [
+          "event"
+        ]
+      ],
+      "fields": {
+        "event": {
+          "type": "ref",
+          "collection": "events",
+          "required": true,
+          "label": "Event"
+        },
+        "viewers": {
+          "type": "people",
+          "label": "Viewers"
+        },
+        "managers": {
+          "type": "people",
+          "label": "Managers"
         }
       }
     }
@@ -750,6 +817,10 @@
     "checkMail": {
       "effect": "write",
       "description": "Has the app check again which shared mailboxes it can send from"
+    },
+    "setEventAccess": {
+      "effect": "write",
+      "description": "Invite a member or external guest to one event, change their access or remove them. Only workspace organizers can change the team."
     }
   },
   "rules": [
@@ -764,7 +835,7 @@
     },
     {
       "id": "R2",
-      "text": "Guests' reservations, the design history and the exports are not for visitors or workspace members without the organizer role; the secret of a guest's link is read only by the app.",
+      "text": "Only organizers, admins and the named team of this event read its bookings. Design history and CSV export stay with organizers and admins. Only the app reads the secret link token.",
       "enforcedBy": [
         "reservations.access",
         "designs.access",
@@ -774,7 +845,7 @@
     },
     {
       "id": "R3",
-      "text": "Only organizers and admins create events, have their pages designed and manage guests.",
+      "text": "Only organizers and admins create events, manage access and design pages. A named manager can edit event details and tickets and manage bookings for that event.",
       "enforcedBy": [
         "events.access",
         "createEvent",
@@ -822,7 +893,7 @@
     },
     {
       "id": "R8",
-      "text": "Every state of a reservation (confirmed, waiting, moved up, cancelled) is mailed to the guest once, from a shared mailbox the app is a member of; mailing again happens only when the guest or an organizer asks for it.",
+      "text": "Every state of a reservation (confirmed, waiting, moved up, cancelled, declined) is mailed to the guest once, from a shared mailbox the app is a member of; mailing again happens only when the guest or an organizer asks for it.",
       "enforcedBy": [
         "reservations.mailedKey",
         "reservations.mailState",
@@ -897,6 +968,25 @@
         "checkMail",
         "settings.senders"
       ]
+    },
+    {
+      "id": "R16",
+      "text": "Organizers can add a member or an external guest as viewer or manager for one event. Revoking access also closes existing reservations.",
+      "enforcedBy": [
+        "setEventAccess",
+        "eventTeams.access",
+        "reservations.access",
+        "guests"
+      ]
+    },
+    {
+      "id": "R17",
+      "text": "Declines take zero seats. A companion counts as one additional seat throughout booking, waiting and check-in.",
+      "enforcedBy": [
+        "reserve",
+        "checkIn",
+        "guests"
+      ]
     }
   ],
   "scenarios": [
@@ -933,7 +1023,7 @@
       ],
       "expect": "refused",
       "given": "an event with reservations",
-      "when": "a visitor reads the reservations and a member without the organizer role asks for the guest list or an export",
+      "when": "a visitor reads the reservations and a member outside the event team without the organizer role asks for the guest list or an export",
       "then": "both are refused and see no guest"
     },
     {
@@ -1254,6 +1344,57 @@
       "given": "a published and an unpublished event",
       "when": "a crawler reads the sitemap, the start page and a guest link",
       "then": "only the published event is listed and guest links are not indexed"
+    },
+    {
+      "id": "S32",
+      "rule": "R16",
+      "covers": [
+        "setEventAccess",
+        "guests",
+        "checkIn"
+      ],
+      "expect": "refused",
+      "given": "two events and one agency guest",
+      "when": "the guest gets view, then manage, then loses access",
+      "then": "only their event opens, check-in needs manage, revocation blocks both"
+    },
+    {
+      "id": "S33",
+      "rule": "R16",
+      "covers": [
+        "setEventAccess",
+        "guests",
+        "organizerCancel"
+      ],
+      "expect": "allowed",
+      "given": "a named colleague",
+      "when": "a booking arrives after sharing",
+      "then": "the colleague can manage that booking"
+    },
+    {
+      "id": "S34",
+      "rule": "R17",
+      "covers": [
+        "reserve",
+        "guests",
+        "checkIn"
+      ],
+      "expect": "allowed",
+      "given": "an RSVP event at capacity",
+      "when": "a visitor declines",
+      "then": "the reply takes zero places and issues no admission code"
+    },
+    {
+      "id": "S35",
+      "rule": "R17",
+      "covers": [
+        "reserve",
+        "checkIn"
+      ],
+      "expect": "allowed",
+      "given": "one place remains",
+      "when": "a party of two registers and the first guest cancels",
+      "then": "the pair waits together and both check in together"
     }
   ],
   "answers": {},

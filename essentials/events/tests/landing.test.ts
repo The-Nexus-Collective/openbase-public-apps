@@ -68,6 +68,39 @@ describe('the visitor canvas', () => {
     expect(document.querySelector('.ev-result-code')?.textContent).toBe('ABC123')
   })
 
+  it('hides irrelevant answers, switches to a decline and never shows an admission code for it', () => {
+    const page = model(starterDoc('de'))
+    page.event.language = 'de'
+    page.doc.form.questions = [
+      { id: 'teilnahme', label: 'Teilnahme?', type: 'select', options: ['Ja', 'Nein'] },
+      { id: 'plus1', label: 'Plus 1?', type: 'select', options: ['Ja', 'Nein'] },
+      { id: 'plus1_name', label: 'Name', type: 'text', required: true },
+    ]
+    render({ mode: 'live', model: page })
+    const form = document.querySelector<HTMLFormElement>('form[data-ev="register"]')!
+    const input = (name: string) => form.elements.namedItem(name) as HTMLInputElement
+    const set = (name: string, value: string) => {
+      input(name).value = value
+      input(name).dispatchEvent(new Event('change', { bubbles: true }))
+    }
+    expect(form.elements.namedItem('seats')).toBeNull()
+    expect(input('q_plus1_name').closest('label')!.hidden).toBe(true)
+    set('name', 'A')
+    set('email', 'a@example.org')
+    input('consent').checked = true
+    set('q_teilnahme', 'Ja')
+    set('q_plus1', 'Ja')
+    expect(input('q_plus1_name').closest('label')!.hidden).toBe(false)
+    set('q_teilnahme', 'Nein')
+    expect(input('q_plus1').closest('label')!.hidden).toBe(true)
+    expect(form.querySelector('button')!.textContent).toBe('Absage senden')
+    click(form.querySelector('button')!)
+    expect(emit.mock.calls[0]![0].input.answers).toEqual({ teilnahme: 'Nein' })
+    render({ mode: 'live', model: page, outcome: { n: 1, value: { status: 'declined', email: 'a@example.org', code: '' } } })
+    expect(document.querySelector('.ev-result-title')?.textContent).toBe('Absage gespeichert')
+    expect(document.querySelector('.ev-result-code')).toBeNull()
+  })
+
   it('handles Enter and resend without relying on native form submission in a sandbox', () => {
     render({ mode: 'live', model: model() })
     const form = document.querySelector<HTMLFormElement>('form[data-ev="resend"]')!

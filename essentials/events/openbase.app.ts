@@ -2,7 +2,7 @@ import { defineApp, defineCollection, f } from '@openbase/app-sdk'
 import type { Answers, PageDoc } from './shared/doc'
 
 export const LOCALES = ['en', 'de', 'pl', 'nb'] as const
-export const RESERVATION_STATUSES = ['confirmed', 'waitlisted', 'cancelled'] as const
+export const RESERVATION_STATUSES = ['confirmed', 'waitlisted', 'cancelled', 'declined'] as const
 export const MAIL_STATES = ['pending', 'sent', 'not_set_up', 'suppressed', 'limit', 'failed'] as const
 export const MODELS = ['anthropic/claude-sonnet-5.5'] as const
 export const IMAGE_MODEL = 'google/gemini-3.1-flash-image'
@@ -33,7 +33,7 @@ export const events = defineCollection({
   classification: 'internal',
   writes: 'direct',
   opens: '/events/:id',
-  access: { read: ['visitors:published', 'members', 'app'], write: ['role:organizer', 'admin', 'app'] },
+  access: { read: ['visitors:published', 'members', 'app', 'rel:eventTeams.viewers', 'rel:eventTeams.managers'], write: ['role:organizer', 'admin', 'app', 'rel:eventTeams.managers'] },
   unique: [['slug']],
   fields: {
     title: f.string({ required: true, maxLength: 160, search: true, label: 'Title' }),
@@ -51,8 +51,8 @@ export const events = defineCollection({
     waitlist: f.boolean({ label: 'Waiting list when full' }),
     maxSeats: f.number({ integer: true, min: 1, max: 10, label: 'Seats per reservation' }),
     language: f.enum(LOCALES, { required: true, label: 'Language of the page' }),
-    page: f.json<PageDoc>({ label: 'Live page' }),
-    pageVersion: f.number({ integer: true, min: 0, label: 'Live version' }),
+    page: f.json<PageDoc>({ label: 'Live page', access: { write: ['admin', 'role:organizer', 'app'] } }),
+    pageVersion: f.number({ integer: true, min: 0, label: 'Live version', access: { write: ['admin', 'role:organizer', 'app'] } }),
     seoTitle: f.string({ maxLength: 70, label: 'Title for search engines' }),
     seoDescription: f.string({ maxLength: 170, label: 'Description for search engines' }),
     socialImage: f.file({ accept: ['image/jpeg', 'image/png', 'image/webp'], maxSizeMb: 5, label: 'Image for link previews' }),
@@ -141,23 +141,33 @@ export const ticketTypes = defineCollection({
   },
 })
 
-/**
- * A guest's reservation. Guests are not members: organizers and the app read
- * them, never other members or visitors. The guest's secret link token is
- * readable by the app only.
- */
+/** The public event cannot be the parent of private guest data. Its team is the access boundary for bookings. */
+export const eventTeams = defineCollection({
+  label: 'Event teams', titles: { de: 'Veranstaltungsteams', pl: 'Zespoły wydarzeń', nb: 'Arrangementsteam' },
+  classification: 'personal',
+  writes: 'actions',
+  access: { read: ['role:organizer', 'admin', 'app', 'field:viewers', 'field:managers'], write: ['role:organizer', 'admin', 'app', 'field:managers'] },
+  unique: [['event']],
+  fields: {
+    event: f.ref('events', { required: true, label: 'Event' }),
+    viewers: f.people({ label: 'Viewers' }),
+    managers: f.people({ label: 'Managers' }),
+  },
+})
+
 export const reservations = defineCollection({
   label: 'Reservations', titles: { de: 'Reservierungen', pl: 'Rezerwacje', nb: 'Reservasjoner' },
   classification: 'personal',
   writes: 'actions',
-  access: { read: ['role:organizer', 'admin', 'app'], write: ['role:organizer', 'admin', 'app'], sensitive: ['app'] },
+  access: { read: ['role:organizer', 'admin', 'app'], write: ['role:organizer', 'admin', 'app'], sensitive: ['app'], inherit: ['team'] },
   unique: [['event', 'email'], ['code']],
   fields: {
     event: f.ref('events', { required: true, label: 'Event' }),
+    team: f.ref('eventTeams', { label: 'Event team' }),
     ticketType: f.ref('ticketTypes', { required: true, label: 'Ticket' }),
     name: f.string({ required: true, maxLength: 120, search: true, label: 'Name' }),
     email: f.string({ required: true, maxLength: 254, search: true, label: 'Email' }),
-    seats: f.number({ required: true, integer: true, min: 1, max: 10, label: 'Seats' }),
+    seats: f.number({ required: true, integer: true, min: 0, max: 10, label: 'Seats' }),
     status: f.enum(RESERVATION_STATUSES, { required: true, label: 'Status' }),
     code: f.string({ required: true, maxLength: 16, search: true, label: 'Code' }),
     token: f.string({ required: true, maxLength: 64, sensitive: 'personal', label: 'Link token' }),
@@ -196,7 +206,7 @@ export default defineApp({
   roles: {
     organizer: { label: 'Organizer', titles: { de: 'Organisation', pl: 'Organizator', nb: 'Arrangør' }, description: 'Creates events, has their pages designed and manages the guests', descriptions: { de: 'Legt Veranstaltungen an, lässt ihre Seiten gestalten und verwaltet die Gäste.', pl: 'Tworzy wydarzenia, zleca projektowanie ich stron i zarządza gośćmi.', nb: 'Oppretter arrangementer, får sidene deres utformet og styrer gjestene.' }, default: 'admin' },
   },
-  collections: { settings, events, designs, pointers, assets, ticketTypes, reservations, exports },
+  collections: { settings, events, designs, pointers, assets, ticketTypes, eventTeams, reservations, exports },
   widgets: {
     design: { title: 'Page version', description: 'A version of an event page the designer is making or made: its state, answer and a way to open it.' },
   },

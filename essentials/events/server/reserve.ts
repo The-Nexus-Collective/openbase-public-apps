@@ -1,9 +1,11 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
 import { LOCALES } from '../openbase.app'
 import type { Answers, Question } from '../shared/doc'
+import { response, purpose } from '../shared/rsvp'
 import { starterDoc } from '../shared/starter'
 import { EMAIL, conflict, eventState, invalid, isUnique, listAll, newCode, newToken, normalizeEmail, notFound, seatsTaken, ticketOpen } from './model'
 import type { Ctx, EventRecord, ReservationRecord, TicketRecord } from './model'
+import { teamFor } from './team'
 
 export const ATTEMPTS = 25
 
@@ -19,7 +21,7 @@ export type ReserveInput = {
 }
 
 /** `token` only for a reservation this call made: whoever made it may manage it; an existing one is mailed again instead. */
-export type ReserveResult = { status: 'confirmed' | 'waitlisted'; code: string | null; token: string | null; again: boolean; reservation: string | null }
+export type ReserveResult = { status: 'confirmed' | 'waitlisted' | 'declined'; code: string | null; token: string | null; again: boolean; reservation: string | null }
 
 const closed = (message: string) => new OpenBaseError(409, 'closed', message)
 const full = () => new OpenBaseError(409, 'full', 'Not enough seats left on this ticket')
@@ -36,16 +38,18 @@ export function versionConflict(err: unknown): boolean {
 export function cleanAnswers(questions: Question[], raw: Answers | null | undefined): Answers {
   const out: Answers = {}
   const issues: string[] = []
+  const { visible } = response(questions, raw ?? {})
   for (const q of questions) {
+    if (!visible(q)) continue
     const v = raw?.[q.id]
     if (q.type === 'checkbox') {
       if (v === true) out[q.id] = true
-      else if (q.required) issues.push(`answers.${q.id}: required`)
+      else if (q.required || purpose(q) === 'attendance') issues.push(`answers.${q.id}: required`)
       continue
     }
     const text = typeof v === 'string' ? v.trim().slice(0, q.type === 'longtext' ? 1_000 : 300) : ''
     if (!text) {
-      if (q.required) issues.push(`answers.${q.id}: required`)
+      if (q.required || purpose(q) === 'attendance') issues.push(`answers.${q.id}: required`)
       continue
     }
     if (q.type === 'select' && !(q.options ?? []).includes(text)) {
@@ -87,25 +91,29 @@ export async function reserve(ctx: Ctx, input: ReserveInput): Promise<ReserveRes
   const issues: string[] = []
   if (!name) issues.push('name: required')
   if (!EMAIL.test(email)) issues.push('email: a valid address')
-  const seats = input.seats ?? 1
-  if (!Number.isInteger(seats) || seats < 1 || seats > (event.maxSeats ?? 1)) issues.push(`seats: 1 to ${event.maxSeats ?? 1}`)
+  const questions = (event.page ?? starterDoc(event.language)).form.questions
+  const answers = cleanAnswers(questions, input.answers)
+  const reply = response(questions, answers)
+  const seats = reply.declined ? 0 : reply.hasCompanion ? (reply.companion ? 2 : 1) : input.seats ?? 1
+  if (!reply.declined && !reply.hasCompanion && (!Number.isInteger(seats) || seats < 1 || seats > (event.maxSeats ?? 1))) issues.push(`seats: 1 to ${event.maxSeats ?? 1}`)
   if (issues.length) throw invalid('Please check the reservation', issues)
-  const answers = cleanAnswers((event.page ?? starterDoc(event.language)).form.questions, input.answers)
   const locale = localeOf(input.locale, event.language)
 
   const [existing] = await ctx.db.collection('reservations').list({ where: { event: event.id, email }, limit: 1 })
-  if (existing && existing.status !== 'cancelled') {
+  if (existing && existing.status !== 'cancelled' && existing.status !== 'declined') {
     await ctx.db.collection('reservations').update(existing.id, { resentAt: now.toISOString() })
     return { status: existing.status === 'confirmed' ? 'confirmed' : 'waitlisted', code: null, token: null, again: true, reservation: isVisitor(ctx) ? null : existing.id }
   }
 
+  const team = await teamFor(ctx, event.id)
   for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
     const ticket = await readTicket(ctx, event, input.ticket)
     if (!ticketOpen(ticket, now)) throw closed('This ticket is no longer available')
-    const free = ticket.capacity - (await seatsTaken(ctx, ticket.id))
-    const status = free >= seats ? 'confirmed' : event.waitlist ? 'waitlisted' : null
+    const free = reply.declined ? 0 : ticket.capacity - (await seatsTaken(ctx, ticket.id))
+    const status = reply.declined ? 'declined' : free >= seats ? 'confirmed' : event.waitlist ? 'waitlisted' : null
     if (!status) throw full()
     const data = {
+      team: team.id,
       ticketType: ticket.id,
       name: name.slice(0, 120),
       email,
@@ -131,7 +139,7 @@ export async function reserve(ctx: Ctx, input: ReserveInput): Promise<ReserveRes
       const { results } = await ctx.db.atomic({ operations: status === 'confirmed' ? [reservation, claim] : [reservation] })
       const saved = results[0] as ReservationRecord
       if (status === 'waitlisted') await fillFromWaitlist(ctx, ticket.id)
-      return { status, code: data.code, token: data.token, again: false, reservation: saved.id }
+      return { status, code: reply.declined ? null : data.code, token: reply.declined ? null : data.token, again: false, reservation: saved.id }
     } catch (err) {
       if (versionConflict(err) && attempt < ATTEMPTS - 1) {
         await new Promise((ok) => setTimeout(ok, 5 + Math.random() * 20 * (attempt + 1)))
@@ -140,7 +148,7 @@ export async function reserve(ctx: Ctx, input: ReserveInput): Promise<ReserveRes
       if (isUnique(err)) {
         // The same address reserved at the same moment: answer like a second try.
         const [other] = await ctx.db.collection('reservations').list({ where: { event: event.id, email }, limit: 1 })
-        if (other && other.status !== 'cancelled') return { status: other.status === 'confirmed' ? 'confirmed' : 'waitlisted', code: null, token: null, again: true, reservation: isVisitor(ctx) ? null : other.id }
+        if (other && other.status !== 'cancelled') return { status: other.status, code: null, token: null, again: true, reservation: isVisitor(ctx) ? null : other.id }
         throw conflict('This address already has a reservation')
       }
       throw err
@@ -185,7 +193,7 @@ export async function fillFromWaitlist(ctx: Ctx, ticketTypeId: string): Promise<
 export async function cancelReservation(ctx: Ctx, r: ReservationRecord, by: 'guest' | 'organizer'): Promise<ReservationRecord> {
   let current = r
   for (let attempt = 0; ; attempt++) {
-    if (current.status === 'cancelled') return current
+    if (current.status === 'cancelled' || current.status === 'declined') return current
     if (by === 'guest' && current.checkedInAt) throw new OpenBaseError(409, 'checked_in', 'A checked-in reservation cannot be cancelled')
     const wasConfirmed = current.status === 'confirmed'
     try {

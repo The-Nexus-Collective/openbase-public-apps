@@ -2,6 +2,7 @@ import { OpenBaseError, type ActionContext } from '@openbase/app-sdk/server'
 import type { RecordOf } from '@openbase/app-sdk'
 import type app from '../openbase.app'
 import type { LandingModel, PageState, PublicTicket } from '../shared/render'
+import { response } from '../shared/rsvp'
 import { starterDoc } from '../shared/starter'
 import type { PageDoc } from '../shared/doc'
 
@@ -163,7 +164,7 @@ export async function landingModel(ctx: Pick<Ctx, 'db'>, event: EventRecord, now
       venue: event.venue ?? null,
       address: event.address ?? null,
       online: !!event.onlineUrl,
-      maxSeats: event.maxSeats ?? 1,
+      maxSeats: response((options.doc ?? event.page)?.form.questions ?? [], {}).hasCompanion ? 2 : event.maxSeats ?? 1,
       language: event.language,
       organizer: event.organizer ?? null,
       contactEmail: event.contactEmail ?? null,
@@ -177,7 +178,7 @@ export async function landingModel(ctx: Pick<Ctx, 'db'>, event: EventRecord, now
   }
 }
 
-/** The address of the event pages visitors open, from the settings or the app's first domain route. */
+/** Only an explicitly configured origin may receive the secret in a guest's link. */
 export async function siteUrl(ctx: Ctx): Promise<string | null> {
   const settings = await loadSettings(ctx)
   const configured = settings?.siteUrl?.trim()

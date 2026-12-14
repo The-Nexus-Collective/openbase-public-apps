@@ -59,7 +59,7 @@ export async function makeEvent(opts: { capacity?: number; published?: boolean; 
   return { ...made, ticket: ticket!.id, title }
 }
 
-export type Reserved = { status: 'confirmed' | 'waitlisted'; code: string | null; token: string | null; again: boolean }
+export type Reserved = { status: 'confirmed' | 'waitlisted' | 'declined'; code: string | null; token: string | null; again: boolean }
 
 let guest = 0
 export const email = () => `guest${++guest}.${Date.now().toString(36)}@example.com`

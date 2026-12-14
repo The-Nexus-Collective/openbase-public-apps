@@ -8,8 +8,9 @@ import { parseSenders } from '../shared/settings'
 import { starterDoc } from '../shared/starter'
 import { runDesign } from './designer'
 import { sendReminder, syncMail } from './mail'
-import { SLUG, TOKEN, availability, conflict, invalid, isUnique, requireOrganizer, landingModel, listAll, loadSettings, normalizeEmail, notFound, requireEvent, slugify } from './model'
+import { SLUG, TOKEN, conflict, invalid, isUnique, requireOrganizer, landingModel, listAll, loadSettings, normalizeEmail, notFound, requireEvent, slugify } from './model'
 import type { Ctx, EventRecord, ReservationRecord } from './model'
+import { requireTeam, setEventAccess } from './team'
 import { toCsv } from './csv'
 import { pages } from './pages'
 import { ATTEMPTS, byToken, cancelReservation, fillFromWaitlist, guestsOf, reserve, versionConflict } from './reserve'
@@ -86,7 +87,7 @@ const lookup = defineAction(
     if (!r) throw notFound('Reservation')
     const [event, ticket] = await Promise.all([requireEvent(ctx, r.event), ctx.db.collection('ticketTypes').get(r.ticketType)])
     return {
-      reservation: { name: r.name, seats: r.seats, status: r.status, code: r.status === 'cancelled' ? null : r.code, ticket: ticket?.name ?? null, checkedIn: !!r.checkedInAt, locale: r.locale },
+      reservation: { name: r.name, seats: r.seats, status: r.status, code: r.status === 'cancelled' || r.status === 'declined' ? null : r.code, ticket: ticket?.name ?? null, checkedIn: !!r.checkedInAt, locale: r.locale },
       event: { title: event.title, slug: event.slug, startsAt: event.startsAt, endsAt: event.endsAt ?? null, timeZone: event.timeZone ?? null, venue: event.venue ?? null, address: event.address ?? null, language: event.language, past: new Date(event.endsAt ?? event.startsAt).getTime() < Date.now() },
     }
   },
@@ -391,7 +392,7 @@ function guestRow(r: ReservationRecord, tickets: Map<string, string>) {
     email: r.email,
     seats: r.seats,
     status: r.status,
-    code: r.code,
+    code: r.status === 'declined' ? '' : r.code,
     ticket: tickets.get(r.ticketType) ?? '',
     answers: r.answers ?? {},
     checkedInAt: r.checkedInAt ?? null,
@@ -404,14 +405,15 @@ const guests = defineAction(
   app,
   { description: 'The guests of an event with the seats booked, waiting and checked in', effect: 'read', input: { event: f.string({ required: true, maxLength: 40 }) } },
   async (input, ctx) => {
-    await requireOrganizer(ctx)
+    await requireTeam(ctx, input.event, false)
     const event = await requireEvent(ctx, input.event)
-    const [all, ticketList, { tickets: avail }] = await Promise.all([
+    const [all, ticketList] = await Promise.all([
       guestsOf(ctx, event.id),
       ctx.db.collection('ticketTypes').list({ where: { event: event.id }, limit: 50 }),
-      availability(ctx, event, new Date()),
     ])
     const tickets = new Map(ticketList.map((t) => [t.id, t.name]))
+    const occupied = new Map<string, number>()
+    for (const r of all) if (r.status === 'confirmed') occupied.set(r.ticketType, (occupied.get(r.ticketType) ?? 0) + r.seats)
     const seats = (status: ReservationRecord['status']) => all.filter((r) => r.status === status).reduce((n, r) => n + r.seats, 0)
     return {
       guests: all.map((r) => guestRow(r, tickets)),
@@ -419,11 +421,12 @@ const guests = defineAction(
         confirmed: seats('confirmed'),
         waitlisted: seats('waitlisted'),
         cancelled: seats('cancelled'),
+        declined: all.filter((r) => r.status === 'declined').length,
         checkedIn: all.filter((r) => r.status === 'confirmed' && r.checkedInAt).reduce((n, r) => n + r.seats, 0),
         capacity: ticketList.filter((t) => !t.hidden).reduce((n, t) => n + t.capacity, 0),
         notMailed: all.filter((r) => r.mailState && r.mailState !== 'sent' && r.mailState !== 'pending').length,
       },
-      tickets: ticketList.map((t) => ({ id: t.id, name: t.name, capacity: t.capacity, hidden: !!t.hidden, available: avail.find((a) => a.id === t.id)?.available ?? null })),
+      tickets: ticketList.map((t) => ({ id: t.id, name: t.name, capacity: t.capacity, hidden: !!t.hidden, available: t.hidden ? null : Math.max(0, t.capacity - (occupied.get(t.id) ?? 0)) })),
       questions: (event.page ?? starterDoc(event.language)).form.questions.map((q) => ({ id: q.id, label: q.label })),
     }
   },
@@ -432,6 +435,7 @@ const guests = defineAction(
 async function organizerReservation(ctx: Ctx, id: string): Promise<ReservationRecord> {
   const r = await ctx.db.collection('reservations').get(id)
   if (!r) throw notFound('Reservation')
+  await requireTeam(ctx, r.event)
   return r
 }
 
@@ -439,7 +443,6 @@ const organizerCancel = defineAction(
   app,
   { description: "Cancels a guest's reservation for them; the guest is told by mail", effect: 'write', input: { reservation: f.string({ required: true, maxLength: 40 }) } },
   async (input, ctx) => {
-    await requireOrganizer(ctx)
     const r = await cancelReservation(ctx, await organizerReservation(ctx, input.reservation), 'organizer')
     return { status: r.status }
   },
@@ -449,7 +452,6 @@ const resendConfirmation = defineAction(
   app,
   { description: 'Sends a guest the mail of their reservation again', effect: 'write', input: { reservation: f.string({ required: true, maxLength: 40 }) } },
   async (input, ctx) => {
-    await requireOrganizer(ctx)
     const r = await organizerReservation(ctx, input.reservation)
     if (r.status === 'cancelled') throw invalid('The reservation is cancelled')
     await ctx.db.collection('reservations').update(r.id, { resentAt: new Date().toISOString() })
@@ -465,7 +467,7 @@ const checkIn = defineAction(
     input: { event: f.string({ required: true, maxLength: 40 }), code: f.string({ required: true, maxLength: 20 }) },
   },
   async (input, ctx) => {
-    await requireOrganizer(ctx)
+    await requireTeam(ctx, input.event)
     const raw = input.code.toUpperCase().replace(/[^A-Z0-9]/g, '')
     const code = raw.length === 8 ? `${raw.slice(0, 4)}-${raw.slice(4)}` : input.code.trim().toUpperCase()
     for (let attempt = 0; ; attempt++) {
@@ -491,7 +493,6 @@ const undoCheckIn = defineAction(
   app,
   { description: 'Takes back a check-in made by mistake', effect: 'write', input: { reservation: f.string({ required: true, maxLength: 40 }) } },
   async (input, ctx) => {
-    await requireOrganizer(ctx)
     const r = await organizerReservation(ctx, input.reservation)
     await ctx.db.collection('reservations').update(r.id, { checkedInAt: null })
     return { ok: true }
@@ -510,7 +511,7 @@ const exportGuests = defineAction(
     const tickets = new Map(ticketList.map((t) => [t.id, t.name]))
     const questions = (event.page ?? starterDoc(event.language)).form.questions
     const header = ['Name', 'Email', 'Ticket', 'Seats', 'Status', 'Code', 'Checked in', 'Reserved', ...questions.map((q) => q.label)]
-    const rows = all.map((r) => [r.name, r.email, tickets.get(r.ticketType) ?? '', r.seats, r.status, r.code, r.checkedInAt ?? '', r.createdAt, ...questions.map((q) => r.answers?.[q.id] ?? '')])
+    const rows = all.map((r) => [r.name, r.email, tickets.get(r.ticketType) ?? '', r.seats, r.status, r.status === 'declined' ? '' : r.code, r.checkedInAt ?? '', r.createdAt, ...questions.map((q) => r.answers?.[q.id] ?? '')])
     const csv = toCsv([header, ...rows])
     const file = await ctx.files.upload({ collection: 'exports', field: 'file', name: `${event.slug}-guests.csv`, contentType: 'text/csv' }, new TextEncoder().encode(csv))
     const record = await ctx.db.collection('exports').insert({ event: event.id, file, requestedBy: ctx.user.id })
@@ -573,14 +574,14 @@ const mailOnCreate = defineTrigger(app, { on: { collection: 'reservations', even
   await syncMail(ctx, event.recordId)
   const r = await ctx.db.collection('reservations').get(event.recordId)
   const settings = await loadSettings(ctx)
-  if (!r || !settings?.notify?.length) return
+  if (!r?.team || !settings?.notify?.length) return
   const e = await ctx.db.collection('events').get(r.event)
   if (!e) return
   await ctx.notify({
     to: settings.notify,
-    record: { collection: 'events', id: e.id },
+    record: { collection: 'eventTeams', id: r.team },
     title: e.title,
-    body: `${r.status === 'confirmed' ? '+' : '…'} ${r.seats} · ${r.name}`,
+    body: `${r.status === 'confirmed' ? '+' : r.status === 'declined' ? '−' : '…'} ${r.seats} · ${r.name}`,
     path: `/events/${e.id}?view=guests`,
     key: `reservation:${r.id}`,
     group: `event:${e.id}`,
@@ -645,6 +646,7 @@ export default createWorker(app, {
     goLive,
     preview,
     guests,
+    setEventAccess,
     organizerCancel,
     resendConfirmation,
     checkIn,

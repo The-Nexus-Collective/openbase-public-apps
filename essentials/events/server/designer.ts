@@ -48,6 +48,7 @@ export const ANSWER_SCHEMA = {
                   id: { type: 'string' },
                   label: { type: 'string' },
                   type: { type: 'string', enum: ['text', 'longtext', 'select', 'checkbox'] },
+                  purpose: { type: 'string', enum: ['attendance', 'companion', 'companionName', 'hotel', 'room', 'travel', 'origin', 'transport'] },
                   options: { type: 'array', items: { type: 'string' } },
                   required: { type: 'boolean' },
                   help: { type: 'string' },
@@ -152,7 +153,7 @@ PICTURES
 - All text on the page in ${LANGUAGES[language] ?? 'English'} (the page's language), unless the organizer asks otherwise.
 - Keep what the organizer did not ask to change. When they point at an element, change that element first.
 - Everything your reply says was changed must be in the answer: a change described in "reply" without sending it in "page", "event" or "tickets" is lost.
-- "form.questions": extra questions of the reservation form, at most 10 (ids in snake_case; name, email, seats, ticket and consent are always asked and are not questions). Ask only what the organizer wants to know. The form has no conditional questions: every question is always shown, so explain in its "help" when a follow-up question applies.
+- "form.questions": extra questions of the reservation form, at most 10 (ids in snake_case; name, email, seats, ticket and consent are always asked and are not questions). Ask only what the organizer wants to know. For an RSVP, mark the required yes/no select with purpose "attendance" (no reserves zero seats). Mark a plus-one yes/no select "companion" (yes reserves two seats in total), lodging and travel yes/no selects "hotel" and "travel". Use localized yes/no options. Mark the matching conditional follow-ups "companionName", "room", "origin" and "transport". Use each purpose at most once and keep question ids stable. Omit purpose on other questions.
 - Change "event" or "tickets" only when the organizer asks for it (e.g. "50 seats", "add a student ticket", "turn on the waiting list"); say so in the reply.
 - If the request is unclear, reply with one short question and "page": null.`
 }

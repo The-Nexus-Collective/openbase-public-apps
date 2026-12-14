@@ -58,6 +58,16 @@ a published one keeps the version put live until another is.
 the page format alone; `npx tsx examples/render.ts <dir>` draws it with the
 renderer and takes desktop and mobile screenshots (needs Chrome).
 
+## Event team
+
+Open **Event team** on an event to add a workspace member or invite a guest
+by email. Viewers can read this event's guest list, contact details and
+answers. Managers can also change event details and tickets, check people
+in, cancel reservations and resend mail. Workspace organizers manage access,
+design pages and export CSV. Removing an event grant leaves any independent
+workspace role in effect. External guests sign in through the platform's
+guest invitation and need no workspace membership.
+
 ## Data
 
 | Collection | What it holds | Who sees it |
@@ -67,7 +77,8 @@ renderer and takes desktop and mobile screenshots (needs Chrome).
 | `pointers` | The element of a page an organizer points at in the preview | that organizer |
 | `ticketTypes` | Tickets of an event: name, price text, capacity, sales end, hidden | like their event |
 | `assets` | Pictures of an event, uploaded or generated | like their event |
-| `reservations` | Guests: name, email, seats, status, code, answers, check-in, mail state; the secret of the guest's link is read only by the app | organizers, admins |
+| `eventTeams` | People with view or manage access for one event | organizers, admins and the named people |
+| `reservations` | Guests: name, email, seats, status, code, answers, check-in, mail state; the secret of the guest's link is read only by the app | organizers, admins and this event’s team |
 | `exports` | CSV exports of a guest list | the person who asked |
 | `settings` | Public address, the mailbox to send from, who hears about reservations, the shared mailboxes the app found | members read, organizers write |
 
@@ -89,6 +100,7 @@ renderer and takes desktop and mobile screenshots (needs Chrome).
 | `restore` | write | Makes an earlier version the newest. |
 | `goLive` | write | Publishes the event with a version of the page, or takes it offline. |
 | `preview` | read | The page model of a version, for the editor. |
+| `setEventAccess` | write | Add, change or remove a viewer or manager for this event. |
 | `guests` | read | Guests, totals, tickets and the form's questions. |
 | `organizerCancel`, `resendConfirmation` | write | Cancel a reservation for a guest; mail it again. |
 | `checkIn`, `undoCheckIn` | write | Check a guest in by code (ok, already, waitlisted, cancelled, not found); take it back. |
@@ -106,6 +118,13 @@ assistant asks before it when outside content is in the thread.
 
 ## Seats and the waiting list
 
+An attendance question records a decline with zero seats and no admission
+code. A companion question replaces the seat picker and books one or two
+seats. Hidden follow-ups are discarded on the server. The guest list counts
+hotel and travel requests per confirmed booking. Its filters and search
+include answers. Each booking inherits access from its private event team.
+The first invitation links older bookings to that team.
+
 A seat is confirmed only together with a change of its ticket, against the
 version the seats were counted on (`ctx.db.atomic`), so the last seat cannot
 go twice. A full ticket puts the guest on the waiting list when the event
@@ -118,7 +137,7 @@ a ticket below the seats already booked.
 Mail goes out from a shared mailbox the app is a member of: an admin adds the
 app under Admin, Mail, Mailboxes. Until then reservations work and the guest
 list shows who got no mail. Each state of a reservation (confirmed, waiting,
-moved up, cancelled) is mailed once, keyed by status, code and the last
+moved up, cancelled, declined) is mailed once, keyed by status, code and the last
 request to send again; reminders go out a day before the event. Mails carry
 the code as QR image and an `.ics` file; links point to the public address in
 the settings when it is https. At most 5 mails reach one address a day.

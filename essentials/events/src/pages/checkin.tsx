@@ -7,7 +7,7 @@ import type { EventRow } from './event'
 import { useGuests } from './guests'
 
 type CheckInResult = {
-  result: 'ok' | 'already' | 'not_found' | 'cancelled' | 'waitlisted'
+  result: 'ok' | 'already' | 'not_found' | 'declined' | 'cancelled' | 'waitlisted'
   name: string | null
   seats: number | null
   ticket: string | null
@@ -37,6 +37,7 @@ export function CheckInView({ event }: { event: EventRow }) {
     if (!last) return null
     if (last.result === 'ok') return { tone: 'success' as const, title: fill(t.checkin.ok, { name: last.name ?? '' }) }
     if (last.result === 'already') return { tone: 'warning' as const, title: fill(t.checkin.already, { name: last.name ?? '', time: last.checkedInAt ? fmt.time(last.checkedInAt) : '' }) }
+    if (last.result === 'declined') return { tone: 'danger' as const, title: t.team.declined }
     if (last.result === 'cancelled') return { tone: 'danger' as const, title: t.checkin.cancelled }
     if (last.result === 'waitlisted') return { tone: 'danger' as const, title: t.checkin.waitlisted }
     return { tone: 'danger' as const, title: t.checkin.notFound }

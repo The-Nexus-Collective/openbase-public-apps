@@ -5,7 +5,7 @@ import app from '../../openbase.app'
 import { formatRange, publicStrings } from '../../shared/strings'
 
 type Lookup = {
-  reservation: { name: string; seats: number; status: 'confirmed' | 'waitlisted' | 'cancelled'; code: string | null; ticket: string | null; checkedIn: boolean; locale: string }
+  reservation: { name: string; seats: number; status: 'confirmed' | 'waitlisted' | 'declined' | 'cancelled'; code: string | null; ticket: string | null; checkedIn: boolean; locale: string }
   event: { title: string; slug: string; startsAt: string; endsAt: string | null; timeZone: string | null; venue: string | null; address: string | null; language: string; past: boolean }
 }
 
@@ -20,7 +20,7 @@ export function ManagePage({ params }: { params: Record<string, string> }) {
   if (error) return <Page title={s.manageTitle}><EmptyState title={s.notFound} icon="ticket" /></Page>
   if (!data) return <Page title={s.manageTitle} />
   const { reservation: r, event: e } = data
-  const status = { confirmed: s.statusConfirmed, waitlisted: s.statusWaitlisted, cancelled: s.statusCancelled }[r.status]
+  const status = { declined: s.declinedTitle, confirmed: s.statusConfirmed, waitlisted: s.statusWaitlisted, cancelled: s.statusCancelled }[r.status]
   const tone = r.status === 'confirmed' ? 'success' : r.status === 'waitlisted' ? 'warning' : 'neutral'
   const where = [e.venue, e.address].filter(Boolean).join(', ')
 
@@ -54,7 +54,7 @@ export function ManagePage({ params }: { params: Record<string, string> }) {
         <Stack direction="horizontal" gap="sm" wrap>
           <Link to={`/e/${e.slug}`}>{e.title}</Link>
         </Stack>
-        {r.status !== 'cancelled' && !r.checkedIn && !e.past ? (
+        {r.status !== 'cancelled' && r.status !== 'declined' && !r.checkedIn && !e.past ? (
           <Stack direction="horizontal">
             <Button variant="danger" loading={cancel.loading} onPress={() => setAsking(true)}>
               {s.cancel}

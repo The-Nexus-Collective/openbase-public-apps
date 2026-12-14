@@ -7,6 +7,8 @@
  * public page.
  */
 
+import { PURPOSES, type Purpose } from './rsvp'
+
 export type Answers = Record<string, string | boolean>
 
 export const QUESTION_TYPES = ['text', 'longtext', 'select', 'checkbox'] as const
@@ -15,6 +17,7 @@ export type Question = {
   id: string
   label: string
   type: (typeof QUESTION_TYPES)[number]
+  purpose?: Purpose
   options?: string[]
   required?: boolean
   help?: string
@@ -243,6 +246,7 @@ function cleanQuestion(raw: unknown, seen: Set<string>): Question | null {
     if (!options.length) return null
     q.options = options
   }
+  if (PURPOSES.includes(r.purpose as Purpose)) q.purpose = r.purpose as Purpose
   if (r.required === true) q.required = true
   const help = str(r.help, 300)
   if (help) q.help = help
