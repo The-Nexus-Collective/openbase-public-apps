@@ -85,10 +85,19 @@ pub fn refusal(e: &ApiError) -> String {
     }
 }
 
-pub fn start(desktop: &Desktop, tenant: &str, text: &str, client_id: &str, app: Option<&str>) -> Result<Turn, ApiError> {
+/// What the turn builds: an ordinary app, or a website repository (`siteSlug`).
+#[derive(Debug, Clone, Copy)]
+pub enum Target<'a> {
+    App(&'a str),
+    Site(&'a str),
+}
+
+pub fn start(desktop: &Desktop, tenant: &str, text: &str, client_id: &str, target: Option<Target<'_>>) -> Result<Turn, ApiError> {
     let mut body = json!({ "text": text, "clientId": client_id });
-    if let Some(slug) = app {
-        body["appSlug"] = json!(slug);
+    match target {
+        Some(Target::App(slug)) => body["appSlug"] = json!(slug),
+        Some(Target::Site(slug)) => body["siteSlug"] = json!(slug),
+        None => {}
     }
     desktop.call(tenant, |api, token| api.call_json("POST", "/api/openbuild/turns", token, &body))
 }

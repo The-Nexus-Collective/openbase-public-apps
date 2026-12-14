@@ -7,7 +7,10 @@ import {
   type AppListing,
   type BridgeWorkspace,
   type BuildableApp,
+  type BuildableSite,
+  type GoLiveResult,
   type OpenBuildBridge,
+  type SiteDetail,
 } from "@opencode/gui-plugins/openbase/store"
 import { usePlatform } from "@/runtime/platform/platform"
 import { useGlobal } from "@/runtime/server/runtime"
@@ -19,11 +22,12 @@ import { createProjectSessionActions } from "@/shell/tabs/project-sessions"
 const CURRENT_KEY = "openbuild.workspace"
 const CHATS_LIMIT = 30
 
-/** An app of the sidebar: one the platform lists, or a new app's folder before its first message. */
+/** An app or website of the sidebar, or a new app's folder before its first message. */
 export type AppEntry = {
   key: string
   name: string
   app?: BuildableApp
+  site?: BuildableSite
   directory?: string
 }
 
@@ -127,12 +131,14 @@ function createOpenBuild(bridge: OpenBuildBridge) {
 
   const entries = createMemo(() => {
     const list = apps()
-    if (!list) return { building: [] as AppEntry[], published: [] as AppEntry[] }
+    if (!list) return { building: [] as AppEntry[], published: [] as AppEntry[], sites: [] as AppEntry[] }
     const listed = list.apps.map((app): AppEntry => ({ key: `app:${app.slug}`, name: app.name, app, directory: app.directory }))
+    const sites = (list.sites ?? []).map((site): AppEntry => ({ key: `site:${site.slug}`, name: site.name, site, directory: site.directory }))
     const drafts = list.drafts.map((draft): AppEntry => ({ key: `draft:${draft.directory}`, name: draft.name, directory: draft.directory }))
     return {
       building: [...drafts, ...listed.filter((entry) => !entry.app?.published)],
       published: listed.filter((entry) => entry.app?.published),
+      sites,
     }
   })
 
@@ -151,7 +157,7 @@ function createOpenBuild(bridge: OpenBuildBridge) {
   const [made, setMade] = createSignal<Record<string, string>>({})
   const selected = createMemo(() => {
     const dir = directory()
-    const all = [...entries().building, ...entries().published]
+    const all = [...entries().building, ...entries().published, ...entries().sites]
     const madeKey = dir ? made()[folderKey(dir)] : undefined
     return (
       all.find((entry) => sameFolder(entry.directory, dir)) ??
@@ -209,7 +215,8 @@ function createOpenBuild(bridge: OpenBuildBridge) {
     if (!ws || !ready()) return
     setOpening(entry.key)
     try {
-      const dir = entry.directory ?? (entry.app ? (await bridge.openApp(ws.tenant, entry.app.slug)).directory : undefined)
+      const slug = entry.app?.slug ?? entry.site?.slug
+      const dir = entry.directory ?? (slug ? (await bridge.openApp(ws.tenant, slug)).directory : undefined)
       if (!dir) return
       if (!entry.directory) {
         setMade((known) => ({ ...known, [folderKey(dir)]: entry.key }))
@@ -245,13 +252,40 @@ function createOpenBuild(bridge: OpenBuildBridge) {
     }
   }
 
-  const manage = async (slug: string) => {
+  const manage = async (slug: string, path?: string) => {
     const ws = current()
     if (!ws) return
     try {
-      platform.openExternal(await bridge.manage(ws.tenant, slug))
+      platform.openExternal(await bridge.manage(ws.tenant, slug, path))
     } catch (cause) {
       fail(cause)
+    }
+  }
+
+  const siteDetail = async (slug: string): Promise<SiteDetail | undefined> => {
+    const ws = current()
+    if (!ws) return
+    try {
+      return await bridge.siteDetail(ws.tenant, slug)
+    } catch (cause) {
+      fail(cause)
+      return
+    }
+  }
+
+  const goLive = async (
+    slug: string,
+    input?: { legalPagesConfirmed?: boolean; appContractsConfirmed?: boolean },
+  ): Promise<GoLiveResult | undefined> => {
+    const ws = current()
+    if (!ws) return
+    try {
+      const result = await bridge.goLive(ws.tenant, slug, input)
+      refresh()
+      return result
+    } catch (cause) {
+      fail(cause)
+      return
     }
   }
 
@@ -295,6 +329,8 @@ function createOpenBuild(bridge: OpenBuildBridge) {
   return {
     bridge,
     manage,
+    siteDetail,
+    goLive,
     reveal,
     remove,
     workspaces,

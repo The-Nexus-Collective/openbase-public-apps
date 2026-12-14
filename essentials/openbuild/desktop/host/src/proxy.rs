@@ -345,7 +345,7 @@ fn begin_turn(ws: &Workspace, base: &str, auth: &str, chat: &str, body: &[u8]) -
         return Err((403, outside.into()));
     }
     let project = read_project(&dir);
-    if let Some((_, tenant)) = &project
+    if let Some((_, tenant, _)) = &project
         && tenant != &ws.slug
     {
         return Err((
@@ -360,8 +360,12 @@ fn begin_turn(ws: &Workspace, base: &str, auth: &str, chat: &str, body: &[u8]) -
         ));
     }
     let marked = if project.is_none() { apps::read_marker(&dir) } else { None };
-    let app = project.as_ref().map(|(app, _)| app.as_str()).or(marked.as_deref());
-    let turn = turns::start(&ws.desktop, &ws.tenant, &text, &turns::uuid(), app).map_err(|e| (status_of(&e), turns::refusal(&e)))?;
+    let target = match &project {
+        Some((slug, _, true)) => Some(turns::Target::Site(slug.as_str())),
+        Some((slug, _, false)) => Some(turns::Target::App(slug.as_str())),
+        None => marked.as_deref().map(turns::Target::App),
+    };
+    let turn = turns::start(&ws.desktop, &ws.tenant, &text, &turns::uuid(), target).map_err(|e| (status_of(&e), turns::refusal(&e)))?;
     if let Some(url) = &turn.platform_url {
         remember_platform(ws, url);
     }

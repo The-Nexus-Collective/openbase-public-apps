@@ -2,7 +2,7 @@ import { createSignal, type Accessor } from "solid-js"
 import type { AppListing, BridgeState } from "./contract"
 import type en from "./i18n/en"
 
-export type { AppListing, BridgeState, BridgeWorkspace, BuildableApp, DraftApp } from "./contract"
+export type { AppListing, BridgeState, BridgeWorkspace, BuildableApp, BuildableSite, DraftApp, GoLiveResult, SiteDetail } from "./contract"
 
 export type OpenBuildTextKey = keyof typeof en
 
@@ -22,8 +22,16 @@ export type OpenBuildBridge = {
   openApp(tenant: string, slug: string): Promise<{ directory: string }>
   apps(tenant: string): Promise<AppListing>
   icon(tenant: string, sha: string): Promise<string>
-  /** A one-time address that opens the app's page on OpenBase.one in the system browser, signed in. */
-  manage(tenant: string, slug: string): Promise<string>
+  /** A one-time address that opens the app or website on OpenBase.one in the system browser, signed in. */
+  manage(tenant: string, slug: string, path?: string): Promise<string>
+  /** One website's go-live checklist from OpenWebsite. */
+  siteDetail(tenant: string, slug: string): Promise<import("./contract").SiteDetail>
+  /** Makes a website live through OpenWebsite. */
+  goLive(
+    tenant: string,
+    slug: string,
+    input?: { legalPagesConfirmed?: boolean; appContractsConfirmed?: boolean },
+  ): Promise<import("./contract").GoLiveResult>
   /** Opens one app's folder in the file manager, when it sits in the workspace folder. */
   reveal(tenant: string, directory: string): Promise<void>
   /**

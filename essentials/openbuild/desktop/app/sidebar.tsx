@@ -200,11 +200,12 @@ function AppsPanel(props: { build: OpenBuild }) {
               </p>
             </Show>
             <Show
-              when={build().entries().building.length + build().entries().published.length > 0}
+              when={build().entries().building.length + build().entries().published.length + build().entries().sites.length > 0}
               fallback={<p class="px-2 py-2 text-[13px] leading-[1.5] text-v2-text-text-faint">{t("apps.empty")}</p>}
             >
               <Section title={t("apps.section.building")} entries={build().entries().building} build={build()} badges />
               <Section title={t("apps.section.published")} entries={build().entries().published} build={build()} />
+              <Section title={t("apps.section.websites")} entries={build().entries().sites} build={build()} badges />
             </Show>
           </Match>
         </Switch>
@@ -252,12 +253,19 @@ function AppActions(props: { entry: AppEntry; build: OpenBuild; onDelete: () => 
       <Show when={props.entry.app}>
         {(app) => <Menu.Item onSelect={() => void props.build.manage(app().slug)}>{t("manage.action")}</Menu.Item>}
       </Show>
+      <Show when={props.entry.site}>
+        {(site) => (
+          <Menu.Item onSelect={() => void props.build.manage(site().slug, site().managePath)}>{t("site.openWebsite")}</Menu.Item>
+        )}
+      </Show>
       <Show when={props.entry.directory}>
         {(directory) => <Menu.Item onSelect={() => props.build.reveal(directory())}>{t("app.reveal")}</Menu.Item>}
       </Show>
-      <Menu.Item class="text-v2-state-fg-danger" onSelect={props.onDelete}>
-        {t("app.delete")}
-      </Menu.Item>
+      <Show when={!props.entry.site}>
+        <Menu.Item class="text-v2-state-fg-danger" onSelect={props.onDelete}>
+          {t("app.delete")}
+        </Menu.Item>
+      </Show>
     </>
   )
 }
@@ -364,9 +372,9 @@ function AppRow(props: { entry: AppEntry; build: OpenBuild; badge?: boolean }) {
   const mark = () =>
     props.build.opening() === props.entry.key ? (
       <Loader class="size-3.5 text-v2-icon-icon-muted" />
-    ) : props.badge && props.entry.app ? (
+    ) : props.badge && (props.entry.app || props.entry.site) ? (
       <span class="group-hover:invisible group-focus-within:invisible">
-        <StatusBadge status={appStatus(props.entry.app)} />
+        <StatusBadge status={appStatus(props.entry.app ?? props.entry.site)} />
       </span>
     ) : undefined
 

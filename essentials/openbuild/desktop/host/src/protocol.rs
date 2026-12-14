@@ -42,10 +42,26 @@ pub enum Command {
         tenant: String,
         sha: String,
     },
-    /// A one-time address that opens the app's page on OpenBase.one, signed in.
+    /// A one-time address that opens the app or website on OpenBase.one, signed in.
     Manage {
         tenant: String,
         slug: String,
+        #[serde(default)]
+        path: Option<String>,
+    },
+    /// One website's go-live checklist from OpenWebsite.
+    SiteDetail {
+        tenant: String,
+        slug: String,
+    },
+    /// Makes a website live through OpenWebsite.
+    GoLive {
+        tenant: String,
+        slug: String,
+        #[serde(default)]
+        legal_pages_confirmed: Option<bool>,
+        #[serde(default)]
+        app_contracts_confirmed: Option<bool>,
     },
     /// Opens one app's folder in the file manager, when it sits in the workspace folder.
     Reveal {
@@ -65,7 +81,16 @@ pub enum Command {
 impl Command {
     /// Commands that wait for the platform answer on their own thread, so the others never queue behind them.
     pub fn is_slow(&self) -> bool {
-        matches!(self, Command::Apps { .. } | Command::Icon { .. } | Command::OpenApp { .. } | Command::Manage { .. } | Command::Remove { .. })
+        matches!(
+            self,
+            Command::Apps { .. }
+                | Command::Icon { .. }
+                | Command::OpenApp { .. }
+                | Command::Manage { .. }
+                | Command::SiteDetail { .. }
+                | Command::GoLive { .. }
+                | Command::Remove { .. }
+        )
     }
 }
 

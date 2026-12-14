@@ -254,9 +254,16 @@ impl Bridge {
                 ws.register_project(&dir);
                 Ok(serde_json::json!({ "directory": dir.to_string_lossy() }))
             }
-            Command::Manage { tenant, slug } => {
-                apps::manage_entry(&self.desktop, &tenant, &slug).map(serde_json::Value::String).map_err(|e| turns::refusal(&e))
+            Command::Manage { tenant, slug, path } => {
+                apps::manage_entry(&self.desktop, &tenant, &slug, path.as_deref()).map(serde_json::Value::String).map_err(|e| turns::refusal(&e))
             }
+            Command::SiteDetail { tenant, slug } => apps::site_detail(&self.desktop, &tenant, &slug).map_err(|e| turns::refusal(&e)),
+            Command::GoLive {
+                tenant,
+                slug,
+                legal_pages_confirmed,
+                app_contracts_confirmed,
+            } => apps::go_live(&self.desktop, &tenant, &slug, legal_pages_confirmed, app_contracts_confirmed).map_err(|e| turns::refusal(&e)),
             Command::Reveal { tenant, directory } => {
                 let root = workspace_root(&self.desktop, &tenant)?;
                 let dir = apps::owned_folder(&root, &directory).map_err(folder_error)?;

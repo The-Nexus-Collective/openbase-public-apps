@@ -18,6 +18,8 @@ pub const MARKER: &str = ".openbuild-app";
 struct Remote {
     build: RemoteBuild,
     apps: Vec<RemoteApp>,
+    #[serde(default)]
+    sites: Vec<RemoteSite>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -39,6 +41,20 @@ pub struct RemoteApp {
     pub has_preview: bool,
 }
 
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteSite {
+    pub slug: String,
+    pub site_id: String,
+    pub name: String,
+    pub can_change: bool,
+    pub published: bool,
+    pub has_preview: bool,
+    pub preview_url: Option<String>,
+    pub live_url: Option<String>,
+    pub manage_path: String,
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct App {
@@ -48,6 +64,15 @@ pub struct App {
     pub directory: Option<String>,
     /// Where the person previews and publishes it on OpenBase.one (a path of the server).
     pub manage_path: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Site {
+    #[serde(flatten)]
+    pub remote: RemoteSite,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub directory: Option<String>,
 }
 
 #[derive(Debug, Serialize, PartialEq)]
@@ -62,6 +87,7 @@ pub struct Draft {
 pub struct Listing {
     pub build: RemoteBuild,
     pub apps: Vec<App>,
+    pub sites: Vec<Site>,
     pub drafts: Vec<Draft>,
 }
 
@@ -73,7 +99,7 @@ pub enum Folder {
 }
 
 pub fn folder_of(dir: &Path) -> Folder {
-    if let Some((app, _)) = read_project(dir) {
+    if let Some((app, _, _)) = read_project(dir) {
         return Folder::App(app);
     }
     match read_marker(dir) {
@@ -82,10 +108,14 @@ pub fn folder_of(dir: &Path) -> Folder {
     }
 }
 
-/// The app and workspace of a folder's openbase.json.
-pub fn read_project(dir: &Path) -> Option<(String, String)> {
+/// The app/website and workspace of a folder's openbase.json (`kind: "site"` marks a website).
+pub fn read_project(dir: &Path) -> Option<(String, String, bool)> {
     let value: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.join("openbase.json")).ok()?).ok()?;
-    Some((value["app"].as_str()?.to_string(), value["tenant"].as_str()?.to_string()))
+    Some((
+        value["app"].as_str()?.to_string(),
+        value["tenant"].as_str()?.to_string(),
+        value["kind"].as_str() == Some("site"),
+    ))
 }
 
 pub fn read_marker(dir: &Path) -> Option<String> {
@@ -107,8 +137,8 @@ pub fn folders(root: &Path) -> Vec<PathBuf> {
     dirs
 }
 
-/// The platform's list with this computer's folders: an app's folder, and the new apps.
-pub fn merge(root: &Path, build: RemoteBuild, remote: Vec<RemoteApp>) -> Listing {
+/// The platform's list with this computer's folders: an app's or website's folder, and the new apps.
+pub fn merge(root: &Path, build: RemoteBuild, remote: Vec<RemoteApp>, sites: Vec<RemoteSite>) -> Listing {
     let mut local: HashMap<String, PathBuf> = HashMap::new();
     let mut drafts = Vec::new();
     for dir in folders(root) {
@@ -130,12 +160,19 @@ pub fn merge(root: &Path, build: RemoteBuild, remote: Vec<RemoteApp>) -> Listing
             remote: app,
         })
         .collect();
-    Listing { build, apps, drafts }
+    let sites = sites
+        .into_iter()
+        .map(|site| Site {
+            directory: local.get(&site.slug).map(|d| d.to_string_lossy().into_owned()),
+            remote: site,
+        })
+        .collect();
+    Listing { build, apps, sites, drafts }
 }
 
 pub fn list(desktop: &Desktop, tenant: &str, root: &Path) -> Result<Listing, openbase_desktop::ApiError> {
     let remote: Remote = desktop.call(tenant, |api, token| api.get_json("/api/openbuild/apps", token))?;
-    Ok(merge(root, remote.build, remote.apps))
+    Ok(merge(root, remote.build, remote.apps, remote.sites))
 }
 
 pub fn manage_path(slug: &str) -> String {
@@ -189,13 +226,45 @@ pub fn remove_folder(root: &Path, directory: &str) -> Result<(), &'static str> {
     std::fs::remove_dir_all(&dir).map_err(|_| "failed")
 }
 
-/// A one-time address that signs the system browser in and opens the app's page on OpenBase.one.
-pub fn manage_entry(desktop: &Desktop, tenant: &str, slug: &str) -> Result<String, openbase_desktop::ApiError> {
+/// A one-time address that signs the system browser in and opens the app or website on OpenBase.one.
+pub fn manage_entry(desktop: &Desktop, tenant: &str, slug: &str, path: Option<&str>) -> Result<String, openbase_desktop::ApiError> {
     if !is_slug(slug) {
         return Err(openbase_desktop::ApiError::Invalid("not an app".into()));
     }
-    let next = manage_path(slug);
-    desktop.call(tenant, |api, token| api.web_entry(token, &next))
+    let owned = path.map(str::to_string).unwrap_or_else(|| manage_path(slug));
+    if !owned.starts_with('/') || owned.contains("://") {
+        return Err(openbase_desktop::ApiError::Invalid("not an app".into()));
+    }
+    desktop.call(tenant, |api, token| api.web_entry(token, &owned))
+}
+
+/// One website's detail (checklist) from OpenWebsite, for the go-live dialog.
+pub fn site_detail(desktop: &Desktop, tenant: &str, slug: &str) -> Result<serde_json::Value, openbase_desktop::ApiError> {
+    if !is_slug(slug) {
+        return Err(openbase_desktop::ApiError::Invalid("not a website".into()));
+    }
+    desktop.call(tenant, |api, token| api.get_json(&format!("/api/openbuild/sites/{slug}"), token))
+}
+
+/// Makes a website live through OpenWebsite.
+pub fn go_live(
+    desktop: &Desktop,
+    tenant: &str,
+    slug: &str,
+    legal_pages_confirmed: Option<bool>,
+    app_contracts_confirmed: Option<bool>,
+) -> Result<serde_json::Value, openbase_desktop::ApiError> {
+    if !is_slug(slug) {
+        return Err(openbase_desktop::ApiError::Invalid("not a website".into()));
+    }
+    let mut body = serde_json::json!({});
+    if let Some(v) = legal_pages_confirmed {
+        body["legalPagesConfirmed"] = serde_json::json!(v);
+    }
+    if let Some(v) = app_contracts_confirmed {
+        body["appContractsConfirmed"] = serde_json::json!(v);
+    }
+    desktop.call(tenant, |api, token| api.call_json("POST", &format!("/api/openbuild/sites/{slug}/go-live"), token, &body))
 }
 
 /// The folder of an app, made now (with the marker) when it has none on this computer yet.
@@ -264,11 +333,36 @@ mod tests {
         std::fs::create_dir_all(root.join("Neue App")).unwrap();
         std::fs::create_dir_all(root.join(".hidden")).unwrap();
         let build = RemoteBuild { can_start: true, reason: None };
-        let out = merge(&root, build, vec![remote("crm"), remote("lager")]);
+        let out = merge(&root, build, vec![remote("crm"), remote("lager")], vec![]);
         assert_eq!(out.apps[0].directory.as_deref(), Some(crm.to_string_lossy().as_ref()));
         assert_eq!(out.apps[0].manage_path, "/apps/crm/build");
         assert_eq!(out.apps[1].directory, None);
+        assert!(out.sites.is_empty());
         assert_eq!(out.drafts, vec![Draft { directory: root.join("Neue App").to_string_lossy().into_owned(), name: "Neue App".into() }]);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_website_folder_joins_its_site() {
+        let root = scratch("site-merge");
+        let dir = root.join("Nordlicht");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("openbase.json"), r#"{"app":"reabc","tenant":"acme","kind":"site"}"#).unwrap();
+        let site = RemoteSite {
+            slug: "reabc".into(),
+            site_id: "s1".into(),
+            name: "Nordlicht".into(),
+            can_change: true,
+            published: false,
+            has_preview: true,
+            preview_url: Some("https://preview.example/".into()),
+            live_url: None,
+            manage_path: "/apps/openwebsite/sites/s1".into(),
+        };
+        let out = merge(&root, RemoteBuild { can_start: true, reason: None }, vec![], vec![site]);
+        assert_eq!(out.sites[0].directory.as_deref(), Some(dir.to_string_lossy().as_ref()));
+        assert_eq!(out.sites[0].remote.slug, "reabc");
+        assert_eq!(read_project(&dir), Some(("reabc".into(), "acme".into(), true)));
         std::fs::remove_dir_all(root).unwrap();
     }
 

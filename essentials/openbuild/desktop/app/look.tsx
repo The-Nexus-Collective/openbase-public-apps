@@ -81,7 +81,7 @@ export function AppMark(props: { tenant: string; app?: BuildableApp; name: strin
 
 export type AppStatus = "live" | "preview" | "new"
 
-export function appStatus(app: BuildableApp | undefined): AppStatus {
+export function appStatus(app: { published?: boolean; hasPreview?: boolean } | undefined): AppStatus {
   if (app?.published) return "live"
   if (app?.hasPreview) return "preview"
   return "new"

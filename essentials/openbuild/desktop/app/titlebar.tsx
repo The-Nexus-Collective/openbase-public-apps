@@ -1,6 +1,8 @@
-import { createEffect, createMemo, onCleanup, Show } from "solid-js"
+import { createEffect, createMemo, createResource, createSignal, For, onCleanup, Show } from "solid-js"
 import { makeEventListener } from "@solid-primitives/event-listener"
 import { Button } from "@opencode/ui/button"
+import { useDialog } from "@opencode/ui/context/dialog"
+import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
 import { Tooltip } from "@opencode/ui/tooltip"
 import { usePlatform } from "@/runtime/platform/platform"
 import { useSettingsCommand } from "@/settings/command"
@@ -8,7 +10,7 @@ import { createNavigationSwitch } from "@/shell/tabs/navigation-switch"
 import { useTabs } from "@/shell/tabs/tabs"
 import { createRouteTabSync } from "@/shell/titlebar/route-sync"
 import { readSessionTabsRemovedDetail, SESSION_TABS_REMOVED_EVENT } from "@/shell/titlebar/session-events"
-import { useOpenBuild } from "./context"
+import { useOpenBuild, type OpenBuild } from "./context"
 import { appStatus, StatusBadge } from "./look"
 import { PANEL_WIDTH, RAIL_WIDTH } from "./sidebar"
 import { t } from "./text"
@@ -17,13 +19,14 @@ const HEIGHT = 40
 const WINDOWS_CONTROLS = 138
 
 /**
- * OpenBuild's titlebar: the window's drag area with the app being built and where it is previewed and published.
- * It keeps the tab state in step with the route, as OpenCode's titlebar does.
+ * OpenBuild's titlebar: the window's drag area with the app or website being built
+ * and where it is previewed, published or made live.
  */
 export function OpenBuildTitlebar() {
   const platform = usePlatform()
   const build = useOpenBuild()
   const tabs = useTabs()
+  const dialog = useDialog()
   const route = createRouteTabSync()
   createNavigationSwitch(route.currentTab)
   useSettingsCommand()
@@ -63,7 +66,7 @@ export function OpenBuildTitlebar() {
           {(current) => (
             <>
               <span class="truncate text-[13px] font-medium text-v2-text-text-base">{current().name}</span>
-              <StatusBadge status={appStatus(current().app)} />
+              <StatusBadge status={appStatus(current().app ?? current().site)} />
             </>
           )}
         </Show>
@@ -82,6 +85,158 @@ export function OpenBuildTitlebar() {
           </Tooltip>
         )}
       </Show>
+      <Show when={entry()?.site && build}>
+        {(siteBuild) => {
+          const site = () => entry()!.site!
+          return (
+            <>
+              <Tooltip value={t("site.openWebsite.title")} placement="bottom">
+                <Button
+                  size="small"
+                  variant="ghost"
+                  icon="square-arrow-top-right"
+                  onClick={() => void siteBuild().manage(site().slug, site().managePath)}
+                >
+                  {t("site.openWebsite")}
+                </Button>
+              </Tooltip>
+              <Tooltip value={t("site.goLive.title")} placement="bottom">
+                <Button
+                  size="small"
+                  variant="neutral"
+                  onClick={() =>
+                    dialog.show(() => (
+                      <GoLiveDialog
+                        build={siteBuild()}
+                        slug={site().slug}
+                        name={site().name}
+                        onClose={() => dialog.close()}
+                      />
+                    ))
+                  }
+                >
+                  {t("site.goLive")}
+                </Button>
+              </Tooltip>
+            </>
+          )
+        }}
+      </Show>
     </header>
+  )
+}
+
+function checklistLabel(item: string): string {
+  if (item === "readyBuild") return t("site.checklist.readyBuild")
+  if (item === "previewShared") return t("site.checklist.previewShared")
+  if (item === "ownDomain") return t("site.checklist.ownDomain")
+  if (item === "legalPages") return t("site.checklist.legalPages")
+  if (item === "appContracts") return t("site.checklist.appContracts")
+  return item
+}
+
+function GoLiveDialog(props: { build: OpenBuild; slug: string; name: string; onClose: () => void }) {
+  const [busy, setBusy] = createSignal(false)
+  const [legal, setLegal] = createSignal(false)
+  const [contracts, setContracts] = createSignal(false)
+  const [doneUrl, setDoneUrl] = createSignal<string | null>(null)
+  const [withoutDomain, setWithoutDomain] = createSignal(false)
+  const [detail] = createResource(
+    () => props.slug,
+    (slug) => props.build.siteDetail(slug),
+  )
+
+  const confirm = async () => {
+    setBusy(true)
+    try {
+      const result = await props.build.goLive(props.slug, {
+        legalPagesConfirmed: legal(),
+        appContractsConfirmed: contracts(),
+      })
+      if (!result) return
+      setDoneUrl(result.liveUrl)
+      setWithoutDomain(result.withoutOwnDomain)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Dialog size="normal" fit>
+      <DialogHeader>
+        <DialogTitleGroup
+          title={doneUrl() !== null ? t("site.goLive.done", { name: props.name }) : t("site.goLive.ask", { name: props.name })}
+        />
+      </DialogHeader>
+      <DialogBody>
+        <Show
+          when={doneUrl() !== null}
+          fallback={
+            <div class="flex flex-col gap-3 text-[13px] leading-[1.5] text-v2-text-text-base">
+              <p>{t("site.goLive.hint")}</p>
+              <Show when={detail()?.checklist}>
+                {(list) => (
+                  <ul class="flex flex-col gap-1.5">
+                    <For each={list()}>
+                      {(row) => (
+                        <li class="flex items-start gap-2">
+                          <span classList={{ "text-v2-state-fg-success": row.done, "text-v2-text-text-faint": !row.done }}>
+                            {row.done ? "✓" : "·"}
+                          </span>
+                          <span>{checklistLabel(row.item)}</span>
+                        </li>
+                      )}
+                    </For>
+                  </ul>
+                )}
+              </Show>
+              <label class="flex items-start gap-2">
+                <input type="checkbox" class="mt-1" checked={legal()} onChange={(e) => setLegal(e.currentTarget.checked)} />
+                <span>{t("site.goLive.confirmLegal")}</span>
+              </label>
+              <label class="flex items-start gap-2">
+                <input type="checkbox" class="mt-1" checked={contracts()} onChange={(e) => setContracts(e.currentTarget.checked)} />
+                <span>{t("site.goLive.confirmContracts")}</span>
+              </label>
+            </div>
+          }
+        >
+          <div class="flex flex-col gap-2 text-[13px] leading-[1.5] text-v2-text-text-base">
+            <Show when={doneUrl()}>{(url) => <p class="break-all">{url()}</p>}</Show>
+            <Show when={withoutDomain()}>
+              <p class="text-v2-text-text-muted">{t("site.goLive.withoutDomain")}</p>
+            </Show>
+          </div>
+        </Show>
+      </DialogBody>
+      <DialogFooter>
+        <Show
+          when={doneUrl() !== null}
+          fallback={
+            <>
+              <Button variant="ghost" disabled={busy()} onClick={props.onClose}>
+                {t("site.goLive.cancel")}
+              </Button>
+              <Button variant="primary" disabled={busy() || detail.loading} onClick={() => void confirm()}>
+                {t("site.goLive.confirm")}
+              </Button>
+            </>
+          }
+        >
+          <Button variant="ghost" onClick={props.onClose}>
+            {t("site.goLive.close")}
+          </Button>
+          <Button
+            variant="neutral"
+            onClick={() => {
+              props.onClose()
+              void props.build.manage(props.slug, detail()?.managePath)
+            }}
+          >
+            {t("site.openWebsite")}
+          </Button>
+        </Show>
+      </DialogFooter>
+    </Dialog>
   )
 }

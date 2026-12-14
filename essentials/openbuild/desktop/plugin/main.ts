@@ -4,7 +4,7 @@ import { createInterface } from "node:readline"
 import { Option, Schema } from "effect"
 import { powerSaveBlocker } from "electron"
 import type { Plugin } from "@opencode/plugin/gui/main"
-import { AppListing, BridgePerson, BridgeWorkspace, Directory, OpenBase, Removal, type BridgeState } from "./contract"
+import { AppListing, BridgePerson, BridgeWorkspace, Directory, GoLiveResult, OpenBase, Removal, SiteDetail, type BridgeState } from "./contract"
 
 const StateLine = Schema.Struct({
   type: Schema.Literal("state"),
@@ -28,7 +28,15 @@ const Line = Schema.fromJsonString(Schema.Union([StateLine, ReplyLine]))
 type Command =
   | { readonly op: "signIn" | "addWorkspace" | "signOut" }
   | { readonly op: "start" | "stop" | "newApp" | "openFolder" | "apps"; readonly tenant: string }
-  | { readonly op: "openApp" | "manage"; readonly tenant: string; readonly slug: string }
+  | { readonly op: "openApp" | "siteDetail"; readonly tenant: string; readonly slug: string }
+  | { readonly op: "manage"; readonly tenant: string; readonly slug: string; readonly path?: string }
+  | {
+      readonly op: "goLive"
+      readonly tenant: string
+      readonly slug: string
+      readonly legalPagesConfirmed?: boolean
+      readonly appContractsConfirmed?: boolean
+    }
   | { readonly op: "reveal"; readonly tenant: string; readonly directory: string }
   | { readonly op: "remove"; readonly tenant: string; readonly directory?: string; readonly slug?: string }
   | { readonly op: "icon"; readonly tenant: string; readonly sha: string }
@@ -72,7 +80,19 @@ const setup: Plugin.MainSetup = (ctx) => {
     openApp: (input) =>
       call({ op: "openApp", tenant: input.tenant, slug: input.slug }).then((value) => Schema.decodeUnknownSync(Directory)(value)),
     manage: (input) =>
-      call({ op: "manage", tenant: input.tenant, slug: input.slug }).then((value) => Schema.decodeUnknownSync(Schema.String)(value)),
+      call({ op: "manage", tenant: input.tenant, slug: input.slug, path: input.path }).then((value) =>
+        Schema.decodeUnknownSync(Schema.String)(value),
+      ),
+    siteDetail: (input) =>
+      call({ op: "siteDetail", tenant: input.tenant, slug: input.slug }).then((value) => Schema.decodeUnknownSync(SiteDetail)(value)),
+    goLive: (input) =>
+      call({
+        op: "goLive",
+        tenant: input.tenant,
+        slug: input.slug,
+        legalPagesConfirmed: input.legalPagesConfirmed,
+        appContractsConfirmed: input.appContractsConfirmed,
+      }).then((value) => Schema.decodeUnknownSync(GoLiveResult)(value)),
     reveal: (input) => call({ op: "reveal", tenant: input.tenant, directory: input.directory }).then(() => undefined),
     remove: (input) =>
       call({ op: "remove", tenant: input.tenant, directory: input.directory, slug: input.slug }).then((value) =>

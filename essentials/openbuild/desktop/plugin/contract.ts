@@ -61,6 +61,22 @@ export const BuildableApp = Schema.Struct({
 
 export type BuildableApp = typeof BuildableApp.Type
 
+/** A website from OpenWebsite the person may change (same API as apps, with its own go-live path). */
+export const BuildableSite = Schema.Struct({
+  slug: Schema.String,
+  siteId: Schema.String,
+  name: Schema.String,
+  canChange: Schema.Boolean,
+  published: Schema.Boolean,
+  hasPreview: Schema.Boolean,
+  previewUrl: Schema.NullOr(Schema.String),
+  liveUrl: Schema.NullOr(Schema.String),
+  managePath: Schema.String,
+  directory: Schema.optional(Schema.String),
+})
+
+export type BuildableSite = typeof BuildableSite.Type
+
 /** A new app's folder before its first message made the app. */
 export const DraftApp = Schema.Struct({ directory: Schema.String, name: Schema.String })
 
@@ -69,10 +85,34 @@ export type DraftApp = typeof DraftApp.Type
 export const AppListing = Schema.Struct({
   build: Schema.Struct({ canStart: Schema.Boolean, reason: Schema.NullOr(Schema.String) }),
   apps: Schema.Array(BuildableApp),
+  sites: Schema.Array(BuildableSite),
   drafts: Schema.Array(DraftApp),
 })
 
 export type AppListing = typeof AppListing.Type
+
+export const SiteDetail = Schema.Struct({
+  slug: Schema.String,
+  siteId: Schema.String,
+  name: Schema.String,
+  canChange: Schema.Boolean,
+  published: Schema.Boolean,
+  hasPreview: Schema.Boolean,
+  previewUrl: Schema.NullOr(Schema.String),
+  liveUrl: Schema.NullOr(Schema.String),
+  managePath: Schema.String,
+  checklist: Schema.Array(Schema.Struct({ item: Schema.String, done: Schema.Boolean })),
+})
+
+export type SiteDetail = typeof SiteDetail.Type
+
+export const GoLiveResult = Schema.Struct({
+  release: Schema.Struct({ id: Schema.String }),
+  liveUrl: Schema.NullOr(Schema.String),
+  withoutOwnDomain: Schema.Boolean,
+})
+
+export type GoLiveResult = typeof GoLiveResult.Type
 
 /** What a delete did: the app is gone, or it stayed and `reason` says why (`admin`, `retained`, `revision`, `retained,revision`, `blocked`). */
 export const Removal = Schema.Struct({
@@ -97,7 +137,25 @@ export const OpenBase = Ipc.define({
     apps: { input: Tenant, output: AppListing },
     openApp: { input: Schema.Struct({ tenant: Schema.NonEmptyString, slug: Schema.NonEmptyString }), output: Directory },
     icon: { input: Schema.Struct({ tenant: Schema.NonEmptyString, sha: Schema.String }), output: Schema.String },
-    manage: { input: Schema.Struct({ tenant: Schema.NonEmptyString, slug: Schema.NonEmptyString }), output: Schema.String },
+    manage: {
+      input: Schema.Struct({
+        tenant: Schema.NonEmptyString,
+        slug: Schema.NonEmptyString,
+        /** Opens this path on OpenBase.one instead of the app's build page (websites use OpenWebsite). */
+        path: Schema.optional(Schema.String),
+      }),
+      output: Schema.String,
+    },
+    siteDetail: { input: Schema.Struct({ tenant: Schema.NonEmptyString, slug: Schema.NonEmptyString }), output: SiteDetail },
+    goLive: {
+      input: Schema.Struct({
+        tenant: Schema.NonEmptyString,
+        slug: Schema.NonEmptyString,
+        legalPagesConfirmed: Schema.optional(Schema.Boolean),
+        appContractsConfirmed: Schema.optional(Schema.Boolean),
+      }),
+      output: GoLiveResult,
+    },
     reveal: { input: Schema.Struct({ tenant: Schema.NonEmptyString, directory: Schema.String }) },
     remove: {
       input: Schema.Struct({
