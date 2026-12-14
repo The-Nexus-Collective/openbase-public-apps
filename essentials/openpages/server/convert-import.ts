@@ -11,6 +11,7 @@ const SKIPPED = new Set(['script', 'style', 'head', 'noscript', 'template', 'ifr
 const LATIN1 = 'nbsp iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr deg plusmn sup2 sup3 acute micro para middot cedil sup1 ordm raquo frac14 frac12 frac34 iquest Agrave Aacute Acirc Atilde Auml Aring AElig Ccedil Egrave Eacute Ecirc Euml Igrave Iacute Icirc Iuml ETH Ntilde Ograve Oacute Ocirc Otilde Ouml times Oslash Ugrave Uacute Ucirc Uuml Yacute THORN szlig agrave aacute acirc atilde auml aring aelig ccedil egrave eacute ecirc euml igrave iacute icirc iuml eth ntilde ograve oacute ocirc otilde ouml divide oslash ugrave uacute ucirc uuml yacute thorn yuml'.split(' ')
 const NAMED: Record<string, string> = { ...Object.fromEntries(LATIN1.map((name, n) => [name, String.fromCharCode(160 + n)])), amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', ndash: '–', mdash: '—', hellip: '…', lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”', copy: '©', reg: '®', trade: '™', euro: '€', middot: '·', bull: '•' }
 const CELL_BREAK = '<br>'
+const IMAGE_END = /!\[[^\]]*\]\([^)\s]*\)\s*$/
 
 export const PAGE_FILE = /\.(md|txt|html?|docx|opml|epub)$/i
 export const TABLE_FILE = /\.(csv|tsv|xlsx|ods)$/i
@@ -40,6 +41,7 @@ export function attrOf(attrs: string, name: string): string | null {
 
 const safeHref = (href: string) => (/^(javascript|data|vbscript):/i.test(href.trim()) ? '' : href.trim().replace(/[()\s]/g, (c) => encodeURIComponent(c)))
 const cellText = (cell: string) => cell.replace(/\s+/g, ' ').trim().replace(/(?:\s*<br>)+$/, '').slice(0, CELL_CHARS)
+const indentOf = (lists: { ordered: boolean; n: number }[]) => lists.map((list) => ' '.repeat(list.ordered ? String(list.n).length + 2 : 2)).join('')
 const escapeCell = (text: string) => text.replace(/\|/g, '\\|').replace(/\n/g, ' ')
 
 export function htmlToMarkdown(html: string): { title: string | null; markdown: string } {
@@ -186,7 +188,7 @@ export function htmlToMarkdown(html: string): { title: string | null; markdown: 
       if (!close) {
         const list = lists.at(-1) ?? { ordered: false, n: 0 }
         list.n++
-        prefix = `${'  '.repeat(Math.max(0, lists.length - 1))}${list.ordered ? `${list.n}. ` : '- '}`
+        prefix = `${indentOf(lists.slice(0, -1))}${list.ordered ? `${list.n}. ` : '- '}`
       }
       continue
     }
@@ -247,10 +249,11 @@ export function htmlToMarkdown(html: string): { title: string | null; markdown: 
     }
     if (name === 'img') {
       const src = safeHref(attrOf(tag.attrs, 'src') ?? '')
-      if (src && !line.trim() && !prefix && cell === null && !quotes) {
+      const afterImage = IMAGE_END.test(line)
+      if (src && cell === null && !quotes && ((!line.trim() && !prefix) || afterImage)) {
+        if (afterImage) flush()
         apart()
-        const list = lists.at(-1)
-        if (list) prefix = `${'  '.repeat(lists.length - 1)}${' '.repeat(list.ordered ? String(list.n).length + 2 : 2)}`
+        if (lists.length) prefix = indentOf(lists)
       }
       if (src) write(`![${(attrOf(tag.attrs, 'alt') ?? '').replace(/[[\]]/g, '')}](${src})`)
       continue

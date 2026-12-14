@@ -211,4 +211,12 @@ describe('bringing in other formats', () => {
     expect(blocks.map((b) => b.type)).toEqual(['numberedListItem', 'numberedListItem', 'numberedListItem'])
     expect(blocks[1]!.children?.map((c) => c.type)).toEqual(['image'])
   })
+
+  it('nests a list under a numbered item at that item’s text, and puts pictures in a row each on its own line', () => {
+    const { markdown } = htmlToMarkdown('<ol><li><p>Open</p><ol><li><p>Search</p><ul><li><p>Tap</p><img alt="a" src="a.png"><img alt="b" src="b.png"></li></ul></li><li><p>Settings</p></li></ol></li><li><p>Done</p></li></ol>')
+    expect(markdown).toBe('1. Open\n   1. Search\n      - Tap\n\n        ![a](a.png)\n\n        ![b](b.png)\n   2. Settings\n2. Done')
+    type Tree = { type: string; children?: Tree[] }
+    const shape = (blocks: Tree[]): unknown[] => blocks.map((b) => (b.children?.length ? { [b.type]: shape(b.children) } : b.type))
+    expect(shape(fromMarkdown(markdown).blocks as Tree[])).toEqual([{ numberedListItem: [{ numberedListItem: [{ bulletListItem: ['image', 'image'] }] }, 'numberedListItem'] }, 'numberedListItem'])
+  })
 })
