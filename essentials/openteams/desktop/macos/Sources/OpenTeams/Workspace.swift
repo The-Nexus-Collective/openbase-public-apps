@@ -22,16 +22,12 @@ struct WorkspacePane: View {
                     case .activity: ActivityPane()
                     }
                 }
-            }
-            // An inset, not a row under the list: the list stays as tall as the window and
-            // scrolls above the hint and the account.
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                VStack(spacing: 0) {
-                    if model.notificationsBlocked && !model.notificationsHintClosed {
-                        NotificationsHint()
-                    }
-                    AccountButton()
+                // Rows under the list, not an inset over it: an inset has no backdrop of its own,
+                // so the list's rows showed through the hint and the account.
+                if model.notificationsBlocked && !model.notificationsHintClosed {
+                    NotificationsHint()
                 }
+                AccountButton()
             }
             .navigationSplitViewColumnWidth(min: 260, ideal: 300, max: 420)
         } detail: {
