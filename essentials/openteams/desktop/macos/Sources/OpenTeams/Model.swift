@@ -40,6 +40,8 @@ final class AppModel {
     var noticeSerial = 0
     /// The message whose text is being edited in place.
     var editing: String?
+    /// The image shown over the window, until closed.
+    var viewing: ImageViewing?
     var shortcuts = false
     /// Unsent text per conversation, so switching away keeps what the person had begun.
     @ObservationIgnored var drafts: [String: (text: String, mentions: [String: PersonView])] = [:]

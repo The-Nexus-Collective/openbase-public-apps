@@ -971,9 +971,15 @@ struct MessageRow: View, Equatable {
                 .controlSize(.small)
         }
         ForEach(message.files, id: \.id) { file in
-            Button { model.engine.openFile(id: file.id, name: file.name) } label: { FileCard(file: file) }
+            Button {
+                if file.image && file.preview != nil {
+                    model.viewing = ImageViewing(file: file.id, thread: thread)
+                } else {
+                    model.engine.openFile(id: file.id, name: file.name)
+                }
+            } label: { FileCard(file: file) }
                 .buttonStyle(.plain)
-                .help(L("Open"))
+                .help(file.image ? file.name : L("Open"))
         }
         ForEach(message.links, id: \.url) { link in LinkCard(link: link) }
         if !message.controls.isEmpty { SlackControls(message: message) }

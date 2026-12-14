@@ -78,6 +78,7 @@ internal sealed partial class MainWindow : Window
         BuildSignIn();
         root.Children.Add(shell);
         root.Children.Add(signIn);
+        root.Children.Add(new ImageViewer());
         root.Children.Add(notice);
         Content = root;
 
@@ -127,7 +128,11 @@ internal sealed partial class MainWindow : Window
         Accelerator(VirtualKey.Down, VirtualKeyModifiers.Menu, () => model.Move(1));
         Accelerator(VirtualKey.Up, VirtualKeyModifiers.Menu | VirtualKeyModifiers.Shift, () => model.Move(-1, true));
         Accelerator(VirtualKey.Down, VirtualKeyModifiers.Menu | VirtualKeyModifiers.Shift, () => model.Move(1, true));
-        Accelerator(VirtualKey.Escape, VirtualKeyModifiers.None, () => { if (model.Thread != null) model.Engine.CloseThread(); });
+        Accelerator(VirtualKey.Escape, VirtualKeyModifiers.None, () =>
+        {
+            if (model.Viewing != null) model.View(null);
+            else if (model.Thread != null) model.Engine.CloseThread();
+        });
         Accelerator(VirtualKey.J, VirtualKeyModifiers.Control, () => { if (model.Assistant.Available) model.Engine.ToggleAssistantBeside(); });
         Accelerator(VirtualKey.J, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, () => { if (model.Assistant.Available) model.Engine.NewAssistantChat(); });
         Accelerator((VirtualKey)191, VirtualKeyModifiers.Control, Shortcuts);
@@ -1259,6 +1264,14 @@ internal sealed partial class MainWindow
         model.Engine.Open("c-produkt");
         await Task.Delay(3000);
         await Tour.Shot(root, folder, "02-channel");
+        if (ViewerImage.Of(model.Conversation).LastOrDefault() is ViewerImage image)
+        {
+            model.View(new ImageViewing(image.File.Id, false));
+            await Task.Delay(1000);
+            await Tour.Shot(root, folder, "02e-image");
+            model.View(null);
+            await Task.Delay(500);
+        }
         Go(Place.Direct);
         await Task.Delay(1000);
         await Tour.Shot(root, folder, "02a-dms");

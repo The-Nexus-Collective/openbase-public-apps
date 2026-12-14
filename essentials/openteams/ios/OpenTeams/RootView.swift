@@ -50,6 +50,9 @@ struct RootView: View {
         .animation(.snappy(duration: 0.25), value: model.account.phase)
         .animation(.snappy(duration: 0.25), value: model.ring)
         .quickLookPreview($model.preview)
+        .fullScreenCover(isPresented: Binding(get: { model.viewing != nil }, set: { if !$0 { model.viewing = nil } })) {
+            ImageViewerScreen().environment(model).presentationBackground(.clear)
+        }
         .sheet(item: $model.profile) { ProfileSheet(profile: $0).environment(model) }
         .sheet(item: $model.reacted) { ReactedSheet(reacted: $0) }
         .sheet(isPresented: $model.editingStatus) { StatusSheet().environment(model) }

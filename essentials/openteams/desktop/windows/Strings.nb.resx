@@ -289,4 +289,10 @@
   <data name="Block" xml:space="preserve"><value>Blokker</value></data>
   <data name="Unblock" xml:space="preserve"><value>Opphev blokkering</value></data>
   <data name="Blocked: you don't see their messages and get no notifications from them." xml:space="preserve"><value>Blokkert: du ser ikke meldingene deres og får ingen varsler fra dem.</value></data>
+  <data name="Previous image" xml:space="preserve"><value>Forrige bilde</value></data>
+  <data name="Next image" xml:space="preserve"><value>Neste bilde</value></data>
+  <data name="Close image (Esc)" xml:space="preserve"><value>Lukk bildet (Esc)</value></data>
+  <data name="Fit to window" xml:space="preserve"><value>Tilpass vinduet</value></data>
+  <data name="Show at actual size" xml:space="preserve"><value>Vis i faktisk størrelse</value></data>
+  <data name="Could not save the file." xml:space="preserve"><value>Kunne ikke lagre filen.</value></data>
 </root>

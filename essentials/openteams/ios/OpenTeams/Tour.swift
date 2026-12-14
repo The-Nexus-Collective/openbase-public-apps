@@ -41,6 +41,13 @@ enum Tour {
             model.show(channel: "c-produkt")
             try? await Task.sleep(for: .seconds(2.5))
             shot("02-channel", folder)
+            if let file = ViewerImage.of(model.conversation).last {
+                model.viewing = ImageViewing(file: file.id, thread: false)
+                try? await Task.sleep(for: .seconds(1.5))
+                shot("02e-image", folder)
+                model.viewing = nil
+                try? await Task.sleep(for: .seconds(1))
+            }
 
             let measured: String = await withCheckedContinuation { cont in
                 var resumed = false

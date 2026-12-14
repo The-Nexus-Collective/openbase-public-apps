@@ -23,6 +23,8 @@ internal sealed class Model
     public AssistantView Assistant { get; private set; }
     /// The person's notifications in the workspace in front: Slack's Activity.
     public ActivityView Activity { get; private set; }
+    /// The image shown over the window, if any.
+    public ImageViewing? Viewing { get; private set; }
 
     public event Action? AccountChanged;
     public event Action? SidebarChanged;
@@ -34,6 +36,7 @@ internal sealed class Model
     public event Action? AssistantChanged;
     public event Action? MeetingChanged;
     public event Action? ActivityChanged;
+    public event Action? ViewingChanged;
     /// A draft the assistant wrote, for the composer of the conversation or thread.
     public event Action<AssistantDraft>? DraftReady;
     public event Action<string>? Notice;
@@ -121,6 +124,13 @@ internal sealed class Model
     }
 
     public void Edit(string message) => EditRequested?.Invoke(message);
+
+    public void View(ImageViewing? viewing)
+    {
+        if (Viewing == viewing) return;
+        Viewing = viewing;
+        ViewingChanged?.Invoke();
+    }
 
     /// The conversations of the sidebar in its order.
     public List<RowView> Rows => Sidebar.Sections.SelectMany(s => s.Rows).DistinctBy(r => r.Id).ToList();

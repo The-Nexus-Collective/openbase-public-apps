@@ -75,6 +75,7 @@ fun Root(model: AppModel) {
                 val catchingUp = model.catchingUp && model.account.phase == Phase.READY
                 if (catchingUp) CatchUpScreen(model)
                 if (model.call.open && model.account.phase == Phase.READY) CallScreen(model)
+                model.viewing?.let { if (model.account.phase == Phase.READY) ImageViewer(model, it) }
                 Column(Modifier.statusBarsPadding().padding(horizontal = 12.dp).align(Alignment.TopCenter)) {
                     val ring = model.ring
                     AnimatedVisibility(ring != null && model.account.phase == Phase.READY, enter = slideInVertically() + fadeIn(), exit = slideOutVertically() + fadeOut()) {

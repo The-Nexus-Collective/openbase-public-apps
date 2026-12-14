@@ -91,6 +91,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import one.openbase.openteams.AppModel
+import one.openbase.openteams.ImageViewing
 import one.openbase.openteams.R
 import uniffi.openteams_engine.Delivery
 import uniffi.openteams_engine.FileView
@@ -196,7 +197,12 @@ private fun Content(model: AppModel, message: MessageView, thread: Boolean, alph
             Text(stringResource(R.string.join))
         }
     }
-    for (file in message.files) FileCard(file) { model.engine.openFile(file.id, file.name) }
+    for (file in message.files) {
+        FileCard(file) {
+            if (file.image && file.preview != null) model.viewing = ImageViewing(file.id, thread)
+            else model.engine.openFile(file.id, file.name)
+        }
+    }
     for (l in message.links) LinkCard(l)
     if (message.controls.isNotEmpty()) SlackControls(model, message)
     if (message.onlyMe) OnlyYou(model, message)

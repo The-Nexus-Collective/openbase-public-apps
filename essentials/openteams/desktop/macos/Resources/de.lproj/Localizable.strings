@@ -328,3 +328,9 @@
 "Block" = "Blockieren";
 "Unblock" = "Nicht mehr blockieren";
 "Blocked: you don't see their messages and get no notifications from them." = "Blockiert: Du siehst ihre Nachrichten nicht und wirst nicht benachrichtigt.";
+"Previous image" = "Vorheriges Bild";
+"Next image" = "Nächstes Bild";
+"Close image (Esc)" = "Bild schließen (Esc)";
+"Fit to window" = "An Fenster anpassen";
+"Show at actual size" = "In Originalgröße zeigen";
+"Could not save the file." = "Die Datei konnte nicht gesichert werden.";

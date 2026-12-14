@@ -63,6 +63,8 @@ final class AppModel {
 
     /// A file of a message, opened in the system's preview.
     var preview: URL?
+    /// The image shown over the screen, until closed.
+    var viewing: ImageViewing?
     var active = true
     /// Unsent text per conversation, so leaving a conversation keeps what the person had begun.
     @ObservationIgnored var drafts: [String: Draft] = [:]

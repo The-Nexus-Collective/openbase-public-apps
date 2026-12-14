@@ -103,6 +103,12 @@ struct WorkspacePane: View {
                 }
             }
         }
+        .overlay {
+            if let viewing = model.viewing {
+                ImageViewer(viewing: viewing).transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.15), value: model.viewing == nil)
         .animation(.snappy, value: model.account.online)
     }
 }

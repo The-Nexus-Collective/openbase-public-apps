@@ -289,4 +289,10 @@
   <data name="Block" xml:space="preserve"><value>Zablokuj</value></data>
   <data name="Unblock" xml:space="preserve"><value>Odblokuj</value></data>
   <data name="Blocked: you don't see their messages and get no notifications from them." xml:space="preserve"><value>Zablokowano: nie widzisz wiadomości tej osoby i nie dostajesz od niej powiadomień.</value></data>
+  <data name="Previous image" xml:space="preserve"><value>Poprzedni obraz</value></data>
+  <data name="Next image" xml:space="preserve"><value>Następny obraz</value></data>
+  <data name="Close image (Esc)" xml:space="preserve"><value>Zamknij obraz (Esc)</value></data>
+  <data name="Fit to window" xml:space="preserve"><value>Dopasuj do okna</value></data>
+  <data name="Show at actual size" xml:space="preserve"><value>Pokaż w rzeczywistym rozmiarze</value></data>
+  <data name="Could not save the file." xml:space="preserve"><value>Nie udało się zapisać pliku.</value></data>
 </root>

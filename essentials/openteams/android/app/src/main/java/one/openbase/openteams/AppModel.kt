@@ -51,6 +51,9 @@ enum class Appearance { SYSTEM, LIGHT, DARK }
 /** What the composer of a conversation held when the person left it. */
 data class Draft(val text: String, val mentions: Map<String, PersonView>)
 
+/** The image shown over the screen, and whether it is one of the open thread's. */
+data class ImageViewing(val file: String, val thread: Boolean)
+
 /**
  * The engine's views on the main thread. The engine says which views changed; only those are
  * read again, and Compose redraws only what differs (the views are data classes). The engine
@@ -86,6 +89,8 @@ class AppModel(context: Context, val demo: Boolean) {
     var banner by mutableStateOf<AlertView?>(null); private set
     /** The message being edited, in the thread's composer or the conversation's. */
     var editing by mutableStateOf<Pair<Boolean, MessageView>?>(null)
+    /** The image shown over the screen, until closed. */
+    var viewing by mutableStateOf<ImageViewing?>(null)
     /** A draft the assistant wrote, for the composer it is for; taken by that composer. */
     var assistantDraft by mutableStateOf<Pair<Boolean, String>?>(null)
 
@@ -422,6 +427,20 @@ class AppModel(context: Context, val demo: Boolean) {
             else app.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (_: ActivityNotFoundException) {
             say(app.getString(R.string.no_browser))
+        }
+    }
+
+    /** An image of a message, sent on with another app. */
+    fun share(path: String) {
+        val file = File(path)
+        val uri = FileProvider.getUriForFile(app, "${app.packageName}.files", file)
+        val type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase()) ?: "image/*"
+        val intent = Intent(Intent.ACTION_SEND).setType(type).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val chooser = Intent.createChooser(intent, file.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            (host?.get() ?: app).startActivity(chooser)
+        } catch (_: ActivityNotFoundException) {
+            say(app.getString(R.string.no_app_for_file))
         }
     }
 

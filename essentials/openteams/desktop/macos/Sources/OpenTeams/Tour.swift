@@ -23,6 +23,13 @@ enum Tour {
             model.engine.open(channel: "c-produkt")
             try? await Task.sleep(for: .seconds(3))
             shot("02-channel", folder)
+            if let file = ViewerImage.of(model.conversation).last {
+                model.viewing = ImageViewing(file: file.id, thread: false)
+                try? await Task.sleep(for: .seconds(1))
+                shot("02e-image", folder)
+                model.viewing = nil
+                try? await Task.sleep(for: .seconds(0.5))
+            }
             // Who gave a reaction, on the newest message, which is in view: the tour's own 👍 next to
             // the others', taken back afterwards.
             if let m = model.conversation?.messages.last {

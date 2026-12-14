@@ -328,3 +328,9 @@
 "Block" = "Block";
 "Unblock" = "Unblock";
 "Blocked: you don't see their messages and get no notifications from them." = "Blocked: you don't see their messages and get no notifications from them.";
+"Previous image" = "Previous image";
+"Next image" = "Next image";
+"Close image (Esc)" = "Close image (Esc)";
+"Fit to window" = "Fit to window";
+"Show at actual size" = "Show at actual size";
+"Could not save the file." = "Could not save the file.";

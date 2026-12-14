@@ -115,7 +115,7 @@ internal sealed class MessageRow : UserControl
             b.Click += (_, _) => _ = Windows.System.Launcher.LaunchUriAsync(join);
             body.Children.Add(b);
         }
-        foreach (var f in m.Files) body.Children.Add(FileCard(f));
+        foreach (var f in m.Files) body.Children.Add(FileCard(f, thread));
         foreach (var l in m.Links) body.Children.Add(LinkCard(l));
         if (m.Controls.Length > 0 && !m.Deleted) body.Children.Add(Slack.Controls(m));
         if (m.OnlyMe) body.Children.Add(Slack.OnlyYou(m));
@@ -376,11 +376,16 @@ internal sealed class MessageRow : UserControl
         return b;
     }
 
-    private static UIElement FileCard(FileView f)
+    private static UIElement FileCard(FileView f, bool inThread)
     {
         var open = new Button { Content = FileBody(f), Padding = new Thickness(0), Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Left };
-        ToolTipService.SetToolTip(open, L("Open"));
-        open.Click += (_, _) => Model.Current.Engine.OpenFile(f.Id, f.Name);
+        var viewable = f.Image && f.Preview != null;
+        if (!f.Image) ToolTipService.SetToolTip(open, L("Open"));
+        open.Click += (_, _) =>
+        {
+            if (viewable) Model.Current.View(new ImageViewing(f.Id, inThread));
+            else Model.Current.Engine.OpenFile(f.Id, f.Name);
+        };
         return open;
     }
 
