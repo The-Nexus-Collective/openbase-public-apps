@@ -30,6 +30,7 @@ export default {
   "apps.status.new": "Neu",
   "build.off": "Bauen ist in diesem Workspace ausgeschaltet. Admins schalten es in OpenBase.one ein.",
   "build.trial": "Bauen ist nicht verfügbar, solange der Workspace in der Testphase ist.",
+  "build.plan": "Eigene Apps gibt es mit einem bezahlten Tarif. Der Free-Plan enthält eine App aus dem App Store. Ein Admin bucht einen Tarif in OpenBase.one unter Tarif & Abrechnung.",
   "build.members": "Wer bauen darf, legen die Admins dieses Workspaces fest. Bitte einen, es dir zu erlauben.",
   "chats.title": "Chats",
   "chats.new": "Neuer Chat",

@@ -8,6 +8,7 @@ export function t(key: OpenBuildTextKey, params?: Record<string, string | number
 /** Why the person may not build here, from the platform's reason. */
 export function buildRefusal(reason: string | null): string {
   if (reason === "trial") return t("build.trial")
+  if (reason === "plan") return t("build.plan")
   if (reason === "members_off") return t("build.members")
   return t("build.off")
 }

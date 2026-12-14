@@ -30,6 +30,7 @@ export default {
   "apps.status.new": "Nowa",
   "build.off": "Budowanie jest wyłączone w tej przestrzeni roboczej. Administratorzy włączają je w OpenBase.one.",
   "build.trial": "Budowanie nie jest dostępne w okresie próbnym przestrzeni roboczej.",
+  "build.plan": "Własne aplikacje są dostępne w płatnym planie. Plan darmowy obejmuje jedną aplikację z App Store. Administrator wykupi plan w OpenBase.one w sekcji Plan i rozliczenia.",
   "build.members": "O tym, kto buduje, decydują administratorzy tej przestrzeni roboczej. Poproś jednego z nich o zgodę.",
   "chats.title": "Czaty",
   "chats.new": "Nowy czat",

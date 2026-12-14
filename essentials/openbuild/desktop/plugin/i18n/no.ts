@@ -30,6 +30,7 @@ export default {
   "apps.status.new": "Ny",
   "build.off": "Bygging er slått av i dette arbeidsområdet. Administratorer slår det på i OpenBase.one.",
   "build.trial": "Bygging er ikke tilgjengelig mens arbeidsområdet er i prøveperioden.",
+  "build.plan": "Egne apper følger med en betalt plan. Gratisplanen har én app fra App Store. En administrator bestiller en plan i OpenBase.one under Abonnement og fakturering.",
   "build.members": "Administratorene i dette arbeidsområdet bestemmer hvem som bygger. Be en av dem om tillatelse.",
   "chats.title": "Chatter",
   "chats.new": "Ny chat",

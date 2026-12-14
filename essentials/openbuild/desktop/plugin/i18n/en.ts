@@ -30,6 +30,7 @@ export default {
   "apps.status.new": "New",
   "build.off": "Building is switched off in this workspace. Admins switch it on in OpenBase.one.",
   "build.trial": "Building is not available while the workspace is on trial.",
+  "build.plan": "Your own apps come with a paid plan. The free plan runs one app from the App Store. An admin books a plan in OpenBase.one under Plan & billing.",
   "build.members": "Admins of this workspace decide who builds. Ask one to allow you.",
   "chats.title": "Chats",
   "chats.new": "New chat",
