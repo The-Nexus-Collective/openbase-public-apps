@@ -30,7 +30,7 @@ import { countryRules } from './rules'
 import { onEmployeeErased, onEmployeeReduced } from './forget'
 import { listHrScopes, saveHrScope } from './scopes'
 import { absentDays, absentOn, account, dayZones, getAbsence, holidays, listAbsences, teams } from './reads'
-import { daily } from './schedule'
+import { daily, nightStep } from './schedule'
 import { finishSetup } from './setup'
 
 export default createWorker(app, {
@@ -92,5 +92,5 @@ export default createWorker(app, {
     ezlaApply,
     ...leaveImport.actions,
   },
-  triggers: { onAbsenceCreated, onAbsenceMoved, onApproved, onRejected, onApprovalWithdrawn, syncTimer, onEmploymentChanged, onEmploymentStarted, daily, onEmployeeReduced, onEmployeeErased, ...leaveImport.triggers },
+  triggers: { onAbsenceCreated, onAbsenceMoved, onApproved, onRejected, onApprovalWithdrawn, syncTimer, onEmploymentChanged, onEmploymentStarted, daily, nightStep, onEmployeeReduced, onEmployeeErased, ...leaveImport.triggers },
 })

@@ -218,9 +218,11 @@ what the thing is, when one needs it and that one can do without it.
   return. The day after an unbroken stretch of such approved leave counts
   (leave following on the next day joins it), once the day has come and not at
   or after the employment's end. Leave keeps the records every night with the
-  other duties (`server/returns.ts`); people with "HR (leave)" read them, an app
-  only in such a person's call, and they go with the employment's other leave
-  records.
+  other duties (`server/returns.ts`); people with "HR (leave)" and Leave itself
+  read them, another app only in such a person's call, and they go with the
+  employment's other leave records. A return is written once: a second one for
+  the same employment and day is refused by the unique key and left as it is
+  (OPEN-305).
 
 Built-in types every country has: vacation, sick, unpaid, special,
 business trip, training, the home-office day (off until HR switches it
@@ -286,6 +288,12 @@ earlier sick period (`followsIllness`), and starts again after six months free
 of it or twelve months from the first. HR's desk (`/hr`) shows what
 to look at, the sick notes to mark, the reductions to decide and the month's
 export for payroll.
+
+The night run (`daily`) reads HR Core's employments a page at a time
+(`nightStep`, each page queuing the next first) and brings each account in line
+in a run of its own (`syncTimer`, the same run as HR's recalculation). An
+account that fails shows as a failed run and stops none of the others
+(OPEN-305).
 
 ## Tests
 

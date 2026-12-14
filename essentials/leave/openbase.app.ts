@@ -463,14 +463,15 @@ const payrollReaders = defineCollection({
 /**
  * The days people came back from maternity, paternity, parental or carers' leave (leave-return@1, CE27): only the
  * day, never which leave; kept by Leave from the approved absences every night. For the share of women and men with
- * a pay rise after such a return (Art. 10(2)(e) Directive 2023/970), so HR for leave reads it, and an app only in an
- * action such a person runs.
+ * a pay rise after such a return (Art. 10(2)(e) Directive 2023/970), so HR for leave reads it, and another app only
+ * in an action such a person runs. Leave itself reads it to keep it (OPEN-305): `'app'` is Leave alone, as
+ * `leave-return@1` names no callers.
  */
 const leaveReturns = defineCollection({
   label: 'Returns from leave', titles: strings.byLanguage('collection_leaveReturns'),
   classification: 'personal',
   writes: 'actions',
-  access: { read: [...HR], write: ['app'] },
+  access: { read: [...HR, 'app'], write: ['app'] },
   unique: [['employment', 'returnedOn']],
   fields: {
     employment: f.string({ required: true, maxLength: 300, label: 'Employment', description: 'The employment@1 ref of HR Core.' }),

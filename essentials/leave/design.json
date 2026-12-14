@@ -2814,7 +2814,7 @@
     },
     {
       "id": "R56",
-      "text": "Every night Leave keeps the days people came back from maternity, paternity, parental or carers' leave (the categories maternity, parental and care): the day after each unbroken stretch of such approved leave, leave following on the next day joining it, once the day has come and not at or after the employment's end. It keeps only the employment, its legal entity and the day, never which leave, and shares them as leave-return@1 for Art. 10(2)(e) of Directive 2023/970. Only HR for leave reads them, an app only in such a person's call; they go with the employment's other leave records.",
+      "text": "Every night Leave keeps the days people came back from maternity, paternity, parental or carers' leave (the categories maternity, parental and care): the day after each unbroken stretch of such approved leave, leave following on the next day joining it, once the day has come and not at or after the employment's end. It keeps only the employment, its legal entity and the day, never which leave, and shares them as leave-return@1 for Art. 10(2)(e) of Directive 2023/970. Only HR for leave and Leave itself read them, another app only in such a person's call; they go with the employment's other leave records.",
       "enforcedBy": [
         "leaveReturns.access",
         "leaveReturns.returnedOn"
@@ -4293,6 +4293,24 @@
       "given": "the returns of Erik and Carla kept",
       "when": "Erik reads the returns",
       "then": "he gets none"
+    },
+    {
+      "id": "S127",
+      "rule": "R56",
+      "covers": [],
+      "expect": "allowed",
+      "given": "Carla came back from parental leave on 29 August 2026 and her return is kept",
+      "when": "the night run passes again",
+      "then": "Carla still has one return, on 29 August, every account is brought in line and no run fails"
+    },
+    {
+      "id": "S128",
+      "rule": "R56",
+      "covers": [],
+      "expect": "allowed",
+      "given": "the returns of Erik and Carla kept",
+      "when": "HR Core erases Carla",
+      "then": "Carla's return is gone, Erik's stays"
     }
   ],
   "confirmed": true
