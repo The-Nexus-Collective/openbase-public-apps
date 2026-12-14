@@ -201,40 +201,41 @@ Not localized; Apple reads English.
 
 ```
 1. SCREEN RECORDING
-Attached to our reply in App Store Connect: recorded on an iPhone with the latest iOS, starting at launch: sign-in with the demo account, the channels, reading and writing in a channel, a thread, a reaction, sending a photo, a direct message, reporting a message, blocking a person, the question before the assistant receives anything, a huddle and sign-out.
-- Account registration and deletion: the app has no registration. Accounts belong to a company's OpenBase.one workspace; the company creates it on openbase.one and its admin invites people. The sign-in sheet in the app offers sign-in only; an address without a workspace gets "You are not in a workspace yet", so no account can be created from the app. Admins invite and remove people in the workspace's Admin > Team.
-- User content: people of one company write to each other in channels and direct messages. Every message of someone else has "Report" in its long-press menu: the workspace's admins are notified with the message, who wrote it, who reported it and the reason; the author is not told. Every profile (tap a name or picture) has "Block": the blocked person's messages are hidden and no longer notify or count as unread. Authors and channel admins delete messages; workspace admins remove people from the workspace.
+Attached to our reply, recorded on an iPhone.
+- Registration and account deletion: none in the app. A company's admin adds and removes people in its OpenBase.one workspace (Admin > Team). Signing in with an address that has no workspace shows "You are not in a workspace yet".
+- User-generated content: colleagues of one company write in channels and direct messages. "Report" in a message's long-press menu notifies the workspace's admins. "Block" on a profile hides that person's messages. Authors and channel admins delete messages; admins remove people.
 - Paid content: none.
 
 2. PURPOSE AND AUDIENCE
-Teams is the chat app of OpenBase.one, a workspace platform any company can sign up for on openbase.one (mail, calendars, files, chat and other business apps). It is for the people who work in such a workspace: channels and direct messages with their colleagues, threads, reactions, mentions, files, and huddles (voice and video calls). Messages written offline are sent once the connection returns. The same conversations show on the web and in the Mac and Windows programs.
+A chat app for people who work in an OpenBase.one workspace, a business platform companies sign up for on openbase.one. Channels, direct messages, threads, files and huddles (voice and video calls) with their colleagues.
 
 3. SETUP
-Use the demo account in Sign-In Information. Launch the app, tap "Sign in with OpenBase.one"; the sign-in page opens in the system sheet. Tap "Continue with email", then "Sign in with a workspace password", and enter the demo email and password. The app opens on the channels of the demo workspace. Tap a channel to read and write; long-press a message to react, reply in a thread, pin, report it or ask the assistant about it. Tap a person's name or picture for their profile with Message, Huddle and Block. The headphones button in a conversation starts a huddle. The assistant is at the top of Direct messages. The workspace name at the top left opens status, workspaces and Sign out. No sample files are needed.
+Tap "Sign in with OpenBase.one", then "Continue with email", then "Sign in with a workspace password", and use the demo account from Sign-In Information. Google and Microsoft sign-in are for existing work accounts, so Sign in with Apple is not offered (guideline 4.8).
 
 4. EXTERNAL SERVICES
-- OpenBase.one, our own platform (hosted on DigitalOcean): accounts, sign-in, messages and files. It also fetches the title and picture of links in messages, so the phone does not.
-- LiveKit, on our own servers: audio and video of huddles.
-- Apple Push Notification service: notifications for messages and mentions; PushKit VoIP pushes ring incoming huddles through CallKit.
-- Sign-in page: email code or password, or Google or Microsoft sign-in where the company uses them; Cloudflare Turnstile protects the form against bots.
-- AI: nothing goes to an AI until the person agrees. The first time they write to the assistant, the app asks "Send to the AI?", names Anthropic's Claude and OpenRouter and what is sent, and offers "Turn on" and "Not now". Only after "Turn on" is what they write to the assistant, and when they ask about a conversation its newest messages, sent to Anthropic's Claude through OpenRouter. Nothing is used for advertising or tracking.
+- OpenBase.one, our platform on DigitalOcean: accounts, messages, files, link previews.
+- LiveKit, run by us: huddle audio and video.
+- Apple Push Notification service and PushKit: message notifications and ringing huddles through CallKit.
+- Cloudflare Turnstile: bot protection on the sign-in page.
+- AI, only after consent: the first message to the assistant asks "Send to the AI?". Only after "Turn on" is what the person writes to it, and the newest messages of a conversation they ask about, sent to Anthropic's Claude through OpenRouter.
+No ads, analytics or tracking.
 
 5. REGIONS
-The app works the same in all regions where it is offered (all but China), in English, German, Polish and Norwegian.
+The same in every region where it is offered (all but China mainland).
 
 6. REGULATED INDUSTRY
-Not applicable. The app shows no protected third-party material.
+Not applicable.
 
 7. IN-APP PURCHASE
-None. The app is free and offers nothing to buy. Companies pay for their workspace with OpenBase.one directly, outside the app.
+None. The app is free.
 ```
 
-The recording is made by hand on an iPhone with the TestFlight build and the demo account, in the order the notes list, starting with launching the app. Before submitting, check that the demo workspace has a second person who wrote messages (to report and block) and that the assistant is on.
+The recording is made by hand on an iPhone with the TestFlight build and the demo account, starting at launch. Before submitting, check that the demo workspace has a second person who wrote messages (to report and block) and that the assistant is on.
 
 ### Review risks
 
-- **Account deletion (guideline 5.1.1(v)).** Answered in the review notes: since #2016 a sign-in from the app only reaches workspaces that already exist; an address without one gets "You are not in a workspace yet" instead of a new workspace.
-- **Sign in with Apple (guideline 4.8).** The sign-in page offers Google and Microsoft, which sign in with an existing work account; Apple allows that for business apps without Sign in with Apple. If App Review asks, answer that way; if it insists, the app needs Sign in with Apple on the sign-in page.
+- **Account deletion (guideline 5.1.1(v)).** Answered in the review notes (point 1): since #2016 a sign-in from the app only reaches workspaces that already exist; an address without one gets "You are not in a workspace yet" instead of a new workspace.
+- **Sign in with Apple (guideline 4.8).** The sign-in page offers Google and Microsoft, which sign in with an existing work account; Apple allows that for business apps without Sign in with Apple. The review notes say so (point 3); if App Review insists, the app needs Sign in with Apple on the sign-in page.
 - **The name (guideline 5.2.1).** "Teams" is a Microsoft trademark; App Review may refuse a name that could be mistaken for Microsoft Teams. If it does, the name needs a decision.
 - **Reporting and blocking (guideline 1.2).** Answered in the review notes (point 1): "Report" on every message of someone else notifies the workspace admins, and "Block" on every profile hides that person's messages (rules R35 and R36 in `domain.md`).
 - **AI without consent (guideline 5.1.2(i)).** Mail was rejected for it. Teams asks "Send to the AI?" before the assistant sends anything (point 4 of the notes).
