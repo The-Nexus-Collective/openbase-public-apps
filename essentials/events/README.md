@@ -239,7 +239,7 @@ list shows who got no mail. Each state of a reservation (confirmed, waiting,
 moved up, cancelled, declined) is mailed once, keyed by status, code and the last
 request to send again. Reminders go out a day before the event. Confirmations
 include an `.ics` file. Only ticketed events include a code and QR image.
-Links point to the public address in the settings when it is https. At most 5 mails reach one address a day.
+Links point to the public address in the settings when it is https. At most 25 mails reach one external address a day (50 for an active workspace member).
 
 ## Pages for visitors
 

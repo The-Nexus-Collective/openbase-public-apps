@@ -254,7 +254,7 @@ const databaseWords: DatabaseWords = {
   formAnonymous: 'Anonyme svar',
   formAnonymousNote: 'Svaret ditt lagres uten navnet ditt.',
   formCopy: 'Send hver person en kopi av svarene sine',
-  formCopyHint: 'Kopien går til adressen i det første e-postspørsmålet, fra den delte postkassen en administrator la OpenPages til i. Én adresse får høyst 5 kopier om dagen; svar etter det lagres, uten kopi.',
+  formCopyHint: 'Kopien går til adressen i det første e-postspørsmålet, fra den delte postkassen en administrator la OpenPages til i. Én adresse får høyst 25 kopier om dagen; svar etter det lagres, uten kopi.',
   formCopyNeedsEmail: 'Still et e-postspørsmål for å sende kopier.',
   formCopyNoSender: 'Kopier er av: ingen delt postkasse kan sende for OpenPages. En administrator legger OpenPages til i en (Admin, E-post, Delte postkasser), slå deretter på kopier igjen.',
   formCopyMailOff: 'Kopier er av: e-post er slått av i dette arbeidsområdet.',

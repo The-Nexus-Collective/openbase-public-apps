@@ -254,7 +254,7 @@ const databaseWords: DatabaseWords = {
   formAnonymous: 'Anonimowe odpowiedzi',
   formAnonymousNote: 'Twoja odpowiedź jest zapisywana bez Twojego imienia.',
   formCopy: 'Wysyłaj każdej osobie kopię jej odpowiedzi',
-  formCopyHint: 'Kopia trafia na adres podany w pierwszym pytaniu o e-mail, ze wspólnej skrzynki, do której administrator dodał OpenPages. Jeden adres dostaje najwyżej 5 kopii dziennie; kolejne odpowiedzi są zapisywane, bez kopii.',
+  formCopyHint: 'Kopia trafia na adres podany w pierwszym pytaniu o e-mail, ze wspólnej skrzynki, do której administrator dodał OpenPages. Jeden adres dostaje najwyżej 25 kopii dziennie; kolejne odpowiedzi są zapisywane, bez kopii.',
   formCopyNeedsEmail: 'Dodaj pytanie o e-mail, aby wysyłać kopie.',
   formCopyNoSender: 'Kopie są wyłączone: żadna wspólna skrzynka nie może wysyłać dla OpenPages. Administrator dodaje OpenPages do jednej (Administracja, Poczta, Wspólne skrzynki), potem włącz kopie ponownie.',
   formCopyMailOff: 'Kopie są wyłączone: poczta jest wyłączona w tym obszarze roboczym.',

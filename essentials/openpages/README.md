@@ -737,7 +737,7 @@ design is [ADR 0003](../../docs/adr/0003-openpages-databases.md).
   as the app, so always from the shared mailbox an admin added OpenPages
   to, to the address of the first email question, in the language of the
   person answering (theirs as a member, the browser's as a visitor).
-  The mail service lets one address get 5 copies a day; later answers are
+  The mail service lets one address get 25 copies a day; later answers are
   kept without one. Turning copies on sets a timer that checks a shared
   mailbox may send; with mail off or none, the app turns copies off and
   keeps why in `look.copyIssue`, which the form editor shows.

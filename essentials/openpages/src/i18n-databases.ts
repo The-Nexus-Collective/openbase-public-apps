@@ -244,7 +244,7 @@ const en = {
   formAnonymous: 'Anonymous answers',
   formAnonymousNote: 'Your answer is kept without your name.',
   formCopy: 'Send each person a copy of their answers',
-  formCopyHint: 'The copy goes to the address answered in the first email question, from the shared mailbox an admin added OpenPages to. One address gets at most 5 copies a day; answers after that are kept, without a copy.',
+  formCopyHint: 'The copy goes to the address answered in the first email question, from the shared mailbox an admin added OpenPages to. One address gets at most 25 copies a day; answers after that are kept, without a copy.',
   formCopyNeedsEmail: 'Ask an email question to send copies.',
   formCopyNoSender: 'Copies are off: no shared mailbox may send for OpenPages. An admin adds OpenPages to one (Admin, Mail, Shared mailboxes), then turn copies on again.',
   formCopyMailOff: 'Copies are off: mail is switched off in this workspace.',

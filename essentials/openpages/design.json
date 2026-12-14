@@ -3236,7 +3236,7 @@
     },
     {
       "id": "R850",
-      "text": "A form sends each answer a copy of its answers by mail only when it asks an email question and the person who designs it turned copies on: to the address answered in the first email question, in the language of the person answering, always from the shared mailbox an admin added OpenPages to, never from the person's own. One address gets at most 5 copies a day; later answers are kept without a copy. When mail is off or no shared mailbox may send, the app turns copies off and the form editor says why.",
+      "text": "A form sends each answer a copy of its answers by mail only when it asks an email question and the person who designs it turned copies on: to the address answered in the first email question, in the language of the person answering, always from the shared mailbox an admin added OpenPages to, never from the person's own. One address gets at most 25 copies a day; later answers are kept without a copy. When mail is off or no shared mailbox may send, the app turns copies off and the form editor says why.",
       "enforcedBy": [
         "setForm",
         "submitForm"
@@ -5670,7 +5670,7 @@
       ],
       "expect": "allowed",
       "given": "a form that sends copies",
-      "when": "mail is off, no shared mailbox may send, or an address has had 5 copies today",
+      "when": "mail is off, no shared mailbox may send, or an address has had 25 copies today",
       "then": "copies are turned off for the first two only; at the daily limit the answer is kept without a copy"
     },
     {
