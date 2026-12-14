@@ -191,8 +191,10 @@ const createEvent = defineAction(
       }
     }
     if (!event) throw conflict('No free address for this title')
-    await ctx.db.collection('ticketTypes').insert({ event: event.id, position: 0, name: { en: 'Admission', de: 'Eintritt', pl: 'Wstęp', nb: 'Inngang' }[input.language], capacity: input.capacity ?? 100 })
-    await insertDesign(ctx, { event: event.id, instruction: '—', status: 'ready', doc: page, reply: null })
+    await Promise.all([
+      ctx.db.collection('ticketTypes').insert({ event: event.id, position: 0, name: { en: 'Admission', de: 'Eintritt', pl: 'Wstęp', nb: 'Inngang' }[input.language], capacity: input.capacity ?? 100 }),
+      insertDesign(ctx, { event: event.id, instruction: '—', status: 'ready', doc: page, reply: null }),
+    ])
     const brief = input.brief?.trim()
     if (brief) await insertDesign(ctx, { event: event.id, instruction: brief, status: 'working' })
     return { id: event.id, slug: event.slug }
@@ -643,14 +645,14 @@ const design = defineTrigger(app, { on: { collection: 'designs', event: 'created
 
 const mailOnCreate = defineTrigger(app, { on: { collection: 'reservations', event: 'created' }, as: 'app', description: 'Mails a new reservation and tells the organizers' }, async (event, ctx) => {
   if (event.kind !== 'record') return
-  await syncMail(ctx, event.recordId)
-  const r = await ctx.db.collection('reservations').get(event.recordId)
-  const settings = await loadSettings(ctx)
-  if (!r?.team || !settings?.notify?.length) return
-  const e = await ctx.db.collection('events').get(r.event)
+  const settings = loadSettings(ctx)
+  const { reservation: r, event: read } = await syncMail(ctx, event.recordId, settings)
+  const notify = (await settings)?.notify
+  if (!r?.team || !notify?.length) return
+  const e = read ?? (await ctx.db.collection('events').get(r.event))
   if (!e) return
   await ctx.notify({
-    to: settings.notify,
+    to: notify,
     record: { collection: 'eventTeams', id: r.team },
     title: e.title,
     body: `${r.status === 'confirmed' ? '+' : r.status === 'declined' ? '−' : '…'} ${r.seats} · ${r.name}`,
@@ -679,10 +681,8 @@ const schedule = defineTrigger(app, { on: { collection: 'events', event: 'update
     await ctx.timers.cancel({ trigger: 'remind', key })
     return
   }
-  await queueLanguages(ctx, e.id)
   const at = new Date(new Date(e.startsAt).getTime() - REMINDER_HOURS * 3_600_000)
-  if (at.getTime() <= Date.now()) return
-  await ctx.timers.set({ trigger: 'remind', key, at, data: { event: e.id, startsAt: e.startsAt } })
+  await Promise.all([queueLanguages(ctx, e.id), at.getTime() > Date.now() ? ctx.timers.set({ trigger: 'remind', key, at, data: { event: e.id, startsAt: e.startsAt } }) : null])
 })
 
 const remind = defineTrigger(app, { on: { timer: true }, as: 'app', description: 'Reminds confirmed guests a day before the event' }, async (event, ctx) => {

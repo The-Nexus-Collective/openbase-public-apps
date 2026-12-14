@@ -55,8 +55,7 @@ export async function makeEvent(opts: { registrationMode?: 'simple' | 'ticket'; 
   if (opts.waitlist === false) patch.waitlist = false
   if (opts.maxSeats) patch.maxSeats = opts.maxSeats
   if (Object.keys(patch).length) await client.collection('events').update(made.id, patch)
-  if (opts.published !== false) await client.action('goLive', { event: made.id, published: true })
-  const [ticket] = await client.collection('ticketTypes').list({ where: { event: made.id } })
+  const [[ticket]] = await Promise.all([client.collection('ticketTypes').list({ where: { event: made.id } }), opts.published !== false ? client.action('goLive', { event: made.id, published: true }) : null])
   return { ...made, ticket: ticket!.id, title }
 }
 

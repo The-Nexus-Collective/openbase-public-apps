@@ -111,13 +111,12 @@ export async function reserve(ctx: Ctx, input: ReserveInput): Promise<ReserveRes
   if (!reply.declined && !reply.hasCompanion && (!Number.isInteger(seats) || seats < 1 || seats > grant.maxSeats)) issues.push(`seats: 1 to ${grant.maxSeats}`)
   if (issues.length) throw invalid('Please check the reservation', issues)
 
-  const [existing] = await ctx.db.collection('reservations').list({ where: { event: event.id, email }, limit: 1 })
+  const [[existing], team] = await Promise.all([ctx.db.collection('reservations').list({ where: { event: event.id, email }, limit: 1 }), teamFor(ctx, event.id)])
   if (existing && existing.status !== 'cancelled' && existing.status !== 'declined') {
     await ctx.db.collection('reservations').update(existing.id, { resentAt: now.toISOString() })
     return { status: existing.status === 'confirmed' ? 'confirmed' : 'waitlisted', code: null, token: null, again: true, reservation: isVisitor(ctx) ? null : existing.id }
   }
 
-  const team = await teamFor(ctx, event.id)
   let mode = event.registrationMode
   for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
     const ticket = await readTicket(ctx, event, input.ticket)
@@ -188,11 +187,12 @@ export async function reserve(ctx: Ctx, input: ReserveInput): Promise<ReserveRes
 export async function fillFromWaitlist(ctx: Ctx, ticketTypeId: string): Promise<number> {
   let promoted = 0
   for (let round = 0; round < 200; round++) {
+    // The ticket is read before the seats are counted: a seat confirmed in between moves its version, and the claim fails.
     const ticket = await ctx.db.collection('ticketTypes').get(ticketTypeId)
     if (!ticket) return promoted
-    const event = await ctx.db.collection('events').get(ticket.event)
+    const [event, taken] = await Promise.all([ctx.db.collection('events').get(ticket.event), seatsTaken(ctx, ticket.id)])
     if (!event || eventState(event, new Date()) === 'past') return promoted
-    const free = ticket.capacity - (await seatsTaken(ctx, ticket.id))
+    const free = ticket.capacity - taken
     if (free <= 0) return promoted
     const waiting = await ctx.db.collection('reservations').list({ where: { ticketType: ticket.id, status: 'waitlisted' }, orderBy: { field: 'createdAt', direction: 'asc' }, limit: 1 })
     const next = waiting[0]

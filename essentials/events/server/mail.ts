@@ -3,8 +3,8 @@ import { translatedText } from '../shared/languages'
 import { esc } from '../shared/render'
 import { fill, formatRange, publicStrings } from '../shared/strings'
 import { ics, qrPng } from './attachments'
-import { loadSettings, siteUrl } from './model'
-import type { Ctx, EventRecord, ReservationRecord, TicketRecord } from './model'
+import { loadSettings, siteUrlOf } from './model'
+import type { Ctx, EventRecord, ReservationRecord, SettingsRecord, TicketRecord } from './model'
 
 export type MailKind = 'declined' | 'confirmed' | 'waitlisted' | 'promoted' | 'cancelled' | 'reminder'
 
@@ -22,10 +22,10 @@ function kindOf(r: ReservationRecord): MailKind {
 
 type Sent = 'sent' | 'not_set_up' | 'suppressed' | 'limit' | 'failed'
 
-export async function senderAccount(ctx: Ctx): Promise<{ id: string; from?: string } | null> {
+export async function senderAccount(ctx: Ctx, settings?: Promise<SettingsRecord | null>): Promise<{ id: string; from?: string } | null> {
   const accounts = (await ctx.mailboxes.accounts()).filter((a) => a.kind === 'shared' && a.canSend)
   if (!accounts.length) return null
-  const wanted = (await loadSettings(ctx))?.fromAddress?.trim().toLowerCase()
+  const wanted = (await (settings ?? loadSettings(ctx)))?.fromAddress?.trim().toLowerCase()
   const match = wanted ? accounts.find((a) => a.addresses.some((x) => x.toLowerCase() === wanted)) : undefined
   return match ? { id: match.id, from: match.addresses.find((x) => x.toLowerCase() === wanted) } : { id: accounts[0]!.id }
 }
@@ -102,38 +102,41 @@ ${manageUrl && kind !== 'cancelled' ? `<p style="margin:16px 0 0">${button(manag
   return { subject, text, html, attachments }
 }
 
-async function deliver(ctx: Ctx, kind: MailKind, r: ReservationRecord, idempotencyKey: string): Promise<Sent> {
-  const account = await senderAccount(ctx)
-  if (!account) return 'not_set_up'
-  const event = await ctx.db.collection('events').get(r.event)
-  if (!event) return 'failed'
-  const ticket = await ctx.db.collection('ticketTypes').get(r.ticketType)
-  const base = await siteUrl(ctx)
+async function deliver(ctx: Ctx, kind: MailKind, r: ReservationRecord, idempotencyKey: string, settings: Promise<SettingsRecord | null> = loadSettings(ctx)): Promise<{ sent: Sent; event?: EventRecord }> {
+  const [account, event, ticket, base] = await Promise.all([
+    senderAccount(ctx, settings),
+    ctx.db.collection('events').get(r.event),
+    ctx.db.collection('ticketTypes').get(r.ticketType),
+    settings.then(siteUrlOf),
+  ])
+  if (!account) return { sent: 'not_set_up', ...(event ? { event } : {}) }
+  if (!event) return { sent: 'failed' }
   const manageUrl = base && kind !== 'declined' ? `${base}/r/${r.token}` : null
   const mail = compose(kind, r, event, ticket, manageUrl)
   try {
     const out = await ctx.mailboxes.send({ account: account.id, ...(account.from ? { from: account.from } : {}), to: [r.email], ...mail, idempotencyKey })
-    return out.suppressed.length ? 'suppressed' : 'sent'
+    return { sent: out.suppressed.length ? 'suppressed' : 'sent', event }
   } catch (err) {
     if (err instanceof OpenBaseError) {
-      if (err.code === 'limit' || err.status === 429) return 'limit'
-      if (err.code === 'not_found' || err.code === 'forbidden') return 'not_set_up'
+      if (err.code === 'limit' || err.status === 429) return { sent: 'limit', event }
+      if (err.code === 'not_found' || err.code === 'forbidden') return { sent: 'not_set_up', event }
     }
-    return 'failed'
+    return { sent: 'failed', event }
   }
 }
 
 /** Sends the mail a reservation is owed, once: `mailedKey` remembers what went out. */
-export async function syncMail(ctx: Ctx, reservationId: string): Promise<void> {
+export async function syncMail(ctx: Ctx, reservationId: string, settings?: Promise<SettingsRecord | null>): Promise<{ reservation: ReservationRecord | null; event?: EventRecord }> {
   const r = await ctx.db.collection('reservations').get(reservationId)
-  if (!r) return
+  if (!r) return { reservation: null }
   const key = mailKey(r)
-  if (r.mailedKey === key) return
-  const state = await deliver(ctx, kindOf(r), r, `${r.id}:${key}`)
+  if (r.mailedKey === key) return { reservation: r }
+  const { sent: state, event } = await deliver(ctx, kindOf(r), r, `${r.id}:${key}`, settings)
   if (state === 'sent' || state === 'suppressed') await ctx.db.collection('reservations').update(r.id, { mailedKey: key, mailState: state })
   else if (r.mailState !== state) await ctx.db.collection('reservations').update(r.id, { mailState: state })
+  return { reservation: r, ...(event ? { event } : {}) }
 }
 
 export async function sendReminder(ctx: Ctx, r: ReservationRecord, startsAt: string): Promise<Sent> {
-  return deliver(ctx, 'reminder', r, `${r.id}:reminder:${startsAt}`)
+  return (await deliver(ctx, 'reminder', r, `${r.id}:reminder:${startsAt}`)).sent
 }

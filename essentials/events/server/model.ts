@@ -185,7 +185,10 @@ export async function landingModel(ctx: Pick<Ctx, 'db'>, event: EventRecord, now
 
 /** Only an explicitly configured origin may receive the secret in a guest's link. */
 export async function siteUrl(ctx: Ctx): Promise<string | null> {
-  const settings = await loadSettings(ctx)
+  return siteUrlOf(await loadSettings(ctx))
+}
+
+export function siteUrlOf(settings: SettingsRecord | null): string | null {
   const configured = settings?.siteUrl?.trim()
   if (configured && /^https:\/\//i.test(configured)) return configured.replace(/\/+$/, '')
   return null
