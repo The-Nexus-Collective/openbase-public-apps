@@ -71,7 +71,7 @@ export async function reconcileOwnBands(ctx: Ctx, only?: { employment?: string; 
   return { written, removed }
 }
 
-/** Drops every copy of a person who left, was reduced or erased in HR Core. */
+/** Drops every copy of a person who left HR Core; once reduced or erased, `erase` purges them (OPEN-295). */
 async function dropPerson(ctx: Ctx, employee: string) {
   for (const c of await listAll(ctx, 'ownBands', { employee })) await ctx.db.collection('ownBands').delete(c.id)
 }
@@ -106,14 +106,6 @@ export const ownBandsOnStart = defineTrigger(app, { on: { contract: 'employment@
 
 export const ownBandsOnEnd = defineTrigger(app, { on: { contract: 'employment@1', event: 'left' }, as: 'app', description: 'Drops the own-band copy of an employment that ended' }, async (event, ctx) => {
   if (event.kind === 'contract') await reconcileOwnBands(ctx, { employment: event.ref })
-})
-
-export const ownBandsOnErased = defineTrigger(app, { on: { contract: 'employee@1', event: 'erased' }, as: 'app', description: 'Drops the own-band copies of a person HR Core erases' }, async (event, ctx) => {
-  if (event.kind === 'contract') await dropPerson(ctx, event.ref)
-})
-
-export const ownBandsOnReduced = defineTrigger(app, { on: { contract: 'employee@1', event: 'reduced' }, as: 'app', description: 'Drops the own-band copies of a person HR Core reduces to the small record' }, async (event, ctx) => {
-  if (event.kind === 'contract') await dropPerson(ctx, event.ref)
 })
 
 export const ownBandsOnLeft = defineTrigger(app, { on: { contract: 'employee@1', event: 'left' }, as: 'app', description: 'Drops the own-band copies of a person who left' }, async (event, ctx) => {

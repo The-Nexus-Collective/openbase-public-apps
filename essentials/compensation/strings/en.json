@@ -194,6 +194,7 @@
   "cycleEntities": "Legal entities",
   "cycleEntitiesHint": "Leave all unticked to include every legal entity.",
   "cycleCurrencyHint": "The currency the budget is counted in. Pay in another currency needs a rate below.",
+  "cycleCurrencyAsk": "Your legal entities pay in {currencies}: choose the currency the budget is counted in. Pay in another currency needs a rate below.",
   "rates": "Exchange rates",
   "ratesHint": "One line per currency: how much of the cycle's currency one unit is, e.g. PLN = 0.23. You type them; nothing is fetched.",
   "budgetPercent": "Budget",

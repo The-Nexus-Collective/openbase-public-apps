@@ -1,6 +1,6 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { fakeHolder } from '@openbase/app-sdk/testing'
-import { budgetOf, mayEdit, nextHolder, percentOf, rateIssues, suggestionOf, toMain } from '../shared/cycles'
+import { budgetOf, mayEdit, nextHolder, percentOf, proposedCurrency, rateIssues, suggestionOf, toMain } from '../shared/cycles'
 import { effectiveYearly } from '../shared/pay'
 import { letterHtml } from '../server/letters'
 import { as, clean, eur, hr, people } from './helpers'
@@ -91,6 +91,31 @@ describe('cycle arithmetic', () => {
     expect(mayEdit(['m', 'c'], 'c', 'm')).toBe(false)
     expect(nextHolder(['m', 'c'], 'm')).toBe('c')
     expect(nextHolder(['m', 'c'], 'c')).toBeNull()
+  })
+})
+
+describe('a new cycle’s currency (OPEN-294)', () => {
+  it('[S92] HR is proposed the currency of their own legal entity, not the first one’s; HR without one is asked; one currency everywhere is proposed to everyone', async () => {
+    const ids = { pl: crypto.randomUUID(), de: crypto.randomUUID() }
+    // HR Core lists the Polish legal entity first.
+    const entities = await fakeHolder('legal-entity@1', { records: [{ id: ids.pl, name: 'Acme Sp. z o.o.', currency: 'PLN', timeZone: 'Europe/Warsaw' }, { id: ids.de, name: 'Acme GmbH', currency: 'EUR', isDefault: true, timeZone: 'Europe/Berlin' }] })
+    const [pl, de] = entities.refs as [string, string]
+    const employees = await fakeHolder('employee@1', { records: [{ firstName: 'Hanna', lastName: 'HR', account: people.admin.id }] })
+    await fakeHolder('employment@1', { records: [{ employee: employees.refs[0], legalEntity: de, startDate: '2024-01-01', exitDate: null }, { employee: employees.refs[0], legalEntity: pl, startDate: '2020-01-01', exitDate: '2023-12-31' }] })
+    type Places = { own: string[]; legalEntities: { ref: string; currency: string | null }[] }
+    const mine = await hr.action<Places>('bandData', {})
+    expect(mine.own).toEqual([de])
+    expect(mine.legalEntities.map((e) => e.currency)).toEqual(['PLN', 'EUR'])
+    expect(proposedCurrency(mine.legalEntities, mine.own)).toBe('EUR')
+    await hr.assignRole('hr', people.member.id)
+    try {
+      const theirs = await as('member').action<Places>('bandData', {})
+      expect(theirs.own).toEqual([])
+      expect(proposedCurrency(theirs.legalEntities, theirs.own)).toBeNull()
+    } finally {
+      await hr.revokeRole('hr', people.member.id)
+    }
+    expect(proposedCurrency([{ ref: pl, currency: 'EUR' }, { ref: de, currency: 'EUR' }], [])).toBe('EUR')
   })
 })
 
@@ -294,6 +319,17 @@ describe('review cycles', () => {
     expect(again.written).toBe(0)
   })
 
+  it('[S91] closing takes back the managers’ notice that their worksheet is open; completing leaves none', async () => {
+    const { cycle, name } = await launched()
+    const unread = async () => (await as('manager').notifications.list({ unread: true, limit: 100 })).items.filter((n) => (n as { title: string }).title.includes(name))
+    expect(await unread()).toHaveLength(1)
+    await hr.action('closeCycle', { cycle })
+    expect(await unread()).toEqual([])
+    await hr.action('completeCycle', { cycle })
+    expect((await sheet(cycle)).cycle.state).toBe('completed')
+    expect(await unread()).toEqual([])
+  })
+
   it('[S15] a sign-off in the Approvals app holds the cycle until approved', async () => {
     const { cycle } = await launched({ signOff: true })
     await hr.action('closeCycle', { cycle })
@@ -423,6 +459,26 @@ describe('pay changes outside a cycle (C8)', () => {
       await hr.revokeRole('hr', people.member.id)
       await approvals.remove()
     }
+  })
+})
+
+describe('a person HR Core erases (OPEN-295)', () => {
+  it('[S90] their rows in cycles and their pay changes are gone for good, deleted ones too; the cycle and the others’ rows stay', async () => {
+    const { core, cycle } = await launched()
+    const erik = core.employees.refs[2]!
+    await as('manager').action('requestChange', { employment: await employmentOf('Erik Example'), newBase: eur('5200'), effectiveDate: '2027-03-01' })
+    const held = async () => {
+      const where = { employee: erik }
+      const lists = await Promise.all([hr.collection('participants').list({ where, limit: 10 }), hr.collection('participants').list({ where, deleted: true, limit: 10 }), hr.collection('changes').list({ where, limit: 10 }), hr.collection('changes').list({ where, deleted: true, limit: 10 })])
+      return lists.flat()
+    }
+    expect(await held()).toHaveLength(2)
+    await core.employees.raise('erased', erik)
+    await hr.triggers.settle()
+    expect(await held()).toEqual([])
+    const s = await sheet(cycle)
+    expect(s.rows.map((r) => r.name)).not.toContain('Erik Example')
+    expect(rowOf(s, 'Ada Analyst')).toMatchObject({ state: 'proposing' })
   })
 })
 

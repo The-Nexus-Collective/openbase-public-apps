@@ -556,7 +556,8 @@ const councilRequests = defineCollection({
   label: 'Requests to the works council', titles: strings.byLanguage('collection_councilRequests'),
   classification: 'personal',
   writes: 'actions',
-  access: { read: ['field:requester', 'field:council'], write: ['field:requester', 'field:council'] },
+  // The app itself too, never HR: it removes the request once HR Core erases the person (OPEN-295).
+  access: { read: ['field:requester', 'field:council', 'app'], write: ['field:requester', 'field:council', 'app'] },
   fields: {
     requester: f.person({ required: true, label: 'Asked by' }),
     employee: f.string({ required: true, maxLength: 300, label: 'Person', description: 'The employee@1 ref.' }),

@@ -194,6 +194,7 @@
   "cycleEntities": "Spółki",
   "cycleEntitiesHint": "Nie zaznaczaj żadnej, aby objąć wszystkie spółki.",
   "cycleCurrencyHint": "Waluta, w której liczony jest budżet. Wynagrodzenie w innej walucie wymaga kursu poniżej.",
+  "cycleCurrencyAsk": "Wasze spółki płacą w {currencies}: wybierz walutę, w której liczony jest budżet. Wynagrodzenie w innej walucie wymaga kursu poniżej.",
   "rates": "Kursy walut",
   "ratesHint": "Jedna linia na walutę: ile jednostka jest warta w walucie przeglądu, np. EUR = 4.30. Wpisujesz je sam; nic nie jest pobierane.",
   "budgetPercent": "Budżet",

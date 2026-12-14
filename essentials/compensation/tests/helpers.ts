@@ -62,7 +62,7 @@ export async function hrCore(staff: Person[] = [], org: Org = {}) {
   const time = await fakeHolder('working-time@1', {
     records: staff.flatMap((p, i) => (p.hours ? [{ employment: employments.refs[i], validFrom: '2024-01-01', validTo: null, ...p.hours, ...(p.hidden ? { readable: false } : {}) }] : [])),
   })
-  return { jobs: jobs.refs as string[], entities: entities.refs as string[], locations: locations.refs as string[], establishments: (establishments?.refs ?? []) as string[], employees: employees.refs as string[], employments: employments.refs as string[], pay, time }
+  return { jobs: jobs.refs as string[], entities: entities.refs as string[], locations: locations.refs as string[], establishments: (establishments?.refs ?? []) as string[], employees: employees.refs as string[], raise: employees.raise, employments: employments.refs as string[], pay, time }
 }
 
 /** Removes the bands, evaluations and categories earlier tests left in the shared environment. */

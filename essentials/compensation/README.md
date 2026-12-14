@@ -98,7 +98,7 @@ A cycle is a **review** (raises, promotions, target bonuses, one-time payments) 
 1. **Draft.** HR sets up:
    - a unique name;
    - the legal entities (none means all), and optionally who else takes part: employment types, a team, a location, a start day, no raise since a day;
-   - the cycle's currency, with a rate HR types for every other currency (C9; nothing is fetched);
+   - the cycle's currency, with a rate HR types for every other currency (C9; nothing is fetched). A new cycle proposes the currency of the HR person's own legal entity, else the one currency all legal entities pay in; where they pay in several, the field stays empty and names them (OPEN-294);
    - the budget, in percent of base pay, counted at full time or as paid, or as a total amount shared out to each worksheet by base pay;
    - the default effective date;
    - whether a sign-off in the Approvals app is needed;
@@ -131,7 +131,7 @@ A cycle is a **review** (raises, promotions, target bonuses, one-time payments) 
    Each row shows where the proposal puts the person in today's band (the new position). HR and cycle managers see each manager's share of the budget, what they proposed and what is left, over budget first.
 
    A proposal never lowers base pay. Each manager sees the budget for the people below them and what the proposals spend of it. **Submitting** hands the manager's rows to the next manager up; from the top of the chain they go to HR.
-4. **Close** (HR or a cycle manager). Rows not yet submitted go to HR, and the managers no longer read the cycle's pay (C7).
+4. **Close** (HR or a cycle manager). Rows not yet submitted go to HR, and the managers no longer read the cycle's pay (C7). Their notification that the worksheet is open is taken back (OPEN-294).
 5. **Complete** (HR). Every proposal is locked. If the cycle needs a sign-off, the Approvals app is asked first (`approval@1`, kind `compensation-cycle`): approval completes the cycle, rejection opens it again for changes. Without the Approvals app, the cycle completes at once.
 6. **Write back** (HR with the pay right). Compensation calls HR Core's keyed actions as that HR person (C5), from the row's effective date, in this order:
    1. `org-assignment@1 changeJob` for a promotion;
@@ -289,6 +289,19 @@ Each person is told, and opens their own statement on the same page.
 **Accessible PDFs** (Art. 8). The PDF service tags every PDF for screen readers. Compensation's documents (statements, reward letters, the report's method) name their language and title, read in headings, and give each amount its row header.
 
 Compensation defines and holds **`pay-range@1`** (`contract.ts`, C13): the job, the legal entity or location, the minimum, the maximum and the first day of each band, with no person's data. HR names, in Settings, the apps that may read it as themselves, for example Recruiting for job postings.
+
+## When HR Core reduces or erases a person
+
+Once HR Core reduces a former person to the small record or erases them (`employee@1` `reduced`, `erased`), Compensation holds nothing more of them (OPEN-295). It deletes for good, with history and files:
+
+- their rows in review cycles (name, pay, band position, letters);
+- their pay changes;
+- their own-band copies, also those already deleted;
+- their statements;
+- their pay information requests and requests through the works council;
+- their questions on gap reports.
+
+What the law asks to keep was filed in HR Core's personnel file, reward letters among it. A request the works council passed on without the name names no one and stays. A record the platform still retains goes on the day it names. A long erasure goes on in further runs.
 
 ## Setup
 

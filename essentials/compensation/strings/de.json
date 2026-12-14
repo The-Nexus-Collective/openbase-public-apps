@@ -194,6 +194,7 @@
   "cycleEntities": "Gesellschaften",
   "cycleEntitiesHint": "Lass alle leer, um jede Gesellschaft einzubeziehen.",
   "cycleCurrencyHint": "Die Währung, in der das Budget gerechnet wird. Gehalt in einer anderen Währung braucht unten einen Kurs.",
+  "cycleCurrencyAsk": "Eure Gesellschaften zahlen in {currencies}: Wähle die Währung, in der das Budget gerechnet wird. Gehalt in einer anderen Währung braucht unten einen Kurs.",
   "rates": "Wechselkurse",
   "ratesHint": "Eine Zeile je Währung: wie viel eine Einheit in der Währung der Runde ist, z. B. PLN = 0.23. Du gibst sie ein; nichts wird abgerufen.",
   "budgetPercent": "Budget",

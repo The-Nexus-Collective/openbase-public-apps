@@ -5,7 +5,7 @@ import type { Scores, Weights } from '../shared/pay'
 export type Job = { ref: string; name: string; family: string | null; track: string | null; level: string | null; levelRank: number | null; grade: string | null }
 export type Place = { ref: string; name: string; legalEntity?: string | null; currency?: string | null; isDefault?: boolean }
 export type BandView = { id: string; job: string; jobName: string | null; legalEntity: string | null; location: string | null; min: Money; mid: Money; midGiven: boolean; max: Money; validFrom: string; note: string | null }
-export type BandData = { today: string; jobs: Job[]; legalEntities: Place[]; locations: Place[]; teams?: { ref: string; name: string }[]; bands: BandView[] }
+export type BandData = { today: string; own?: string[]; jobs: Job[]; legalEntities: Place[]; locations: Place[]; teams?: { ref: string; name: string }[]; bands: BandView[] }
 
 export type Standing = 'below' | 'within' | 'above' | 'noJob' | 'noBand' | 'noPay' | 'otherCurrency'
 export type PositionView = {

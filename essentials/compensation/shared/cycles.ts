@@ -154,3 +154,15 @@ export function passes(f: CycleFilters | null | undefined, e: { relationship: st
 export function shareOf(amountCents: number, rowsBase: number, allBase: number): number {
   return allBase > 0 ? Math.round((amountCents * rowsBase) / allBase) : 0
 }
+
+/**
+ * The currency a new cycle starts with (OPEN-294): that of the reader's own legal entities, else the one currency every
+ * legal entity pays in. Null where neither gives one, so HR chooses instead of taking the first legal entity's.
+ */
+export function proposedCurrency(entities: readonly { ref: string; currency?: string | null }[], own: readonly string[]): string | null {
+  const one = (list: readonly { currency?: string | null }[]) => {
+    const found = [...new Set(list.map((e) => e.currency).filter((c): c is string => Boolean(c)))]
+    return found.length === 1 ? found[0]! : null
+  }
+  return one(entities.filter((e) => own.includes(e.ref))) ?? one(entities)
+}

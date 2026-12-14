@@ -175,6 +175,31 @@ describe('gender pay gap report', () => {
   })
 })
 
+describe('a person HR Core erases (OPEN-295)', () => {
+  it('[S90] their question on a shared gap report goes with their pay information request; a colleague’s question stays', async () => {
+    const { as, hr, hrCore, people } = await import('./helpers')
+    const { fakeHolder } = await import('@openbase/app-sdk/testing')
+    const pln = (amount: string) => ({ amount: { amount, currency: 'PLN' }, interval: 'month', paymentsPerYear: 12 })
+    const staff = ['8000', '9000', '10000', '9000', '9000', '10000', '10000', '11000', '10000', '9000'].map((a, i) => ({ first: `Q${i}`, last: 'Gap', job: 0, entity: 1, pay: pln(a), hours: { weeklyHours: 40, fullTimeHours: 40 }, ...(i === 0 ? { account: people.member.id } : {}) }))
+    const core = await hrCore(staff)
+    await fakeHolder('personal-details@1', { records: core.employees.map((employee, i) => ({ employee, gender: i < 5 ? 'female' : 'male' })) })
+    const report = await hr.action<Report>('runGapReport', { legalEntity: core.entities[1], year: 2023 })
+    await hr.action('confirmGapReport', { report: report.id })
+    await hr.triggers.settle()
+    await hr.action('saveGapReport', { report: report.id, shared: true })
+    const mine = await as('member').action<Question>('askGapQuestion', { report: report.id, question: 'Why is the gap above 5 %?' })
+    const theirs = await as('colleague').action<Question>('askGapQuestion', { report: report.id, question: 'And in my grade?' })
+    await hr.action('askPayInfo', { employee: core.employees[0], channel: 'representative' })
+    await core.raise('erased', core.employees[0]!)
+    await hr.triggers.settle()
+    const questions = (await hr.action<GapData>('gapData', {})).questions.map((q) => q.id)
+    expect(questions).not.toContain(mine.id)
+    expect(questions).toContain(theirs.id)
+    expect(await hr.collection('gapQuestions').list({ where: { asker: people.member.id }, deleted: true, limit: 10 })).toEqual([])
+    expect(await hr.collection('requests').list({ where: { employee: core.employees[0]! }, limit: 10 })).toEqual([])
+  })
+})
+
 describe('gap report sign-off and method', () => {
   const status = (call: Promise<unknown>) => call.then(() => 200, (err: { status?: number }) => err.status)
 

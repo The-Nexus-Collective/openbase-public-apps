@@ -38,15 +38,18 @@ export const bandData = defineAction(
   app,
   {
     description:
-      'Everything the band pages need: HR Core’s job catalog (job@1, with family, track, level and grade), the legal entities, locations and teams, every band (job, place, minimum, midpoint, maximum, from) and today in the company’s time zone. HR (compensation).',
+      'Everything the band pages need: HR Core’s job catalog (job@1, with family, track, level and grade), the legal entities, locations and teams, every band (job, place, minimum, midpoint, maximum, from), today in the company’s time zone and the legal entities of the caller’s own running employments. HR (compensation).',
     effect: 'read',
     input: {},
   },
   async (_input, ctx) => {
     await requireHr(ctx)
-    const [jobs, places, bands, teams] = await Promise.all([jobsOf(ctx), placesOf(ctx), listAll(ctx, 'bands'), quietly(() => everyOf(ctx, 'team@1'), [])])
+    const [jobs, places, bands, teams, me] = await Promise.all([jobsOf(ctx), placesOf(ctx), listAll(ctx, 'bands'), quietly(() => everyOf(ctx, 'team@1'), []), everyOf(ctx, 'employee@1', { account: ctx.user.id })])
+    const today = companyDay(places.entities)
+    const mine = me[0] ? await everyOf(ctx, 'employment@1', { employee: me[0].ref }) : []
     return {
-      today: companyDay(places.entities),
+      today,
+      own: [...new Set(mine.filter((e) => (text(e.startDate) ?? '9999') <= today && (!text(e.exitDate) || (text(e.exitDate) as string) >= today)).map((e) => text(e.legalEntity)).filter((x): x is string => Boolean(x)))],
       jobs,
       legalEntities: places.entities.map((e) => ({ ref: e.ref, name: e.name, currency: e.currency, country: e.country, isDefault: e.isDefault })),
       locations: places.locations.map((l) => ({ ref: l.ref, name: l.name, legalEntity: l.legalEntity, currency: l.currency })),

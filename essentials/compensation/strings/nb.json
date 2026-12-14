@@ -194,6 +194,7 @@
   "cycleEntities": "Selskaper",
   "cycleEntitiesHint": "La alle stå tomme for å ta med alle selskaper.",
   "cycleCurrencyHint": "Valutaen budsjettet regnes i. Lønn i en annen valuta trenger en kurs nedenfor.",
+  "cycleCurrencyAsk": "Selskapene deres betaler i {currencies}: velg valutaen budsjettet regnes i. Lønn i en annen valuta trenger en kurs nedenfor.",
   "rates": "Valutakurser",
   "ratesHint": "Én linje per valuta: hvor mye én enhet er i oppgjørets valuta, f.eks. EUR = 11.50. Du skriver dem inn; ingenting hentes.",
   "budgetPercent": "Budsjett",

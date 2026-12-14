@@ -1973,11 +1973,13 @@
       "access": {
         "read": [
           "field:requester",
-          "field:council"
+          "field:council",
+          "app"
         ],
         "write": [
           "field:requester",
-          "field:council"
+          "field:council",
+          "app"
         ]
       },
       "fields": {
@@ -2187,7 +2189,7 @@
     },
     "bandData": {
       "effect": "read",
-      "description": "HR Core's job catalog, legal entities and locations, and every band. HR (compensation)."
+      "description": "Everything the band pages need: HR Core’s job catalog (job@1, with family, track, level and grade), the legal entities, locations and teams, every band (job, place, minimum, midpoint, maximum, from), today in the company’s time zone and the legal entities of the caller’s own running employments. HR (compensation)."
     },
     "saveBand": {
       "effect": "write",
@@ -2633,7 +2635,7 @@
     },
     {
       "id": "R13",
-      "text": "Closing a cycle sends the rows left to HR and takes the pay away from the managers (C7); completing locks every proposal, after a sign-off in the Approvals app where the cycle needs one, which a rejection opens again for changes; without the Approvals app it completes at once. Four eyes: without a sign-off in the Approvals app, the HR person who made every proposal of a cycle does not complete it alone; a second person in HR does.",
+      "text": "Closing a cycle sends the rows left to HR and takes the pay away from the managers (C7); completing locks every proposal, after a sign-off in the Approvals app where the cycle needs one, which a rejection opens again for changes; without the Approvals app it completes at once. Four eyes: without a sign-off in the Approvals app, the HR person who made every proposal of a cycle does not complete it alone; a second person in HR does. Closing takes back the managers' notice that their worksheet is open, and completing takes it back where it is still there (OPEN-294).",
       "enforcedBy": [
         "closeCycle",
         "completeCycle",
@@ -2908,6 +2910,26 @@
         "gapData",
         "pairwiseCheck",
         "gapAnalysis"
+      ]
+    },
+    {
+      "id": "R40",
+      "text": "Once HR Core reduces a former person to the small record or erases them, Compensation holds nothing more of them (OPEN-295): their rows in review cycles (name, pay, band position, letters), pay changes, own-band copies (those already deleted too), statements, pay information requests, requests through the works council and questions on gap reports are deleted for good with their history and files. What the law asks to keep is in HR Core's personnel file. A request the works council passed on without the name names no one and stays. A record the platform still retains goes on the day it names; a long erasure goes on in further runs.",
+      "enforcedBy": [
+        "participants.employee",
+        "changes.employee",
+        "ownBands.employee",
+        "statements.employee",
+        "requests.employee",
+        "councilRequests.employee",
+        "gapQuestions.asker"
+      ]
+    },
+    {
+      "id": "R41",
+      "text": "A new cycle proposes the currency of the HR person's own legal entity, read from their running employments in HR Core, else the one currency every legal entity pays in. Where neither gives one, the field stays empty and names the currencies, so HR chooses; never the first legal entity's by name (OPEN-294).",
+      "enforcedBy": [
+        "bandData"
       ]
     }
   ],
@@ -3961,6 +3983,44 @@
       "given": "HR Core lets HR read no one at Acme GmbH and Ana and Jan at the Polish legal entity",
       "when": "HR opens the pay gap page",
       "then": "Acme GmbH counts 0 people and the Polish one 2, so the pairwise view and the analysis start on the Polish one; for Acme GmbH both count nobody, which the page says plainly"
+    },
+    {
+      "id": "S90",
+      "rule": "R40",
+      "covers": [
+        "launchCycle",
+        "requestChange",
+        "askPayInfo",
+        "askGapQuestion"
+      ],
+      "expect": "allowed",
+      "given": "Erik is in a launched cycle, has a pay change, his own band (one copy already deleted), a statement, a pay information request, one through the works council and a question on a shared gap report; Ada is in the same cycle",
+      "when": "HR Core erases Erik",
+      "then": "nothing of Erik is left in any of them, deleted ones included; Ada's row, the cycle and its other records stay"
+    },
+    {
+      "id": "S91",
+      "rule": "R13",
+      "covers": [
+        "launchCycle",
+        "closeCycle",
+        "completeCycle"
+      ],
+      "expect": "allowed",
+      "given": "a launched cycle; Mara was told her worksheet is open and has not read it",
+      "when": "HR closes the cycle and completes it",
+      "then": "Mara's notice is taken back at closing: she has no unread notice of the cycle; completing a cycle whose notice is still there takes it back too"
+    },
+    {
+      "id": "S92",
+      "rule": "R41",
+      "covers": [
+        "bandData"
+      ],
+      "expect": "allowed",
+      "given": "Acme GmbH pays in EUR and the Polish legal entity, first by name, in PLN; HR works for Acme GmbH, a second HR person has no employment",
+      "when": "each opens a new cycle",
+      "then": "HR at Acme GmbH is proposed EUR, not PLN; the second HR person is proposed nothing and told the legal entities pay in EUR and PLN; with only EUR everywhere both are proposed EUR"
     }
   ],
   "answers": {},

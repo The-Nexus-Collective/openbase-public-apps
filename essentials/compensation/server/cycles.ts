@@ -38,6 +38,13 @@ function checkAmount(m: Money | null | undefined, currency: string, field: strin
   return { amount: fromCents(cents(m.amount)), currency }
 }
 
+/** "Your worksheet is open" no longer holds once the cycle closes: it counts as read for every manager told (OPEN-294). */
+async function withdrawLaunchNotice(ctx: Ctx, cycle: string): Promise<void> {
+  await quietly(() => ctx.notifications.withdraw({ key: launchKey(cycle) }), null)
+}
+
+const launchKey = (cycle: string) => `launch:${cycle}`
+
 /** Every language's text of a string, for a notification in each reader's language. */
 function everyLanguage(key: Key, vars: Record<string, string | number> = {}): { title: string; translations: Record<string, { title: string }> } {
   const all = Object.fromEntries(strings.languages.map((l) => [l, strings.for(l)(key, vars)]))
@@ -336,7 +343,7 @@ export const launchCycle = defineAction(
     const holders = new Set((await listAll(ctx, 'participants', { cycle: c.id })).flatMap((r) => (r.holder ? [r.holder] : [])))
     if (holders.size) {
       const words = everyLanguage('notifyWorksheet', { name: c.name })
-      await quietly(() => ctx.notify({ to: [...holders].slice(0, 500), title: words.title, translations: words.translations, path: `/cycles/${c.id}`, key: `launch:${c.id}`, record: { collection: 'cycles', id: c.id } }), null)
+      await quietly(() => ctx.notify({ to: [...holders].slice(0, 500), title: words.title, translations: words.translations, path: `/cycles/${c.id}`, key: launchKey(c.id), record: { collection: 'cycles', id: c.id } }), null)
     }
     return { id: opened.id, state: opened.state, eligible }
   },
@@ -649,7 +656,9 @@ export const closeCycle = defineAction(
     for (const r of await listAll(ctx, 'participants', { cycle: c.id })) {
       await ctx.db.collection('participants').update(r.id, { reviewers: [], readers: readersOf([], c.viewers ?? []), ...(r.state === 'proposing' ? { holder: null, state: 'submitted' } : {}) })
     }
-    return ctx.db.collection('cycles').update(c.id, { state: 'closed' })
+    const closed = await ctx.db.collection('cycles').update(c.id, { state: 'closed' })
+    await withdrawLaunchNotice(ctx, c.id)
+    return closed
   },
 )
 
@@ -691,7 +700,10 @@ async function soleProposer(ctx: Ctx, cycle: string, person: string): Promise<bo
 
 async function complete(ctx: Ctx, cycle: string) {
   await approveRows(ctx, cycle)
-  return ctx.db.collection('cycles').update(cycle, { state: 'completed', completedAt: new Date().toISOString() })
+  const done = await ctx.db.collection('cycles').update(cycle, { state: 'completed', completedAt: new Date().toISOString() })
+  // Also for cycles closed before closing withdrew it.
+  await withdrawLaunchNotice(ctx, cycle)
+  return done
 }
 
 export const askSignOff = defineTrigger(

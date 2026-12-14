@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useAction, useReadAction } from '@openbase/app-sdk/react'
 import { Button, Checkbox, Dialog, Form, PeopleField, Select, Stack, Switch, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import { BUDGET_BASES, CYCLE_KINDS } from '../../shared/cycles'
+import { BUDGET_BASES, CYCLE_KINDS, proposedCurrency } from '../../shared/cycles'
 import type { Key } from '../../shared/strings'
 import { attempt, useT } from '../i18n'
 import type { BandData } from '../views'
@@ -47,6 +47,8 @@ export function CycleDialog({ open, cycle, onClose, onSaved }: { open: boolean; 
   const save = useAction<{ id: string }>(app, 'saveCycle')
   const places = useReadAction<BandData>(app, 'bandData', open ? {} : null, { collections: [] })
   const draft = !cycle || cycle.state === 'draft'
+  const proposed = places.data ? proposedCurrency(places.data.legalEntities, places.data.own ?? []) : null
+  const currencies = [...new Set((places.data?.legalEntities ?? []).map((e) => e.currency).filter((c): c is string => Boolean(c)))].sort()
   const empty = { kind: 'review', name: '', currency: 'EUR', rates: '', percent: '3', amount: '', basis: 'fullTime', effective: '', signOff: false, entities: [] as string[], managers: [] as string[], viewers: [] as string[], relationships: [] as string[], team: ALL, location: ALL, startedBy: '', unchangedSince: '' }
   const [form, setForm] = useState(empty)
   useEffect(() => {
@@ -54,10 +56,10 @@ export function CycleDialog({ open, cycle, onClose, onSaved }: { open: boolean; 
     setForm(
       cycle
         ? { kind: cycle.kind ?? 'review', name: cycle.name, currency: cycle.currency, rates: ratesText(cycle.rates), percent: String(cycle.budgetPercent), amount: cycle.budgetAmount ?? '', basis: cycle.budgetBasis, effective: cycle.effectiveDate ?? '', signOff: cycle.signOff, entities: [...cycle.legalEntities], managers: [...cycle.managers], viewers: [...(cycle.viewers ?? [])], relationships: [...(cycle.filters?.relationships ?? [])], team: cycle.filters?.teams?.[0] ?? ALL, location: cycle.filters?.locations?.[0] ?? ALL, startedBy: cycle.filters?.startedBy ?? '', unchangedSince: cycle.filters?.unchangedSince ?? '' }
-        : { ...empty, effective: places.data?.today ?? '', currency: places.data?.legalEntities.find((e) => e.currency)?.currency ?? 'EUR' },
+        : { ...empty, effective: places.data?.today ?? '', currency: proposed ?? '' },
     )
     // Filled when the dialog opens, not on every live update.
-  }, [open, cycle?.id ?? 'new', places.data?.today])
+  }, [open, cycle?.id ?? 'new', places.data?.today, proposed])
   const ready = Boolean(form.name.trim() && form.effective && /^[A-Za-z]{3}$/.test(form.currency.trim()) && Number(form.percent) >= 0)
   async function submit() {
     let id = cycle?.id ?? ''
@@ -113,7 +115,7 @@ export function CycleDialog({ open, cycle, onClose, onSaved }: { open: boolean; 
               ))}
             </Stack>
           ) : null}
-          <TextField label={t('currency')} description={t('cycleCurrencyHint')} value={form.currency} disabled={!draft} onChange={(v) => setForm((f) => ({ ...f, currency: v }))} required />
+          <TextField label={t('currency')} description={!cycle && !proposed && currencies.length > 1 ? t('cycleCurrencyAsk', { currencies: currencies.join(', ') }) : t('cycleCurrencyHint')} value={form.currency} disabled={!draft} onChange={(v) => setForm((f) => ({ ...f, currency: v }))} required />
           <TextField label={t('rates')} description={t('ratesHint')} multiline placeholder="PLN = 0.23" value={form.rates} onChange={(v) => setForm((f) => ({ ...f, rates: v }))} />
           <TextField label={t('budgetPercent')} description={t('budgetPercentHint')} type="number" min="0" max="50" step="0.5" suffix="%" value={form.percent} disabled={!draft} onChange={(v) => setForm((f) => ({ ...f, percent: v }))} required />
           <TextField label={t('budgetAmount')} description={t('budgetAmountHint')} type="number" min="0" step="1000" value={form.amount} disabled={!draft} onChange={(v) => setForm((f) => ({ ...f, amount: v }))} />

@@ -7,13 +7,14 @@ import { askChangeApproval, changeCandidates, changeList, requestChange, withdra
 import { fileLetters, letterMade, makeLetters } from './letters'
 import { letterReadersNightly, letterReadersOnEmployment, letterReadersOnEnd } from './letter-readers'
 import { payReport, personPositions, positions } from './positions'
-import { ownBandsNightly, ownBandsOnBandAdded, ownBandsOnBandDeleted, ownBandsOnBandSaved, ownBandsOnEmployment, ownBandsOnEnd, ownBandsOnErased, ownBandsOnLeft, ownBandsOnNewSetting, ownBandsOnReduced, ownBandsOnSetting, ownBandsOnStart } from './ownbands'
+import { ownBandsNightly, ownBandsOnBandAdded, ownBandsOnBandDeleted, ownBandsOnBandSaved, ownBandsOnEmployment, ownBandsOnEnd, ownBandsOnLeft, ownBandsOnNewSetting, ownBandsOnSetting, ownBandsOnStart } from './ownbands'
 import { letterTemplateOptions, previewLetter, receiptCancelled, receiptDeclined, receiptSigned, saveLetterTemplate, sendForReceipt } from './letter-templates'
 import { answerGapQuestion, askGapQuestion, askReportSignOff, confirmGapReport, gapData, gapAnalysis, leaveReturnShares, makeMethodDocument, makeReportPdf, methodMade, pairwiseCheck, reportPdfMade, runGapReport, saveGapFinding, saveGapReport } from './gap'
 import { deleteContribution, makeStatements, saveContribution, statementData, statementMade } from './statements'
 import { forwardCouncilRequest, passOnCouncilAnswer, payList } from './council'
 import { askPayInfo, draftAnswer, remindDue, requestList, sendAnswer, sendNotice, tellCouncil, tellDelay, withdrawRequest } from './requests'
 import { saveAnswering, savePolicy, saveRangeApps, transparencyData } from './transparency'
+import { employeeErased, employeeReduced, eraseLater } from './erase'
 import { finishSetup, myAccess, myMenu, setupState } from './setup'
 
 export default createWorker(app, {
@@ -117,9 +118,10 @@ export default createWorker(app, {
     ownBandsOnEmployment,
     ownBandsOnStart,
     ownBandsOnEnd,
-    ownBandsOnErased,
-    ownBandsOnReduced,
     ownBandsOnLeft,
     ownBandsNightly,
+    employeeReduced,
+    employeeErased,
+    eraseLater,
   },
 })
