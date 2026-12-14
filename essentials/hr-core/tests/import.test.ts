@@ -45,7 +45,7 @@ const csv = (rows: string[][]) => rows.map((r) => r.join(';')).join('\n')
 // What each target may say about a row (F14 of the Personio migration): every reason comes from HR Core's strings.
 const REASONS: Record<string, ImportMessage[]> = {
   every: ['importOnlyHr', 'importRight'],
-  people: ['needsKey', 'needsNames', 'inactiveNoExit', 'unknownStatus', 'unclearType', 'notAnAmount', 'sharesNot100', 'birthDate', 'personalRight', 'payRight', 'supervisorSeveral', 'supervisorNobody', 'emailTaken', 'numberTaken', 'nameEntity', 'onlyHrCreates', 'rehired', 'supervisorOf', 'notStarted', 'rehireStays', 'noRunningEmployment', 'deletionRightPeople', 'orgWaits'],
+  people: ['needsKey', 'needsNames', 'inactiveNoExit', 'unknownStatus', 'unclearType', 'notAnAmount', 'sharesNot100', 'birthDate', 'countryCode', 'personalRight', 'payRight', 'supervisorSeveral', 'supervisorNobody', 'emailTaken', 'numberTaken', 'nameEntity', 'onlyHrCreates', 'rehired', 'supervisorOf', 'notStarted', 'rehireStays', 'noRunningEmployment', 'deletionRightPeople', 'orgWaits'],
   teams: ['teamsOnlyHr', 'teamName'],
   locations: ['locationsOnlyHr', 'locationName'],
   orgHistory: ['unknownPerson', 'noEmployment', 'needsValidFrom', 'outsideEmployment', 'outsideEmploymentOpen', 'changePlanned', 'onlyHrCreates', 'waitsApproval', 'employmentGone', 'deletionRightEntries'],
@@ -99,7 +99,7 @@ describe('import', () => {
     expect(checked.missing).toEqual([{ lookup: 'team', field: 'team', value: team, rows: 2 }])
     expect(await hr.collection('employees').list({ where: { workEmail: `ada-${tag}@x.de` } })).toEqual([])
     const failed = Object.fromEntries(checked.rows.filter((r) => r.status === 'failed').map((r) => [r.line, r.reason]))
-    expect(failed[4]).toMatch(/work email or a personnel number/)
+    expect(failed[4]).toMatch(/work email, a personnel number/)
     expect(failed[5]).toMatch(/Eintritt/)
 
     const done = await runIt(hr, checked.id, [`team:${team}`])

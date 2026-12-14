@@ -80,16 +80,11 @@ export function missingOf(pack: PayrollPack, rows: readonly { area: string; vali
  * force that day, kept as the row of that day (the same day again replaces
  * it). Answers the row.
  */
-export async function writeArea(
-  ctx: Ctx,
-  s: Subject,
-  area: Area,
-  validFrom: string,
-  change: Values,
-  extra: { source: Rec<'records'>['source']; proposal?: string | null; note?: string | null; document?: unknown },
-): Promise<Rec<'records'>> {
-  const rows = await rowsOf(ctx, s.employment.ref)
-  const before = (valuesOn(rows, area, validFrom)?.values ?? {}) as Values
+type Extra = { source: Rec<'records'>['source']; proposal?: string | null; note?: string | null; document?: unknown }
+
+/** The record a change of an area from a day makes, merged into the rows the employment has, and the row of that day it replaces. */
+export function areaRecord(s: Subject, rows: readonly Rec<'records'>[], area: Area, validFrom: string, change: Values, extra: Extra, team: Rec<'records'>['team']) {
+  const before = (valuesOn(rows as Rec<'records'>[], area, validFrom)?.values ?? {}) as Values
   const values = merge(fieldsOf(s.pack, area), before, change)
   const data = {
     person: s.employee?.account ?? null,
@@ -103,10 +98,15 @@ export async function writeArea(
     source: extra.source,
     proposal: extra.proposal ?? null,
     note: extra.note?.trim() || null,
-    team: (await scopeOf(ctx, s.entity.ref)).team,
+    team,
     ...(extra.document ? { document: extra.document as never } : {}),
   }
-  const same = rows.find((r) => r.area === area && r.validFrom === validFrom)
+  return { data, same: rows.find((r) => r.area === area && r.validFrom === validFrom) ?? null }
+}
+
+export async function writeArea(ctx: Ctx, s: Subject, area: Area, validFrom: string, change: Values, extra: Extra): Promise<Rec<'records'>> {
+  const rows = await rowsOf(ctx, s.employment.ref)
+  const { data, same } = areaRecord(s, rows, area, validFrom, change, extra, (await scopeOf(ctx, s.entity.ref)).team)
   const row = same ? await ctx.db.collection('records').update(same.id, { ...data, ...(extra.document ? { filed: null } : {}) }, { expectedVersion: same.version }) : await ctx.db.collection('records').insert(data)
   // The proof goes to the personnel file too (PD40); a write by the app itself, e.g. after an approval, leaves it for fileDocuments.
   if (extra.document) await fileIntoPersonnelFile(ctx, { collection: 'records', id: row.id, field: 'document' }, { employee: data.employee, person: data.person, title: (t) => proofTitle(t, area, validFrom), date: validFrom, notify: false })

@@ -3623,6 +3623,20 @@
       "given": "a German employment whose tax ID and IBAN are not entered and whose date of birth and street HR Core lacks",
       "when": "the month's checklist is made and the readable file and the month file are written, in every language",
       "then": "each names the missing fields by their names in that language, such as \"Steuer: Steuer-ID\", never by a key"
+    },
+    {
+      "id": "S111",
+      "rule": "R27",
+      "covers": [
+        "importStart",
+        "importCheck",
+        "importRun",
+        "importStatus"
+      ],
+      "expect": "allowed",
+      "given": "Eighteen German employments in HR Core, one without a personnel number, and the master-data spreadsheet of S310 of HR Core with Pers.-Nr., Personengruppe (101 SV-pflichtig, 109 Minijob (lt. Fragebogen), 999 Gesellschafter-GF), Steuerklasse 1, 4 and G, Kinderfreibeträge 1,0 and keine, Konfession keine, ev and rk, Krankenkasse (one privat), IBAN and BIC",
+      "when": "payroll checks the file without changing the mapping and runs it",
+      "then": "the dry run passes every row; the person without a number is found by name; G is a flat-rate tax without a tax class; keine is no confession and no child allowances; the person group keeps its three digits and gives the category where the employment form does not; a named insurer is statutory insurance, privat private; KV-Satz, bank name, benefits and open points are left out"
     }
   ],
   "answers": {},

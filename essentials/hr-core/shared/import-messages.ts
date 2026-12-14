@@ -6,10 +6,10 @@ type Labels = { en: string; de: string; pl: string; nb: string }
 
 export const IMPORT_MESSAGES = {
   needsKey: {
-    en: 'A new person needs a work email or a personnel number, so a later import finds them again',
-    de: 'Eine neue Person braucht eine E-Mail (Arbeit) oder eine Personalnummer, damit ein späterer Import sie wiederfindet',
-    pl: 'Nowa osoba potrzebuje e-maila służbowego lub numeru kadrowego, aby późniejszy import ją odnalazł',
-    nb: 'En ny person trenger e-post (jobb) eller ansattnummer, så en senere import finner dem igjen',
+    en: 'A new person needs a work email, a personnel number, or first name, last name and date of birth, so a later import finds them again',
+    de: 'Eine neue Person braucht eine E-Mail (Arbeit), eine Personalnummer oder Vorname, Nachname und Geburtsdatum, damit ein späterer Import sie wiederfindet',
+    pl: 'Nowa osoba potrzebuje e-maila służbowego, numeru kadrowego albo imienia, nazwiska i daty urodzenia, aby późniejszy import ją odnalazł',
+    nb: 'En ny person trenger en jobb-e-post, et ansattnummer eller fornavn, etternavn og fødselsdato, slik at en senere import finner dem igjen',
   },
   needsNames: {
     en: 'A new person needs a first name, a last name and a start',
@@ -46,6 +46,12 @@ export const IMPORT_MESSAGES = {
     de: 'Die Anteile der Kostenstellen „{value}“ ergeben nicht 100 %',
     pl: 'Udziały centrów kosztów „{value}” nie sumują się do 100 %',
     nb: 'Andelene av kostnadsstedene «{value}» blir ikke 100 %',
+  },
+  countryCode: {
+    en: 'The country “{value}” is not a two-letter ISO code such as DE',
+    de: 'Das Land „{value}“ ist kein ISO-Code aus zwei Buchstaben wie DE',
+    pl: 'Kraj „{value}” nie jest dwuliterowym kodem ISO, takim jak PL',
+    nb: 'Landet «{value}» er ikke en ISO-kode med to bokstaver, som NO',
   },
   birthDate: {
     en: 'The date of birth {value} cannot be right: between 1900 and today',

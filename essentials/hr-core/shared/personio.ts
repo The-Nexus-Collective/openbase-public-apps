@@ -33,6 +33,23 @@ export const PERSONIO_COLUMNS = {
   costCenter: ['Kostenstelle', 'Kostenstellen', 'Cost center', 'Cost centers', 'Cost centre'],
 } as const
 
+/**
+ * Column names of a master-data spreadsheet a small company keeps by hand
+ * (Excel, one row per person, often for the payroll office), beyond
+ * Personio's: abbreviations such as `Std./Woche` or `Brutto mtl. (€)`, the
+ * salutation for the gender and the private address. Compared as above.
+ */
+export const SHEET_COLUMNS = {
+  startDate: ['Eintritt', 'Beginn', 'Einstellung'],
+  weeklyHours: ['Std./Woche', 'Std. pro Woche', 'Stunden/Woche', 'Stunden pro Woche', 'Wochenarbeitszeit', 'Hours per week', 'Hours/week'],
+  salary: ['Brutto mtl. (€)', 'Brutto mtl.', 'Brutto monatlich', 'Monatsbrutto', 'Bruttomonatsgehalt', 'Bruttogehalt', 'Brutto', 'Gehalt', 'Monthly gross', 'Gross salary', 'Salary'],
+  gender: ['Anrede', 'Salutation'],
+  privateAddress: ['Straße', 'Strasse', 'Straße und Hausnummer', 'Straße, Nr.', 'Street', 'Street address'],
+  privatePostalCode: ['PLZ', 'Postleitzahl', 'Postal code', 'Postcode', 'ZIP', 'ZIP code'],
+  privateCity: ['Ort', 'Wohnort', 'Stadt', 'City', 'Town'],
+  privateCountry: ['Land', 'Country'],
+} as const
+
 /** Personio's genders, as its export writes them, and HR Core's. */
 export const PERSONIO_GENDERS: Readonly<Record<string, 'female' | 'male' | 'diverse' | 'not-stated'>> = {
   female: 'female',
@@ -44,6 +61,13 @@ export const PERSONIO_GENDERS: Readonly<Record<string, 'female' | 'male' | 'dive
   mannlich: 'male',
   mann: 'male',
   m: 'male',
+  // The salutation a spreadsheet keeps instead of the gender.
+  herr: 'male',
+  hr: 'male',
+  mr: 'male',
+  fr: 'female',
+  mrs: 'female',
+  ms: 'female',
   diverse: 'diverse',
   divers: 'diverse',
   d: 'diverse',
@@ -80,6 +104,16 @@ export const PERSONIO_STATUSES: Readonly<Record<string, 'active' | 'inactive' | 
   leave: 'leave',
   auszeit: 'leave',
   beurlaubt: 'leave',
+  elternzeit: 'leave',
+  mutterschutz: 'leave',
+  parentalleave: 'leave',
+  sabbatical: 'leave',
+  ruhend: 'leave',
+}
+
+/** A status cell as compared: a note in brackets after it (`Elternzeit (10/2026)`) is left out. */
+export function statusOf(cell: string): 'active' | 'inactive' | 'onboarding' | 'leave' | undefined {
+  return PERSONIO_STATUSES[folded(cell.replace(/\s*\([^()]*\)\s*$/, ''))]
 }
 
 /**
@@ -88,7 +122,7 @@ export const PERSONIO_STATUSES: Readonly<Record<string, 'active' | 'inactive' | 
  * may change, and in English exports.
  */
 export const PERSONIO_RELATIONSHIPS: Readonly<Record<'employee' | 'managing-director' | 'apprentice' | 'intern' | 'working-student' | 'contractor', readonly string[]>> = {
-  employee: ['Festangestellte', 'Festangestellt', 'Festangestellter', 'Angestellte', 'Vollzeit', 'Teilzeit', 'Permanent employee', 'Full-time', 'Part-time'],
+  employee: ['Festangestellte', 'Festangestellt', 'Festangestellter', 'Angestellte', 'Vollzeit', 'Teilzeit', 'Permanent employee', 'Full-time', 'Part-time', 'Minijob', 'Mini-Job', 'Minijobber', 'Minijobberin', 'Geringfügig beschäftigt', 'Aushilfe', 'Midijob', 'Mini job'],
   'managing-director': ['Geschäftsführer', 'Geschäftsführerin', 'Geschäftsführer:in', 'Managing director'],
   apprentice: ['Auszubildende', 'Auszubildender', 'Azubi', 'Trainee'],
   intern: ['Praktikant', 'Praktikantin', 'Praktikant:in', 'Praktikant:innen', 'Praktikanten'],

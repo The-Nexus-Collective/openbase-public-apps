@@ -9631,6 +9631,32 @@
       "given": "A person employed with an account",
       "when": "a member and then HR mark them an executive under § 5(3) BetrVG, and the person reads their employment",
       "then": "the member is refused; HR's mark is kept and the person reads it"
+    },
+    {
+      "id": "S310",
+      "rule": "R71",
+      "covers": [
+        "importStart",
+        "importCheck",
+        "importRun",
+        "importStatus"
+      ],
+      "given": "A small German company's master-data spreadsheet kept in Excel instead of an HR tool: eighteen people with Pers.-Nr., Status (aktiv, Elternzeit (10/2026)), Anrede, Beschäftigungsart (Vollzeit, Teilzeit, Minijob, Geschäftsführer), Eintritt, Ersteintritt, Std./Woche, Brutto mtl. (€), Straße, PLZ (stored as numbers, the leading zero lost), Ort and Geburtsdatum, beside payroll, bank and benefit columns; one person has no personnel number",
+      "when": "HR checks the file without changing the mapping and runs it",
+      "then": "Every column HR Core keeps maps on its own and the payroll, bank and benefit columns stay out; the dry run passes every row; the run brings all eighteen with the salutation as gender, a mini job and part time as employees, the managing director, monthly gross pay, weekly hours and the private address with the postal code's zero back"
+    },
+    {
+      "id": "S311",
+      "rule": "R71",
+      "covers": [
+        "importStart",
+        "importCheck",
+        "importRun",
+        "importStatus"
+      ],
+      "given": "The people of S310 in HR Core",
+      "when": "HR checks the same spreadsheet again, and twice imports a row with an address and a moving day ahead",
+      "then": "Nobody is created a second time: the person without a personnel number is found by first name, last name and date of birth; the move is planned once, as one entered on screen, and the current address stays until that day"
     }
   ],
   "answers": {},
