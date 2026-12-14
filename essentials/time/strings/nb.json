@@ -26,6 +26,8 @@
   "errorForbidden": "Du har ikke lov til dette.",
   "errorInvalid": "Sjekk det du har fylt inn.",
   "errorConflict": "Noen har endret dette i mellomtiden. Prøv igjen.",
+  "errorOverlap": "Denne tiden overlapper oppføringen {day} fra {start} til {end}. Endre tidene så de ikke overlapper.",
+  "errorOverlapAny": "Denne tiden overlapper en annen oppføring. Endre tidene så de ikke overlapper.",
   "errorFailed": "Det gikk ikke. Prøv igjen.",
   "team": "Team",
   "teamHint": "Registrert tid og ukesummer for dine medarbeidere. Ingen ser hvem som er stemplet inn akkurat nå, med mindre avtalen med de tillitsvalgte tillater det.",

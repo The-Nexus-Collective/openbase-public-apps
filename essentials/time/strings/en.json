@@ -26,6 +26,8 @@
   "errorForbidden": "You may not do this.",
   "errorInvalid": "Please check your input.",
   "errorConflict": "Someone changed this meanwhile. Please try again.",
+  "errorOverlap": "This time overlaps the entry of {day} from {start} to {end}. Change the times so they do not overlap.",
+  "errorOverlapAny": "This time overlaps another entry. Change the times so they do not overlap.",
   "errorFailed": "That did not work. Please try again.",
   "team": "Team",
   "teamHint": "Your reports’ recorded time and totals per week. Nobody sees who is clocked in right now unless your works agreement allows it.",

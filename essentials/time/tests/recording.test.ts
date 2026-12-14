@@ -1,4 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
+import { refusalOf } from '../shared/refusal'
+import { strings } from '../shared/strings'
 import { as, at, daysAgo, hr, hrCore, people, type EntryRow } from './helpers'
 
 let job: Awaited<ReturnType<typeof hrCore>>
@@ -97,10 +99,22 @@ describe('timesheet', () => {
     expect([night, after, next].map((e) => (e as { workday: string }).workday)).toEqual([d1, d1, d2])
   })
 
-  it('[S16] time that overlaps another entry is refused', async () => {
+  it('[S16] time that overlaps another entry is refused, naming that entry in the person’s language (OPEN-291)', async () => {
     const day = daysAgo(4)
-    await employee().action('saveEntry', { start: at(day, '08:00'), end: at(day, '12:00') })
-    await expect(employee().action('saveEntry', { start: at(day, '11:00'), end: at(day, '13:00') })).rejects.toMatchObject({ code: 'conflict' })
+    const first = await employee().action<{ id: string }>('saveEntry', { start: at(day, '08:00'), end: at(day, '12:00') })
+    const refused = await employee()
+      .action('saveEntry', { start: at(day, '11:00'), end: at(day, '13:00') })
+      .then(() => null, (e: unknown) => e)
+    expect(refused).toMatchObject({ status: 409, code: 'overlap', details: { entry: { id: first.id } } })
+    for (const [language, locale, words] of [['pl', 'pl-PL', 'nakłada się'], ['de', 'de-DE', 'überschneidet sich'], ['en', 'en-GB', 'overlaps'], ['nb', 'nb-NO', 'overlapper']] as const) {
+      const t = strings.for(language)
+      const { key, values } = refusalOf(refused, locale, 'UTC')
+      const text = t(key, values)
+      expect(text, language).toContain(words)
+      expect(text, language).toContain(new Intl.DateTimeFormat(locale, { timeStyle: 'short', timeZone: 'UTC' }).format(new Date(at(day, '08:00'))))
+      expect(text, language).toContain(new Intl.DateTimeFormat(locale, { timeStyle: 'short', timeZone: 'UTC' }).format(new Date(at(day, '12:00'))))
+      expect(text, language).not.toBe(t('errorConflict'))
+    }
   })
 })
 

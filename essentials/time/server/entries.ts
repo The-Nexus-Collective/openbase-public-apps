@@ -6,7 +6,7 @@ import { assignmentOn, settingsOn, withPolicy, type PolicyRow, type Settings, ty
 import { COUNTING } from '../shared/states'
 import { today } from '../shared/day'
 import { addDays, entryIssues, inEditWindow, localDay, MAX_ENTRY_HOURS, overlaps, placeAll, type Day } from '../shared/time'
-import { conflict, forbidden, hrTeamFor, invalid, isTimeAdmin, notFound, reader, scopesOf, type Ctx, type Rec } from './model'
+import { conflict, forbidden, hrTeamFor, invalid, isTimeAdmin, notFound, overlapping, reader, scopesOf, type Ctx, type Rec } from './model'
 import { requireOpen } from './months'
 import { runningAt, zoneOfEmployment, zonesOf } from './zones'
 
@@ -112,7 +112,7 @@ async function around(ctx: Ctx, person: string, day: Day): Promise<Entry[]> {
 async function place(ctx: Ctx, person: string, entry: { id: string; start: string; end: string }, rec: Recording): Promise<Day> {
   const near = (await around(ctx, person, rec.day)).filter((e) => e.id !== entry.id)
   const clash = near.find((e) => overlaps(e, entry))
-  if (clash) throw conflict('This time overlaps another entry of the same person')
+  if (clash) throw overlapping(clash)
   const workdays = placeAll([...near, entry], rec.settings.splitHours, rec.timeZone)
   for (const e of near) {
     const day = workdays.get(e.id)
@@ -244,7 +244,7 @@ export const saveEntry = defineAction(
     title: 'Save time entry',
     api: true,
     description:
-      'Adds or changes an entry with start and end (T2) and a break inside it. The person changes their own days within the edit window at once (not with a read-only timesheet; a running clock stops first); an older day needs a reason and waits for an approval (T3). HR, and managers where the policy lets them, record or change anyone’s time with a reason. Overlaps are refused. The entry counts for the day it starts on, or the one before within the workday split (T4).',
+      'Adds or changes an entry with start and end (T2) and a break inside it. The person changes their own days within the edit window at once (not with a read-only timesheet; a running clock stops first); an older day needs a reason and waits for an approval (T3). HR, and managers where the policy lets them, record or change anyone’s time with a reason. Time overlapping another entry of the person is refused with the code overlap, naming that entry (its id, start and end) in details. The entry counts for the day it starts on, or the one before within the workday split (T4).',
     effect: 'write',
     input: {
       id: f.string({ maxLength: 60, label: 'Entry', description: 'The entry to change; empty for a new one.' }),

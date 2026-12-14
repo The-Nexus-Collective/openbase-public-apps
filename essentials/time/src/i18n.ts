@@ -1,8 +1,8 @@
 import { useCollection, useMe } from '@openbase/app-sdk/react'
 import { notify, useStrings } from '@openbase/app-sdk/ui'
-import { OpenBaseError } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { countOf, ruleKey } from '../shared/findings'
+import { refusalOf } from '../shared/refusal'
 import { strings, type Key } from '../shared/strings'
 
 export function useT() {
@@ -12,15 +12,14 @@ export function useT() {
 
 export type T = ReturnType<typeof useT>['t']
 
-/** Runs an action and tells the person in their language when it fails. */
-export async function attempt(t: T, run: () => Promise<unknown>): Promise<boolean> {
+/** Runs an action and tells the person in their language, and dates and times in their format (`locale`), when it fails. */
+export async function attempt(t: T, run: () => Promise<unknown>, locale?: string): Promise<boolean> {
   try {
     await run()
     return true
   } catch (err) {
-    const status = err instanceof OpenBaseError ? err.status : 0
-    const key: Key = status === 403 ? 'errorForbidden' : status === 409 ? 'errorConflict' : status === 400 ? 'errorInvalid' : 'errorFailed'
-    void notify({ message: t(key), tone: 'danger' })
+    const { key, values } = refusalOf(err, locale ?? t.language)
+    void notify({ message: t(key, values), tone: 'danger' })
     return false
   }
 }

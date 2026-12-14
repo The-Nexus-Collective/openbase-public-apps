@@ -9,7 +9,7 @@ export type Editable = { id: string; start: string; end: string; breakMinutes: n
 
 /** Adds or changes one entry; an end before the start means the next day (a night shift). */
 export function EntryDialog({ entry, day, person, onClose }: { entry: Editable | null; day: string; person?: string; onClose: () => void }) {
-  const { t } = useT()
+  const { t, locale } = useT()
   const save = useAction(app, 'saveEntry')
   const from = entry ? localParts(entry.start) : { day, time: '08:00' }
   const [date, setDate] = useState(from.day)
@@ -31,6 +31,7 @@ export function EntryDialog({ entry, day, person, onClose }: { entry: Editable |
         note,
         reason,
       }),
+      locale,
     )
     if (ok) onClose()
   }

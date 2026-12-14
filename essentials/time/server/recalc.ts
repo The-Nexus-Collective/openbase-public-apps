@@ -56,7 +56,8 @@ export function countedUntil(month: string, until?: string | null): string {
  * What a month totals now: target, worked and overtime, without booking
  * anything. With `until` (today) a running month counts its target and
  * overtime only up to that day, so its first week is not set against the
- * whole month's target; a past month counts whole.
+ * whole month's target, and that day only what was worked on it so far; a
+ * past month counts whole.
  */
 export async function totalsNow(ctx: Ctx, m: Rec<'months'>, until?: string | null): Promise<{ target: number | null; worked: number; overtime: number }> {
   const from = `${m.month}-01`
@@ -72,8 +73,15 @@ export async function totalsNow(ctx: Ctx, m: Rec<'months'>, until?: string | nul
     const c = await contextOf(ctx, reader(ctx), m.person, employment, m.legalEntity ?? null)
     overtime = (await openOvertime(ctx, c, m.person, employment, from, to)).hours
   }
+  // As for the balance, a day not over yet owes only what was worked on it so far (OPEN-290).
+  const workedOn = new Map<string, number>()
+  for (const d of days) workedOn.set(d.date, (workedOn.get(d.date) ?? 0) + (d.workedMinutes ?? 0) / 60)
+  const owed = (p: { date: string; hours: number }) => {
+    const target = Math.max(0, p.hours - (absentOn.get(p.date) ?? 0))
+    return until && p.date >= until ? Math.min(target, workedOn.get(p.date) ?? 0) : target
+  }
   return {
-    target: plan ? round(plan.reduce((s, p) => s + Math.max(0, p.hours - (absentOn.get(p.date) ?? 0)), 0)) : null,
+    target: plan ? round(plan.reduce((s, p) => s + owed(p), 0)) : null,
     worked: round(days.reduce((s, d) => s + (d.workedMinutes ?? 0), 0) / 60),
     overtime,
   }

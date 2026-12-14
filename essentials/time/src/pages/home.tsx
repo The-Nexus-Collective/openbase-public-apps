@@ -39,7 +39,7 @@ export function ClockCard({ me, clock }: { me: string; clock: boolean }) {
           <Text tone="muted">{running ? t('clockRunningHint') : t('clockHint')}</Text>
         </Stack>
         {running ? (
-          <Button variant="primary" icon="stop" loading={clockOut.loading} onPress={() => void attempt(t, () => clockOut.run({}))}>
+          <Button variant="primary" icon="stop" loading={clockOut.loading} onPress={() => void attempt(t, () => clockOut.run({}), locale)}>
             {t('clockOut')}
           </Button>
         ) : (

@@ -26,6 +26,8 @@
   "errorForbidden": "Nie masz do tego uprawnień.",
   "errorInvalid": "Sprawdź wprowadzone dane.",
   "errorConflict": "Ktoś w międzyczasie to zmienił. Spróbuj ponownie.",
+  "errorOverlap": "Ten czas nakłada się na wpis z {day} od {start} do {end}. Zmień godziny, aby się nie nakładały.",
+  "errorOverlapAny": "Ten czas nakłada się na inny wpis. Zmień godziny, aby się nie nakładały.",
   "errorFailed": "Nie udało się. Spróbuj ponownie.",
   "team": "Zespół",
   "teamHint": "Zarejestrowany czas i sumy tygodniowe Twoich podwładnych. Nikt nie widzi, kto jest teraz w pracy, chyba że pozwala na to porozumienie z przedstawicielstwem pracowników.",

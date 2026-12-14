@@ -12,6 +12,16 @@ export const forbidden = (message: string) => new OpenBaseError(403, 'forbidden'
 export const notFound = (what: string) => new OpenBaseError(404, 'not_found', `${what} not found`)
 export const conflict = (message: string) => new OpenBaseError(409, 'conflict', message)
 
+/**
+ * Time that overlaps another entry of the person: refused under its own code
+ * with the entry it overlaps, so the screen names it in the person's language
+ * and nothing takes it for a lost race (`untilSettled` never retries it).
+ */
+export const overlapping = (other: { id: string; start: string; end: string; workday: string; timeZone?: string | null }) =>
+  new OpenBaseError(409, 'overlap', `This time overlaps another entry of the same person, from ${other.start} to ${other.end}`, undefined, {
+    entry: { id: other.id, start: other.start, end: other.end, workday: other.workday, timeZone: other.timeZone ?? null },
+  })
+
 /** `ctx.formats` for the HR Core contracts, which the SDK does not type. */
 export const reader = (ctx: Ctx): ContractReader => ctx.formats as unknown as ContractReader
 

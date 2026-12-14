@@ -36,14 +36,15 @@ beforeAll(async () => {
 })
 
 describe('the running month', () => {
-  it('[S147] the running month counts its target and overtime up to today; a past month counts whole', async () => {
+  it('[S147] the running month counts its target and overtime up to today, today only what was worked; a past month counts whole', async () => {
     expect(countedUntil('2026-12', '2026-12-07')).toBe('2026-12-07')
     expect(countedUntil('2026-11', '2026-12-07')).toBe('2026-11-30')
     expect(countedUntil('2026-12', null)).toBe('2026-12-31')
     const items = (await hr.action<{ items: Line[] }>('monthHistory', { person: people.manager.id })).items
     const running = items.find((m) => m.month === month && m.employment === job)
     expect(running).toMatchObject({ state: 'open' })
-    const sofar = Number(today.slice(8, 10)) * 8
+    // Today is not over: it owes only what was worked on it so far, one minute on the first (OPEN-290).
+    const sofar = (Number(today.slice(8, 10)) - 1) * 8 + (worked.day === today ? 0.02 : 0)
     expect(running!.target).toBe(sofar)
     // Against the whole month's target the overtime would be far below what was worked minus the target so far.
     expect(running!.overtime).toBeGreaterThanOrEqual(running!.worked - sofar - 0.01)

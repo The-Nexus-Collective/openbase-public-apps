@@ -26,6 +26,8 @@
   "errorForbidden": "Das darfst du nicht.",
   "errorInvalid": "Bitte prüfe deine Eingaben.",
   "errorConflict": "Jemand hat das inzwischen geändert. Bitte versuche es noch einmal.",
+  "errorOverlap": "Diese Zeit überschneidet sich mit dem Eintrag vom {day} von {start} bis {end}. Ändere die Zeiten, damit sie sich nicht überschneiden.",
+  "errorOverlapAny": "Diese Zeit überschneidet sich mit einem anderen Eintrag. Ändere die Zeiten, damit sie sich nicht überschneiden.",
   "errorFailed": "Das hat nicht geklappt. Bitte versuche es noch einmal.",
   "team": "Team",
   "teamHint": "Erfasste Zeiten und Summen deiner Mitarbeitenden je Woche. Wer gerade eingestempelt ist, sieht niemand, außer eure Betriebsvereinbarung erlaubt es.",

@@ -2783,7 +2783,7 @@
       "expect": "refused",
       "given": "an employee's entry from 8:00 to 12:00",
       "when": "they add 11:00 to 13:00 the same day",
-      "then": "it is refused as a conflict"
+      "then": "it is refused as an overlap that names the entry from 8:00 to 12:00, and the person reads that in their language, not that someone changed it meanwhile"
     },
     {
       "id": "S17",
@@ -4223,7 +4223,18 @@
       "expect": "allowed",
       "given": "eight planned hours on every day of the running month and an hour worked in it",
       "when": "HR opens the person's month by month",
-      "then": "the running month's target is the planned hours up to today, not the whole month's, and its overtime counts no day after today"
+      "then": "the running month's target is the planned hours up to today, not the whole month's, today counting only what was worked on it so far, and its overtime counts no day after today"
+    },
+    {
+      "id": "S157",
+      "rule": "R24",
+      "covers": [
+        "myBalances"
+      ],
+      "expect": "allowed",
+      "given": "an employee of the German GmbH with eight planned hours the day before yesterday, yesterday and today, who worked yesterday's eight hours and nothing yet today",
+      "when": "HR reads the balance in the morning",
+      "then": "the balance is minus eight hours, the day before yesterday's, with its warning below the floor; today's target counts only once the day is over, and until then only what was worked on it"
     },
     {
       "id": "S148",

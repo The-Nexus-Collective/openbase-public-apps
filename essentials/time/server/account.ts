@@ -42,16 +42,26 @@ export async function openOvertime(ctx: Ctx, c: Context, person: string, employm
   const absent = await absentOf(ctx, employment, start, to)
   const entries: Entry[] = rows.map((e) => ({ id: e.id, start: localTime(e.start, e.timeZone), end: localTime(e.end, e.timeZone), breakMinutes: e.breakMinutes ?? 0 }))
   const days = c.pack.workdays({ facts: c.facts, entries, plan }).filter((d) => d.date >= start && d.date <= to && !trustBased(c, d.date))
+  // A day that is not over yet owes only what was worked on it so far: its deficit counts once it is over, hours above its target at once.
+  // Counted from the morning, today's whole target stood as a deficit on every running account before anyone could work (OPEN-290).
+  const now = today(c.zone)
+  const workedOn = new Map<string, number>()
+  for (const d of days) workedOn.set(d.date, (workedOn.get(d.date) ?? 0) + d.workedMinutes / 60)
+  const absentOn = new Map(absent.map((a) => [a.date, a.hours]))
+  const owedSoFar = plan.map((p) => (p.date < now ? p : { ...p, hours: Math.min(p.hours, (workedOn.get(p.date) ?? 0) + (absentOn.get(p.date) ?? 0)) }))
   const lines: OvertimeLine[] = []
   const findings: Finding[] = []
   const used = new Map<number, number>([[Number(start.slice(0, 4)), usedBefore]])
   // The last span ends on `to`: its cap is the year of `to` so far.
   let cap: YearCap | null = null
   for (let at = start; at <= to; ) {
-    const period = c.pack.period({ facts: c.facts, on: at }) ?? { from: firstOfMonth(at), to: addDays(firstOfMonth(addDays(firstOfMonth(at), 32)), -1) }
+    const settlement = c.pack.period({ facts: c.facts, on: at })
+    const period = settlement ?? { from: firstOfMonth(at), to: addDays(firstOfMonth(addDays(firstOfMonth(at), 32)), -1) }
     const span = { from: at, to: period.to < to ? period.to : to }
     const year = Number(span.to.slice(0, 4))
-    const result = c.pack.overtime({ facts: c.facts, period: { from: period.from, to: span.to }, days: days.filter((d) => d.date >= span.from && d.date <= span.to), plan: plan.filter((p) => p.date >= span.from && p.date <= span.to), absent, usedThisYear: used.get(year) ?? 0 })
+    // A settlement period (Poland) counts against the calendar's norm and no day's deficit: its plan stays as planned.
+    const counted = settlement ? plan : owedSoFar
+    const result = c.pack.overtime({ facts: c.facts, period: { from: period.from, to: span.to }, days: days.filter((d) => d.date >= span.from && d.date <= span.to), plan: counted.filter((p) => p.date >= span.from && p.date <= span.to), absent, usedThisYear: used.get(year) ?? 0 })
     const mine = result.lines.filter((l) => l.date >= span.from && l.date <= span.to)
     lines.push(...mine)
     used.set(year, (used.get(year) ?? 0) + mine.reduce((t, l) => t + Math.max(0, l.hours), 0))
