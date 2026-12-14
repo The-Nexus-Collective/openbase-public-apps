@@ -1,4 +1,4 @@
-import { defineAction, defineTrigger } from '@openbase/app-sdk/server'
+import { defineAction, defineTrigger, pageSize } from '@openbase/app-sdk/server'
 import { f, type Money } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { BUDGET_BASES, CYCLE_KINDS, budgetOf, difference, filtersIssue, mayEdit, nextHolder, passes, percentOf, rateIssues, ratingLines, shareOf, suggestionOf, toMain, type BudgetBasis, type CycleFilters, type Ineligible, type Rates } from '../shared/cycles'
@@ -281,6 +281,7 @@ export const launchCycle = defineAction(
     const filters = (c.filters ?? null) as CycleFilters | null
     const lastChange = (employment: string) => (payBy.get(employment) ?? []).map((p) => text(p.validFrom) ?? '').filter((d) => d && d <= day).sort().at(-1) ?? null
     const taking = running.filter((x) => (!scope.size || scope.has(text(x.legalEntity) ?? '')) && passes(filters, { relationship: text(x.relationship), team: text(x.team), location: text(x.location), startDate: text(x.startDate) }, lastChange(x.ref)))
+    const rows: Record<string, unknown>[] = []
     for (const e of taking) {
       const chain = chainOf(e, byEmployee, account)
       const base = inEffect(payBy.get(e.ref) ?? [], day)
@@ -333,14 +334,16 @@ export const launchCycle = defineAction(
         readers: readersOf(reason ? [] : chain, c.viewers ?? []),
         personnelNumber: text(e.personnelNumber),
       }
-      await ctx.db.collection('participants').insert(row as never)
+      rows.push(row)
       if (!reason) {
         eligible++
         for (const s of chain) supervisors.add(s)
       }
     }
-    const opened = await ctx.db.collection('cycles').update(c.id, { state: 'open', snapshotOn: day, launchedBy: ctx.user.id, supervisors: [...supervisors].slice(0, 500), budgetBase: baseOf(await listAll(ctx, 'participants', { cycle: c.id }), c) })
-    const holders = new Set((await listAll(ctx, 'participants', { cycle: c.id })).flatMap((r) => (r.holder ? [r.holder] : [])))
+    await together(ctx, rows, (row) => ctx.db.collection('participants').insert(row as never))
+    const participants = await listAll(ctx, 'participants', { cycle: c.id })
+    const opened = await ctx.db.collection('cycles').update(c.id, { state: 'open', snapshotOn: day, launchedBy: ctx.user.id, supervisors: [...supervisors].slice(0, 500), budgetBase: baseOf(participants, c) })
+    const holders = new Set(participants.flatMap((r) => (r.holder ? [r.holder] : [])))
     if (holders.size) {
       const words = everyLanguage('notifyWorksheet', { name: c.name })
       await quietly(() => ctx.notify({ to: [...holders].slice(0, 500), title: words.title, translations: words.translations, path: `/cycles/${c.id}`, key: launchKey(c.id), record: { collection: 'cycles', id: c.id } }), null)
@@ -653,9 +656,9 @@ export const closeCycle = defineAction(
     const c = await cycleOf(ctx, input.cycle)
     if (!(await managesCycle(ctx, c))) throw forbidden('Only HR and the cycle managers close a cycle')
     if (c.state !== 'open') throw conflict('Only an open cycle is closed')
-    for (const r of await listAll(ctx, 'participants', { cycle: c.id })) {
-      await ctx.db.collection('participants').update(r.id, { reviewers: [], readers: readersOf([], c.viewers ?? []), ...(r.state === 'proposing' ? { holder: null, state: 'submitted' } : {}) })
-    }
+    await together(ctx, await listAll(ctx, 'participants', { cycle: c.id }), (r) =>
+      ctx.db.collection('participants').update(r.id, { reviewers: [], readers: readersOf([], c.viewers ?? []), ...(r.state === 'proposing' ? { holder: null, state: 'submitted' } : {}) }),
+    )
     const closed = await ctx.db.collection('cycles').update(c.id, { state: 'closed' })
     await withdrawLaunchNotice(ctx, c.id)
     return closed
@@ -667,8 +670,8 @@ type Approvals = {
   get(ref: string): Promise<Record<string, unknown> | null>
 }
 
-async function approveRows(ctx: Ctx, cycle: string): Promise<void> {
-  for (const r of await listAll(ctx, 'participants', { cycle })) if (r.state === 'submitted') await ctx.db.collection('participants').update(r.id, { state: 'approved' })
+async function approveRows(ctx: Ctx, rows: readonly Rec<'participants'>[]): Promise<void> {
+  await together(ctx, rows.filter((r) => r.state === 'submitted'), (r) => ctx.db.collection('participants').update(r.id, { state: 'approved' }))
 }
 
 export const completeCycle = defineAction(
@@ -687,19 +690,30 @@ export const completeCycle = defineAction(
     if (c.state !== 'closed') throw conflict('Only a closed cycle is completed')
     // The request goes out from askSignOff, as the app: Approvals learns which app asks only from a call as itself.
     if (c.signOff) return ctx.db.collection('cycles').update(c.id, { state: 'inApproval', approval: null, completedBy: ctx.user.id, secondNeeded: false })
-    if (await soleProposer(ctx, c.id, ctx.user.id)) throw forbidden('A second person in HR completes this cycle: every proposal in it is yours')
-    return complete(ctx, c.id)
+    const rows = await listAll(ctx, 'participants', { cycle: c.id })
+    if (proposedOnlyBy(rows, ctx.user.id)) throw forbidden('A second person in HR completes this cycle: every proposal in it is yours')
+    return complete(ctx, c.id, rows)
   },
 )
 
 /** Four eyes: whether `person` made every proposal of a cycle, so completing it alone would approve only their own. */
 async function soleProposer(ctx: Ctx, cycle: string, person: string): Promise<boolean> {
-  const proposers = new Set((await listAll(ctx, 'participants', { cycle })).filter((r) => r.newBase || r.newJob || r.newTargetBonus || r.oneTime).map((r) => r.proposedBy ?? null))
+  return proposedOnlyBy(await listAll(ctx, 'participants', { cycle }), person)
+}
+
+function proposedOnlyBy(rows: readonly Rec<'participants'>[], person: string): boolean {
+  const proposers = new Set(rows.filter((r) => r.newBase || r.newJob || r.newTargetBonus || r.oneTime).map((r) => r.proposedBy ?? null))
   return proposers.size === 1 && proposers.has(person)
 }
 
-async function complete(ctx: Ctx, cycle: string) {
-  await approveRows(ctx, cycle)
+/** Participants hold files, which `ctx.db.atomic` refuses: their writes go out together, a step at a time. */
+async function together<T>(ctx: Ctx, items: readonly T[], write: (item: T) => Promise<unknown>): Promise<void> {
+  const size = pageSize(ctx, 20)
+  for (let i = 0; i < items.length; i += size) await Promise.all(items.slice(i, i + size).map(write))
+}
+
+async function complete(ctx: Ctx, cycle: string, rows?: readonly Rec<'participants'>[]) {
+  await approveRows(ctx, rows ?? (await listAll(ctx, 'participants', { cycle })))
   const done = await ctx.db.collection('cycles').update(cycle, { state: 'completed', completedAt: new Date().toISOString() })
   // Also for cycles closed before closing withdrew it.
   await withdrawLaunchNotice(ctx, cycle)

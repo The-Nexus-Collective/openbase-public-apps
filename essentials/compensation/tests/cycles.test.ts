@@ -18,25 +18,28 @@ const rowOf = (s: Sheet, name: string) => s.rows.find((r) => r.name === name)!
  * hours. Erik has a target bonus. The write actions answer as HR Core would.
  */
 async function company() {
-  const job = await fakeHolder('job@1', { records: [{ name: 'Software Engineer' }, { name: 'Senior Software Engineer' }] })
-  await fakeHolder('job-family@1', { records: [] })
-  await fakeHolder('job-level@1', { records: [] })
-  const entities = await fakeHolder('legal-entity@1', { records: [{ name: 'Acme GmbH', currency: 'EUR', isDefault: true, timeZone: 'Europe/Berlin' }, { name: 'Acme Sp. z o.o.', currency: 'PLN' }] })
-  await fakeHolder('location@1', { records: [] })
+  // The fakes that name no other are set together, then the employments, then all that name them.
   const ids = { cora: crypto.randomUUID(), mara: crypto.randomUUID(), erik: crypto.randomUUID(), ada: crypto.randomUUID(), ben: crypto.randomUUID(), pia: crypto.randomUUID(), tom: crypto.randomUUID() }
-  const employees = await fakeHolder('employee@1', {
-    records: [
-      { id: ids.cora, firstName: 'Cora', lastName: 'Chief', account: people.colleague.id },
-      { id: ids.mara, firstName: 'Mara', lastName: 'Manager', account: people.manager.id },
-      { id: ids.erik, firstName: 'Erik', lastName: 'Example', account: people.employee.id },
-      { id: ids.ada, firstName: 'Ada', lastName: 'Analyst' },
-      { id: ids.ben, firstName: 'Ben', lastName: 'Boss' },
-      { id: ids.pia, firstName: 'Pia', lastName: 'Polska' },
-      { id: ids.tom, firstName: 'Tom', lastName: 'Hourly' },
-    ],
-    // HR Core answers filing a letter into the personnel file.
-    answers: { file: { result: { id: 'hr-core-letter' } } },
-  })
+  const [job, , , entities, , employees] = await Promise.all([
+    fakeHolder('job@1', { records: [{ name: 'Software Engineer' }, { name: 'Senior Software Engineer' }] }),
+    fakeHolder('job-family@1', { records: [] }),
+    fakeHolder('job-level@1', { records: [] }),
+    fakeHolder('legal-entity@1', { records: [{ name: 'Acme GmbH', currency: 'EUR', isDefault: true, timeZone: 'Europe/Berlin' }, { name: 'Acme Sp. z o.o.', currency: 'PLN' }] }),
+    fakeHolder('location@1', { records: [] }),
+    fakeHolder('employee@1', {
+      records: [
+        { id: ids.cora, firstName: 'Cora', lastName: 'Chief', account: people.colleague.id },
+        { id: ids.mara, firstName: 'Mara', lastName: 'Manager', account: people.manager.id },
+        { id: ids.erik, firstName: 'Erik', lastName: 'Example', account: people.employee.id },
+        { id: ids.ada, firstName: 'Ada', lastName: 'Analyst' },
+        { id: ids.ben, firstName: 'Ben', lastName: 'Boss' },
+        { id: ids.pia, firstName: 'Pia', lastName: 'Polska' },
+        { id: ids.tom, firstName: 'Tom', lastName: 'Hourly' },
+      ],
+      // HR Core answers filing a letter into the personnel file.
+      answers: { file: { result: { id: 'hr-core-letter' } } },
+    }),
+  ])
   const ref = (k: keyof typeof ids) => employees.refs[Object.keys(ids).indexOf(k)]!
   const e = (k: keyof typeof ids, manager: keyof typeof ids | null, entity = 0) => ({ id: crypto.randomUUID(), employee: ref(k), legalEntity: entities.refs[entity], startDate: '2024-01-01', exitDate: null, manager: manager ? ref(manager) : null, job: job.refs[0], jobTitle: 'Software Engineer', personnelNumber: String(1000 + Object.keys(ids).indexOf(k)) })
   const records = [e('cora', null), e('mara', 'cora'), e('erik', 'mara'), e('ada', 'mara'), e('ben', null), e('pia', 'mara', 1), e('tom', 'mara')]
@@ -44,7 +47,6 @@ async function company() {
   const emp = (i: number) => employments.refs[i]!
   // HR Core answers who reads pay: Erik's line manager, Mara (payForManagers line).
   const payManagers = async (managers: string[]) => fakeHolder('employment@1', { records, answers: { payManagers: { result: { items: [{ employment: emp(2), managers }] } } } })
-  await payManagers([people.manager.id])
   const pay = (i: number, amount: string, currency = 'EUR', interval = 'month') => ({ employment: emp(i), validFrom: '2025-01-01', validTo: null, amount: { amount, currency }, interval, paymentsPerYear: interval === 'month' ? 12 : null })
   // A write action answers a record of its own contract: set the records first, then again with answers naming one of them.
   const answering = async (contract: string, records: Record<string, unknown>[], action: string) => {
@@ -52,19 +54,20 @@ async function company() {
     const first = await fakeHolder(contract, { records: fixed })
     await fakeHolder(contract, { records: fixed, answers: { [action]: { result: { id: first.refs[0]!, repeated: false } } } })
   }
-  await answering('compensation@1', [pay(0, '9000'), pay(1, '7000'), pay(2, '5000'), pay(3, '4000'), pay(4, '8000'), pay(5, '20000', 'PLN'), pay(6, '20', 'EUR', 'hour')], 'adjust')
-  await fakeHolder('working-time@1', { records: [0, 1, 2, 3, 4, 5].map((i) => ({ employment: emp(i), validFrom: '2024-01-01', validTo: null, weeklyHours: 40, fullTimeHours: 40 })) })
-  await answering('pay-component@1', [{ employment: emp(2), kind: 'target-bonus', amount: eur('6000'), recurrence: 'yearly', validFrom: '2025-01-01', validTo: null }], 'add')
-  await answering('org-assignment@1', [{ employment: emp(2), validFrom: '2024-01-01', validTo: null, jobTitle: 'Software Engineer' }], 'changeJob')
+  await Promise.all([
+    payManagers([people.manager.id]),
+    answering('compensation@1', [pay(0, '9000'), pay(1, '7000'), pay(2, '5000'), pay(3, '4000'), pay(4, '8000'), pay(5, '20000', 'PLN'), pay(6, '20', 'EUR', 'hour')], 'adjust'),
+    fakeHolder('working-time@1', { records: [0, 1, 2, 3, 4, 5].map((i) => ({ employment: emp(i), validFrom: '2024-01-01', validTo: null, weeklyHours: 40, fullTimeHours: 40 })) }),
+    answering('pay-component@1', [{ employment: emp(2), kind: 'target-bonus', amount: eur('6000'), recurrence: 'yearly', validFrom: '2025-01-01', validTo: null }], 'add'),
+    answering('org-assignment@1', [{ employment: emp(2), validFrom: '2024-01-01', validTo: null, jobTitle: 'Software Engineer' }], 'changeJob'),
+  ])
   return { jobs: job.refs as string[], entities: entities.refs as string[], employees, payManagers }
 }
 
 async function launched(extra: Record<string, unknown> = {}) {
-  const core = await company()
   const name = `Review ${crypto.randomUUID().slice(0, 8)}`
-  const c = await hr.action<{ id: string }>('saveCycle', { name, currency: 'EUR', rates: {}, budgetPercent: 3, budgetBasis: 'fullTime', effectiveDate: '2027-04-01', ...extra })
-  await hr.action('saveGuideline', { cycle: c.id, percent: 2 })
-  await hr.action('saveGuideline', { cycle: c.id, percent: 1, legalEntity: core.entities[0] })
+  const [core, c] = await Promise.all([company(), hr.action<{ id: string }>('saveCycle', { name, currency: 'EUR', rates: {}, budgetPercent: 3, budgetBasis: 'fullTime', effectiveDate: '2027-04-01', ...extra })])
+  await Promise.all([hr.action('saveGuideline', { cycle: c.id, percent: 2 }), hr.action('saveGuideline', { cycle: c.id, percent: 1, legalEntity: core.entities[0] })])
   await hr.action('launchCycle', { cycle: c.id })
   return { core, cycle: c.id, name }
 }
@@ -74,7 +77,8 @@ const kept = new Set<string>()
 
 beforeEach(async () => {
   await clean()
-  for (const c of await hr.collection('cycles').list({ limit: 500 })) if (!kept.has(c.id)) await hr.action('deleteCycle', { cycle: c.id }).catch(() => undefined)
+  const cycles = await hr.collection('cycles').list({ limit: 500 })
+  await Promise.all(cycles.filter((c) => !kept.has(c.id)).map((c) => hr.action('deleteCycle', { cycle: c.id }).catch(() => undefined)))
 })
 
 describe('cycle arithmetic', () => {
@@ -494,8 +498,9 @@ describe('reward letters', () => {
     expect(await status(as('manager').action('makeLetters', { cycle }))).toBe(403)
     expect(await hr.action('makeLetters', { cycle })).toMatchObject({ made: 1, pending: 0, hint: null })
     await hr.triggers.settle()
-    expect(rowOf(await sheet(cycle), 'Erik Example').letter).toBe('ready')
-    expect(rowOf(await sheet(cycle), 'Ada Analyst').letter).toBeNull()
+    const made = await sheet(cycle)
+    expect(rowOf(made, 'Erik Example').letter).toBe('ready')
+    expect(rowOf(made, 'Ada Analyst').letter).toBeNull()
     expect(await hr.action('fileLetters', { cycle })).toMatchObject({ filed: 1, refused: 0 })
     expect(JSON.stringify((await core.employees.calls()).filter((x) => x.action === 'file'))).toContain('"category":"correspondence"')
     expect(rowOf(await sheet(cycle), 'Erik Example').letter).toBe('filed')
