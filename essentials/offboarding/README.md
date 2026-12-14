@@ -273,6 +273,10 @@ person to the small record, or erases them (`employee@1` `reduced`, `erased`),
 their runs, steps, uploads, copied values, exit documents, timers and the
 reminders naming their steps are purged (OPEN-263); a closed run expires first (an app-only transition of the engine).
 What the law asks to keep was filed in HR Core with its own period.
+Erasures overlap: HR Core's `reduced` and `erased` at once, several people's
+runs named in one reminder, the nightly sweep. The platform refuses to purge a
+record that is gone; here that means another erasure removed it first, so it
+counts as done and the erasure finishes without an error (OPEN-295).
 
 ## Roles
 

@@ -1,5 +1,5 @@
 import { choiceKey, fits, packKey, PACKS, type ModulePack } from '../rules/pack'
-import { CHOICE_SECTIONS, isGraded, SECTIONS, type Category, type ChoiceSection, type TextLanguage } from '../shared/references'
+import { CHOICE_SECTIONS, isGraded, ONE_PICK, SECTIONS, type Category, type ChoiceSection, type TextLanguage } from '../shared/references'
 
 const PACK = PACKS.DE as ModulePack
 
@@ -168,7 +168,9 @@ export function plan(r: Draftable, own: OwnModule[], ownSections: OwnSection[]) 
       ...mine.filter((m) => sectionOf(m) === key).map((m) => ({ id: `own:${m.id}`, text: filled(m.text), own: true, default: false })),
     ]
     const chosen = Array.isArray(choices[key])
-    const picked = (chosen ? (choices[key] as string[]) : defaults(key, options)).filter((id) => options.some((o) => o.id === id))
+    const known = (chosen ? (choices[key] as string[]) : defaults(key, options)).filter((id) => options.some((o) => o.id === id))
+    // The opening takes one module, the one picked last; picks saved before OPEN-293 may name two (ONE_PICK).
+    const picked = ONE_PICK.includes(key) ? known.slice(-1) : known
     const applies = key === 'achievements' ? qualified : key === 'reason' && kind === 'final' ? Boolean(r.leavingWished) : true
     const body = key === 'tasks' ? r.duties?.trim() : key === 'achievements' ? r.achievements?.trim() : null
     const lead = picked.map((id) => options.find((o) => o.id === id)?.text ?? '').filter(Boolean).join(' ')

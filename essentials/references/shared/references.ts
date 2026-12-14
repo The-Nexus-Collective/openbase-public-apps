@@ -59,3 +59,22 @@ export const DELIVERY = ['handedOver', 'post'] as const
 
 /** What a module may fill in; never a sensitive field. */
 export const PLACEHOLDERS = ['name', 'firstName', 'lastName', 'start', 'end', 'jobTitle', 'legalEntity'] as const
+
+/**
+ * The opening states the type and length of the work once (§ 109 (1) GewO): it takes one module, since every one
+ * the pack offers says the same thing in other words (OPEN-293). The other sections combine their modules.
+ */
+export const ONE_PICK: readonly string[] = ['opening']
+
+/**
+ * A reference's text as it prints and reads on screen (OPEN-293): paragraphs at blank lines, each with its lines, so
+ * a list of tasks keeps one task per line.
+ */
+export function paragraphsOf(text: string): string[][] {
+  return text
+    .replace(/\r\n?/g, '\n')
+    .split(/\n[ \t]*\n\s*/)
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .map((p) => p.split('\n').map((line) => line.trim()))
+}

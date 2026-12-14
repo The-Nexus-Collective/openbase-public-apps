@@ -559,11 +559,50 @@
           "maxLength": 300,
           "label": "Employment"
         },
+        "employee": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Employee",
+          "description": "The employee@1 ref of the person; empty on a row from before OPEN-295."
+        },
         "manager": {
           "type": "string",
           "maxLength": 300,
           "label": "Manager",
           "description": "The employee@1 ref of the manager."
+        }
+      }
+    },
+    "hrScopes": {
+      "label": "HR per legal entity",
+      "classification": "personal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "role:hr",
+          "app"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "unique": [
+        [
+          "person"
+        ]
+      ],
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        },
+        "legalEntities": {
+          "type": "json",
+          "required": true,
+          "label": "Legal entities",
+          "description": "The legal-entity@1 refs they are HR (references) for; empty: every legal entity."
         }
       }
     }
@@ -675,6 +714,14 @@
     "finishSetup": {
       "effect": "write",
       "description": "Marks the setup of HR References done, or shows the checklist again. HR (references) only."
+    },
+    "listHrScopes": {
+      "effect": "read",
+      "description": "Every holder of HR (references) with the legal entities HR limited them to, and the legal entities HR Core shares. HR (references) only."
+    },
+    "saveHrScope": {
+      "effect": "write",
+      "description": "Limits a holder of HR (references) to some legal entities, or to every one again with an empty list. HR (references) only."
     }
   },
   "contracts": {
@@ -774,9 +821,10 @@
     },
     {
       "id": "R9",
-      "text": "When HR Core reduces or erases the person, their references go for good, issued ones expiring first (O20).",
+      "text": "When HR Core reduces or erases the person, their references go for good, issued ones expiring first (O20), and so does the manager References remembered for their employments, which only served suggesting an interim reference while the employment runs and is no tombstone (OPEN-295). An erasure that finds a record already removed by another one at the same time counts it as done.",
       "enforcedBy": [
-        "references.expire"
+        "references.expire",
+        "managers.employee"
       ]
     },
     {
@@ -878,6 +926,32 @@
         "referenceCandidates",
         "listReferences",
         "referencesOf"
+      ]
+    },
+    {
+      "id": "R21",
+      "text": "The final text reads on screen as it prints (OPEN-293): its paragraphs, and in each its lines, such as one task per line.",
+      "enforcedBy": [
+        "getReference",
+        "printReference"
+      ]
+    },
+    {
+      "id": "R22",
+      "text": "A draft reads right (OPEN-293): the opening takes one module, since each states the type and length of the work; a graded part has the same name in the manager’s table and in the sections; a draft asked for right after HR picked a module drafts with that pick.",
+      "enforcedBy": [
+        "updateReference",
+        "draftReference"
+      ]
+    },
+    {
+      "id": "R23",
+      "text": "A reference asked for, suggested or to be corrected reaches only HR (references) of the person’s legal entity (OPEN-293), as in HR Leave and Offboarding: HR may limit a holder to some legal entities; one nobody is named for stays with the holders named for none, else every holder.",
+      "enforcedBy": [
+        "saveHrScope",
+        "listHrScopes",
+        "requestReference",
+        "hrScopes.access"
       ]
     }
   ],
@@ -1188,6 +1262,91 @@
       "given": "HR reading the help on signing a reference in English, German, Polish and Norwegian",
       "when": "they open \"Signed on paper\"",
       "then": "it says the electronic form is lawful since 2025 with the person's consent and a qualified electronic signature (§ 109 (3) GewO), that a simple e-signature or an email is never enough, and that the app prints for a handwritten signature until it offers the electronic form"
+    },
+    {
+      "id": "S25",
+      "rule": "R21",
+      "covers": [
+        "getReference",
+        "printReference"
+      ],
+      "expect": "allowed",
+      "given": "a final reference whose text has paragraphs and a list of tasks, one per line",
+      "when": "the person or HR reads it on screen and HR prints it",
+      "then": "both show the same paragraphs, and every task on a line of its own"
+    },
+    {
+      "id": "S26",
+      "rule": "R22",
+      "covers": [
+        "updateReference",
+        "draftReference",
+        "draftSections"
+      ],
+      "expect": "refused",
+      "given": "a reference whose opening offers several modules that each state the employment",
+      "when": "HR picks two at once, picks another one, or drafts from picks saved before with two",
+      "then": "two are refused; the draft states the employment once, with the module picked last; several closing modules still combine"
+    },
+    {
+      "id": "S27",
+      "rule": "R22",
+      "covers": [
+        "saveAssessment",
+        "draftSections"
+      ],
+      "expect": "allowed",
+      "given": "the manager’s grade table and HR’s sections in English, German, Polish and Norwegian",
+      "when": "HR and the manager read the graded parts",
+      "then": "each part has one name in both, in German „Arbeitserfolg“"
+    },
+    {
+      "id": "S28",
+      "rule": "R22",
+      "covers": [
+        "updateReference",
+        "draftReference"
+      ],
+      "expect": "allowed",
+      "given": "HR on a reference",
+      "when": "HR ticks a closing formula and drafts from the sections before the pick is saved",
+      "then": "the draft waits for the pick and has the closing formula"
+    },
+    {
+      "id": "S29",
+      "rule": "R23",
+      "covers": [
+        "saveHrScope",
+        "listHrScopes",
+        "requestReference"
+      ],
+      "expect": "refused",
+      "given": "a member with the role HR (references), limited to another legal entity, and a workspace admin limited to none",
+      "when": "a reference is asked for a person of Acme GmbH, the member is then named HR of Acme GmbH and another reference is asked for, and a manager tries to change or read who is HR for which legal entity",
+      "then": "the first reaches the admin only, the second the member only; the manager is refused, as is naming someone without the role or a legal entity HR Core does not share"
+    },
+    {
+      "id": "S30",
+      "rule": "R9",
+      "covers": [
+        "listReferences"
+      ],
+      "expect": "allowed",
+      "given": "a person who never had a reference, whose employment’s manager References remembers",
+      "when": "HR Core erases the person, and the employment changes afterwards",
+      "then": "References remembers nothing of the employment, so the change suggests nothing"
+    },
+    {
+      "id": "S31",
+      "rule": "R23",
+      "covers": [
+        "listHrScopes",
+        "saveHrScope"
+      ],
+      "expect": "allowed",
+      "given": "HR (references) in a workspace whose HR Core shares several legal entities",
+      "when": "HR names a holder HR of one legal entity and reads who is HR for which",
+      "then": "HR sees every holder with the legal entities they are limited to, and the legal entities HR Core shares"
     }
   ],
   "answers": {},

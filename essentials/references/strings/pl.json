@@ -239,8 +239,8 @@
   "setupFinish": "Konfiguracja zakończona",
   "setupShow": "Pokaż listę kontrolną konfiguracji",
   "setup_hr": "Kto pisze opinie",
-  "setup_hr_need": "Administratorzy przestrzeni roboczej są od początku HR ds. opinii. Nadaj rolę HR (opinie) osobom lub grupie HR z HR Core, które je piszą, w ustawieniach dostępu aplikacji.",
-  "setup_hr_skip": "Nic do zrobienia, jeśli opinie piszą administratorzy.",
+  "setup_hr_need": "Administratorzy przestrzeni roboczej są od początku HR ds. opinii. Nadaj rolę HR (opinie) osobom lub grupie HR z HR Core, które je piszą, w ustawieniach dostępu aplikacji. Przy kilku podmiotach zaznacz poniżej, dla których ktoś jest HR, aby opinia trafiała tylko do HR podmiotu danej osoby.",
+  "setup_hr_skip": "Nic do zrobienia, jeśli administratorzy lub jeden zespół HR piszą opinie dla każdego podmiotu.",
   "setup_signers": "Kto podpisuje",
   "setup_signers_need": "Każdą opinię podpisuje ktoś wyżej postawiony niż dana osoba. HR Opinie o pracy proponuje osoby nad nią w linii podległości z HR Core, z ich stanowiskiem; HR może też podpisać sam.",
   "setup_signers_skip": "Tu nie ma nic do ustawienia: dbaj o aktualnych przełożonych i stanowiska w HR Core.",
@@ -316,5 +316,11 @@
   "field.text": "Tekst",
   "field.to-print": "Do druku",
   "field.type": "Typ",
-  "field.why-cancelled": "Powód anulowania"
+  "field.why-cancelled": "Powód anulowania",
+  "hrScopes": "HR według podmiotu",
+  "hrScopesHint": "Zaznacz podmioty, dla których dana osoba jest HR ds. opinii. Nowa, zaproponowana lub do poprawienia opinia trafi wtedy tylko do HR podmiotu tej osoby. Osoba bez zaznaczeń jest HR dla każdego podmiotu, dla którego nikogo nie zaznaczono.",
+  "term_hrScopes": "HR według podmiotu",
+  "help_hrScopes": "Kto dowiaduje się o opinii, o którą poproszono, zaproponowanej lub do poprawienia. Potrzebne, gdy każda spółka waszej grupy ma własny HR, aby opinia trafiała tylko do HR podmiotu danej osoby. Niepotrzebne, gdy jeden zespół HR pisze wszystkie opinie.",
+  "help_hrScopes_example": "Przykład: Anna jest zaznaczona tylko dla Acme GmbH, więc nie dowiaduje się już o opiniach dla osób z Acme sp. z o.o.",
+  "field.legal-entities": "Podmioty prawne"
 }

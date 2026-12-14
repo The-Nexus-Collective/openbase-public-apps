@@ -136,7 +136,12 @@ const references = defineCollection({
   },
 })
 
-/** The manager each employment had when References last heard of it, to suggest an interim reference on a change (O26). The app only. */
+/**
+ * The manager each employment had when References last heard of it, to suggest an interim reference on a change (O26).
+ * The app only. A row only serves that suggestion while the employment runs, so it is no tombstone: it goes for good
+ * when HR Core reduces or erases the person (OPEN-295). HR Core deletes the employments first, so the row names the
+ * employee to be found then.
+ */
 const managers = defineCollection({
   label: 'Managers seen', titles: strings.byLanguage('collection_managers'),
   classification: 'internal',
@@ -144,7 +149,25 @@ const managers = defineCollection({
   access: { read: ['app'], write: ['app'] },
   fields: {
     employment: f.string({ required: true, maxLength: 300, label: 'Employment' }),
+    employee: f.string({ maxLength: 300, label: 'Employee', description: 'The employee@1 ref of the person; empty on a row from before OPEN-295.' }),
     manager: f.string({ maxLength: 300, label: 'Manager', description: 'The employee@1 ref of the manager.' }),
+  },
+})
+
+/**
+ * HR for references per legal entity (OPEN-293): a holder of the role HR limits to some legal entities hears of the
+ * references of those legal entities' people only. A legal entity nobody is named for stays with the holders named
+ * for none, else every holder.
+ */
+const hrScopes = defineCollection({
+  label: 'HR per legal entity', titles: strings.byLanguage('hrScopes'),
+  classification: 'personal',
+  writes: 'actions',
+  access: { read: [...HR], write: [...HR] },
+  unique: [['person']],
+  fields: {
+    person: f.person({ required: true, label: 'Person' }),
+    legalEntities: f.json({ required: true, label: 'Legal entities', description: 'The legal-entity@1 refs they are HR (references) for; empty: every legal entity.' }),
   },
 })
 
@@ -159,7 +182,7 @@ export default defineApp({
   roles: {
     hr: { label: 'HR (references)', titles: strings.byLanguage('role_hr'), description: 'Keeps the text modules and sections in Settings, sees and finishes every reference, prints, issues and files it. Assignable to a group HR Core keeps per legal entity.', descriptions: strings.byLanguage('role_hr_description'), default: 'admin' },
   },
-  collections: withFieldTitles({ modules, sections, setup, references, managers }, strings),
+  collections: withFieldTitles({ modules, sections, setup, references, managers, hrScopes }, strings),
   contracts: {
     defines: CONTRACTS,
     asks: ['employee@1', 'employment@1', 'legal-entity@1', 'location@1'],

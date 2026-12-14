@@ -21,7 +21,7 @@ O23–O27, case law Z1–Z8).
    no longer opens HR Core), or by HR Offboarding at an exit. A new
    manager makes HR References suggest an interim one (O26). One open reference
    of each kind per employment; a final one starts from the last interim one
-   (Z5). HR is told. A reference is simple unless whoever asks says the person
+   (Z5). HR of the person's legal entity is told (`hrScopes`, OPEN-293). A reference is simple unless whoever asks says the person
    wants a qualified one (OD23, § 109 (1) GewO).
 2. **Set up** (`updateReference`, HR): simple or qualified, the template
    (chosen by the relationship: an apprentice a trainee's), the text's
@@ -74,7 +74,10 @@ German.
 Settings opens from the start page; the sidebar shows only HR References. It
 has a setup checklist (who writes references, who signs, own modules, own
 sections; nothing is required before the first reference) until HR marks it
-done (`finishSetup`), the sections in order with HR's own (`saveSection`,
+done (`finishSetup`), HR per legal entity when HR Core shares several
+(`saveHrScope`: a holder limited to some legal entities hears only of their
+people's references; one nobody is named for stays with the holders named for
+none), the sections in order with HR's own (`saveSection`,
 after a section of HR's choice, for every legal entity or one), and the
 modules per section and language (`saveModule`, `archiveModule`): in an
 assessment section HR's own module for a grade wins over the pack's;
@@ -85,8 +88,20 @@ migrated in place: an own module with a category reads as that section's, and
 an assessment that graded the closing drafts the closing it used to (the
 pack's `legacyClosing`) until HR picks one.
 
+The opening takes one module, since each states the type and length of the
+work; the other sections combine theirs. The final text shows on screen as it
+prints, paragraph by paragraph and line by line. HR's changes on a reference's
+page go one after another, so a draft asked for right after a pick has it
+(OPEN-293).
+
 When HR Core reduces or erases the person (`employee@1` `reduced`, `erased`),
-their references go for good.
+their references go for good, and so does the manager References remembered
+for their employments (`managers`). That row only serves suggesting an interim
+reference while the employment runs, so it is no tombstone; it names the
+employee, since HR Core deletes the employments before `erased`. A row from
+before OPEN-295 names none and goes with the next erasure once HR Core no
+longer shares its employment. An erasure that finds a record another one
+removed at the same time counts it as done (OPEN-295).
 
 ## Who sees what (O19)
 

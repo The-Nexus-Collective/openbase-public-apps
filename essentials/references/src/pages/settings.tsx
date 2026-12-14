@@ -25,6 +25,9 @@ export function SettingsPage() {
   const { hr, loading } = useAccess()
   const res = useReadAction<Modules>(app, 'listModules', hr ? {} : null, { collections: ['modules', 'sections'] })
   const entities = useReadAction<{ items: { ref: string; name: string }[] }>(app, 'legalEntities', hr ? {} : null, { collections: [] })
+  const scopes = useReadAction<Scopes>(app, 'listHrScopes', hr ? {} : null, { collections: ['hrScopes'] }).data
+  // Limiting HR to legal entities only means something with several of them.
+  const several = (scopes?.legalEntities.length ?? 0) > 1
   const setup = useCollection(app, 'setup', { limit: 1 })
   const finish = useAction(app, 'finishSetup')
   const save = useAction(app, 'saveModule')
@@ -74,7 +77,7 @@ export function SettingsPage() {
       }
     >
       <Stack gap="md">
-        {!setup.loading && !done && <SetupChecklist ownModules={own.length} ownSections={ownSections.length} />}
+        {!setup.loading && !done && <SetupChecklist ownModules={own.length} ownSections={ownSections.length} scoped={several ? Boolean(scopes?.people.some((p) => p.legalEntities.length)) : null} />}
         {data && !data.reviewed && <Banner tone="warning">{t('notReviewedByLawyer', { version: data.version })}</Banner>}
         <Section
           title={t('sectionsTitle')}
@@ -144,6 +147,7 @@ export function SettingsPage() {
             )}
           </Stack>
         </Section>
+        {several && scopes && <HrScopes scopes={scopes} />}
       </Stack>
       <Dialog
         open={editing !== null}
@@ -223,5 +227,29 @@ export function SettingsPage() {
         )}
       </Dialog>
     </Page>
+  )
+}
+
+type Scopes = { people: { id: string; name: string; legalEntities: string[] }[]; legalEntities: { ref: string; name: string }[] }
+
+/** Holders of HR (references) limited to some legal entities (OPEN-293): one row per person, one column per legal entity. */
+function HrScopes({ scopes }: { scopes: Scopes }) {
+  const { t } = useT()
+  const save = useAction(app, 'saveHrScope')
+  const { people, legalEntities: entities } = scopes
+  return (
+    <Section title={t('hrScopes')} description={t('hrScopesHint')} actions={<Help terms={['hrScopes']} />}>
+      <Table
+        columns={[{ key: 'name', label: t('person') }, ...entities.map((e, i) => ({ key: `e${i}`, label: e.name, width: 'sm' as const, type: 'checkbox' as const, editor: { type: 'checkbox' as const } }))]}
+        rows={people.map((p) => ({ id: p.id, name: p.legalEntities.length ? p.name : `${p.name} · ${t('allLegalEntities')}`, ...Object.fromEntries(entities.map((e, i) => [`e${i}`, p.legalEntities.includes(e.ref)])) }))}
+        onCellChange={(c) => {
+          const p = people.find((x) => x.id === c.rowId)
+          const e = entities[Number(c.key.slice(1))]
+          if (!p || !e || typeof c.value !== 'boolean') return
+          const next = c.value ? [...p.legalEntities, e.ref] : p.legalEntities.filter((x) => x !== e.ref)
+          void attempt(t, () => save.run({ person: p.id, legalEntities: next }))
+        }}
+      />
+    </Section>
   )
 }

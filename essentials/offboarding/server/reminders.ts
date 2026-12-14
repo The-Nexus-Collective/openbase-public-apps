@@ -1,5 +1,6 @@
+import { OpenBaseError } from '@openbase/app-sdk/server'
 import { DIGEST_KEY, staleReminders, type SentReminder } from '../engine'
-import { listAll, type Ctx } from './model'
+import { discard, isGone, listAll, type Ctx } from './model'
 
 /** Notes a reminder message and the steps it named, once per key, so it can be taken back later. */
 export async function keepReminder(ctx: Ctx, r: SentReminder): Promise<void> {
@@ -16,8 +17,7 @@ export async function keepDigest(ctx: Ctx, r: SentReminder & { person: string })
   for (const old of await listAll(ctx, 'reminders', { person: r.person })) {
     if (!old.key.startsWith(DIGEST_KEY) || old.key === r.key) continue
     await ctx.notifications.withdraw({ key: old.key })
-    await ctx.db.collection('reminders').delete(old.id)
-    await ctx.db.collection('reminders').purge(old.id)
+    await discard(ctx, 'reminders', old.id)
   }
   await keepReminder(ctx, r)
 }
@@ -46,16 +46,19 @@ export async function sweepReminders(ctx: Ctx, only?: readonly string[]): Promis
   const stale = staleReminders(all.map((r) => ({ key: r.key, day: r.day, person: r.person ?? null, team: r.team ?? null, steps: r.steps as string[] })), (s) => open.has(s)).filter((r) => looked.has(r.key))
   for (const r of stale) {
     await ctx.notifications.withdraw({ key: r.key })
-    const row = looked.get(r.key)!
-    await ctx.db.collection('reminders').delete(row.id)
-    await ctx.db.collection('reminders').purge(row.id)
+    await discard(ctx, 'reminders', looked.get(r.key)!.id)
   }
   // A message that stays for other steps forgets the steps that went for good, e.g. with an erased person (OPEN-263).
   const kept = new Set(stale.map((r) => r.key))
   for (const row of rows) {
     const steps = row.steps as string[]
     if (kept.has(row.key) || !steps.some((s) => gone.has(s))) continue
-    await ctx.db.collection('reminders').update(row.id, { steps: steps.filter((s) => !gone.has(s)) }, { expectedVersion: row.version })
+    try {
+      await ctx.db.collection('reminders').update(row.id, { steps: steps.filter((s) => !gone.has(s)) }, { expectedVersion: row.version })
+    } catch (err) {
+      // Another sweep took the message back or changed it first; the next sweep forgets what is still left.
+      if (!isGone(err) && !(err instanceof OpenBaseError && err.code === 'conflict')) throw err
+    }
   }
   return stale.length
 }

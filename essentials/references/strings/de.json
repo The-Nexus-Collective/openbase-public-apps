@@ -211,7 +211,7 @@
   "section_tasks": "Aufgaben",
   "section_expertise": "Fachwissen",
   "section_wayOfWorking": "Arbeitsweise",
-  "section_results": "Arbeitsergebnisse",
+  "section_results": "Arbeitserfolg",
   "section_leadership": "Führung",
   "section_conduct": "Verhalten",
   "section_achievements": "Besondere Leistungen",
@@ -239,8 +239,8 @@
   "setupFinish": "Einrichtung ist fertig",
   "setupShow": "Einrichtungs-Checkliste zeigen",
   "setup_hr": "Wer Zeugnisse schreibt",
-  "setup_hr_need": "Workspace-Admins sind von Anfang an HR für Zeugnisse. Gib die Rolle HR (Zeugnisse) den Personen oder der HR-Gruppe aus HR Core, die sie schreiben, in den Zugriffseinstellungen der App.",
-  "setup_hr_skip": "Nichts zu tun, wenn die Admins die Zeugnisse schreiben.",
+  "setup_hr_need": "Workspace-Admins sind von Anfang an HR für Zeugnisse. Gib die Rolle HR (Zeugnisse) den Personen oder der HR-Gruppe aus HR Core, die sie schreiben, in den Zugriffseinstellungen der App. Bei mehreren Gesellschaften hake unten an, für welche jemand HR ist, damit ein Zeugnis nur HR der Gesellschaft der Person erreicht.",
+  "setup_hr_skip": "Nichts zu tun, wenn die Admins oder ein HR-Team die Zeugnisse für jede Gesellschaft schreiben.",
   "setup_signers": "Wer unterschreibt",
   "setup_signers_need": "Jedes Zeugnis unterschreibt jemand, der der Person übergeordnet ist. HR Zeugnisse schlägt die Personen über ihr in der Berichtslinie von HR Core mit ihrer Stellenbezeichnung vor; HR kann auch selbst unterschreiben.",
   "setup_signers_skip": "Hier ist nichts einzurichten: Halte Führungskräfte und Stellenbezeichnungen in HR Core aktuell.",
@@ -316,5 +316,11 @@
   "field.text": "Text",
   "field.to-print": "Zum Drucken",
   "field.type": "Typ",
-  "field.why-cancelled": "Grund der Stornierung"
+  "field.why-cancelled": "Grund der Stornierung",
+  "hrScopes": "HR je Gesellschaft",
+  "hrScopesHint": "Hake an, für welche Gesellschaften jemand HR für Zeugnisse ist. Ein neues, vorgeschlagenes oder zu berichtigendes Zeugnis erreicht dann nur HR der Gesellschaft der Person. Wer nichts angehakt hat, ist HR für jede Gesellschaft, für die niemand angehakt ist.",
+  "term_hrScopes": "HR je Gesellschaft",
+  "help_hrScopes": "Wer von einem angeforderten, vorgeschlagenen oder zu berichtigenden Zeugnis erfährt. Du brauchst es, wenn jede Firma eurer Gruppe eigenes HR hat, damit ein Zeugnis nur HR der Gesellschaft der Person erreicht. Schreibt ein HR-Team alle Zeugnisse, brauchst du es nicht.",
+  "help_hrScopes_example": "Beispiel: Anna ist nur für die Acme GmbH angehakt und erfährt nicht mehr von Zeugnissen für Leute der Acme sp. z o.o.",
+  "field.legal-entities": "Gesellschaften"
 }

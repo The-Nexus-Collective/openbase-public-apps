@@ -2,27 +2,22 @@ import { defineAction, defineTrigger } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { PACKS, phraseOf, type ModulePack } from '../rules/pack'
-import { CATEGORIES, CHOICE_SECTIONS, DELIVERY, GRADES, isBuiltIn, MAX_PICKS, REFERENCE_KINDS, REFERENCE_STATES, REFERENCE_TYPES, SATISFACTORY, TEMPLATES, TEXT_LANGUAGES, type Category, type TextLanguage } from '../shared/references'
+import { CATEGORIES, CHOICE_SECTIONS, DELIVERY, GRADES, isBuiltIn, MAX_PICKS, ONE_PICK, paragraphsOf, REFERENCE_KINDS, REFERENCE_STATES, REFERENCE_TYPES, SATISFACTORY, TEMPLATES, TEXT_LANGUAGES, type Category, type TextLanguage } from '../shared/references'
 import { strings } from '../shared/strings'
 import { assessmentOf, choicesOf, plan, type Assessment, type Choices, type OwnModule, type OwnSection, type Values } from './compose'
 import { countryOf, formats, ownEmployments, quietly, reportingLine, text, titleOf, workOf, writesFor, type Work } from './hr'
 import { conflict, forbidden, invalid, isHr, isPerson, listAll, notFound, requireHr, type Ctx, type Rec } from './model'
+import { hrPeople } from './scopes'
 import { todayOfEmployment } from './zones'
 
 export type RefRec = Rec<'references'>
 
 const PACK = PACKS.DE as ModulePack
 
-/** HR for references: the holders of the role and the workspace admins, who hold it by default. */
-export async function hrPeople(ctx: Ctx): Promise<string[]> {
-  const [holders, everyone] = await Promise.all([ctx.access.members('hr'), ctx.people.list({ limit: 500 })])
-  return [...new Set([...holders.map((h) => h.userId), ...everyone.filter((p) => p.role === 'admin').map((p) => p.id)])]
-}
-
-/** A notice to HR for references about one reference, in each person's language. */
-export async function tellHr(ctx: Ctx, r: Pick<RefRec, 'id' | 'name'>, title: 'requestedTitle' | 'interimSuggestedTitle' | 'correctionTitle', key: string): Promise<void> {
+/** A notice about one reference to HR for references of the person's legal entity (OPEN-293), in each person's language. */
+export async function tellHr(ctx: Ctx, r: Pick<RefRec, 'id' | 'name' | 'legalEntity'>, title: 'requestedTitle' | 'interimSuggestedTitle' | 'correctionTitle', key: string): Promise<void> {
   const one = (lang: 'en' | 'de' | 'pl' | 'nb') => ({ title: strings.for(lang)(title, { name: r.name ?? '' }).slice(0, 200) })
-  await ctx.notify({ to: await hrPeople(ctx), ...one('en'), translations: { de: one('de'), pl: one('pl'), nb: one('nb') }, key, path: `/references/${r.id}`, record: { collection: 'references', id: r.id } })
+  await ctx.notify({ to: await hrPeople(ctx, r.legalEntity), ...one('en'), translations: { de: one('de'), pl: one('pl'), nb: one('nb') }, key, path: `/references/${r.id}`, record: { collection: 'references', id: r.id } })
 }
 
 /** The caller's reference of an interim reference References suggests itself when the manager changes (O26). */
@@ -270,6 +265,7 @@ export function mergeChoices(had: Choices, raw: unknown): Choices {
     if (!known) issues.push(`choices.${key}: a section HR picks modules in`)
     else if (v === null) delete out[key]
     else if (!Array.isArray(v) || v.length > MAX_PICKS || !v.every((x) => typeof x === 'string' && PICK.test(x))) issues.push(`choices.${key}: at most ${MAX_PICKS} of "pack:<id>" or "own:<id>"`)
+    else if (ONE_PICK.includes(key) && new Set(v).size > 1) issues.push(`choices.${key}: one module, since each states the employment`)
     else out[key] = [...new Set(v as string[])]
   }
   if (issues.length) throw invalid('The picked modules are not valid', issues)
@@ -377,7 +373,7 @@ export function referenceHtml(r: Pick<RefRec, 'kind' | 'template' | 'language' |
   const title = phraseOf(PACK, r.template === 'trainee' ? 'titleTrainee' : r.kind === 'interim' ? 'titleInterim' : 'titleFinal', lang)
   const entity = ((r.values ?? {}) as Values).legalEntity ?? ''
   const day = new Intl.DateTimeFormat(lang, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${on}T00:00:00Z`))
-  const paragraphs = (r.finalText ?? '').split(/\n{2,}/).map((p) => `<p>${escape(p).replace(/\n/g, '<br>')}</p>`).join('')
+  const paragraphs = paragraphsOf(r.finalText ?? '').map((lines) => `<p>${lines.map(escape).join('<br>')}</p>`).join('')
   return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><style>
 body{font-family:Georgia,'Times New Roman',serif;font-size:11pt;color:#111;line-height:1.45}
 .head{font-family:Helvetica,Arial,sans-serif;font-size:10pt;color:#444;border-bottom:0.5pt solid #999;padding-bottom:6pt;margin-bottom:28pt}

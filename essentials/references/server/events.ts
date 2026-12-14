@@ -1,7 +1,7 @@
 import { defineTrigger } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
-import { workOf, writesFor } from './hr'
-import { listAll, type Ctx } from './model'
+import { formats, quietly, workOf, writesFor } from './hr'
+import { discard, listAll, type Ctx } from './model'
 import { openReference, SUGGESTED } from './references'
 import { todayOfEmployment } from './zones'
 
@@ -17,28 +17,59 @@ export const onEmploymentChanged = defineTrigger(app, { on: { contract: 'employm
   const rows = ctx.db.collection('managers')
   const [seen] = await rows.list({ where: { employment: work.employment }, limit: 1 })
   if (!seen) {
-    await rows.insert({ employment: work.employment, manager: work.managerRef })
+    await rows.insert({ employment: work.employment, employee: work.employee, manager: work.managerRef })
     return
   }
-  if ((seen.manager ?? null) === (work.managerRef ?? null)) return
-  await rows.update(seen.id, { manager: work.managerRef }, { expectedVersion: seen.version })
-  if (!seen.manager) return
+  const same = (seen.manager ?? null) === (work.managerRef ?? null)
+  // A row from before OPEN-295 learns whose it is, so an erasure finds it.
+  if (same && seen.employee) return
+  await rows.update(seen.id, { manager: work.managerRef, employee: work.employee }, { expectedVersion: seen.version })
+  if (same || !seen.manager) return
   // The suggestion is an interim reference HR drafts or cancels; an open one is kept.
   await openReference(ctx, { employment: work.employment, kind: 'interim', reference: SUGGESTED })
 })
 
-/** Removes everything References keeps about a person for good (O20); a final reference expires first. The issued scan is in HR Core's file. */
+/**
+ * Removes everything References keeps about a person for good (O20): their references, a final one expired first,
+ * and the managers seen for their employments (OPEN-295). The issued scan is in HR Core's file. A managers row from
+ * before OPEN-295 names no employee and HR Core deleted the employments already, so such rows go once their
+ * employment is no longer one HR Core shares.
+ */
 export async function forgetEmployee(ctx: Ctx, employee: string): Promise<number> {
   const rows = ctx.db.collection('references')
-  const mine = await listAll(ctx, 'references', { employee })
+  const [mine, seen] = await Promise.all([listAll(ctx, 'references', { employee }), listAll(ctx, 'managers', {})])
   for (const r of mine) {
-    const current = r.state === 'issued' || r.state === 'cancelled' ? await rows.transition(r.id, 'expire', { expectedVersion: r.version }) : r
-    await rows.delete(current.id)
-    await rows.purge(current.id)
+    if (r.state === 'issued' || r.state === 'cancelled') await rows.transition(r.id, 'expire', { expectedVersion: r.version })
+    await discard(ctx, 'references', r.id)
   }
   const employments = new Set(mine.map((r) => r.employment))
-  for (const m of await listAll(ctx, 'managers', {})) if (employments.has(m.employment)) await ctx.db.collection('managers').delete(m.id)
+  const legacy = seen.some((m) => !m.employee && !employments.has(m.employment))
+  for (const m of staleManagers(seen, employee, employments, legacy ? await sharedEmployments(ctx) : null)) await discard(ctx, 'managers', m.id)
   return mine.length
+}
+
+type Seen = { id: string; employment: string; employee?: string | null }
+
+/**
+ * The managers rows that go with a person (OPEN-295): theirs, those of the employments their references named, and
+ * rows from before OPEN-295 whose employment HR Core no longer shares (`live`; null when that is not known).
+ */
+export function staleManagers<T extends Seen>(seen: readonly T[], employee: string, employments: ReadonlySet<string>, live: ReadonlySet<string> | null): T[] {
+  return seen.filter((m) => m.employee === employee || employments.has(m.employment) || (!m.employee && live !== null && !live.has(m.employment)))
+}
+
+/** The employments HR Core shares with the app, in pages of 100; null when it shares none, so nothing is taken for gone. */
+async function sharedEmployments(ctx: Ctx): Promise<Set<string> | null> {
+  const refs = new Set<string>()
+  let cursor: string | undefined
+  for (let page = 0; page < 50; page++) {
+    const res = await quietly(() => formats(ctx).list('employment@1', { limit: 100, ...(cursor ? { cursor } : {}) }), null)
+    if (!res) return null
+    for (const e of res.items) refs.add(e.ref)
+    if (!res.next) return refs.size ? refs : null
+    cursor = res.next
+  }
+  return null
 }
 
 export const onEmployeeReduced = defineTrigger(app, { on: { contract: 'employee@1', event: 'reduced' }, as: 'app', description: 'Removes a person’s references when HR Core’s retention ends' }, async (event, ctx) => {

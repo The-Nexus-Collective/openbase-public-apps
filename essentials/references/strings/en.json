@@ -239,8 +239,8 @@
   "setupFinish": "Setup is done",
   "setupShow": "Show the setup checklist",
   "setup_hr": "Who writes references",
-  "setup_hr_need": "Workspace admins are HR for references from the start. Give the role HR (references) to the people or HR Core's HR group who write them, in the app's access settings.",
-  "setup_hr_skip": "Nothing to do if the admins write the references.",
+  "setup_hr_need": "Workspace admins are HR for references from the start. Give the role HR (references) to the people or HR Core’s HR group who write them, in the app’s access settings. With several legal entities, tick below whom each one is HR for, so a reference reaches only HR of the person’s legal entity.",
+  "setup_hr_skip": "Nothing to do if the admins, or one HR team, write the references for every legal entity.",
   "setup_signers": "Who signs",
   "setup_signers_need": "Each reference is signed by someone senior to the person. HR References offers the people above the person in HR Core's reporting line, with their job title; HR can also sign.",
   "setup_signers_skip": "Nothing to set up here: keep managers and job titles in HR Core up to date.",
@@ -316,5 +316,11 @@
   "field.text": "Text",
   "field.to-print": "To print",
   "field.type": "Type",
-  "field.why-cancelled": "Why cancelled"
+  "field.why-cancelled": "Why cancelled",
+  "hrScopes": "HR per legal entity",
+  "hrScopesHint": "Tick the legal entities someone is HR for references for. A new, suggested or corrected reference then reaches only HR of the person’s legal entity. Someone with nothing ticked is HR for every legal entity nobody is ticked for.",
+  "term_hrScopes": "HR per legal entity",
+  "help_hrScopes": "Who hears of a reference asked for, suggested or to be corrected. You need it when each company of your group has its own HR, so a reference reaches only HR of the person’s legal entity. You don’t if one HR team writes every reference.",
+  "help_hrScopes_example": "Example: Anna is ticked for Acme GmbH only, so she no longer hears of references for people of Acme sp. z o.o.",
+  "field.legal-entities": "Legal entities"
 }

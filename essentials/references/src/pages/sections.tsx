@@ -2,10 +2,12 @@ import { useEffect, useState } from 'react'
 import { useAction, useReadAction } from '@openbase/app-sdk/react'
 import { Badge, Banner, Button, Card, Checkbox, Heading, Stack, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
+import { ONE_PICK } from '../../shared/references'
 import type { Key } from '../../shared/strings'
 import { Help } from '../help'
 import { attempt, useT } from '../i18n'
 import type { Term } from '../terms'
+import type { Queue } from '../serial'
 import type { Planned, ReferenceView } from '../views'
 
 /** Help next to a section's title, where a term needs explaining. */
@@ -39,11 +41,11 @@ function SavedText({ label, value, onSave, from, fromLabel }: { label: string; v
  * HR builds the reference section by section (OPEN-268): the modules each section offers to pick, the grade and text
  * of each assessment section, the tasks and achievements HR takes from the manager's input or writes.
  */
-export function SectionsBuilder({ r }: { r: ReferenceView }) {
+export function SectionsBuilder({ r, queue }: { r: ReferenceView; queue: Queue }) {
   const { t } = useT()
   const res = useReadAction<{ sections: Planned[]; missing: string[]; reviewed: boolean; version: string }>(app, 'draftSections', { id: r.id }, { collections: ['references', 'modules', 'sections'] })
   const update = useAction(app, 'updateReference')
-  const run = (data: Record<string, unknown>) => void attempt(t, () => update.run({ id: r.id, ...data }))
+  const run = (data: Record<string, unknown>) => void attempt(t, () => queue(() => update.run({ id: r.id, ...data })))
   const sections = res.data?.sections ?? []
   const a = r.assessment
   const qualified = r.type === 'qualified'
@@ -83,7 +85,8 @@ export function SectionsBuilder({ r }: { r: ReferenceView }) {
         const title = s.name ?? t(`section_${s.key}` as Key)
         const hint = s.name ? t('sectionHint_own') : t(`sectionHint_${s.key}${s.key === 'reason' && r.kind === 'interim' ? 'Interim' : ''}` as Key)
         const terms = SECTION_TERMS[s.key]
-        const toggle = (id: string, on: boolean) => run({ choices: { [s.key]: on ? [...s.picked, id] : s.picked.filter((x) => x !== id) } })
+        // The opening takes one module (ONE_PICK): ticking another replaces it rather than stating the employment twice.
+        const toggle = (id: string, on: boolean) => run({ choices: { [s.key]: on ? (ONE_PICK.includes(s.key) ? [id] : [...s.picked, id]) : s.picked.filter((x) => x !== id) } })
         return (
           <Card key={s.key} padding="md">
             <Stack gap="sm">

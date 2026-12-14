@@ -3,10 +3,11 @@ import { useAction, useReadAction } from '@openbase/app-sdk/react'
 import { Badge, Banner, Button, Checkbox, Dialog, EmptyState, FileField, FileLink, Grid, Page, PersonSelect, Properties, Property, Section, Select, Stack, Table, Text, TextField } from '@openbase/app-sdk/ui'
 import type { FileRef } from '@openbase/app-sdk'
 import app from '../../openbase.app'
-import { DELIVERY, GRADED, GRADES, REFERENCE_TYPES, SATISFACTORY, TEMPLATES, TEXT_LANGUAGES, type Category } from '../../shared/references'
+import { DELIVERY, GRADED, GRADES, paragraphsOf, REFERENCE_TYPES, SATISFACTORY, TEMPLATES, TEXT_LANGUAGES, type Category } from '../../shared/references'
 import type { Key } from '../../shared/strings'
 import { Help } from '../help'
 import { attempt, useT } from '../i18n'
+import { serial, type Queue } from '../serial'
 import { STATE_TONE, type ReferenceView } from '../views'
 import { SectionsBuilder } from './sections'
 
@@ -15,7 +16,7 @@ import { SectionsBuilder } from './sections'
  * satisfactory with its reason (Z2), the tasks and responsibilities, achievements and projects, and a free comment.
  * HR sees it next to the draft and takes from it. Never shown to the person.
  */
-function ManagerInput({ r, hr }: { r: ReferenceView; hr: boolean }) {
+function ManagerInput({ r, hr, queue }: { r: ReferenceView; hr: boolean; queue: Queue }) {
   const { t } = useT()
   const save = useAction(app, 'saveAssessment')
   const a = r.assessment
@@ -48,7 +49,7 @@ function ManagerInput({ r, hr }: { r: ReferenceView; hr: boolean }) {
         {r.type === 'qualified' && <TextField label={t('managerAchievements')} description={t('managerAchievementsHint')} multiline value={achievements} onChange={setAchievements} />}
         <TextField label={t('managerComment')} description={t('managerCommentHint')} multiline value={comment} onChange={setComment} />
         <Stack direction="horizontal" gap="sm">
-          <Button variant="secondary" icon="save" loading={save.loading} onPress={() => void attempt(t, () => save.run({ id: r.id, grades, notes, tasks, achievements, comment }))}>
+          <Button variant="secondary" icon="save" loading={save.loading} onPress={() => void attempt(t, () => queue(() => save.run({ id: r.id, grades, notes, tasks, achievements, comment })))}>
             {t('save')}
           </Button>
         </Stack>
@@ -70,11 +71,11 @@ function SavedField({ label, description, value, onSave }: { label: string; desc
 }
 
 /** HR sets what the reference is (Z4, Z6, O23). */
-function Setup({ r }: { r: ReferenceView }) {
+function Setup({ r, queue }: { r: ReferenceView; queue: Queue }) {
   const { t, language } = useT()
   const update = useAction(app, 'updateReference')
   const line = useReadAction<{ items: { person: string; name: string; title: string | null }[] }>(app, 'signerChoices', { id: r.id }, { collections: [] })
-  const run = (data: Record<string, unknown>) => void attempt(t, () => update.run({ id: r.id, ...data }))
+  const run = (data: Record<string, unknown>) => void attempt(t, () => queue(() => update.run({ id: r.id, ...data })))
   const choices = (line.data?.items ?? []).filter((c) => c.person !== r.signer)
   return (
     <Section title={t('setupReference')} description={t('setupReferenceHint')} actions={<Help terms={['type', 'template', 'signer']} />}>
@@ -124,6 +125,8 @@ export function ReferencePage({ params }: { params: Record<string, string> }) {
   const [hints, setHints] = useState<{ missing: string[]; changes: string[] } | null>(null)
   const [issuing, setIssuing] = useState<{ scan: FileRef | null; issuedOn: string; deliveredOn: string; delivery: string } | null>(null)
   const [cancelling, setCancelling] = useState('')
+  // HR's changes to this reference go one after another, so a draft reads the picks HR just made (OPEN-293).
+  const [queue] = useState(serial)
   useEffect(() => setText(r?.draft ?? ''), [r?.draft])
   if (!r) return <Page title={t('reference')} icon="document">{!res.loading && <EmptyState icon="lock" title={t('notFound')} />}</Page>
   const drafting = r.state === 'requested' || r.state === 'drafting'
@@ -137,9 +140,9 @@ export function ReferencePage({ params }: { params: Record<string, string> }) {
         {!text && <Text tone="muted">{t('draftEmpty')}</Text>}
         <TextField label={t('text')} multiline value={text} onChange={setText} />
         <Stack direction="horizontal" gap="sm" wrap>
-          <Button variant="secondary" icon="refresh" loading={draft.loading} onPress={() => void attempt(t, async () => { const out = await draft.run({ id: r.id }); if (out) { setText(out.text); setHints(out) } })}>{t('draftFromModules')}</Button>
-          {text !== (r.draft ?? '') && <Button variant="secondary" icon="save" onPress={() => void attempt(t, () => saveDraft.run({ id: r.id, text }))}>{t('save')}</Button>}
-          {hr && r.state === 'drafting' && <Button variant="primary" icon="check" disabled={text !== (r.draft ?? '') || !text.trim()} onPress={() => void attempt(t, () => finalize.run({ id: r.id }))}>{t('finalize')}</Button>}
+          <Button variant="secondary" icon="refresh" loading={draft.loading} onPress={() => void attempt(t, async () => { const out = await queue(() => draft.run({ id: r.id })); if (out) { setText(out.text); setHints(out) } })}>{t('draftFromModules')}</Button>
+          {text !== (r.draft ?? '') && <Button variant="secondary" icon="save" onPress={() => void attempt(t, () => queue(() => saveDraft.run({ id: r.id, text })))}>{t('save')}</Button>}
+          {hr && r.state === 'drafting' && <Button variant="primary" icon="check" disabled={text !== (r.draft ?? '') || !text.trim()} onPress={() => void attempt(t, () => queue(() => finalize.run({ id: r.id })))}>{t('finalize')}</Button>}
         </Stack>
       </Stack>
     </Section>
@@ -161,27 +164,36 @@ export function ReferencePage({ params }: { params: Record<string, string> }) {
           {r.deliveredOn && <Property label={t('deliveredOn')} value={`${date(r.deliveredOn)} · ${t(`delivery_${r.delivery ?? 'handedOver'}` as Key)}`} />}
         </Properties>
         {r.state === 'cancelled' && r.reason && <Banner tone="info" title={t('state_cancelled')}>{r.reason}</Banner>}
-        {hr && drafting && <Setup r={r} />}
+        {hr && drafting && <Setup r={r} queue={queue} />}
         {drafting && drafter && hr && (
           <Grid columns={2} gap="md">
             <Stack gap="md">
               <Section title={t('buildTitle')} description={t('buildHint')} actions={<Help terms={['sections', 'modules']} />}>
-                <SectionsBuilder r={r} />
+                <SectionsBuilder r={r} queue={queue} />
               </Section>
               {draftSection}
             </Stack>
-            <ManagerInput r={r} hr />
+            <ManagerInput r={r} hr queue={queue} />
           </Grid>
         )}
         {drafting && drafter && !hr && (
           <Stack gap="md">
-            <ManagerInput r={r} hr={false} />
+            <ManagerInput r={r} hr={false} queue={queue} />
             {draftSection}
           </Stack>
         )}
         {r.finalText && (
           <Section title={t('finalText')} description={t('finalTextHint')}>
-            <Text>{r.finalText}</Text>
+            {/* As it prints (OPEN-293): its paragraphs, and in each its lines, such as one task per line. */}
+            <Stack gap="sm">
+              {paragraphsOf(r.finalText).map((lines, i) => (
+                <Stack key={i} gap="none">
+                  {lines.map((line, j) => (
+                    <Text key={j}>{line}</Text>
+                  ))}
+                </Stack>
+              ))}
+            </Stack>
           </Section>
         )}
         {hr && r.state === 'final' && (

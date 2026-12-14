@@ -239,8 +239,8 @@
   "setupFinish": "Oppsettet er ferdig",
   "setupShow": "Vis sjekklisten for oppsett",
   "setup_hr": "Hvem skriver attester",
-  "setup_hr_need": "Administratorer i arbeidsområdet er HR for attester fra start. Gi rollen HR (attester) til personene eller HR-gruppen fra HR Core som skriver dem, i appens tilgangsinnstillinger.",
-  "setup_hr_skip": "Ingenting å gjøre hvis administratorene skriver attestene.",
+  "setup_hr_need": "Administratorer i arbeidsområdet er HR for attester fra start. Gi rollen HR (attester) til personene eller HR-gruppen fra HR Core som skriver dem, i appens tilgangsinnstillinger. Med flere juridiske enheter krysser du av nedenfor hvem som er HR for hvilken, så en attest bare når HR for personens juridiske enhet.",
+  "setup_hr_skip": "Ingenting å gjøre hvis administratorene eller ett HR-team skriver attestene for alle juridiske enheter.",
   "setup_signers": "Hvem signerer",
   "setup_signers_need": "Hver attest signeres av noen som er overordnet personen. HR Attester foreslår personene over dem i rapporteringslinjen i HR Core, med stillingstittel; HR kan også signere selv.",
   "setup_signers_skip": "Ingenting å sette opp her: hold ledere og stillingstitler i HR Core oppdatert.",
@@ -316,5 +316,11 @@
   "field.text": "Tekst",
   "field.to-print": "Til utskrift",
   "field.type": "Type",
-  "field.why-cancelled": "Grunn til avbrytelsen"
+  "field.why-cancelled": "Grunn til avbrytelsen",
+  "hrScopes": "HR per juridisk enhet",
+  "hrScopesHint": "Kryss av de juridiske enhetene noen er HR for attester for. En ny, foreslått eller rettet attest når da bare HR for personens juridiske enhet. Den som ikke har krysset av noe, er HR for hver juridisk enhet ingen er krysset av for.",
+  "term_hrScopes": "HR per juridisk enhet",
+  "help_hrScopes": "Hvem som får vite om en attest som er bedt om, foreslått eller skal rettes. Du trenger det når hvert selskap i konsernet har egen HR, så en attest bare når HR for personens juridiske enhet. Du trenger det ikke hvis ett HR-team skriver alle attestene.",
+  "help_hrScopes_example": "Eksempel: Anna er krysset av bare for Acme GmbH, så hun får ikke lenger vite om attester for folk i Acme sp. z o.o.",
+  "field.legal-entities": "Juridiske enheter"
 }

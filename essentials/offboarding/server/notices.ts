@@ -3,7 +3,7 @@ import app from '../openbase.app'
 import { digestFor, digestKey, fillPlaceholders, reminderDue, reminderKey, remindersByRecipient, resolveOne, textFor, type Mail, type Reminded, type Reminders, type Texts } from '../engine'
 import { LOCALES } from '../shared/offboarding'
 import { strings, type Key } from '../shared/strings'
-import { listAll, type Ctx } from './model'
+import { discard, listAll, type Ctx } from './model'
 import { keepDigest, keepReminder, sweepReminders } from './reminders'
 import { again, hrPeople, leaverOf, peopleOf, refreshRun, toRunStep, updateStep, type RunRec, type StepRec } from './runs'
 import { companyDay, runDay, type RunPlace } from './zones'
@@ -189,10 +189,7 @@ export const daily = defineTrigger(app, { on: { schedule: 'daily', at: '07:00' }
 export async function dropExports(ctx: Ctx, now = new Date()): Promise<number> {
   const before = new Date(now.getTime() - 86_400_000).toISOString()
   const old = (await listAll(ctx, 'exports')).filter((e) => e.createdAt < before)
-  for (const e of old) {
-    await ctx.db.collection('exports').delete(e.id)
-    await ctx.db.collection('exports').purge(e.id)
-  }
+  for (const e of old) await discard(ctx, 'exports', e.id)
   return old.length
 }
 

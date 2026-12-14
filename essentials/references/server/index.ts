@@ -24,6 +24,7 @@ import {
   signerChoices,
   updateReference,
 } from './references'
+import { listHrScopes, saveHrScope } from './scopes'
 
 export default createWorker(app, {
   actions: {
@@ -52,6 +53,8 @@ export default createWorker(app, {
     archiveSection,
     legalEntities,
     finishSetup,
+    listHrScopes,
+    saveHrScope,
   },
   triggers: { onEmploymentChanged, onEmployeeReduced, onEmployeeErased, referencePrinted, onReferenceCreated },
 })

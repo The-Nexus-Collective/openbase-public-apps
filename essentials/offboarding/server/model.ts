@@ -36,3 +36,20 @@ export async function listAll<K extends keyof Collections & string>(ctx: Ctx, na
     if (page.length < 500) return out
   }
 }
+
+/** Whether the platform refused because the record is no longer there: another run removed it first. */
+export const isGone = (err: unknown): boolean => err instanceof OpenBaseError && err.code === 'not_found'
+
+/**
+ * Deletes a record and erases it for good (O20). Erasures overlap: HR Core's `reduced` and `erased`, several people's
+ * erasures sweeping one reminder, the nightly sweep. The platform refuses to purge a record that is gone, which here
+ * means it is done, not an error (OPEN-295).
+ */
+export async function discard<K extends keyof Collections & string>(ctx: Ctx, name: K, id: string): Promise<void> {
+  await ctx.db.collection(name).delete(id)
+  try {
+    await ctx.db.collection(name).purge(id)
+  } catch (err) {
+    if (!isGone(err)) throw err
+  }
+}

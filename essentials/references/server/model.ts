@@ -36,3 +36,17 @@ export async function listAll<K extends keyof Collections & string>(ctx: Ctx, na
     if (page.length < 500) return out
   }
 }
+
+/**
+ * Deletes a record and erases it for good (O20). An erasure of the same person may run twice at once (HR Core's
+ * `reduced` and `erased`, or one run again): the platform refuses to purge a record that is gone, which here means it
+ * is done (OPEN-295).
+ */
+export async function discard<K extends keyof Collections & string>(ctx: Ctx, name: K, id: string): Promise<void> {
+  await ctx.db.collection(name).delete(id)
+  try {
+    await ctx.db.collection(name).purge(id)
+  } catch (err) {
+    if (!(err instanceof OpenBaseError && err.code === 'not_found')) throw err
+  }
+}

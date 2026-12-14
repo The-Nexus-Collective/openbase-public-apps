@@ -1494,7 +1494,7 @@
     },
     {
       "id": "R30",
-      "text": "When HR Core reduces or erases a person, their runs, steps, uploads, copied values, exit documents, timers and the reminders naming their steps go for good (O20, OPEN-263); a closed or cancelled run expires first, which only the app may do. What was filed in HR Core (certificates, signed documents) stays there with its own period.",
+      "text": "When HR Core reduces or erases a person, their runs, steps, uploads, copied values, exit documents, timers and the reminders naming their steps go for good (O20, OPEN-263); a closed or cancelled run expires first, which only the app may do. What was filed in HR Core (certificates, signed documents) stays there with its own period. Erasures overlap (HR Core’s reduced and erased, several people’s runs named in one reminder, the nightly sweep): a record another one removed first counts as removed, and the erasure finishes without an error (OPEN-295).",
       "enforcedBy": [
         "runs.expire"
       ]
@@ -2498,6 +2498,18 @@
       "given": "the Polish work certificate of the pack",
       "when": "HR drafts it in English, German, Polish and Norwegian",
       "then": "it asks for the employer's NIP or REGON-PKD after the employer's name, lists the user employers after the posts and the art. 186⁸ § 1 pkt 2 KP protection before the art. 188 release, each labelled in every language (OP24)"
+    },
+    {
+      "id": "S76",
+      "rule": "R30",
+      "covers": [
+        "runs.expire",
+        "startOffboarding"
+      ],
+      "expect": "allowed",
+      "given": "a closed offboarding of a person, whose run, a step and a reminder another erasure purges while this one runs",
+      "when": "HR Core reduces and erases the person at the same moment",
+      "then": "the run, its steps, documents and reminders are gone once, and no trigger run fails"
     }
   ],
   "answers": {},
