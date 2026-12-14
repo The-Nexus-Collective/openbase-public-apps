@@ -110,6 +110,8 @@ export function GuestsView({ event, manage, organizer }: { event: EventRow; mana
     { value: 'travel', label: t.team.travel },
   ] as const
   const shown = metrics.filter((m) => questions.some((q) => purpose(q) === m.value))
+  const hasEmail = rows.some(row => row.email)
+  const mixed = hasEmail && rows.some(row => !row.email)
   const { totals } = data
   const statusTones = {
     [t.guests.statuses.confirmed!]: 'success',
@@ -126,7 +128,7 @@ export function GuestsView({ event, manage, organizer }: { event: EventRow; mana
     const guest = data.guests.find((g) => g.id === rowId)
     if (!guest) return
     if (actionId === 'cancel' && guest.status !== 'declined' && guest.status !== 'cancelled') setConfirming(guest)
-    if (actionId === 'resend' && guest.status !== 'cancelled') {
+    if (actionId === 'resend' && guest.email && guest.status !== 'cancelled') {
       try {
         await resend.run({ reservation: guest.id })
         void notify(t.guests.resent)
@@ -200,7 +202,7 @@ export function GuestsView({ event, manage, organizer }: { event: EventRow; mana
         <Table
           columns={[
             { key: 'name', label: t.guests.name },
-            { key: 'email', label: t.guests.email, type: 'subtitle' },
+            ...(hasEmail ? [{ key: 'email', label: t.guests.email, type: 'subtitle' as const }] : []),
             ...(variants.size ? [{ key: 'variant', label: t.registration.variant }] : []),
             { key: 'status', label: t.guests.status, type: 'badge', tones: statusTones },
             ...(answers && data.questions.length
@@ -209,7 +211,7 @@ export function GuestsView({ event, manage, organizer }: { event: EventRow; mana
                   ...(ticketed ? [{ key: 'ticket', label: t.guests.ticket }] : []),
                   { key: 'seats', label: t.guests.seats, type: 'number' as const },
                   ...(ticketed ? [{ key: 'checkedIn', label: t.guests.checkedIn }] : []),
-                  { key: 'mail', label: t.guests.mail },
+                  ...(hasEmail ? [{ key: 'mail', label: t.guests.mail }] : []),
                   { key: 'reserved', label: t.guests.reserved, type: 'relative' as const },
                 ]),
           ]}
@@ -217,7 +219,7 @@ export function GuestsView({ event, manage, organizer }: { event: EventRow; mana
           rowMenu={
             manage
               ? [
-                  { id: 'resend', label: t.guests.resend, icon: 'mail' },
+                  ...(hasEmail && !mixed ? [{ id: 'resend', label: t.guests.resend, icon: 'mail' as const }] : []),
                   { id: 'cancel', label: t.guests.cancel, icon: 'x', tone: 'danger' },
                 ]
               : []
@@ -242,10 +244,13 @@ export function GuestsView({ event, manage, organizer }: { event: EventRow; mana
       ) : (
         <EmptyState title={t.guests.empty} description={t.guests.emptyText} icon="users" />
       )}
-      <Dialog open={!!open} title={open?.name ?? ''} side="right" onClose={() => setGuestId(null)}>
+      <Dialog open={!!open} title={open?.name ?? ''} side="right" onClose={() => setGuestId(null)}
+        actions={mixed && manage && open?.email && open.status !== 'cancelled'
+          ? <Button icon="mail" loading={resend.loading} onPress={() => void onRowAction({ rowId: open.id, actionId: 'resend' })}>{t.guests.resend}</Button>
+          : undefined}>
         {open ? (
           <Properties>
-            <Property label={t.guests.email} value={open.email} />
+            {open.email && <Property label={t.guests.email} value={open.email} />}
             {open.variantLabel && <Property label={t.registration.variant} value={variants.get(open.variantId) ?? open.variantLabel} />}
             {ticketed && <Property label={t.guests.ticket} value={open.ticket} />}
             <Property label={t.guests.seats} value={String(open.seats)} />

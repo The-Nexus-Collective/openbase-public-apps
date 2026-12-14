@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react'
-import { Banner, Button, Canvas, Card, Dialog, Section, SegmentedControl, Select, Stack, Text, TextField, notify } from '@openbase/app-sdk/ui'
+import { Banner, Button, Canvas, Card, Dialog, Section, SegmentedControl, Select, Stack, Switch, Text, TextField, notify } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { cleanForm, type FormSpec } from '../../shared/doc'
 import type { LandingModel } from '../../shared/render'
@@ -105,6 +105,13 @@ function FormEditor({ event, version, initial }: { event: EventRow; version: num
       <SegmentedControl label={s.names} value={draft.splitName ? 'split' : 'single'}
         options={[{ value: 'single', label: s.single }, { value: 'split', label: s.split }]}
         onChange={value => change({ splitName: value === 'split' })} />
+    </Section>
+    <Section title={s.contact}>
+      <Stack gap="sm">
+        <Switch label={s.noEmail} checked={!!draft.noEmail} onChange={noEmail => change({ noEmail })} />
+        {draft.noEmail && <Text tone="muted">{s.noEmailHint}</Text>}
+        <Switch label={s.hideAvailability} checked={!!draft.hideAvailability} onChange={hideAvailability => change({ hideAvailability })} />
+      </Stack>
     </Section>
     <Section title={s.variants}>
       <Card padding="lg">

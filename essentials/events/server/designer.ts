@@ -50,6 +50,8 @@ export const ANSWER_SCHEMA = {
             submit: { type: 'string' },
             success: { type: 'string' },
             splitName: { type: 'boolean', description: 'Collect separate first and last names' },
+            noEmail: { type: 'boolean', description: 'Skip email collection and email delivery, except on invitation-only links' },
+            hideAvailability: { type: 'boolean', description: 'Hide remaining seat counts without changing capacity' },
             variants: {
               type: 'array', items: { type: 'object', required: ['id', 'label', 'access'], properties: {
                 id: { type: 'string' }, label: { type: 'string' }, access: { type: 'string', enum: ['public', 'link', 'invite'] },
@@ -156,7 +158,7 @@ A node is one of:
   Tags: section header footer nav main article aside div span h1 h2 h3 h4 h5 p a strong em b i u s small mark sup sub ul ol li dl dt dd figure figcaption blockquote cite q time details summary address table thead tbody tr th td caption img br hr, and inline SVG (svg g path circle ellipse rect line polyline polygon defs linearGradient radialGradient stop).
   Attributes: href (https, mailto, tel or #anchor) on a; asset (id of a picture below) and alt on img; style (CSS declarations) on any element; aria-label, aria-hidden, role, title, lang; SVG presentation attributes.
 - a slot, a working part the app fills in: {"s": name, "c": "class names"}. Slots: ${SLOTS.join(', ')}.
-  registration: the reservation form (ticket choice, name, email, seats, the form's questions, consent, submit button, the answer after sending). Exactly one per page, inside an element with id "register"; link buttons to "#register".
+  registration: the reservation form (ticket choice, name, email when enabled, seats, the form's questions, consent, submit button, the answer after sending). Exactly one per page, inside an element with id "register"; link buttons to "#register".
   Leave confirmation instructions to the registration slot. Keep page copy independent of the delivery method and admission credentials, since organizers can change the registration mode.
   tickets: the tickets with live availability. countdown: days/hours/minutes/seconds until the start, ticking.
   cover: the event cover, including the organizer’s own uploaded image when present. Keep the existing cover unless a new image or design is requested.
@@ -168,6 +170,7 @@ Fonts available (and only these): ${fonts}.
 
 RULES
 - A single event can have different registration links. For separate audiences use form.variants, starting with {id:"default",label:"…",access:"public"} for the usual link. Give additional variants unique stable lowercase IDs and access "link" for a private link, "invite" for verified invited email addresses, or "public" for a public route. Never put addresses, keys or audience-specific instructions into shared page copy. Organizers manage access separately.
+- Set form.noEmail only when the organizer wants to skip email collection. Verified invitations always keep their email check. With noEmail, omit resend sections. Set form.hideAvailability to hide remaining counts without changing capacity or the waiting list.
 - Limit questions to variant IDs with question.variants. Omitted scope means all audiences. Keep controllers available in every variant of their dependents. Preserve scopes on edits. Set form.splitName to collect first and last names separately, never create redundant contact questions.
 - Only the format above: nothing else is drawn. No scripts, no external fonts, images or URLs in CSS; a picture in CSS is url(asset:<id>).
 - Use only the pictures listed below, or make new ones with "images" (at most ${MAX_IMAGES} per answer). Never pretend a picture exists.
@@ -403,9 +406,10 @@ function mergeRegistration(raw: unknown, prior: unknown) {
   if (!raw || typeof raw !== 'object' || !prior || typeof prior !== 'object') return raw
   const form = raw as Record<string, unknown>
   const old = prior as Record<string, unknown>
-  if (!old.variants && !old.splitName) return raw
   const result = { ...form }
-  if (old.splitName && form.splitName == null) result.splitName = true
+  for (const key of ['splitName', 'noEmail', 'hideAvailability']) {
+    if (old[key] && form[key] == null) result[key] = true
+  }
   if (old.variants) {
     result.variants = form.variants ?? old.variants
     if (Array.isArray(form.questions) && Array.isArray(old.questions)) {

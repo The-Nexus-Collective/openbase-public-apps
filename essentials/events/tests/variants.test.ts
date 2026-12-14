@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import type { FormSpec } from '../shared/doc'
 import { cleanForm } from '../shared/doc'
+import { formFor } from '../shared/variants'
 import { conditionalQuestions } from './conditional-form'
 import { as, client, email, makeEvent, pageOf, reservationsOf, settle, visitor } from './helpers'
 
@@ -130,4 +131,58 @@ it('accepts the code sent by the test mailbox only for the invited address, live
   event.registrationLinks!.list!.emails = [address]
   row!.expires = new Date(0).toISOString()
   expect(await admission(ctx, event, { ...input, proof })).toBeNull()
+})
+
+it('[S40] accepts distinct email-free guests across links without touching older reservations or bypassing invitations', async () => {
+  const { id: event, slug, ticket } = await makeEvent({ registrationMode: 'simple', capacity: 3, waitlist: false })
+  const guest = { event, ticket, firstName: 'Jo', lastName: 'Example', consent: true, answers: { attendance: 'Yes' } }
+  await expect(visitor.action('reserve', { ...guest, name: 'Jo' })).rejects.toMatchObject({ status: 422 })
+  const address = email()
+  await visitor.action('reserve', { ...guest, name: 'Jo', email: address })
+  const form = { ...forms(), noEmail: true, hideAvailability: true, questions: [] }
+  expect(formFor(form, 'list').noEmail).toBeUndefined()
+  const { version } = await client.action<{ version: number }>('editRegistration', { event, version: 1, form })
+  await client.action('goLive', { event, version, published: true })
+  const links = (await client.collection('events').get(event))!.registrationLinks!
+  const page = await pageOf(slug)
+  expect(page.doc.form.noEmail).toBe(true)
+  expect(page.seatsLeft).toBeNull()
+  expect(page.tickets[0]!.available).toBeNull()
+  await expect(visitor.action('reserve', { ...guest, entry: links.list!.key })).rejects.toMatchObject({ status: 422 })
+  await expect(visitor.action('reserve', { ...guest, consent: false })).rejects.toMatchObject({ status: 422 })
+  const first = await visitor.action<{ token: string }>('reserve', guest)
+  const second = await visitor.action<{ token: string }>('reserve', { ...guest, entry: links.staff!.key, email: address })
+  expect(first.token).toBeTruthy()
+  expect(second.token).toBeTruthy()
+  expect(first.token).not.toBe(second.token)
+  expect((await pageOf(slug)).state).toBe('full')
+  await expect(visitor.action('reserve', guest)).rejects.toMatchObject({ status: 409 })
+  await settle()
+  const rows = await reservationsOf(event)
+  expect(rows).toHaveLength(3)
+  expect(rows[0]!.email).toBe(address)
+  expect(rows[0]!.resentAt).toBeFalsy()
+  expect(rows.slice(1).map(r => r.variantId)).toEqual(['default', 'staff'])
+  expect(rows.slice(1).every(r => !r.email && !r.mailState && !r.mailedKey)).toBe(true)
+  await expect(client.action('resendConfirmation', { reservation: rows[1]!.id })).rejects.toMatchObject({ status: 422 })
+  await visitor.action('cancel', { token: first.token })
+  expect((await pageOf(slug)).state).toBe('open')
+  await expect(visitor.action('lookup', { token: second.token })).resolves.toMatchObject({ reservation: { status: 'confirmed' } })
+})
+
+it('promotes guests without email and skips confirmations and reminders', async () => {
+  const { id: event, ticket } = await makeEvent({ capacity: 1 })
+  const form = { noEmail: true, questions: [] }
+  const { version } = await client.action<{ version: number }>('editRegistration', { event, version: 1, form })
+  await client.action('goLive', { event, version, published: true })
+  const input = { event, ticket, consent: true }
+  const first = await visitor.action<{ token: string }>('reserve', { ...input, name: 'First' })
+  const next = await visitor.action<{ token: string; status: string }>('reserve', { ...input, name: 'Next' })
+  expect(next.status).toBe('waitlisted')
+  await visitor.action('cancel', { token: first.token })
+  await settle()
+  await expect(visitor.action('lookup', { token: next.token })).resolves.toMatchObject({ reservation: { status: 'confirmed' } })
+  await client.triggers.fire('remind', `remind:${event}`)
+  await settle()
+  expect((await reservationsOf(event)).every(r => !r.mailState && !r.mailedKey && !r.remindedFor)).toBe(true)
 })

@@ -103,6 +103,7 @@ ${manageUrl && kind !== 'cancelled' ? `<p style="margin:16px 0 0">${button(manag
 }
 
 async function deliver(ctx: Ctx, kind: MailKind, r: ReservationRecord, idempotencyKey: string, settings: Promise<SettingsRecord | null> = loadSettings(ctx)): Promise<{ sent: Sent; event?: EventRecord }> {
+  if (!r.email) return { sent: 'suppressed' }
   const [account, event, ticket, base] = await Promise.all([
     senderAccount(ctx, settings),
     ctx.db.collection('events').get(r.event),
@@ -128,7 +129,7 @@ async function deliver(ctx: Ctx, kind: MailKind, r: ReservationRecord, idempoten
 /** Sends the mail a reservation is owed, once: `mailedKey` remembers what went out. */
 export async function syncMail(ctx: Ctx, reservationId: string, settings?: Promise<SettingsRecord | null>): Promise<{ reservation: ReservationRecord | null; event?: EventRecord }> {
   const r = await ctx.db.collection('reservations').get(reservationId)
-  if (!r) return { reservation: null }
+  if (!r?.email) return { reservation: r ?? null }
   const key = mailKey(r)
   if (r.mailedKey === key) return { reservation: r }
   const { sent: state, event } = await deliver(ctx, kindOf(r), r, `${r.id}:${key}`, settings)

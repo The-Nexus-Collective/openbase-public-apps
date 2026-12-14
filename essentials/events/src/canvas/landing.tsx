@@ -28,7 +28,7 @@ export type LandingProps = {
 export type LandingMessage =
   | {
       type: 'reserve'
-      input: { locale: string; ticket: string; name: string; firstName?: string; lastName?: string; email: string; seats: number; answers: Record<string, string | boolean>; consent: boolean }
+      input: { locale: string; ticket: string; name: string; firstName?: string; lastName?: string; email?: string; seats: number; answers: Record<string, string | boolean>; consent: boolean }
     }
   | { type: 'resend'; email: string }
   | { type: 'manage' }
@@ -174,7 +174,7 @@ function collect(form: HTMLFormElement, model: LandingModel): { input: Extract<L
   const name = split ? [firstName, lastName].join(' ') : value('name')
   const email = value('email')
   if (!name) mark('name')
-  if (!EMAIL.test(email)) mark('email')
+  if (!model.doc.form.noEmail && !EMAIL.test(email)) mark('email')
   const consent = (get('consent') as HTMLInputElement | null)?.checked ?? false
   if (!consent) mark('consent')
   const { reply, answers, missing } = syncReply(form, model)
@@ -186,7 +186,7 @@ function collect(form: HTMLFormElement, model: LandingModel): { input: Extract<L
   }
   const seats = reply.companion ? 2 : Number(value('seats') || '1')
   if (invalid.length) return { input: null, invalid }
-  return { input: { ticket, name, ...(split ? { firstName, lastName } : {}), email, seats, answers, consent, locale: model.event.language }, invalid }
+  return { input: { ticket, name, ...(split ? { firstName, lastName } : {}), ...(!model.doc.form.noEmail && { email }), seats, answers, consent, locale: model.event.language }, invalid }
 }
 
 /** An event's page, drawn from the shared renderer; the form, countdown and pointing work here. */

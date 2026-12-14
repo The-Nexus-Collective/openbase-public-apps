@@ -30,6 +30,8 @@ export type Question = {
 
 export type FormSpec = {
   splitName?: boolean
+  noEmail?: boolean
+  hideAvailability?: boolean
   variants?: Variant[]
   title?: string
   submit?: string
@@ -279,6 +281,8 @@ export function cleanForm(raw: unknown, issues: string[] = []): FormSpec {
   const form: FormSpec = { questions }
   if (variants) form.variants = variants
   if (r.splitName === true) form.splitName = true
+  if (r.noEmail === true) form.noEmail = true
+  if (r.hideAvailability === true) form.hideAvailability = true
   const title = str(r.title, 120)
   const submit = str(r.submit, 60)
   const success = str(r.success, 400)

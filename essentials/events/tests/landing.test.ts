@@ -65,6 +65,25 @@ describe('the visitor canvas', () => {
     expect(emit.mock.calls[0]![0].input).toMatchObject({ firstName: 'Jo', lastName: 'Example', name: 'Jo Example', email: verifiedEmail })
   })
 
+  it('submits names without email or recovery and shows a private confirmation without a seat count', () => {
+    const page = model(starterDoc('en'))
+    page.doc.form = { questions: [], splitName: true, noEmail: true, hideAvailability: true }
+    page.doc.body.push({ t: 'div', k: [{ t: 'strong', k: ['Already reserved?'] }, { s: 'resend' }] })
+    render({ mode: 'live', model: page })
+    const form = document.querySelector<HTMLFormElement>('form[data-ev="register"]')!
+    expect(document.querySelector('[name=email], [data-ev=resend]')).toBeNull()
+    expect(document.body.textContent).not.toMatch(/already reserved|email|seats left/i)
+    form.querySelector<HTMLInputElement>('[name=firstName]')!.value = 'Jo'
+    form.querySelector<HTMLInputElement>('[name=lastName]')!.value = 'Example'
+    form.querySelector<HTMLInputElement>('[name=consent]')!.checked = true
+    click(form.querySelector('button[type=submit]')!)
+    expect(emit.mock.calls[0]![0].input).not.toHaveProperty('email')
+    const outcome = { n: 1, value: { status: 'confirmed' as const, email: '', code: '' } }
+    render({ mode: 'live', model: page, outcome, canManage: true })
+    expect(document.querySelector('[data-ev=manage]')).not.toBeNull()
+    expect(document.body.textContent).toContain('save the link')
+  })
+
   function click(target: Element) {
     const event = new MouseEvent('click', { bubbles: true, cancelable: true })
     target.dispatchEvent(event)

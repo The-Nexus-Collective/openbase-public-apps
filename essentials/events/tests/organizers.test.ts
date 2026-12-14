@@ -20,15 +20,14 @@ describe('the waiting list', () => {
     const second = await reserve(event, { name: 'Second in line' })
     expect([first.status, second.status]).toEqual(['waitlisted', 'waitlisted'])
 
+    // Cancellation promotes the next guest before returning, independently of mail delivery.
     await visitor.action('cancel', { token: a.token })
-    await settle()
     let all = await reservationsOf(event.id)
     expect(all.find((r) => r.name === 'First in line')!.status).toBe('confirmed')
     expect(all.find((r) => r.name === 'Second in line')!.status).toBe('waitlisted')
 
     const bRow = all.find((r) => r.code === b.code)!
     await client.action('organizerCancel', { reservation: bRow.id })
-    await settle()
     all = await reservationsOf(event.id)
     expect(all.find((r) => r.name === 'Second in line')!.status).toBe('confirmed')
     expect(all.find((r) => r.id === bRow.id)).toMatchObject({ status: 'cancelled', cancelledBy: 'organizer' })

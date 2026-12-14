@@ -184,7 +184,7 @@ export const reservations = defineCollection({
     variantId: f.string({ maxLength: 32, label: 'Registration variant ID' }),
     variantLabel: f.string({ maxLength: 60, label: 'Registration variant' }),
     name: f.string({ required: true, maxLength: 120, search: true, label: 'Name' }),
-    email: f.string({ required: true, maxLength: 254, search: true, label: 'Email' }),
+    email: f.string({ maxLength: 254, search: true, label: 'Email' }),
     seats: f.number({ required: true, integer: true, min: 0, max: 10, label: 'Seats' }),
     status: f.enum(RESERVATION_STATUSES, { required: true, label: 'Status' }),
     code: f.string({ required: true, maxLength: 16, search: true, label: 'Code' }),

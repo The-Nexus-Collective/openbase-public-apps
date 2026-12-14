@@ -19,7 +19,7 @@ export type ReserveInput = {
   lastName?: string | null
   entry?: string | null
   proof?: string | null
-  email: string
+  email?: string | null
   seats?: number | null
   answers?: Answers | null
   consent?: boolean | null
@@ -98,12 +98,12 @@ export async function reserve(ctx: Ctx, input: ReserveInput): Promise<ReserveRes
   const firstName = splitName ? input.firstName?.trim() : null
   const lastName = splitName ? input.lastName?.trim() : null
   const name = splitName ? [firstName, lastName].join(' ') : input.name?.trim() ?? ''
-  const email = normalizeEmail(input.email)
+  const email = grant.doc.form.noEmail ? null : normalizeEmail(input.email ?? '')
   const issues: string[] = []
   if (splitName && !firstName) issues.push('firstName: required')
   if (splitName && !lastName) issues.push('lastName: required')
   if (!name) issues.push('name: required')
-  if (!EMAIL.test(email)) issues.push('email: a valid address')
+  if (email !== null && !EMAIL.test(email)) issues.push('email: a valid address')
   const locale = localeOf(input.locale, event.language)
   const answers = cleanAnswers(questions, input.answers, locale)
   const reply = response(questions, answers)
@@ -111,7 +111,10 @@ export async function reserve(ctx: Ctx, input: ReserveInput): Promise<ReserveRes
   if (!reply.declined && !reply.hasCompanion && (!Number.isInteger(seats) || seats < 1 || seats > grant.maxSeats)) issues.push(`seats: 1 to ${grant.maxSeats}`)
   if (issues.length) throw invalid('Please check the reservation', issues)
 
-  const [[existing], team] = await Promise.all([ctx.db.collection('reservations').list({ where: { event: event.id, email }, limit: 1 }), teamFor(ctx, event.id)])
+  const [[existing], team] = await Promise.all([
+    email ? ctx.db.collection('reservations').list({ where: { event: event.id, email }, limit: 1 }) : [],
+    teamFor(ctx, event.id),
+  ])
   if (existing && existing.status !== 'cancelled' && existing.status !== 'declined') {
     await ctx.db.collection('reservations').update(existing.id, { resentAt: now.toISOString() })
     return { status: existing.status === 'confirmed' ? 'confirmed' : 'waitlisted', code: null, token: null, again: true, reservation: isVisitor(ctx) ? null : existing.id }
@@ -141,7 +144,7 @@ export async function reserve(ctx: Ctx, input: ReserveInput): Promise<ReserveRes
       cancelledBy: null,
       checkedInAt: null,
       resentAt: null,
-      mailState: 'pending' as const,
+      mailState: email ? 'pending' as const : null,
     }
     const reservation = existing
       ? { op: 'update' as const, collection: 'reservations' as const, id: existing.id, patch: data, expectedVersion: existing.version }
@@ -167,7 +170,7 @@ export async function reserve(ctx: Ctx, input: ReserveInput): Promise<ReserveRes
         await new Promise((ok) => setTimeout(ok, 5 + Math.random() * 20 * (attempt + 1)))
         continue
       }
-      if (isUnique(err)) {
+      if (email && isUnique(err)) {
         // The same address reserved at the same moment: answer like a second try.
         const [other] = await ctx.db.collection('reservations').list({ where: { event: event.id, email }, limit: 1 })
         if (other && other.status !== 'cancelled') return { status: other.status, code: null, token: null, again: true, reservation: isVisitor(ctx) ? null : other.id }

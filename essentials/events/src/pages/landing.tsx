@@ -111,7 +111,7 @@ export function PreviewPage({ params }: { params: Record<string, string> }) {
   if (!model) return <Page title={t.design.previewTitle} width="full" actions={back} />
   return (
     <Page title={model.event.title} subtitle={version ? fill(t.design.previewOf, { n: version }) : t.design.previewTitle} width="full" actions={back}>
-      {data?.variants || model.doc.form.splitName
+      {data?.variants || model.doc.form.splitName || model.doc.form.noEmail
         ? <Canvas<LandingProps, LandingMessage> entry="landing" fill bare label={model.event.title} props={{ model, mode: 'edit' }} onMessage={() => undefined} />
         : <LiveLanding key={model.event.id} model={model} refresh={refresh} />}
     </Page>
@@ -142,7 +142,7 @@ function LiveLanding({ model, refresh, entry, verified }: { entry?: string; veri
         setToken(!r.again && r.status !== 'declined' ? r.token : null)
         setOutcome({
           n,
-          value: r.again ? { status: r.status, code: '', email: m.input.email, again: true } : { status: r.status, code: r.code ?? '', email: m.input.email },
+          value: r.again ? { status: r.status, code: '', email: m.input.email ?? '', again: true } : { status: r.status, code: r.code ?? '', email: m.input.email ?? '' },
         })
         void Promise.resolve(refresh()).catch(() => undefined)
       } catch (err) {

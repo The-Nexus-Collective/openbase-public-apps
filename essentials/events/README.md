@@ -55,9 +55,17 @@ conditions must be available together. Preview the selected variant on a
 phone or computer, save a draft and publish the version from **Page**.
 
 Guests see only the form for their link. All variants share the guest list,
-seat limits, waiting list and one reservation per email address. **Guests**
+seat limits and waiting list. By default an email address can register once. **Guests**
 can filter by variant. The CSV includes the variant and separate names when
 used, with empty cells for questions that were skipped.
+
+Enable **Register without email** to collect names and answers only on public
+and private links. Guests see their confirmation on screen and can open and
+save their reservation link. Each submission is separate, even for identical
+names. New reservations receive no emails or reminders. Existing reservations
+keep their addresses and links. Invitation-only links still require email
+verification. **Hide the number of remaining seats** hides counts on guest
+pages and keeps capacity checks, sold-out messages and organizer totals.
 
 Anyone with a private link can forward it. For **Invitation only**, enter
 allowed addresses under **Published links** and share the link. A guest
@@ -235,7 +243,8 @@ a ticket below the seats already booked.
 
 Mail goes out from a shared mailbox the app is a member of: an admin adds the
 app under Admin, Mail, Mailboxes. Until then reservations work and the guest
-list shows who got no mail. Each state of a reservation (confirmed, waiting,
+list shows who got no mail. Bookings without an address skip all mail.
+For other bookings, each state (confirmed, waiting,
 moved up, cancelled, declined) is mailed once, keyed by status, code and the last
 request to send again. Reminders go out a day before the event. Confirmations
 include an `.ics` file. Only ticketed events include a code and QR image.

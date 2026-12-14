@@ -607,7 +607,6 @@
         },
         "email": {
           "type": "string",
-          "required": true,
           "maxLength": 254,
           "search": true,
           "label": "Email"
@@ -968,7 +967,7 @@
     },
     "organizerCancel": {
       "effect": "write",
-      "description": "Cancels a guest's reservation for them; the guest is told by mail"
+      "description": "Cancels a reservation and emails the guest if they provided an address"
     },
     "resendConfirmation": {
       "effect": "write",
@@ -1058,7 +1057,7 @@
     },
     {
       "id": "R5",
-      "text": "One reservation per address and event: reserving again with the same address creates nothing new and sends the existing link again; asking for the link answers the same whether the address has a reservation or not.",
+      "text": "Each address can reserve once per event. Repeating an address resends the existing link without disclosing whether a reservation exists. Public and private links can omit email, in which case each submission creates a separate reservation without mail. Invitation-only links always verify the address.",
       "enforcedBy": [
         "reservations.unique(event,email)",
         "reserve",
@@ -1666,6 +1665,20 @@
       "given": "a registration variant restricted to invited email addresses",
       "when": "a visitor requests the form or submits a reservation without a valid verification code",
       "then": "the form stays locked and the booking is refused"
+    },
+    {
+      "id": "S40",
+      "rule": "R5",
+      "covers": [
+        "editRegistration",
+        "page",
+        "reserve",
+        "resendConfirmation"
+      ],
+      "expect": "allowed",
+      "given": "a form that skips email and hides remaining seat counts",
+      "when": "two guests with identical names register through public and private links",
+      "then": "both receive separate reservation links on screen, neither receives mail and capacity is still enforced"
     }
   ],
   "answers": {},

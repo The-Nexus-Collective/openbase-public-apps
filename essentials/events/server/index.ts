@@ -7,6 +7,7 @@ import type { Answers, FormSpec } from '../shared/doc'
 import { formFor, seatLimit } from '../shared/variants'
 import { translatedText } from '../shared/languages'
 import { publicStrings } from '../shared/strings'
+import { withoutCounts } from '../shared/render'
 import { parseSenders } from '../shared/settings'
 import { starterDoc, THEMES, type Theme } from '../shared/starter'
 import { backfillLanguages, editTranslations, queueLanguages, translatePage, translationTicket } from './languages'
@@ -59,7 +60,8 @@ const page = defineAction(
     if (!event) throw notFound('Event')
     const grant = await admission(ctx, event, input)
     if (!grant) return { locked: true }
-    return { model: await landingModel(ctx, { ...event, maxSeats: grant.maxSeats }, new Date(), { doc: grant.doc }) }
+    const model = await landingModel(ctx, { ...event, maxSeats: grant.maxSeats }, new Date(), { doc: grant.doc })
+    return { model: grant.doc.form.hideAvailability ? withoutCounts(model) : model }
   },
 )
 
@@ -75,7 +77,7 @@ const reserveAction = defineAction(
       name: f.string({ maxLength: 120 }),
       firstName: f.string({ maxLength: 60 }), lastName: f.string({ maxLength: 59 }),
       entry: f.string({ maxLength: 64 }), proof: f.string({ maxLength: 20 }),
-      email: f.string({ required: true, maxLength: 254 }),
+      email: f.string({ maxLength: 254, description: 'Required unless the selected form has noEmail enabled.' }),
       seats: f.number({ integer: true, min: 1, max: 10 }),
       answers: f.json<Answers>({ description: 'Answers to the questions of the event\'s form, by question id (see the page action: doc.form.questions); text and choice answers are strings, checkboxes true. Use original options, respect showIf and optionRules, omit hidden answers, e.g. {"diet": "Vegetarian", "newsletter": true}.' }),
       consent: f.boolean(),
@@ -340,7 +342,7 @@ const editRegistration = defineAction(app, {
   description: 'Save a new page draft with the specified registration form and variants',
   effect: 'write', input: { ...versionInput, form: f.json<FormSpec>({
     required: true,
-    description: 'Full form, e.g. {"splitName":true,"questions":[{"id":"travel","type":"checkbox","label":"Arrange travel?"}]}. Optional variants [{id,label,access}] start with public default, then public, link or invite. Questions can specify variant IDs, showIf and optionRules.',
+    description: 'Full form with questions, splitName, noEmail, hideAvailability and variants [{id,label,access}] starting with public default, then public, link or invite. Invitations still require email. Questions can specify variant IDs, showIf and optionRules.',
   }) },
 }, async (input, ctx) => {
   await requireOrganizer(ctx)
@@ -456,7 +458,7 @@ function guestRow(r: ReservationRecord, tickets: Map<string, string>, simple: bo
     name: r.name,
     variantId: r.variantId ?? '',
     variantLabel: r.variantLabel ?? null,
-    email: r.email,
+    email: r.email ?? '',
     seats: r.seats,
     status: r.status,
     code: simple || r.status === 'declined' ? '' : r.code,
@@ -509,7 +511,7 @@ async function organizerReservation(ctx: Ctx, id: string): Promise<ReservationRe
 
 const organizerCancel = defineAction(
   app,
-  { description: "Cancels a guest's reservation for them; the guest is told by mail", effect: 'write', input: { reservation: f.string({ required: true, maxLength: 40 }) } },
+  { description: "Cancels a reservation and emails the guest if they provided an address", effect: 'write', input: { reservation: f.string({ required: true, maxLength: 40 }) } },
   async (input, ctx) => {
     const r = await cancelReservation(ctx, await organizerReservation(ctx, input.reservation), 'organizer')
     return { status: r.status }
@@ -521,6 +523,7 @@ const resendConfirmation = defineAction(
   { description: 'Sends a guest the mail of their reservation again', effect: 'write', input: { reservation: f.string({ required: true, maxLength: 40 }) } },
   async (input, ctx) => {
     const r = await organizerReservation(ctx, input.reservation)
+    if (!r.email) throw invalid('This reservation has no email address')
     if (r.status === 'cancelled') throw invalid('The reservation is cancelled')
     await ctx.db.collection('reservations').update(r.id, { resentAt: new Date().toISOString() })
     return { ok: true }
@@ -585,7 +588,7 @@ const exportGuests = defineAction(
     const groups = variants || all.some(r => r.variantId)
     const ticketed = event.registrationMode !== 'simple'
     const header = ['Name', ...(split ? ['First name', 'Last name'] : []), ...(groups ? ['Registration variant'] : []), 'Email', 'Ticket', 'Seats', 'Status', ...(ticketed ? ['Code', 'Checked in'] : []), 'Reserved', ...questions.map((q) => q.label)]
-    const rows = all.map((r) => [r.name, ...(split ? [r.firstName ?? '', r.lastName ?? ''] : []), ...(groups ? [r.variantLabel ?? ''] : []), r.email, tickets.get(r.ticketType) ?? '', r.seats, r.status, ...(ticketed ? [r.status === 'declined' ? '' : r.code, r.checkedInAt ?? ''] : []), r.createdAt, ...questions.map((q) => r.answers?.[q.id] ?? '')])
+    const rows = all.map((r) => [r.name, ...(split ? [r.firstName ?? '', r.lastName ?? ''] : []), ...(groups ? [r.variantLabel ?? ''] : []), r.email ?? '', tickets.get(r.ticketType) ?? '', r.seats, r.status, ...(ticketed ? [r.status === 'declined' ? '' : r.code, r.checkedInAt ?? ''] : []), r.createdAt, ...questions.map((q) => r.answers?.[q.id] ?? '')])
     const csv = toCsv([header, ...rows])
     const file = await ctx.files.upload({ collection: 'exports', field: 'file', name: `${event.slug}-guests.csv`, contentType: 'text/csv' }, new TextEncoder().encode(csv))
     const record = await ctx.db.collection('exports').insert({ event: event.id, file, requestedBy: ctx.user.id })
@@ -691,7 +694,7 @@ const remind = defineTrigger(app, { on: { timer: true }, as: 'app', description:
   if (!data?.event || !data.startsAt) return
   const e = await ctx.db.collection('events').get(data.event)
   if (!e || !e.published || e.startsAt !== data.startsAt || new Date(e.startsAt).getTime() < Date.now()) return
-  const due = (await listAll(ctx, 'reservations', { event: e.id, status: 'confirmed' })).filter((r) => r.remindedFor !== e.startsAt)
+  const due = (await listAll(ctx, 'reservations', { event: e.id, status: 'confirmed' })).filter((r) => r.email && r.remindedFor !== e.startsAt)
   for (const r of due.slice(0, REMINDER_BATCH)) {
     const state = await sendReminder(ctx, r, e.startsAt)
     if (state === 'sent' || state === 'suppressed') await ctx.db.collection('reservations').update(r.id, { remindedFor: e.startsAt })

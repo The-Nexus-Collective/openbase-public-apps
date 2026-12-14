@@ -43,6 +43,8 @@ export function readScope(raw: unknown, variants: Variant[] | undefined, q: Ques
 export function formFor(form: FormSpec, id = 'default'): FormSpec {
   const { variants, questions, ...copy } = form
   if (!variants) return form
+  // An invitation is bound to the verified address, including on a form that otherwise skips email.
+  if (variants.some(v => v.id === id && v.access === 'invite')) delete copy.noEmail
   return { ...copy, questions: questions.filter(q => !q.variants || q.variants.includes(id)).map(({ variants: _, ...q }) => q) }
 }
 

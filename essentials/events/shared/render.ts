@@ -224,10 +224,17 @@ function renderNode(node: DocNode, ctx: Ctx, path: string): string {
   if (typeof node === 'string') return esc(ctx.inRegistration && promisesCode(node) ? ctx.s.simpleHint : node)
   const ref = ctx.opts.mode === 'edit' ? path : null
   if (isSlot(node)) return renderSlot(node, ctx, ref)
+  // Legacy designs group the resend slot with its own heading.
+  if (ctx.model.doc.form.noEmail && node.k?.length === 2) {
+    const [heading, slot] = node.k
+    if (slot && typeof slot !== 'string' && isSlot(slot) && slot.s === 'resend' &&
+        heading && typeof heading !== 'string' && !isSlot(heading) && ['summary', 'strong', 'h2', 'h3'].includes(heading.t) &&
+        heading.k?.every(child => typeof child === 'string')) return ''
+  }
   const tag = node.t
   const open = `<${SVG_CASE[tag] ?? tag}${node.id ? ` id="${esc(node.id)}"` : ''}${node.c ? ` class="${esc(node.c)}"` : ''}${attrs(tag, node.a, ctx, SVG.has(tag) && tag !== 'svg' ? null : ref)}`
   if (VOID.has(tag)) return `${open}>`
-  const inner = node.id === 'register' && ctx.model.event.registrationMode === 'simple' ? { ...ctx, inRegistration: true } : ctx
+  const inner = node.id === 'register' && (ctx.model.event.registrationMode === 'simple' || ctx.model.doc.form.noEmail) ? { ...ctx, inRegistration: true } : ctx
   return `${open}>${renderNodes(node.k, inner, path)}</${SVG_CASE[tag] ?? tag}>`
 }
 
@@ -347,18 +354,17 @@ function registration(slot: DocSlot, ctx: Ctx, ref: string | null): string {
       : ''
   const privacy = e.privacyUrl && /^https?:\/\//i.test(e.privacyUrl) ? ` <a href="${esc(e.privacyUrl)}" target="_blank" rel="noopener noreferrer">${esc(s.privacy)}</a>` : ''
   const submit = model.state === 'waitlist' ? s.submitWaitlist : (form.submit ?? (e.registrationMode === 'simple' && reply.hasAttendance ? s.reply : s.submit))
+  const email = form.noEmail ? '' : `<label class="ev-field"><span class="ev-label">${esc(s.email)}</span><input class="ev-input" type="email" name="email" autocomplete="email" autocapitalize="off" spellcheck="false" maxlength="254" required></label>`
   const inner = [
     form.title ? `<h3 class="ev-form-title">${esc(form.title)}</h3>` : '',
     ticketList(ctx, true),
     form.splitName
-      ? `<div class="ev-row"><label class="ev-field"><span class="ev-label">${esc(s.firstName)}</span><input class="ev-input" name="firstName" autocomplete="given-name" maxlength="60" required></label><label class="ev-field"><span class="ev-label">${esc(s.lastName)}</span><input class="ev-input" name="lastName" autocomplete="family-name" maxlength="59" required></label></div><div class="ev-row">`
-      : `<div class="ev-row"><label class="ev-field"><span class="ev-label">${esc(s.name)}</span><input class="ev-input" name="name" autocomplete="name" maxlength="120" required></label>`,
-    `<label class="ev-field"><span class="ev-label">${esc(
-      s.email,
-    )}</span><input class="ev-input" type="email" name="email" autocomplete="email" autocapitalize="off" spellcheck="false" maxlength="254" required></label></div>`,
+      ? `<div class="ev-row"><label class="ev-field"><span class="ev-label">${esc(s.firstName)}</span><input class="ev-input" name="firstName" autocomplete="given-name" maxlength="60" required></label><label class="ev-field"><span class="ev-label">${esc(s.lastName)}</span><input class="ev-input" name="lastName" autocomplete="family-name" maxlength="59" required></label></div>`
+      : `<div class="ev-row"><label class="ev-field"><span class="ev-label">${esc(s.name)}</span><input class="ev-input" name="name" autocomplete="name" maxlength="120" required></label>${email}</div>`,
+    form.splitName && email ? `<div class="ev-row">${email}</div>` : '',
     seats,
     form.questions.map(q => questionField(q, s)).join(''),
-    `<label class="ev-check"><input type="checkbox" name="consent" required><span>${esc(s.consent)}${privacy}</span></label>`,
+    `<label class="ev-check"><input type="checkbox" name="consent" required><span>${esc(form.noEmail ? s.consentNoEmail : s.consent)}${privacy}</span></label>`,
     `<button class="ev-button" type="submit" data-label="${esc(submit)}">${esc(submit)}</button>`,
     `<p class="ev-status" role="status" aria-live="polite">${ctx.opts.mode === 'edit' ? esc(s.previewOnly) : ''}</p>`,
   ].join('')
@@ -402,7 +408,7 @@ function renderSlot(slot: DocSlot, ctx: Ctx, ref: string | null): string {
       return wrap('a', 'ev-map', slot, ref, esc(slot.label ?? ctx.s.map), ` href="${esc(href)}" target="_blank" rel="noopener noreferrer"`)
     }
     case 'resend':
-      if (ctx.opts.mode === 'static') return ''
+      if (ctx.model.doc.form.noEmail || ctx.opts.mode === 'static') return ''
       return wrap(
         'form',
         'ev-resend',
@@ -416,8 +422,14 @@ function renderSlot(slot: DocSlot, ctx: Ctx, ref: string | null): string {
   }
 }
 
+export function withoutCounts(model: LandingModel): LandingModel {
+  if (model.seatsLeft === null && model.tickets.every(t => t.available === null)) return model
+  return { ...model, seatsLeft: null, tickets: model.tickets.map(t => ({ ...t, available: null })) }
+}
+
 /** The page as HTML and CSS: `css` is the base plus the agent's, `html` the body. */
 export function renderPage(model: LandingModel, opts: RenderOptions): { html: string; css: string } {
+  if (model.doc.form.hideAvailability) model = withoutCounts(model)
   const locale = model.event.language
   const ctx: Ctx = { model, opts, s: publicStrings(locale), locale }
   const html = `<div class="ev-page${opts.mode === 'edit' ? ' ev-edit' : ''}" lang="${esc(locale)}">${renderNodes(model.doc.body, ctx, '')}</div>`
@@ -437,8 +449,9 @@ export function renderOutcome(model: LandingModel, outcome: ReserveOutcome, canM
   const confirmed = outcome.status === 'confirmed'
   const simple = model.event.registrationMode === 'simple' || !outcome.code
   const success = model.doc.form.success
-  const title = confirmed ? (success && !(simple && promisesCode(success)) ? success : s.confirmedTitle) : s.waitlistedTitle
-  const text = simple ? (confirmed ? s.simpleConfirmed : s.simpleWaiting)
+  const title = confirmed ? (success && !((simple || model.doc.form.noEmail) && promisesCode(success)) ? success : s.confirmedTitle) : s.waitlistedTitle
+  const text = model.doc.form.noEmail ? (confirmed ? s.savedNoEmail : s.waitingNoEmail)
+    : simple ? (confirmed ? s.simpleConfirmed : s.simpleWaiting)
     : fill(confirmed ? s.confirmedText : s.waitlistedText, { email: outcome.email, code: outcome.code })
   const qr = confirmed && !simple ? `<canvas width="232" height="232" class="ev-qr" role="img" aria-label="${esc(s.admissionCode)}"></canvas>` : ''
   const actions = canManage ? `<button class="ev-button" type="button" data-ev="manage">${esc(s.openReservation)}</button>` : ''
