@@ -1124,43 +1124,35 @@ async function evaluateDomainEligibility(
   const nowIso = new Date(nowMs).toISOString()
   const cutoff90dIso = new Date(nowMs - DOMAIN_CONTACT_CAP_DAYS * DAY_MS).toISOString()
 
-  // 1. Global domain suppression (non-expired)
-  const domainSup = await findDomainSuppression(ctx, domain)
-  if (domainSup.suppressed) {
-    return { eligible: false, reason: 'suppressed' }
-  }
-
-  // 2. Market / workspace blocklist (domains and Google place types)
-  const blockedDomainCount = await ctx.db.collection('marketBlocklist').count({
-    marketKey: { in: scopeKeys },
-    entryKind: 'domain',
-    value: domain,
-  })
-  if (blockedDomainCount > 0) {
-    return { eligible: false, reason: 'blocked' }
-  }
-
   const normalizedPlaceTypes = Array.from(
     new Set((params.placeTypes ?? []).map(normalizePlaceType).filter(Boolean)),
   ).slice(0, 50)
-  if (normalizedPlaceTypes.length > 0) {
-    const blockedTypeCount = await ctx.db.collection('marketBlocklist').count({
-      marketKey: { in: scopeKeys },
-      entryKind: 'place_type',
-      value: { in: normalizedPlaceTypes },
-    })
-    if (blockedTypeCount > 0) {
-      return { eligible: false, reason: 'blocked' }
-    }
+  // The checks are read in rounds, each round together: most domains pass them all, so a round
+  // costs one round trip instead of one per check, and a domain that fails one reads a few counts more.
+  const freemail = FREE_MAIL_DOMAINS.has(domain)
+  const [domainSup, blockedDomainCount, blockedTypeCount, existingAccounts] = await Promise.all([
+    // 1. Global domain suppression (non-expired)
+    findDomainSuppression(ctx, domain),
+    // 2. Market / workspace blocklist (domains and Google place types)
+    ctx.db.collection('marketBlocklist').count({ marketKey: { in: scopeKeys }, entryKind: 'domain', value: domain }),
+    normalizedPlaceTypes.length > 0
+      ? ctx.db.collection('marketBlocklist').count({ marketKey: { in: scopeKeys }, entryKind: 'place_type', value: { in: normalizedPlaceTypes } })
+      : Promise.resolve(0),
+    // 3. Existing account (exact query, no 500-row cap)
+    freemail ? Promise.resolve([]) : ctx.db.collection('accounts').list({ where: { domain }, limit: 1 }),
+  ])
+  if (domainSup.suppressed) {
+    return { eligible: false, reason: 'suppressed' }
+  }
+  if (blockedDomainCount > 0 || blockedTypeCount > 0) {
+    return { eligible: false, reason: 'blocked' }
   }
 
   // Freemail domains are not company domains for account/pipeline/90-day domain caps.
-  if (FREE_MAIL_DOMAINS.has(domain)) {
+  if (freemail) {
     return { eligible: true, reason: null }
   }
 
-  // 3. Existing account & leads (exact queries, no 500-row cap)
-  const existingAccounts = await ctx.db.collection('accounts').list({ where: { domain }, limit: 1 })
   const acct = existingAccounts[0] ?? null
   if (acct?.status === 'disqualified') {
     return { eligible: false, reason: 'blocked' }
@@ -1170,16 +1162,16 @@ async function evaluateDomainEligibility(
   }
 
   const activeStatuses = ['new', 'engaged', 'qualified'] as const
-  const [activeByDomain, activeByAccount] = await Promise.all([
+  const [activeByDomain, activeByAccount, legacyNoDomainCount] = await Promise.all([
     ctx.db.collection('leads').count({ domain, status: { in: [...activeStatuses] } }),
     acct ? ctx.db.collection('leads').count({ account: acct.id, status: { in: [...activeStatuses] } }) : Promise.resolve(0),
+    ctx.db.collection('leads').count({ domain: null }),
   ])
   if (activeByDomain > 0 || activeByAccount > 0) {
     return { eligible: false, reason: 'in_pipeline' }
   }
 
   // Legacy leads without domain or account populated: scan via cursor pagination only when any exist.
-  const legacyNoDomainCount = await ctx.db.collection('leads').count({ domain: null })
   let legacySuppressed = 0
   let legacyTotal = 0
   let legacyCooldown = false
@@ -1230,7 +1222,7 @@ async function evaluateDomainEligibility(
   }
 
   // 5. 90-day tenant-wide domain contact cap (outbound sent touches in the last 90 days)
-  const [recentTouches, recentLegacyOccurred] = await Promise.all([
+  const [recentTouches, recentLegacyOccurred, legacyTouchCount] = await Promise.all([
     ctx.db.collection('touches').count({
       domain,
       direction: 'outbound',
@@ -1244,18 +1236,18 @@ async function evaluateDomainEligibility(
       occurredAt: null,
       createdAt: { gte: cutoff90dIso },
     }),
+    // Fallback for legacy touches missing the domain column within the 90-day window.
+    ctx.db.collection('touches').count({
+      domain: null,
+      direction: 'outbound',
+      kind: 'sent',
+      createdAt: { gte: cutoff90dIso },
+    }),
   ])
   if (recentTouches > 0 || recentLegacyOccurred > 0) {
     return { eligible: false, reason: 'contacted_90d' }
   }
 
-  // Fallback for legacy touches missing the domain column within the 90-day window.
-  const legacyTouchCount = await ctx.db.collection('touches').count({
-    domain: null,
-    direction: 'outbound',
-    kind: 'sent',
-    createdAt: { gte: cutoff90dIso },
-  })
   if (legacyTouchCount > 0) {
     const domainLeadIds = new Set<string>()
     const domainLeads = await scanWindow(ctx, 'leads', { domain })
@@ -2274,11 +2266,13 @@ async function ingestOneLead(
   const contactEmail = normalizeEmail(input.email)
   const domain = normalizeDomain(input.domain ?? undefined, contactEmail)
   const corporate = isCorporateDomain(domain)
-  const readers = await readWorkspaceReaders(ctx)
-  const sup = await findSuppression(ctx, contactEmail)
+  const [readers, sup, existing] = await Promise.all([
+    readWorkspaceReaders(ctx),
+    findSuppression(ctx, contactEmail),
+    ctx.db.collection('leads').list({ where: { contactEmail }, limit: 1 }),
+  ])
   const ownerId = ctx.user.app ? null : ctx.user.id
 
-  const existing = await ctx.db.collection('leads').list({ where: { contactEmail }, limit: 1 })
   if (existing[0]) {
     const crm = await syncLeadToCrm(ctx, {
       personRef: existing[0].personRef ?? null,
@@ -2479,25 +2473,23 @@ async function ingestOneLead(
   }
 
   // Upsert organization & person in OpenCRM first when OpenCRM is installed (ADR 0095 §6, §10).
-  const crm = await syncLeadToCrm(ctx, {
-    name: input.name.trim(),
-    contactEmail,
-    companyName: input.companyName,
-    domain,
-    corporate,
-    jobTitle: input.jobTitle,
-    linkedinUrl: input.linkedinUrl,
-    ownerId,
-  })
+  const [crm, existingAcct, responseDue] = await Promise.all([
+    syncLeadToCrm(ctx, {
+      name: input.name.trim(),
+      contactEmail,
+      companyName: input.companyName,
+      domain,
+      corporate,
+      jobTitle: input.jobTitle,
+      linkedinUrl: input.linkedinUrl,
+      ownerId,
+    }),
+    corporate ? ctx.db.collection('accounts').list({ where: { domain }, limit: 1 }).then((rows) => rows[0] ?? null) : Promise.resolve(null),
+    computeMarketSlaDue(ctx, input.market),
+  ])
   if (options?.requireCrm && !crm.personRef) {
     throw new OpenBaseError(503, 'unavailable', BRIDGE_SERVER_MESSAGES.crmRequiredForLeadV2.en)
   }
-
-  const existingAcct = corporate
-    ? (await ctx.db.collection('accounts').list({ where: { domain }, limit: 1 }))[0] ?? null
-    : null
-
-  const responseDue = await computeMarketSlaDue(ctx, input.market)
 
   // Deduplicate incoming dossier facts before constructing the atomic batch.
   const dedupedDossier: { fact: DossierFact; dedupeKey: string; expiresAt: string }[] = []

@@ -130,88 +130,53 @@ describe('Pipeline (account@1, lead@1, deal@1)', () => {
     const marketB = markets.refs[1]!
 
     // Market blocklist: domain + Google place type
-    const blockedDom = (await adm.action('addBlocklistEntry', {
-      market: marketA,
-      entryKind: 'domain',
-      value: 'https://www.Excluded-Rival.io/pricing',
-      note: 'Competitor',
-    })) as { id: string }
-    const blockedType = (await adm.action('addBlocklistEntry', {
-      market: marketA,
-      entryKind: 'place_type',
-      value: 'Government Office',
-      note: 'Public sector excluded',
-    })) as { id: string }
+    const [blockedDom, blockedType] = (await Promise.all([
+      adm.action('addBlocklistEntry', { market: marketA, entryKind: 'domain', value: 'https://www.Excluded-Rival.io/pricing', note: 'Competitor' }),
+      adm.action('addBlocklistEntry', { market: marketA, entryKind: 'place_type', value: 'Government Office', note: 'Public sector excluded' }),
+    ])) as { id: string }[]
 
-    expect(await caller.action('checkDomain', { market: marketA, domain: 'excluded-rival.io' })).toEqual({
-      eligible: false,
-      reason: 'blocked',
-    })
-    // Market B does not share Market A's market-specific blocklist
-    expect(await caller.action('checkDomain', { market: marketB, domain: 'excluded-rival.io' })).toEqual({
-      eligible: true,
-      reason: null,
-    })
+    const check = (market: string, domain: string, placeTypes?: string[]) => caller.action('checkDomain', { market, domain, ...(placeTypes ? { placeTypes } : {}) })
     expect(
-      await caller.action('checkDomain', { market: marketA, domain: 'cityhall.example', placeTypes: ['government_office', 'point_of_interest'] }),
-    ).toEqual({ eligible: false, reason: 'blocked' })
-    expect(
-      await caller.action('checkDomain', { market: marketA, domain: 'baker.example', placeTypes: ['bakery'] }),
-    ).toEqual({ eligible: true, reason: null })
+      await Promise.all([
+        check(marketA, 'excluded-rival.io'),
+        // Market B does not share Market A's market-specific blocklist
+        check(marketB, 'excluded-rival.io'),
+        check(marketA, 'cityhall.example', ['government_office', 'point_of_interest']),
+        check(marketA, 'baker.example', ['bakery']),
+      ]),
+    ).toEqual([
+      { eligible: false, reason: 'blocked' },
+      { eligible: true, reason: null },
+      { eligible: false, reason: 'blocked' },
+      { eligible: true, reason: null },
+    ])
 
     // Removing blocklist entries restores eligibility
-    await adm.action('removeBlocklistEntry', { id: blockedDom.id })
-    await adm.action('removeBlocklistEntry', { id: blockedType.id })
-    expect(await caller.action('checkDomain', { market: marketA, domain: 'excluded-rival.io' })).toEqual({
-      eligible: true,
-      reason: null,
-    })
-    expect(
-      await caller.action('checkDomain', { market: marketA, domain: 'cityhall.example', placeTypes: ['government_office'] }),
-    ).toEqual({ eligible: true, reason: null })
+    await Promise.all([adm.action('removeBlocklistEntry', { id: blockedDom!.id }), adm.action('removeBlocklistEntry', { id: blockedType!.id })])
+    expect(await Promise.all([check(marketA, 'excluded-rival.io'), check(marketA, 'cityhall.example', ['government_office'])])).toEqual([
+      { eligible: true, reason: null },
+      { eligible: true, reason: null },
+    ])
 
     // 90-day boundary: day 89 blocked, day 91 eligible
-    const lead89 = (await caller.action('ingestLead', {
-      email: 'contact@day89-cap.io',
-      name: 'Day 89 Contact',
-      market: marketA,
-      basis: 'opt_out',
-    })) as { id: string }
-    await caller.action('logTouch', {
-      lead: lead89.id,
-      channel: 'email',
-      direction: 'outbound',
-      kind: 'sent',
-      summary: 'Sent 89 days ago',
-      occurredAt: new Date(Date.now() - 89 * DAY_MS).toISOString(),
-    })
-    await ae.collection('leads').transition(lead89.id, 'closeLead')
+    const contacted = async (days: number) => {
+      const lead = (await caller.action('ingestLead', { email: `contact@day${days}-cap.io`, name: `Day ${days} Contact`, market: marketA, basis: 'opt_out' })) as { id: string }
+      await caller.action('logTouch', {
+        lead: lead.id,
+        channel: 'email',
+        direction: 'outbound',
+        kind: 'sent',
+        summary: `Sent ${days} days ago`,
+        occurredAt: new Date(Date.now() - days * DAY_MS).toISOString(),
+      })
+      await ae.collection('leads').transition(lead.id, 'closeLead')
+    }
+    await Promise.all([contacted(89), contacted(91)])
     await adm.triggers.settle()
-    expect(await caller.action('checkDomain', { market: marketA, domain: 'day89-cap.io' })).toEqual({
-      eligible: false,
-      reason: 'contacted_90d',
-    })
-
-    const lead91 = (await caller.action('ingestLead', {
-      email: 'contact@day91-cap.io',
-      name: 'Day 91 Contact',
-      market: marketA,
-      basis: 'opt_out',
-    })) as { id: string }
-    await caller.action('logTouch', {
-      lead: lead91.id,
-      channel: 'email',
-      direction: 'outbound',
-      kind: 'sent',
-      summary: 'Sent 91 days ago',
-      occurredAt: new Date(Date.now() - 91 * DAY_MS).toISOString(),
-    })
-    await ae.collection('leads').transition(lead91.id, 'closeLead')
-    await adm.triggers.settle()
-    expect(await caller.action('checkDomain', { market: marketA, domain: 'day91-cap.io' })).toEqual({
-      eligible: true,
-      reason: null,
-    })
+    expect(await Promise.all([check(marketA, 'day89-cap.io'), check(marketA, 'day91-cap.io')])).toEqual([
+      { eligible: false, reason: 'contacted_90d' },
+      { eligible: true, reason: null },
+    ])
 
     // Expired domain suppression does not block sourcing
     await ae.action('suppressAddress', {
@@ -219,10 +184,7 @@ describe('Pipeline (account@1, lead@1, deal@1)', () => {
       reason: 'manual',
       expiresAt: new Date(Date.now() - 60_000).toISOString(),
     })
-    expect(await caller.action('checkDomain', { market: marketA, domain: 'temp-suppressed.io' })).toEqual({
-      eligible: true,
-      reason: null,
-    })
+    expect(await check(marketA, 'temp-suppressed.io')).toEqual({ eligible: true, reason: null })
   })
 
   it('[S1] [S2] deduplicates accounts by domain, appends signals & facts, synthesizes dossiers and enforces rep/admin role on transitions', async () => {
