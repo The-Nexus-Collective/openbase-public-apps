@@ -58,7 +58,7 @@ export function PreviewPage({ params }: { params: Record<string, string> }) {
 }
 
 function LiveLanding({ model, refresh }: { model: LandingModel; refresh: () => Promise<unknown> | void }) {
-  const { locale } = useShellContext()
+  const { user, language, locale } = useShellContext()
   const reserve = useAction<ReserveAnswer>(app, 'reserve')
   const resendLink = useAction(app, 'resendLink')
   const [outcome, setOutcome] = useState<LandingProps['outcome']>(null)
@@ -68,7 +68,7 @@ function LiveLanding({ model, refresh }: { model: LandingModel; refresh: () => P
     const n = (outcome?.n ?? 0) + 1
     if (m.type === 'reserve') {
       try {
-        const r = await reserve.run({ event: model.event.id, ...m.input, locale })
+        const r = await reserve.run({ event: model.event.id, ...m.input })
         setOutcome({ n, value: r.again ? { status: r.status, code: '', email: m.input.email, again: true } : { status: r.status, code: r.code ?? '', email: m.input.email } })
         void refresh()
       } catch (err) {
@@ -85,5 +85,5 @@ function LiveLanding({ model, refresh }: { model: LandingModel; refresh: () => P
     }
   }
 
-  return <Canvas<LandingProps, LandingMessage> entry="landing" fill bare label={model.event.title} props={{ model, mode: 'live', outcome, resend }} onMessage={onMessage} />
+  return <Canvas<LandingProps, LandingMessage> entry="landing" fill bare label={model.event.title} props={{ model, mode: 'live', accountLocale: user && user.role !== 'visitor' ? language ?? locale : undefined, outcome, resend }} onMessage={onMessage} />
 }

@@ -1,6 +1,7 @@
 export type Locale = 'en' | 'de' | 'pl' | 'nb'
 
 const en = {
+  language: 'Language',
   name: 'Name',
   email: 'Email',
   seats: 'Seats',
@@ -84,6 +85,7 @@ const en = {
 export type Strings = typeof en
 
 const de: Strings = {
+  language: 'Sprache',
   name: 'Name',
   email: 'E-Mail',
   seats: 'Plätze',
@@ -165,6 +167,7 @@ const de: Strings = {
 }
 
 const pl: Strings = {
+  language: 'Język',
   name: 'Imię i nazwisko',
   email: 'E-mail',
   seats: 'Miejsca',
@@ -246,6 +249,7 @@ const pl: Strings = {
 }
 
 const nb: Strings = {
+  language: 'Språk',
   name: 'Navn',
   email: 'E-post',
   seats: 'Plasser',

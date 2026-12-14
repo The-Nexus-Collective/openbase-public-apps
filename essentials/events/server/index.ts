@@ -4,8 +4,10 @@ import app, { LOCALES } from '../openbase.app'
 import { withButtonLabels } from '../shared/buttons'
 import { DESIGN_STALE_MS } from '../shared/doc'
 import type { Answers } from '../shared/doc'
+import { translatedText } from '../shared/languages'
 import { parseSenders } from '../shared/settings'
 import { starterDoc } from '../shared/starter'
+import { backfillLanguages, editTranslations, queueLanguages, translatePage, translationTicket } from './languages'
 import { runDesign } from './designer'
 import { sendReminder, syncMail } from './mail'
 import { SLUG, TOKEN, conflict, invalid, isUnique, requireOrganizer, landingModel, listAll, loadSettings, normalizeEmail, notFound, requireEvent, slugify } from './model'
@@ -87,8 +89,8 @@ const lookup = defineAction(
     if (!r) throw notFound('Reservation')
     const [event, ticket] = await Promise.all([requireEvent(ctx, r.event), ctx.db.collection('ticketTypes').get(r.ticketType)])
     return {
-      reservation: { name: r.name, seats: r.seats, status: r.status, code: r.status === 'cancelled' || r.status === 'declined' ? null : r.code, ticket: ticket?.name ?? null, checkedIn: !!r.checkedInAt, locale: r.locale },
-      event: { title: event.title, slug: event.slug, startsAt: event.startsAt, endsAt: event.endsAt ?? null, timeZone: event.timeZone ?? null, venue: event.venue ?? null, address: event.address ?? null, language: event.language, past: new Date(event.endsAt ?? event.startsAt).getTime() < Date.now() },
+      reservation: { name: r.name, seats: r.seats, status: r.status, code: r.status === 'cancelled' || r.status === 'declined' ? null : r.code, ticket: ticket ? translatedText(event.translations, event.language, r.locale, ticket.name) : null, checkedIn: !!r.checkedInAt, locale: r.locale },
+      event: { title: translatedText(event.translations, event.language, r.locale, event.title), slug: event.slug, startsAt: event.startsAt, endsAt: event.endsAt ?? null, timeZone: event.timeZone ?? null, venue: event.venue ?? null, address: event.address ?? null, language: event.language, past: new Date(event.endsAt ?? event.startsAt).getTime() < Date.now() },
     }
   },
 )
@@ -607,6 +609,7 @@ const schedule = defineTrigger(app, { on: { collection: 'events', event: 'update
     await ctx.timers.cancel({ trigger: 'remind', key })
     return
   }
+  await queueLanguages(ctx, e.id)
   const at = new Date(new Date(e.startsAt).getTime() - REMINDER_HOURS * 3_600_000)
   if (at.getTime() <= Date.now()) return
   await ctx.timers.set({ trigger: 'remind', key, at, data: { event: e.id, startsAt: e.startsAt } })
@@ -643,6 +646,7 @@ export default createWorker(app, {
     point,
     restore,
     editButtons,
+    editTranslations,
     goLive,
     preview,
     guests,
@@ -655,6 +659,9 @@ export default createWorker(app, {
     settings: settingsAction,
     checkMail,
   },
-  triggers: { sendersOnCreate, sendersOnUpdate, design, mailOnCreate, mailOnUpdate, waitlist, schedule, remind },
+  triggers: {
+    backfillLanguages, translatePage, ticketCreated: translationTicket('created'), ticketUpdated: translationTicket('updated'),
+    sendersOnCreate, sendersOnUpdate, design, mailOnCreate, mailOnUpdate, waitlist, schedule, remind,
+  },
   pages,
 })

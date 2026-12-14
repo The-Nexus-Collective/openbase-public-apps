@@ -42,7 +42,7 @@ export function ManagePage({ params }: { params: Record<string, string> }) {
               <Badge tone={tone}>{r.checkedIn ? s.checkedIn : status}</Badge>
             </Stack>
             <Properties>
-              <Property label={s.when} value={formatRange(e.startsAt, e.endsAt, e.language, e.timeZone)} />
+              <Property label={s.when} value={formatRange(e.startsAt, e.endsAt, r.locale, e.timeZone)} />
               {where ? <Property label={s.where} value={where} /> : null}
               {r.ticket ? <Property label={s.ticket} value={r.ticket} /> : null}
               <Property label={s.seats} value={String(r.seats)} />

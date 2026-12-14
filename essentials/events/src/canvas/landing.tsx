@@ -1,13 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CanvasComponentProps } from '@openbase/app-sdk/canvas'
 import type { FileRef } from '@openbase/app-sdk'
 import { errorText, renderPage } from '../../shared/render'
 import type { LandingModel, RenderMode, ReserveOutcome } from '../../shared/render'
 import { purpose, response } from '../../shared/rsvp'
-import { publicStrings } from '../../shared/strings'
+import { publicStrings, type Locale } from '../../shared/strings'
+import { LANGUAGE_NAMES, localizedPage, preferredLanguage } from '../../shared/languages'
 
 export type LandingProps = {
   model: LandingModel
+  accountLocale?: string
   mode: Exclude<RenderMode, 'static'>
   /** Path of the element the organizer points at, in the editor. */
   picked?: string | null
@@ -19,7 +21,7 @@ export type LandingProps = {
 }
 
 export type LandingMessage =
-  | { type: 'reserve'; input: { ticket: string; name: string; email: string; seats: number; answers: Record<string, string | boolean>; consent: boolean } }
+  | { type: 'reserve'; input: { locale: string; ticket: string; name: string; email: string; seats: number; answers: Record<string, string | boolean>; consent: boolean } }
   | { type: 'resend'; email: string }
   | { type: 'pick'; ref: string; text: string }
 
@@ -146,7 +148,7 @@ function collect(form: HTMLFormElement, model: LandingModel): { input: Extract<L
   }
   const seats = reply.companion ? 2 : Number(value('seats') || '1')
   if (invalid.length) return { input: null, invalid }
-  return { input: { ticket, name, email, seats, answers, consent }, invalid }
+  return { input: { ticket, name, email, seats, answers, consent, locale: model.event.language }, invalid }
 }
 
 /** An event's page, drawn from the shared renderer; the form, countdown and pointing work here. */
@@ -154,7 +156,20 @@ export function Landing({ props, emit, files, readFile }: CanvasComponentProps<L
   const root = useRef<HTMLDivElement>(null)
   const mode = props?.mode ?? 'live'
   const urls = useBlobUrls(files, readFile, mode === 'edit' && files.length > 0)
-  const model = props?.model
+  const original = props?.model
+  const [chosen, setChosen] = useState<string>()
+  const available = (Object.keys(LANGUAGE_NAMES) as Locale[]).filter(lang =>
+    lang === original?.event.language || (original?.translations?.length && original.translations.every(row => row[lang])))
+  const preferred = props?.accountLocale ? [props.accountLocale] : navigator.languages
+  const language = mode === 'edit' ? original?.event.language : preferredLanguage(chosen ? [chosen] : preferred, available, original?.event.language ?? '')
+  const model = useMemo(() => original && language ? localizedPage(original, language) : original, [original, language])
+
+  const draft = useRef<FormData[] | null>(null)
+  function changeLanguage(value: string) {
+    if (!root.current || root.current.querySelector('.ev-form button:disabled')) return
+    draft.current = Array.from(root.current.querySelectorAll('form'), form => new FormData(form))
+    setChosen(value)
+  }
 
   const phone = mode === 'edit' && props?.device === 'mobile'
   const answer = props?.outcome?.value
@@ -168,6 +183,52 @@ export function Landing({ props, emit, files, readFile }: CanvasComponentProps<L
       css: `${atWidth(page.css, PHONE)}\nhtml,body{background:#e7e5e4}.ev-frame{width:${PHONE}px;margin:24px auto;border-radius:36px;overflow:hidden;box-shadow:0 0 0 10px #18181b,0 30px 60px -20px rgba(0,0,0,.45)}.ev-frame .ev-page{min-height:780px}`,
     }
   }, [model, mode, urls, phone, confirmation])
+
+  // Some designs clip a long, unbreakable event name at the edge of the hero.
+  // Prefer a slightly smaller heading to splitting a word across two lines.
+  useLayoutEffect(() => {
+    const el = root.current
+    if (!el || !rendered || typeof ResizeObserver === 'undefined') return
+    const headings = [...el.querySelectorAll('h1')].map(node => ({ node, size: node.style.fontSize, wrap: node.style.overflowWrap }))
+    if (!headings.length) return
+    let width = 0
+    const fit = () => {
+      width = el.clientWidth
+      for (const { node, size, wrap } of headings) {
+        node.style.fontSize = size
+        node.style.overflowWrap = 'normal'
+        const font = parseFloat(getComputedStyle(node).fontSize)
+        if (font > 24 && node.clientWidth && node.scrollWidth > node.clientWidth) {
+          node.style.fontSize = Math.max(24, Math.floor(font * node.clientWidth / node.scrollWidth)) + 'px'
+        }
+        node.style.overflowWrap = wrap
+      }
+    }
+    const observer = new ResizeObserver(() => { if (width !== el.clientWidth) fit() })
+    observer.observe(el)
+    fit()
+    document.fonts?.addEventListener('loadingdone', fit)
+    return () => {
+      observer.disconnect()
+      document.fonts?.removeEventListener('loadingdone', fit)
+    }
+  }, [rendered])
+
+  // The markup is replaced on a language change. Keep answers in memory only, using the original option values.
+  useLayoutEffect(() => {
+    const saved = draft.current
+    if (!saved || !root.current) return
+    draft.current = null
+    root.current.querySelectorAll('form').forEach((form, i) => {
+      const data = saved[i]
+      if (!data) return
+      for (const field of form.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>('[name]')) {
+        const value = data.get(field.name)
+        if (field.type === 'checkbox' || field.type === 'radio') (field as HTMLInputElement).checked = value === field.value
+        else if (typeof value === 'string') field.value = value
+      }
+    })
+  }, [rendered])
 
   useEffect(() => {
     const el = root.current
@@ -334,6 +395,23 @@ export function Landing({ props, emit, files, readFile }: CanvasComponentProps<L
   return (
     <>
       <style>{rendered.css}</style>
+      {mode === 'live' && available.length > 1 ? (
+        <div style={{ display: 'flex', justifyContent: 'flex-end', background: 'var(--ev-bg)', color: 'var(--ev-text)', padding: '4px clamp(16px, 6vw, 80px)' }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
+              <circle cx="12" cy="12" r="10" /><ellipse cx="12" cy="12" rx="4" ry="10" /><path d="M2 12h20" />
+            </svg>
+            <select
+              aria-label={publicStrings(language).language}
+              style={{ background: 'var(--ev-bg)', color: 'inherit', border: 0, minHeight: 40, font: '500 14px var(--ev-font-body)', cursor: 'pointer' }}
+              value={language}
+              onChange={e => changeLanguage(e.target.value)}
+            >
+              {available.map(lang => <option key={lang} value={lang} lang={lang}>{LANGUAGE_NAMES[lang]}</option>)}
+            </select>
+          </label>
+        </div>
+      ) : null}
       <div ref={root} className={phone ? 'ev-frame' : undefined} dangerouslySetInnerHTML={{ __html: rendered.html }} />
     </>
   )

@@ -2,11 +2,10 @@ import { useState } from 'react'
 import { useAction, useCollection, useMe } from '@openbase/app-sdk/react'
 import { Button, Card, Dialog, EmptyState, Form, Grid, Heading, List, ListItem, Page, Section, Select, Stack, Text, TextField, notify, useNavigate, useShellContext } from '@openbase/app-sdk/ui'
 import app, { LOCALES } from '../../openbase.app'
+import { LANGUAGE_NAMES } from '../../shared/languages'
 import { formatRange } from '../../shared/strings'
 import { useFormat, useStrings } from '../i18n'
 import { EVENTS_QUERY } from './event'
-
-const LANGUAGE_NAMES: Record<(typeof LOCALES)[number], string> = { en: 'English', de: 'Deutsch', pl: 'Polski', nb: 'Norsk bokmål' }
 
 function isUpcoming(e: { startsAt: string; endsAt?: string | null }): boolean {
   return new Date(e.endsAt ?? e.startsAt).getTime() >= Date.now()

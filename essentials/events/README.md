@@ -58,6 +58,25 @@ a published one keeps the version put live until another is.
 the page format alone; `npx tsx examples/render.ts <dir>` draws it with the
 renderer and takes desktop and mobile screenshots (needs Chrome).
 
+## Languages
+
+The language in Details is the original. Publishing starts a background
+translation of the public copy into the other supported languages (English,
+German, Polish and Norwegian Bokmål). An hourly job picks up existing
+upcoming events in small groups. There is no model call on a page visit.
+Only current text from the page, form, event and visible tickets goes to
+the model. It receives no reservations, guest answers, styling or links.
+
+Visitors see a complete translation matching their browser preferences
+or the original. Signed-in users start with their account language.
+The language selector keeps the form values. Every language shares the
+same URL, ticket inventory, booking list and answer values. The chosen
+language follows the reservation to its mail and management page.
+
+Organizers can open **Page → Languages** to correct live translations or
+retry missing text. Identical source text shares one correction. Changing
+the original reuses unchanged text. Search previews use the original.
+
 ## Event team
 
 Open **Event team** on an event to add a workspace member or invite a guest
@@ -96,6 +115,7 @@ guest invitation and need no workspace membership.
 | `designResult` | read | How a request turned out: working, ready with the designer's answer, or failed. |
 | `addPicture` | write | Copies a stored file the assistant hands over (`f.document`) into the event's pictures, with what it shows. |
 | `point` | write | Points at an element of the page, or stops; the editor's preview calls it on a click. |
+| `editTranslations` | write | Correct translations on a published page or retry missing ones. |
 | `editButtons` | write | Saves new wording for registration links or the submit button as a new version. |
 | `restore` | write | Makes an earlier version the newest. |
 | `goLive` | write | Publishes the event with a version of the page, or takes it offline. |

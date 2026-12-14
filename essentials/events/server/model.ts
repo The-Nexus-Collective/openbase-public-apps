@@ -2,6 +2,7 @@ import { OpenBaseError, type ActionContext } from '@openbase/app-sdk/server'
 import type { RecordOf } from '@openbase/app-sdk'
 import type app from '../openbase.app'
 import type { LandingModel, PageState, PublicTicket } from '../shared/render'
+import { currentRows } from '../shared/languages'
 import { response } from '../shared/rsvp'
 import { starterDoc } from '../shared/starter'
 import type { PageDoc } from '../shared/doc'
@@ -151,7 +152,7 @@ export async function landingModel(ctx: Pick<Ctx, 'db'>, event: EventRecord, now
   ])
   const assets: LandingModel['assets'] = {}
   for (const a of pics) assets[a.id] = { file: a.file.id, contentType: a.file.contentType }
-  return {
+  const model: LandingModel = {
     event: {
       id: event.id,
       title: event.title,
@@ -176,6 +177,8 @@ export async function landingModel(ctx: Pick<Ctx, 'db'>, event: EventRecord, now
     doc: options.doc ?? event.page ?? starterDoc(event.language),
     assets,
   }
+  if (event.translations && options.counted !== false) model.translations = currentRows(event.translations, model)
+  return model
 }
 
 /** Only an explicitly configured origin may receive the secret in a guest's link. */

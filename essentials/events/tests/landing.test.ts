@@ -3,6 +3,7 @@ import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { linkLabels, withButtonLabels } from '../shared/buttons'
+import { pageTexts } from '../shared/languages'
 import { starterDoc } from '../shared/starter'
 import { Landing, type LandingProps } from '../src/canvas/landing'
 import { model } from './landing-model'
@@ -99,6 +100,32 @@ describe('the visitor canvas', () => {
     render({ mode: 'live', model: page, outcome: { n: 1, value: { status: 'declined', email: 'a@example.org', code: '' } } })
     expect(document.querySelector('.ev-result-title')?.textContent).toBe('Absage gespeichert')
     expect(document.querySelector('.ev-result-code')).toBeNull()
+  })
+
+  it('switches languages without losing entered data or changing the meaning of the RSVP', () => {
+    const page = model()
+    page.doc.form.questions = [{ id: 'teilnahme', label: 'Attending?', type: 'select', options: ['Yes', 'No'] }]
+    page.translations = pageTexts(page).map(source => ({ source, de: source === 'No' ? 'Nein' : 'DE ' + source }))
+    render({ mode: 'live', model: page, accountLocale: 'de-AT' })
+    expect(document.querySelector('.ev-page')?.getAttribute('lang')).toBe('de')
+    const get = (name: string) => document.querySelector<HTMLInputElement>(`[name="${name}"]`)!
+    get('name').value = 'Test'
+    get('email').value = 'test@example.org'
+    get('consent').checked = true
+    get('q_teilnahme').value = 'No'
+    const picker = document.querySelector<HTMLSelectElement>('select[aria-label="Sprache"]')!
+    expect(get('q_teilnahme').textContent).toContain('Nein')
+    act(() => {
+      picker.value = 'en'
+      picker.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(document.querySelector('.ev-page')?.getAttribute('lang')).toBe('en')
+    expect(get('name').value).toBe('Test')
+    expect(get('consent').checked).toBe(true)
+    const button = document.querySelector('.ev-form button')!
+    expect(button.textContent).toBe('Send decline')
+    click(button)
+    expect(emit.mock.calls[0]![0].input).toMatchObject({ locale: 'en', answers: { teilnahme: 'No' } })
   })
 
   it('handles Enter and resend without relying on native form submission in a sandbox', () => {

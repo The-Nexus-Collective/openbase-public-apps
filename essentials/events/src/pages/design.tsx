@@ -8,6 +8,7 @@ import type { LandingModel } from '../../shared/render'
 import { publicEventUrl } from '../../shared/settings'
 import type { LandingMessage, LandingProps } from '../canvas/landing'
 import { fill, useStrings } from '../i18n'
+import { LanguagesDialog } from './LanguagesDialog'
 import { ButtonDialog } from './ButtonDialog'
 import type { EventRow } from './event'
 
@@ -30,6 +31,7 @@ export function DesignView({ event }: { event: EventRow }) {
   const goLive = useAction(app, 'goLive')
   const point = useAction(app, 'point')
   const [chosen, setChosen] = useState<number | null>(null)
+  const [languages, setLanguages] = useState(false)
   const [editingButtons, setEditingButtons] = useState(false)
   const [device, setDevice] = useState<'desktop' | 'mobile'>('desktop')
 
@@ -92,6 +94,9 @@ export function DesignView({ event }: { event: EventRow }) {
           <Badge tone={live ? 'success' : 'neutral'}>{live ? fill(t.design.liveVersion, { n: live }) : t.design.notLive}</Badge>
         </Stack>
         <Stack direction="horizontal" gap="sm" align="center" wrap>
+          {event.published ? (
+            <Button size="sm" icon="globe" variant="secondary" onPress={() => setLanguages(true)}>{t.languages.button}</Button>
+          ) : null}
           {selected?.doc ? (
             <Button size="sm" variant="secondary" onPress={() => setEditingButtons(true)} disabled={!!working}>
               {t.design.editButtons}
@@ -145,6 +150,7 @@ export function DesignView({ event }: { event: EventRow }) {
           {t.design.askAssistant}
         </Text>
       ) : null}
+      {languages && event.published ? <LanguagesDialog event={event} onClose={() => setLanguages(false)} /> : null}
       {editingButtons && selected?.doc ? (
         <ButtonDialog
           key={selected.id}

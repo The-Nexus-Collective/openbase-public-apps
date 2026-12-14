@@ -1,4 +1,5 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
+import { translatedText } from '../shared/languages'
 import { esc } from '../shared/render'
 import { fill, formatRange, publicStrings } from '../shared/strings'
 import { ics, qrPng } from './attachments'
@@ -32,7 +33,7 @@ async function senderAccount(ctx: Ctx): Promise<{ id: string; from?: string } | 
 function compose(kind: MailKind, r: ReservationRecord, event: EventRecord, ticket: TicketRecord | null, manageUrl: string | null) {
   const s = publicStrings(r.locale)
   const m = s.mail
-  const title = event.title
+  const title = translatedText(event.translations, event.language, r.locale, event.title)
   const when = formatRange(event.startsAt, event.endsAt, r.locale, event.timeZone)
   const where = [event.venue, event.address].filter(Boolean).join(', ') || (event.onlineUrl ? s.online : '')
   const subject = fill({ declined: m.declinedSubject, confirmed: m.confirmedSubject, waitlisted: m.waitlistedSubject, promoted: m.promotedSubject, cancelled: m.cancelledSubject, reminder: m.reminderSubject }[kind], { title })
@@ -51,7 +52,7 @@ function compose(kind: MailKind, r: ReservationRecord, event: EventRecord, ticke
   const rows: Array<[string, string]> = [
     [s.when, when],
     ...(where ? ([[s.where, where]] as Array<[string, string]>) : []),
-    ...(ticket && kind !== 'declined' ? ([[m.ticket, ticket.name]] as Array<[string, string]>) : []),
+    ...(ticket && kind !== 'declined' ? ([[m.ticket, translatedText(event.translations, event.language, r.locale, ticket.name)]] as Array<[string, string]>) : []),
     [m.seats, String(r.seats)],
     ...(kind !== 'cancelled' && kind !== 'declined' ? ([[s.code, r.code]] as Array<[string, string]>) : []),
   ]

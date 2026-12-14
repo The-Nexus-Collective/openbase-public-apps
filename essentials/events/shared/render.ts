@@ -3,6 +3,7 @@ import type { DocNode, DocSlot, FormSpec, PageDoc, Question } from './doc'
 import { fill, formatRange, formatWhen, publicStrings } from './strings'
 import type { Strings } from './strings'
 import { response } from './rsvp'
+import type { Translation } from './languages'
 import { FONTS } from './fonts'
 
 export type PublicTicket = {
@@ -39,6 +40,7 @@ export type PublicEvent = {
 export type PageState = 'open' | 'waitlist' | 'full' | 'closed' | 'past'
 
 export type LandingModel = {
+  translations?: Translation[]
   event: PublicEvent
   tickets: PublicTicket[]
   state: PageState
@@ -83,18 +85,20 @@ export const BASE_CSS = `
 *,*::before,*::after{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
 body{margin:0}
-.ev-page{background:var(--ev-bg);color:var(--ev-text);font-family:var(--ev-font-body);line-height:1.55;min-height:100vh;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
-:where(.ev-page) :where(h1,h2,h3,h4,h5){font-family:var(--ev-font-heading);line-height:1.1;margin:0 0 .5em}
+.ev-page{background:var(--ev-bg);color:var(--ev-text);font-family:var(--ev-font-body);line-height:1.55;overflow-wrap:anywhere;min-height:100vh;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+:where(.ev-page) :where(h1,h2,h3,h4,h5){font-family:var(--ev-font-heading);line-height:1.1;hyphens:auto;text-wrap:balance;margin:0 0 .5em}
 :where(.ev-page) :where(p){margin:0 0 1em}
 :where(.ev-page) :where(img,svg){max-width:100%;height:auto;display:block}
 :where(.ev-page) :where(a){color:inherit}
+:where(.ev-page nav a){overflow-wrap:normal}
+@media(max-width:360px){:where(.ev-page nav){flex-wrap:wrap}:where(.ev-page nav .ev-fact-title){font-size:.875rem}}
 .ev-form{display:grid;gap:14px;max-width:560px;width:100%}
 .ev-form-title{font-family:var(--ev-font-heading);font-size:1.4em;margin:0}
 .ev-row{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
-.ev-field{display:grid;gap:6px;font-size:.95em}
+.ev-field{min-width:0;display:grid;gap:6px;font-size:.95em}
 .ev-label{font-weight:600}
 .ev-help{color:var(--ev-muted);font-size:.85em}
-.ev-input{font:inherit;color:var(--ev-field-text);background:var(--ev-field-bg);border:1px solid var(--ev-border);border-radius:calc(var(--ev-radius)*.66);padding:12px 14px;width:100%}
+.ev-input{min-width:0;font:inherit;color:var(--ev-field-text);background:var(--ev-field-bg);border:1px solid var(--ev-border);border-radius:calc(var(--ev-radius)*.66);padding:12px 14px;width:100%}
 .ev-input:focus{outline:2px solid var(--ev-accent);outline-offset:1px}
 textarea.ev-input{min-height:96px;resize:vertical}
 .ev-check{display:flex;gap:10px;align-items:flex-start;font-size:.9em}
@@ -122,7 +126,7 @@ textarea.ev-input{min-height:96px;resize:vertical}
 .ev-result-code{font-family:var(--ev-font-mono);font-size:1.4em;letter-spacing:.12em;font-weight:700}
 .ev-list{display:grid;gap:10px;padding:0;margin:0;list-style:none}
 .ev-countdown{display:flex;gap:clamp(10px,3vw,28px);flex-wrap:wrap}
-.ev-cd-part{display:grid;justify-items:center;min-width:64px}
+.ev-cd-part{display:grid;justify-items:center;min-width:min(64px,18vw)}
 .ev-cd-num{font-family:var(--ev-font-heading);font-size:clamp(2rem,6vw,4rem);font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
 .ev-cd-label{color:var(--ev-muted);font-size:.8em;text-transform:uppercase;letter-spacing:.08em}
 .ev-resend{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
@@ -263,7 +267,7 @@ function ticketList(ctx: Ctx, choose: boolean): string {
     .join('')}</div>`
 }
 
-function questionField(q: Question): string {
+function questionField(q: Question & { optionLabels?: string[] }): string {
   const name = `q_${q.id}`
   const req = q.required ? ' required' : ''
   const label = esc(q.label)
@@ -272,7 +276,7 @@ function questionField(q: Question): string {
   let input: string
   if (q.type === 'longtext') input = `<textarea class="ev-input" name="${name}" maxlength="1000"${req}></textarea>`
   else if (q.type === 'select')
-    input = `<select class="ev-input" name="${name}"${req}><option value=""></option>${(q.options ?? []).map((o) => `<option value="${esc(o)}">${esc(o)}</option>`).join('')}</select>`
+    input = `<select class="ev-input" name="${name}"${req}><option value=""></option>${(q.options ?? []).map((o, i) => `<option value="${esc(o)}">${esc(q.optionLabels?.[i] ?? o)}</option>`).join('')}</select>`
   else input = `<input class="ev-input" type="text" name="${name}" maxlength="300"${req}>`
   return `<label class="ev-field"><span class="ev-label">${label}</span>${input}${help}</label>`
 }

@@ -229,6 +229,41 @@
           "type": "string",
           "maxLength": 500,
           "label": "Privacy notice"
+        },
+        "translationStatus": {
+          "type": "enum",
+          "values": [
+            "queued",
+            "working",
+            "ready",
+            "failed",
+            "limit"
+          ],
+          "label": "Translation status",
+          "access": {
+            "write": [
+              "admin",
+              "role:organizer",
+              "app"
+            ]
+          }
+        },
+        "translations": {
+          "type": "json",
+          "label": "Page translations",
+          "access": {
+            "read": [
+              "members",
+              "admin",
+              "role:organizer",
+              "app"
+            ],
+            "write": [
+              "admin",
+              "role:organizer",
+              "app"
+            ]
+          }
         }
       },
       "unique": [
@@ -821,6 +856,10 @@
     "setEventAccess": {
       "effect": "write",
       "description": "Invite a member or external guest to one event, change their access or remove them. Only workspace organizers can change the team."
+    },
+    "editTranslations": {
+      "effect": "write",
+      "description": "Save translated text for a live event or retry missing translations"
     }
   },
   "rules": [
@@ -986,6 +1025,16 @@
         "reserve",
         "checkIn",
         "guests"
+      ]
+    },
+    {
+      "id": "R18",
+      "text": "Published translations use only current public wording. Only organizers edit them. A language change keeps the same event, questions and answer values.",
+      "enforcedBy": [
+        "page",
+        "editTranslations",
+        "reserve",
+        "events.translations"
       ]
     }
   ],
@@ -1395,6 +1444,31 @@
       "given": "one place remains",
       "when": "a party of two registers and the first guest cancels",
       "then": "the pair waits together and both check in together"
+    },
+    {
+      "id": "S36",
+      "rule": "R18",
+      "covers": [
+        "page",
+        "editTranslations",
+        "reserve"
+      ],
+      "expect": "allowed",
+      "given": "a translated event page",
+      "when": "an organizer corrects the wording and a guest reserves in that language",
+      "then": "the public page shows the correction and the booking remembers the language"
+    },
+    {
+      "id": "S37",
+      "rule": "R18",
+      "covers": [
+        "page",
+        "editTranslations"
+      ],
+      "expect": "refused",
+      "given": "an event with saved translations",
+      "when": "a visitor reads the record or tries to edit the translations",
+      "then": "the stored dictionary is masked and edits are refused"
     }
   ],
   "answers": {},

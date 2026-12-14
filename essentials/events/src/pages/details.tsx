@@ -3,12 +3,11 @@ import { useCollection } from '@openbase/app-sdk/react'
 import type { RecordOf } from '@openbase/app-sdk'
 import { Button, Card, FileField, Form, Grid, Section, Select, Stack, Switch, TextField, notify } from '@openbase/app-sdk/ui'
 import app, { LOCALES, ticketTypes } from '../../openbase.app'
+import { LANGUAGE_NAMES } from '../../shared/languages'
 import { response } from '../../shared/rsvp'
 import { fill, useStrings } from '../i18n'
 import { EVENTS_QUERY, type EventRow } from './event'
 import { instant } from './home'
-
-const LANGUAGE_NAMES: Record<(typeof LOCALES)[number], string> = { en: 'English', de: 'Deutsch', pl: 'Polski', nb: 'Norsk bokmål' }
 
 function split(iso: string | null | undefined): { date: string; time: string } {
   if (!iso) return { date: '', time: '' }

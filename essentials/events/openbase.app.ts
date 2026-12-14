@@ -1,4 +1,5 @@
 import { defineApp, defineCollection, f } from '@openbase/app-sdk'
+import type { Translation } from './shared/languages'
 import type { Answers, PageDoc } from './shared/doc'
 
 export const LOCALES = ['en', 'de', 'pl', 'nb'] as const
@@ -51,6 +52,11 @@ export const events = defineCollection({
     waitlist: f.boolean({ label: 'Waiting list when full' }),
     maxSeats: f.number({ integer: true, min: 1, max: 10, label: 'Seats per reservation' }),
     language: f.enum(LOCALES, { required: true, label: 'Language of the page' }),
+    translationStatus: f.enum(['queued', 'working', 'ready', 'failed', 'limit'], { label: 'Translation status', access: { write: ['admin', 'role:organizer', 'app'] } }),
+    translations: f.json<{ from: string; rows: Translation[] }>({
+      label: 'Page translations',
+      access: { read: ['members', 'admin', 'role:organizer', 'app'], write: ['admin', 'role:organizer', 'app'] },
+    }),
     page: f.json<PageDoc>({ label: 'Live page', access: { write: ['admin', 'role:organizer', 'app'] } }),
     pageVersion: f.number({ integer: true, min: 0, label: 'Live version', access: { write: ['admin', 'role:organizer', 'app'] } }),
     seoTitle: f.string({ maxLength: 70, label: 'Title for search engines' }),
