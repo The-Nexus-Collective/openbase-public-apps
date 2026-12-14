@@ -34,6 +34,8 @@
   "bookInto": "Book i",
   "alsoBusy": "Tell også som opptatt",
   "lendHint": "OpenBase spør deg én gang per kalender om Booking kan bruke den. Booking ser bare når du er opptatt, og endrer bare avtaler den har lagt til selv.",
+  "subscribedCalendar": "abonnert",
+  "outsideCalendarsHint": "Opptatte tider fra Google Kalender eller et annet kalenderprogram: i Kalender, under Innstillinger → Abonner på kalender, legg til iCal-adressen, og kryss den av her. Endringer der kan bruke omtrent 30 minutter før de teller her.",
   "lendDeclined": "Booking trenger kalenderen bookinger havner i. Ingenting ble lagret.",
   "save": "Lagre",
   "saveAndContinue": "Lagre og fortsett",

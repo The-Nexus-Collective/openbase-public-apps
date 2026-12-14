@@ -134,6 +134,8 @@ export type MyCalendarInfo = {
   addresses: string[]
   canSend: boolean
   readOnly: boolean
+  /** Subscribed by address (for example a Google calendar's iCal address): it can only count as busy. */
+  subscribed: boolean
   lent: 'busy' | 'book' | null
 }
 

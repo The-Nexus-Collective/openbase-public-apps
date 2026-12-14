@@ -173,6 +173,23 @@ describe('calendar', () => {
     expect((await failure(admin.action('createCalendar', { name: '   ' }))).status).toBe(400)
   })
 
+  it('a subscription without an address is refused', async () => {
+    const admin = createTestClient(app, { as: 'admin' })
+    expect((await failure(admin.action('subscribeCalendar', { url: '   ' }))).status).toBe(400)
+    expect((await failure(admin.action('subscribeCalendar', { url: 'webcal://example.com/a.ics', color: 'blue' }))).status).toBe(400)
+  })
+
+  it('only a subscription can be unsubscribed; the person’s own calendar stays', async () => {
+    const admin = createTestClient(app, { as: 'admin' })
+    const { calendars } = await admin.action<{ calendars: { id: string; own: boolean; readOnly: boolean; subscription: unknown }[] }>('overview', {})
+    for (const c of calendars) expect(typeof c.readOnly).toBe('boolean')
+    const mine = calendars.find((c) => c.own && !c.subscription)
+    if (!mine) return
+    expect((await failure(admin.action('unsubscribeCalendar', { calendar: mine.id }))).status).toBe(400)
+    const after = await admin.action<{ calendars: { id: string }[] }>('overview', {})
+    expect(after.calendars.some((c) => c.id === mine.id)).toBe(true)
+  })
+
   it('[S10] a person plans, changes, undoes and deletes an event in their own calendar', async () => {
     const admin = createTestClient(app, { as: 'admin' })
     const { calendars } = await admin.action<{ calendars: { id: string; own: boolean }[] }>('overview', {})

@@ -260,7 +260,7 @@ export function EventEditor({ request, calendars, looks, prefs, i18n, onClose }:
 
   const readOnly = request.mode === 'edit' && occ ? !occ.editable : false
   const cal = calendars.find((c) => c.id === calendar)
-  const writable = calendars.filter((c) => c.canSend || !d.guests.length)
+  const writable = calendars.filter((c) => !c.readOnly && (c.canSend || !d.guests.length))
   const change = (patch: Partial<Draft>) => {
     setTouched(true)
     setD({ ...d, ...patch })

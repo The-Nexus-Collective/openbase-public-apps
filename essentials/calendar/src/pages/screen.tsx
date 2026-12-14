@@ -122,7 +122,7 @@ export function CalendarScreen({ params }: { params: Record<string, string> }) {
     setScrollKey((k) => k + 1)
   }, [anchor])
 
-  const writableCalendar = primary && (primary.own || primary.canSend) ? primary.id : (calendars.find((c) => c.own)?.id ?? '')
+  const writableCalendar = primary && !primary.readOnly && (primary.own || primary.canSend) ? primary.id : (calendars.find((c) => c.own && !c.readOnly)?.id ?? '')
   const startCreate = useCallback(
     (start: string, end: string, allDay: boolean, full = false) => {
       if (!writableCalendar) return

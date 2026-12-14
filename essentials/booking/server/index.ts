@@ -184,7 +184,7 @@ const reschedule = defineAction(
 const myCalendars = defineAction(
   app,
   {
-    description: 'Lists the signed-in member own non-subscription calendars together with which ones are lent to Booking',
+    description: 'Lists the signed-in member own calendars, subscribed ones included, together with which ones are lent to Booking',
     effect: 'read',
     input: {},
   },
@@ -193,7 +193,7 @@ const myCalendars = defineAction(
     const [mine, lent] = await Promise.all([ctx.calendars.calendars(), ctx.calendars.app.calendars()])
     const lentById = new Map(lent.map((c) => [c.id, c.access]))
     return mine
-      .filter((c) => c.access === 'owner' && !c.subscription)
+      .filter((c) => c.access === 'owner')
       .map((c) => ({
         id: c.id,
         account: c.account,
@@ -204,6 +204,7 @@ const myCalendars = defineAction(
         addresses: c.addresses,
         canSend: c.canSend,
         readOnly: c.readOnly,
+        subscribed: Boolean(c.subscription),
         lent: lentById.get(c.id) ?? null,
       }))
   },
@@ -263,8 +264,10 @@ const saveHost = defineAction(
     // Only calendars the member owns: grants of colleagues lend their calendars to the same app.
     const wanted = [...(calendar ? [calendar] : []), ...busyCalendars]
     if (wanted.length) {
-      const own = new Set((await ctx.calendars.calendars()).filter((c) => c.access === 'owner' && !c.subscription).map((c) => c.id))
+      const own = new Map((await ctx.calendars.calendars()).filter((c) => c.access === 'owner').map((c) => [c.id, c]))
       if (wanted.some((id) => !own.has(id))) throw invalid('Please check the host settings', ['calendar: one of your own calendars'])
+      // A subscribed calendar is written by its feed: it can block times, never receive bookings.
+      if (calendar && own.get(calendar)!.readOnly) throw invalid('Please check the host settings', ['calendar: a calendar bookings can be written into'])
     }
 
     const existing = await hostByOwner(ctx, ctx.user.id)

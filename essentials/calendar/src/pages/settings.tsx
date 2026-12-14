@@ -3,7 +3,7 @@ import { useAction } from '@openbase/app-sdk/react'
 import { Button, ColorField, Dialog, EmptyState, Form, List, ListItem, notify, Page, Section, Select, Stack, Switch, Text, TextField, useNavigate } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { PALETTE, type CalendarSummary } from '../../shared/calendar'
-import { errorText, refreshAll, timeZone, useCalendarLooks, useOverview, usePrefs, type Prefs, type View } from '../cal'
+import { errorText, fmt, refreshAll, timeZone, useCalendarLooks, useOverview, usePrefs, type Prefs, type View } from '../cal'
 import { useT, type T } from '../i18n'
 import { reminderLabel } from '../components/editor'
 
@@ -22,6 +22,8 @@ export function SettingsPage() {
   const { calendars, loading } = useOverview()
   const { looks, set } = useCalendarLooks(calendars)
   const [creating, setCreating] = useState(false)
+  const [subscribing, setSubscribing] = useState(false)
+  const [ending, setEnding] = useState<CalendarSummary | null>(null)
 
   const update = (patch: Partial<Prefs>) => {
     save(patch).catch((err: unknown) => void notify({ message: `${t('error')}: ${errorText(err)}`, tone: 'danger' }))
@@ -42,16 +44,18 @@ export function SettingsPage() {
       <ListItem
         key={c.id}
         title={calendarTitle(c)}
-        subtitle={[c.isDefault ? t('defaultCalendar') : '', c.description ?? ''].filter(Boolean).join(' · ') || undefined}
+        subtitle={[c.isDefault ? t('defaultCalendar') : '', c.subscription ? (c.subscription.error ? t('subscriptionFailing') : t('subscribed')) : '', c.description ?? ''].filter(Boolean).join(' · ') || undefined}
         icon="calendar"
         quiet={look?.hidden}
         {...(look?.hidden ? { marker: 'eye-off', markerLabel: t('hideCalendar') } : {})}
         menu={[
           { id: 'toggle', label: look?.hidden ? t('showCalendar') : t('hideCalendar'), icon: look?.hidden ? 'eye' : 'eye-off' },
           { id: 'open', label: t('settings'), icon: 'settings' },
+          ...(c.subscription ? [{ id: 'unsubscribe', label: t('unsubscribe'), icon: 'trash' as const, tone: 'danger' as const }] : []),
         ]}
         onMenuSelect={(id) => {
           if (id === 'toggle') void set(c.id, { hidden: !look?.hidden })
+          if (id === 'unsubscribe') setEnding(c)
           if (id === 'open') navigate(`/calendars/${encodeURIComponent(c.id)}`)
         }}
         onPress={() => navigate(`/calendars/${encodeURIComponent(c.id)}`)}
@@ -91,9 +95,14 @@ export function SettingsPage() {
         title={t('myCalendars')}
         description={t('calendarsHint')}
         actions={
-          <Button variant="secondary" icon="add" onPress={() => setCreating(true)}>
-            {t('newCalendar')}
-          </Button>
+          <>
+            <Button variant="secondary" icon="link" onPress={() => setSubscribing(true)}>
+              {t('subscribeCalendar')}
+            </Button>
+            <Button variant="secondary" icon="add" onPress={() => setCreating(true)}>
+              {t('newCalendar')}
+            </Button>
+          </>
         }
       >
         {loading && !calendars.length ? <Text tone="muted">{t('loading')}</Text> : own.length ? <List>{own.map(row)}</List> : <EmptyState icon="calendar" title={t('noCalendar')} description={t('noCalendarText')} />}
@@ -106,6 +115,8 @@ export function SettingsPage() {
       ) : null}
 
       <NewCalendar open={creating} calendars={calendars} i18n={i18n} onClose={() => setCreating(false)} onCreated={(id, color) => void set(id, { color })} />
+      <SubscribeCalendar open={subscribing} calendars={calendars} i18n={i18n} onClose={() => setSubscribing(false)} onCreated={(id, color) => void set(id, { color })} />
+      <Unsubscribe calendar={ending} i18n={i18n} onClose={() => setEnding(null)} />
     </Page>
   )
 }
@@ -159,9 +170,96 @@ function NewCalendar({ open, calendars, i18n, onClose, onCreated }: { open: bool
   )
 }
 
+function SubscribeCalendar({ open, calendars, i18n, onClose, onCreated }: { open: boolean; calendars: CalendarSummary[]; i18n: T; onClose: () => void; onCreated: (id: string, color: string) => void }) {
+  const { t } = i18n
+  const subscribe = useAction<{ id: string }>(app, 'subscribeCalendar')
+  const [url, setUrl] = useState('')
+  const [name, setName] = useState('')
+  const [color, setColor] = useState<string>(PALETTE[(calendars.length + 3) % PALETTE.length]!)
+  const submit = async () => {
+    if (!url.trim()) return
+    try {
+      const r = await subscribe.run({ url: url.trim(), color, ...(name.trim() ? { name: name.trim() } : {}) })
+      onCreated(r.id, color)
+      await refreshAll()
+      void notify({ message: t('calendarSubscribed') })
+      setUrl('')
+      setName('')
+      onClose()
+    } catch {
+      void notify({ message: t('subscribeFailed'), tone: 'danger' })
+    }
+  }
+  return (
+    <Dialog
+      open={open}
+      size="sm"
+      title={t('subscribeCalendar')}
+      onClose={onClose}
+      actions={
+        <>
+          <Button variant="ghost" onPress={onClose}>
+            {t('cancel')}
+          </Button>
+          <Button variant="primary" loading={subscribe.loading} disabled={!url.trim()} onPress={() => void submit()}>
+            {t('subscribe')}
+          </Button>
+        </>
+      }
+    >
+      <Form onSubmit={() => void submit()}>
+        <Stack gap="md">
+          <TextField label={t('calendarAddress')} placeholder="webcal://… / https://…" value={url} required description={t('calendarAddressHint')} onChange={setUrl} />
+          <TextField label={t('calendarName')} placeholder={t('nameFromFeed')} value={name} onChange={setName} />
+          <ColorField label={t('color')} value={color} swatches={[...PALETTE]} onChange={setColor} />
+        </Stack>
+      </Form>
+    </Dialog>
+  )
+}
+
+function Unsubscribe({ calendar, i18n, onClose, onDone }: { calendar: CalendarSummary | null; i18n: T; onClose: () => void; onDone?: () => void }) {
+  const { t } = i18n
+  const unsubscribe = useAction(app, 'unsubscribeCalendar')
+  const confirm = async () => {
+    if (!calendar) return
+    try {
+      await unsubscribe.run({ calendar: calendar.id })
+      await refreshAll()
+      void notify({ message: t('calendarUnsubscribed') })
+      onClose()
+      onDone?.()
+    } catch (err) {
+      void notify({ message: `${t('error')}: ${errorText(err)}`, tone: 'danger' })
+    }
+  }
+  return (
+    <Dialog
+      open={Boolean(calendar)}
+      size="sm"
+      title={t('unsubscribe')}
+      onClose={onClose}
+      actions={
+        <>
+          <Button variant="ghost" onPress={onClose}>
+            {t('cancel')}
+          </Button>
+          <Button variant="danger" loading={unsubscribe.loading} onPress={() => void confirm()}>
+            {t('unsubscribe')}
+          </Button>
+        </>
+      }
+    >
+      <Text>{calendar ? t('confirmUnsubscribe', { name: calendar.name }) : ''}</Text>
+    </Dialog>
+  )
+}
+
 export function CalendarPage({ params }: { params: Record<string, string> }) {
-  const { t } = useT()
+  const i18n = useT()
+  const { t, locale } = i18n
   const navigate = useNavigate()
+  const [ending, setEnding] = useState<CalendarSummary | null>(null)
   const { calendars, loading } = useOverview()
   const { looks, set } = useCalendarLooks(calendars)
   const c = calendars.find((x) => x.id === params.id)
@@ -190,11 +288,30 @@ export function CalendarPage({ params }: { params: Record<string, string> }) {
           <Text tone="muted" size="sm">
             {[c.own ? t('you') : c.accountName, c.isDefault ? t('defaultCalendar') : '', c.addresses[0] ?? ''].filter(Boolean).join(' · ')}
           </Text>
-          <Text tone="muted" size="sm">
-            {t('calendarsHint')}
-          </Text>
+          {c.subscription ? (
+            <Stack gap="sm">
+              <Text tone={c.subscription.error ? 'danger' : 'muted'} size="sm">
+                {c.subscription.error
+                  ? t('subscriptionFailing')
+                  : c.subscription.refreshedAt
+                    ? t('subscriptionUpdated', { time: `${fmt(locale).dayShort.format(new Date(c.subscription.refreshedAt))} ${fmt(locale).time.format(new Date(c.subscription.refreshedAt))}` })
+                    : t('subscribed')}
+              </Text>
+              <Text tone="muted" size="sm">
+                {t('subscriptionHint')}
+              </Text>
+              <Button variant="danger" icon="trash" onPress={() => setEnding(c)}>
+                {t('unsubscribe')}
+              </Button>
+            </Stack>
+          ) : (
+            <Text tone="muted" size="sm">
+              {t('calendarsHint')}
+            </Text>
+          )}
         </Stack>
       </Section>
+      <Unsubscribe calendar={ending} i18n={i18n} onClose={() => setEnding(null)} onDone={() => navigate('/settings')} />
     </Page>
   )
 }

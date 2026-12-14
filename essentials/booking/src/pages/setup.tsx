@@ -61,6 +61,7 @@ export function SetupPage() {
   if (loading || !form) return <Page title={t('setup')}><Skeleton lines={5} /></Page>
 
   const choices = calendars.data ?? []
+  const bookable = choices.filter((c) => !c.readOnly)
   const target = choices.find((c) => c.id === form.calendar) ?? null
   const handleError = form.handle && !HANDLE.test(form.handle) ? t('handleRule') : undefined
   const ready = Boolean(form.name.trim() && HANDLE.test(form.handle) && form.calendar && form.timeZone)
@@ -113,7 +114,7 @@ export function SetupPage() {
         <Section title={t('calendarsTitle')} description={t('calendarsHint')}>
           {calendars.loading ? (
             <Skeleton lines={3} />
-          ) : choices.length === 0 ? (
+          ) : bookable.length === 0 ? (
             <Text tone="muted">{t('noCalendars')}</Text>
           ) : (
             <Stack gap="md">
@@ -121,7 +122,7 @@ export function SetupPage() {
                 label={t('bookInto')}
                 placeholder={t('choose')}
                 value={form.calendar}
-                options={choices.map((c) => ({ value: c.id, label: c.name, description: c.accountName }))}
+                options={bookable.map((c) => ({ value: c.id, label: c.name, description: c.accountName }))}
                 onChange={(calendar) => setForm({ ...form, calendar, busy: form.busy.filter((x) => x !== calendar) })}
               />
               <Stack gap="xs">
@@ -131,12 +132,13 @@ export function SetupPage() {
                   .map((c) => (
                     <Checkbox
                       key={c.id}
-                      label={`${c.name} · ${c.accountName}`}
+                      label={`${c.name} · ${c.subscribed ? t('subscribedCalendar') : c.accountName}`}
                       checked={form.busy.includes(c.id)}
                       onChange={(on) => setForm({ ...form, busy: on ? [...form.busy, c.id] : form.busy.filter((x) => x !== c.id) })}
                     />
                   ))}
               </Stack>
+              <Text size="sm" tone="muted">{t('outsideCalendarsHint')}</Text>
               <Text size="sm" tone="muted">{t('lendHint')}</Text>
             </Stack>
           )}

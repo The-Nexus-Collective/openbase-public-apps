@@ -129,6 +129,13 @@ describe.runIf(hasPlatform)('booking app (platform)', () => {
     try {
       const cal = await admin.action<MyCalendarInfo[]>('myCalendars', {})
       expect(Array.isArray(cal)).toBe(true)
+      for (const c of cal) expect(typeof c.subscribed).toBe('boolean')
+      // A subscribed calendar (for example a Google calendar's iCal address) only blocks times; bookings never go into it.
+      const subscribed = cal.find((c) => c.subscribed)
+      if (subscribed) {
+        const refused = await expectFailure(admin.action('saveHost', { handle: 'ada-lovelace', name: 'Ada Lovelace', timeZone: 'Europe/Berlin', calendar: subscribed.id, active: true }))
+        expect(refused.status).toBe(400)
+      }
       const lentBook = cal.find((c) => c.lent === 'book' && !c.readOnly)
       if (lentBook) {
         await admin.action('saveHost', {

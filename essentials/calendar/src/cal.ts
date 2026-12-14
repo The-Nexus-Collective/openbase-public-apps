@@ -83,7 +83,7 @@ export function useCalendarLooks(calendars: CalendarSummary[]) {
 export function useOverview() {
   const r = useReadAction<{ calendars: CalendarSummary[] }>(app, 'overview', {}, { collections: [] })
   const calendars = r.data?.calendars ?? []
-  const primary = calendars.find((c) => c.own && c.isDefault) ?? calendars.find((c) => c.own) ?? calendars[0] ?? null
+  const primary = calendars.find((c) => c.own && c.isDefault) ?? calendars.find((c) => c.own && !c.readOnly) ?? calendars[0] ?? null
   return { ...r, calendars, primary }
 }
 

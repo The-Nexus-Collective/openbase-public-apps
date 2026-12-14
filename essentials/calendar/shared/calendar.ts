@@ -12,6 +12,10 @@ export type CalendarSummary = {
   canSend: boolean
   /** The person's own account, not a shared one. */
   own: boolean
+  /** Shared for reading only, or subscribed: no events can be written into it. */
+  readOnly: boolean
+  /** Subscribed by address: when the copy was last fetched and why the last fetch failed. */
+  subscription: { refreshedAt: string | null; error: string | null } | null
 }
 
 export type Guest = {

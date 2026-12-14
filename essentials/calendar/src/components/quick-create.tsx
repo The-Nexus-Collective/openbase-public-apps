@@ -46,7 +46,7 @@ export function QuickCreate({ draft, calendar, calendars, prefs, i18n, onClose, 
   const baseDraft: Draft = { ...draft, start: startIso || draft.start, end: endIso || draft.end }
   const current = allDay === draft.allDay ? baseDraft : allDay ? toAllDay(baseDraft) : toTimed(baseDraft, prefs.duration)
   const durationMinutes = !current.allDay ? Math.round((new Date(current.end).getTime() - new Date(current.start).getTime()) / 60_000) : 0
-  const own = calendars.filter((c) => c.own || c.canSend)
+  const own = calendars.filter((c) => !c.readOnly && (c.own || c.canSend))
 
   const setDuration = (minutes: number) => {
     const startMs = new Date(current.start).getTime()

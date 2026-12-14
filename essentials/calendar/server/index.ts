@@ -115,7 +115,20 @@ async function loadCalendars(ctx: Ctx): Promise<CalendarSummary[]> {
   const defaults = raw.filter((c) => c.isDefault)
   const ownAccount = defaults.length === 1 ? defaults[0]!.account : (raw[0]?.account ?? null)
   return raw
-    .map((c: RawCalendar) => ({ id: c.id, name: c.name, account: c.account, accountName: c.accountName, color: c.color, description: c.description, isDefault: c.isDefault, addresses: c.addresses, canSend: c.canSend, own: c.account === ownAccount }))
+    .map((c: RawCalendar) => ({
+      id: c.id,
+      name: c.name,
+      account: c.account,
+      accountName: c.accountName,
+      color: c.color,
+      description: c.description,
+      isDefault: c.isDefault,
+      addresses: c.addresses,
+      canSend: c.canSend,
+      own: c.account === ownAccount,
+      readOnly: c.readOnly,
+      subscription: c.subscription ? { refreshedAt: c.subscription.refreshedAt, error: c.subscription.error } : null,
+    }))
     .sort((a, b) => Number(b.own) - Number(a.own) || Number(b.isDefault) - Number(a.isDefault) || a.accountName.localeCompare(b.accountName) || a.name.localeCompare(b.name))
 }
 
@@ -139,8 +152,8 @@ function guestsOf(e: RawEvent, mine: string[]): Guest[] {
 
 function toOccurrence(e: RawEvent, calendar: CalendarSummary | undefined, calls: Map<string, string>): Occurrence {
   const mine = calendar?.addresses ?? []
-  const editable = !e.organizer || mine.includes(e.organizer)
-  const me = editable ? null : e.attendees.find((a) => mine.includes(a.address))
+  const editable = !calendar?.readOnly && (!e.organizer || mine.includes(e.organizer))
+  const me = editable || calendar?.readOnly ? null : e.attendees.find((a) => mine.includes(a.address))
   return {
     key: occurrenceKey(e.calendar, e.uid, e.recurrenceId),
     calendar: e.calendar,
@@ -591,6 +604,42 @@ const createCalendar = defineAction(
   },
 )
 
+const subscribeCalendar = defineAction(
+  app,
+  {
+    description: 'Subscribes the person to a calendar published under an https or webcal address, such as the secret iCal address of a Google calendar; the copy is read-only and fetched again when older than 30 minutes',
+    effect: 'write',
+    input: {
+      url: f.string({ required: true, maxLength: 2000, description: 'The https:// or webcal:// address of the calendar' }),
+      name: f.string({ maxLength: 200, description: 'Name to show; default the name the feed carries' }),
+      color: f.string({ maxLength: 9, description: 'Hex colour such as #039be5' }),
+    },
+  },
+  async (input, ctx) => {
+    const url = input.url.trim()
+    if (!url) throw new OpenBaseError(400, 'invalid', 'The calendar needs an address')
+    if (input.color && !/^#[0-9a-f]{6}$/i.test(input.color)) throw new OpenBaseError(400, 'invalid', 'color must be a hex colour such as #039be5')
+    const name = input.name?.trim()
+    const c = await ctx.calendars.subscribe({ url, ...(name ? { name } : {}), ...(input.color ? { color: input.color } : {}) })
+    return { id: c.id }
+  },
+)
+
+const unsubscribeCalendar = defineAction(
+  app,
+  {
+    description: 'Ends a subscription to a calendar published under an address and removes its copy; calendars that are not subscriptions are refused',
+    effect: 'write',
+    input: { calendar: f.string({ required: true, maxLength: 200 }) },
+  },
+  async (input, ctx) => {
+    const c = await calendarOf(ctx, input.calendar)
+    if (!c.subscription) throw new OpenBaseError(400, 'invalid', 'This calendar is not a subscription')
+    await ctx.calendars.delete(c.id)
+    return { ok: true }
+  },
+)
+
 const join = defineAction(
   app,
   {
@@ -634,6 +683,6 @@ const call = defineAction(
 )
 
 export default createWorker(app, {
-  actions: { overview, events, event, save, remove, restore, source, respond, freeBusy, suggest, createCalendar, join, call },
+  actions: { overview, events, event, save, remove, restore, source, respond, freeBusy, suggest, createCalendar, subscribeCalendar, unsubscribeCalendar, join, call },
   triggers: { [REMINDER_TRIGGER]: reminder, [ADMIT_TRIGGER]: admit },
 })
