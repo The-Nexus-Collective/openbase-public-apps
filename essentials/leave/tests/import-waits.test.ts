@@ -86,9 +86,10 @@ beforeAll(async () => {
 }, 60_000)
 
 describe('imports before people sign in (personio-migration.md, F3)', () => {
-  it('[S129] absences and balances of someone without an account are planned and kept, each row saying it waits', () => {
+  it('[S129] absences and balances of someone without an account are planned and kept, each row saying it waits, in the dry run already', () => {
     expect(seen.absences.checked.counts).toMatchObject({ create: 3 })
     expect(seen.absences.checked.counts.failed ?? 0).toBe(0)
+    expect(seen.absences.checked.rows.map((r) => [r.line, r.status, r.reason])).toEqual([2, 3, 4].map((line) => [line, 'create', expect.stringMatching(/^Waits for the person’s Openbase account/)]))
     expect(seen.absences.done.counts).toMatchObject({ created: 3 })
     expect(seen.absences.done.rows.every((r) => /Waits for the person’s Openbase account/.test(r.reason ?? ''))).toBe(true)
     expect(seen.balances.done.counts).toMatchObject({ created: 1 })

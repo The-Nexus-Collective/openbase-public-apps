@@ -1,6 +1,6 @@
 import { APP_ACTOR_ID, f } from '@openbase/app-sdk'
 import { defineAction, defineTrigger, OpenBaseError } from '@openbase/app-sdk/server'
-import { defineImport, type ImportLookup, type ImportRow, type ImportTarget, type ImportWritten, type WrittenRecord } from '@openbase/app-sdk/import'
+import { defineImport, type ImportLookup, type ImportCheck, type ImportRow, type ImportTarget, type ImportWritten, type WrittenRecord } from '@openbase/app-sdk/import'
 import app from '../openbase.app'
 import { round } from '../rules/core'
 import { ANNUAL, PARTS, type Part } from '../shared/catalog'
@@ -148,7 +148,7 @@ const absencesTarget: Target = {
   check: async (row, ctx) => {
     if (await notApproved(row, ctx as Ctx)) return 'skip'
     const w = keep(row, 'waits', await waitsFor(ctx as Ctx, row, 'absences'))
-    if (w) return w.already ? 'skip' : 'create'
+    if (w) return waiting(ctx as Ctx, row, w)
     const p = keep(row, 'plan', await plan(row, ctx))
     return p.existing ? 'skip' : 'create'
   },
@@ -232,7 +232,7 @@ const balancesTarget: Target = {
     if (!leftOf(row)) return 'skip'
     if (await otherType(row, ctx)) return 'skip'
     const w = keep(row, 'waits', await waitsFor(ctx as Ctx, row, 'balances'))
-    if (w) return w.already ? 'skip' : 'create'
+    if (w) return waiting(ctx as Ctx, row, w)
     const b = keep(row, 'balance', await balance(row, ctx))
     return Math.abs(b.diff) < 1e-6 ? 'skip' : b.opened ? 'update' : 'create'
   },
@@ -357,6 +357,12 @@ async function waitsFor(ctx: Ctx, row: Row, target: WaitTarget): Promise<Waits |
   const already = waiting.find((w) => sameRow(target, (w.values ?? {}) as Record<string, unknown>, values)) ?? null
   if (target === 'balances' && already && Number((already.values as Record<string, unknown> | null)?.left) !== Number(values.left)) throw conflict(sayIn(lang, 'importBalanceWaitsOther'))
   return { employment, already, values }
+}
+
+/** What the dry run says of a row that waits for the person's account: it will wait, or it waits already. */
+async function waiting(ctx: Ctx, row: Row, w: Waits): Promise<ImportCheck> {
+  const language = await languageOfRun(ctx, row.run)
+  return w.already ? { status: 'skip', message: sayIn(language, 'importAlreadyWaits') } : { status: 'create', message: sayIn(language, 'importWaitsForAccount') }
 }
 
 /** Keeps a row that waits for the person's account, with what it books and the file's name for the person. */

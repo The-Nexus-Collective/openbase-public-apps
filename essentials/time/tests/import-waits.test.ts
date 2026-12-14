@@ -90,9 +90,11 @@ describe('opening balances imported before people sign in (personio-migration.md
   it('[S159] the balances of someone without an account are planned and kept, each row saying it waits; the same file again changes nothing', () => {
     expect(seen.first.checked.counts).toMatchObject({ create: 3 })
     expect(seen.first.checked.counts.failed ?? 0).toBe(0)
+    expect(seen.first.checked.rows.map((r) => [r.line, r.status, r.reason])).toEqual([2, 3, 4].map((line) => [line, 'create', expect.stringMatching(/^Waits for the person’s Openbase account/)]))
     expect(seen.first.done.counts).toMatchObject({ created: 3 })
     expect(seen.first.done.rows.every((r) => /Waits for the person’s Openbase account/.test(r.reason ?? ''))).toBe(true)
     expect(seen.again.counts).toMatchObject({ skip: 3 })
+    expect(seen.again.rows.every((r) => r.reason === 'Already waits for the person’s Openbase account')).toBe(true)
     expect(seen.before.map((w) => [w.line, w.named, w.state])).toEqual([
       [2, `ada${MAIL}`, 'waiting'],
       [3, `cleo${MAIL}`, 'waiting'],

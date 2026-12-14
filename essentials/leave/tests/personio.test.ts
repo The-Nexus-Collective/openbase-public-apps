@@ -82,7 +82,7 @@ describe('Personio migration: absences', () => {
     const rows = byLine(checked)
     expect(rows[9]).toBe('skip')
     expect(rows[10]).toBe('skip')
-    expect(rows[12]).toBe('create')
+    expect(rows[12]).toMatch(/^create: Waits for the person’s Openbase account/)
     expect(rows[13]).toMatch(/failed: Unknown absence type/)
     expect(done.state).toBe('done')
     const after = byLine(done)

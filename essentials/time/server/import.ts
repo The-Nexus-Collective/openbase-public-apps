@@ -147,8 +147,9 @@ const balancesTarget: Target = {
     if (row.values.hours === undefined) return 'skip'
     const p = keep(row, 'plan', await plan(row, ctx as Ctx))
     if (!p.person) {
-      if (!p.waiting) return 'create'
-      if (sameAs(p.waiting, p)) return 'skip'
+      // The dry run says the balance waits for the person's account, or waits already.
+      if (!p.waiting) return { status: 'create', message: await say(ctx as Ctx, row, 'importWaitsForAccount') }
+      if (sameAs(p.waiting, p)) return { status: 'skip', message: await say(ctx as Ctx, row, 'importAlreadyWaits') }
       throw conflict(await say(ctx as Ctx, row, 'importOpeningWaitsOther'))
     }
     if (!p.had) return 'create'

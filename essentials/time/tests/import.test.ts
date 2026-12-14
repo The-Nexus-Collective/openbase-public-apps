@@ -70,6 +70,7 @@ describe('import of opening overtime balances (T11, ADR 0014)', () => {
     expect(Object.keys(checked.mapping).sort()).toEqual(['hours', 'person'])
     expect(checked.counts).toMatchObject({ create: 3 })
     expect(checked.counts.failed ?? 0).toBe(0)
+    expect(checked.rows.find((r) => r.line === 4)).toMatchObject({ status: 'create', reason: expect.stringMatching(/^Waits for the person’s Openbase account/) })
     expect(await hr.collection('account').list({ where: { employment: jobs[0]!, kind: 'opening' }, limit: 5 })).toEqual([])
   })
 
