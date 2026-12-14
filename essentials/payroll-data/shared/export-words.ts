@@ -1,4 +1,4 @@
-import { areaKey, fieldKey, monthText, optionKey, personalKey, ruleKey, strings, type Key } from './strings'
+import { areaKey, fieldKey, fieldsText, monthText, optionKey, personalKey, ruleKey, strings, type Key } from './strings'
 import type { Check, Correction } from './close'
 import type { ExportWords, ExportSource, ReadablePart } from './exports'
 import { hrName, type HrNames } from './hr-names'
@@ -58,7 +58,7 @@ export function exportWords(t: T, names: PayrollNames = {}): ExportWords {
       return k ? `${number(n)} ${t(k as Key, { count: n })}` : `${number(n)} ${unit}`
     },
     source: (key: ExportSource, detail?: string) => t(`exportSource_${key}` as Key, { detail: detail ?? '' }).replace(/[,:]\s*$/, ''),
-    check: (c: Check) => t(ruleKey(c.rule), Object.fromEntries(Object.entries(c.data ?? {}).map(([k, v]) => [k, typeof v === 'number' ? number(v) : /^\d{4}-\d{2}-\d{2}$/.test(String(v)) ? day(String(v)) : /^\d{4}-\d{2}$/.test(String(v)) ? monthText(String(v), language) : String(v)]))),
+    check: (c: Check) => t(ruleKey(c.rule), Object.fromEntries(Object.entries(c.data ?? {}).map(([k, v]) => [k, k === 'fields' ? fieldsText(t, String(v)) : typeof v === 'number' ? number(v) : /^\d{4}-\d{2}-\d{2}$/.test(String(v)) ? day(String(v)) : /^\d{4}-\d{2}$/.test(String(v)) ? monthText(String(v), language) : String(v)]))),
     level: (level: Check['level']) => t(`level_${level}` as Key),
     correction: (c: Correction) => {
       const [first = '', ...rest] = c.field.split('.')

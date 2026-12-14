@@ -28,6 +28,29 @@ export const optionKey = (key: string, value: string): Key =>
 /** The label of a master-data area, e.g. `bank` → `area_bank`. */
 export const areaKey = (area: string) => `area_${area}` as Key
 
+const SOURCE: Record<string, unknown> = strings.table(strings.source) ?? {}
+const named = (key: string): key is Key => key in SOURCE
+
+/**
+ * The fields a check or a list names, as the reader reads them (OPEN-292): payroll master data as `area.key`
+ * ("Tax: Tax ID"), HR Core's personal details by their key ("Date of birth"). The names are the ones the forms
+ * show; a key with no string stays as it came. Takes the list as the checks keep it, comma-separated, or as an array.
+ */
+export function fieldsText(t: (key: Key) => string, fields: string | readonly string[]): string {
+  const list = typeof fields === 'string' ? fields.split(',') : fields
+  return list
+    .map((f) => f.trim())
+    .filter(Boolean)
+    .map((f) => {
+      const dot = f.indexOf('.')
+      if (dot < 0) return named(personalKey(f)) ? t(personalKey(f)) : f
+      const area = f.slice(0, dot)
+      const key = f.slice(dot + 1)
+      return `${named(areaKey(area)) ? t(areaKey(area)) : area}: ${named(fieldKey(key)) ? t(fieldKey(key)) : key}`
+    })
+    .join('; ')
+}
+
 /** A month (YYYY-MM) as the language writes it, e.g. "November 2026" or "listopad 2026"; anything else as it is. */
 export function monthText(month: string, language: string): string {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return month

@@ -3614,6 +3614,15 @@
       "given": "what the night kept of an ended employment for its retention",
       "when": "the person, their manager and someone with the role Payroll read it",
       "then": "none of them gets it; payroll admins and the app read it"
+    },
+    {
+      "id": "S110",
+      "rule": "R14",
+      "covers": [],
+      "expect": "allowed",
+      "given": "a German employment whose tax ID and IBAN are not entered and whose date of birth and street HR Core lacks",
+      "when": "the month's checklist is made and the readable file and the month file are written, in every language",
+      "then": "each names the missing fields by their names in that language, such as \"Steuer: Steuer-ID\", never by a key"
     }
   ],
   "answers": {},

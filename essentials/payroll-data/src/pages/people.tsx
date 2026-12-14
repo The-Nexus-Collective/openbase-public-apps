@@ -3,9 +3,8 @@ import { useAction, useReadAction } from '@openbase/app-sdk/react'
 import { Button, Dialog, EmptyState, FileField, notify, Page, Section, Select, Stack, Table, Text, TextField, useNavigate } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { localDay } from '../../shared/day'
-import { categoryKey } from '../../shared/strings'
+import { categoryKey, fieldsText } from '../../shared/strings'
 import { AreaCard, AreaDialog, type AreaView, type EmploymentView } from '../area'
-import { areaKey, fieldKey } from '../fields'
 import { Help, PayrollOnly } from '../help'
 import { attempt, formatDate, formatMonth, startEntity, useRoles, useT } from '../i18n'
 import { monthChoices } from './exports'
@@ -15,10 +14,7 @@ type Person = { employment: string; name: string; personnelNumber: string | null
 
 /** `area.field` as the person reads it. */
 export function missingText(t: ReturnType<typeof useT>['t'], missing: readonly string[]): string {
-  return missing.map((m) => {
-    const [area, field] = m.split('.') as [string, string]
-    return `${t(areaKey(area))}: ${t(fieldKey(field))}`
-  }).join('; ')
+  return fieldsText(t, missing)
 }
 
 /** HR files the payslip of a month with the day the person may read it (section 12). */

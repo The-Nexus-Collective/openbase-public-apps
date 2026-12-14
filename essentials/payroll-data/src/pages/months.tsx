@@ -5,7 +5,7 @@ import app from '../../openbase.app'
 import { monthShows, type Check, type Figures } from '../../shared/close'
 import type { FieldDef, Values } from '../../rules/fields'
 import { FieldsForm, areaKey } from '../fields'
-import { personalKey, ruleKey, type Key } from '../../shared/strings'
+import { fieldsText, ruleKey, type Key } from '../../shared/strings'
 import { Help, PayrollOnly } from '../help'
 import { attempt, formatDate, formatMoney, formatMonth, startEntity, useHrNames, useRoles, useT, type T } from '../i18n'
 import type { Entity } from './home'
@@ -39,7 +39,7 @@ function PayTable({ t, f, locale }: { t: T; f: Figures; locale: string }) {
 
 /** A check of the checklist in the person's language, numbers and days in their format. */
 export function checkText(t: T, c: Check, locale: string): string {
-  const data = Object.fromEntries(Object.entries(c.data ?? {}).map(([k, v]) => [k, k === 'method' ? t(`proration_${String(v).replace(/-/g, '_')}` as Key) : k === 'fields' ? String(v).split(',').map((f) => t(personalKey(f))).join(', ') : k === 'area' ? t(areaKey(String(v))) : typeof v === 'number' ? new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(v) : /^\d{4}-\d{2}-\d{2}$/.test(String(v)) ? formatDate(String(v), locale) : /^\d{4}-\d{2}$/.test(String(v)) ? formatMonth(String(v), locale) : String(v)]))
+  const data = Object.fromEntries(Object.entries(c.data ?? {}).map(([k, v]) => [k, k === 'method' ? t(`proration_${String(v).replace(/-/g, '_')}` as Key) : k === 'fields' ? fieldsText(t, String(v)) : k === 'area' ? t(areaKey(String(v))) : typeof v === 'number' ? new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(v) : /^\d{4}-\d{2}-\d{2}$/.test(String(v)) ? formatDate(String(v), locale) : /^\d{4}-\d{2}$/.test(String(v)) ? formatMonth(String(v), locale) : String(v)]))
   return t(ruleKey(c.rule), data)
 }
 
