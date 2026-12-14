@@ -60,18 +60,25 @@ export const setEventAccess = defineAction(
     if (email && (team.viewers?.length ?? 0) + (team.managers?.length ?? 0) >= 200) throw invalid('Event team full')
     const invitation = email ? await ctx.people.inviteGuest({ email, collection: 'events', id: event.id }) : null
     const person = invitation?.person.id ?? input.person!
-    if (
+    const unchanged =
       (input.access === 'view' && team.viewers?.includes(person)) ||
       (input.access === 'manage' && team.managers?.includes(person)) ||
       (input.access === 'remove' && !known(person))
-    )
-      return { person, guest: invitation?.guest ?? false }
+    const invitationEmails = { ...team.invitationEmails }
+    const remember = !!email && invitationEmails[person] !== email
+    const forget = input.access === 'remove' && !!invitationEmails[person]
+    if (unchanged && !remember && !forget) return { person, guest: invitation?.guest ?? false }
+    if (remember) invitationEmails[person] = email
+    if (forget) delete invitationEmails[person]
     const viewers = (team.viewers ?? []).filter((id) => id !== person)
     const managers = (team.managers ?? []).filter((id) => id !== person)
     if (input.access === 'view') viewers.push(person)
     if (input.access === 'manage') managers.push(person)
     if (managers.length + viewers.length > 200) throw invalid('Event team full')
-    await ctx.db.collection('eventTeams').update(team.id, { viewers, managers }, { expectedVersion: team.version })
+    await ctx.db.collection('eventTeams').update(team.id, {
+      ...(!unchanged ? { viewers, managers } : {}),
+      ...(remember || forget ? { invitationEmails } : {}),
+    }, { expectedVersion: team.version })
     if (input.access !== 'remove' && !invitation?.guest && !known(person)) {
       await ctx.notify({
         to: [person],

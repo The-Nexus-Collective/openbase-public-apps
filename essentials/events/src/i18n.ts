@@ -66,6 +66,8 @@ const en = {
     stale: 'The page has changed. Reopen Languages to see the latest text.',
   },
   team: {
+    guest: 'External guest',
+    unavailable: 'Person unavailable',
     title: 'Event team',
     add: 'Add a person',
     member: 'Workspace member',
@@ -306,6 +308,8 @@ const de: UiStrings = {
     stale: 'Die Seite wurde geändert. Öffne „Sprachen“ erneut, um die aktuellen Texte zu sehen.',
   },
   team: {
+    guest: 'Externer Gast',
+    unavailable: 'Person nicht verfügbar',
     title: 'Event-Team',
     add: 'Person hinzufügen',
     member: 'Workspace-Mitglied',
@@ -544,6 +548,8 @@ const pl: UiStrings = {
     stale: 'Strona się zmieniła. Otwórz ponownie sekcję Języki, aby zobaczyć aktualny tekst.',
   },
   team: {
+    guest: 'Gość zewnętrzny',
+    unavailable: 'Osoba niedostępna',
     title: 'Zespół wydarzenia',
     add: 'Dodaj osobę',
     member: 'Członek obszaru roboczego',
@@ -782,6 +788,8 @@ const nb: UiStrings = {
     stale: 'Siden er endret. Åpne Språk på nytt for å se den nyeste teksten.',
   },
   team: {
+    guest: 'Ekstern gjest',
+    unavailable: 'Person ikke tilgjengelig',
     title: 'Arrangementsteam',
     add: 'Legg til en person',
     member: 'Medlem av arbeidsområdet',

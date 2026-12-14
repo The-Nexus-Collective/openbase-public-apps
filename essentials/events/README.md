@@ -120,6 +120,11 @@ design pages and export CSV. Removing an event grant leaves any independent
 workspace role in effect. External guests sign in through the platform's
 guest invitation and need no workspace membership.
 
+The team list uses the profile name, then the address entered when inviting
+someone to this event. Only organizers and admins see invitation addresses.
+Removing access clears the saved address. Earlier invitations without a saved
+address show a role label until a profile name or a new invitation is available.
+
 ## Data
 
 | Collection | What it holds | Who sees it |

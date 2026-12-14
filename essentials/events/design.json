@@ -761,6 +761,22 @@
         "managers": {
           "type": "people",
           "label": "Managers"
+        },
+        "invitationEmails": {
+          "type": "json",
+          "label": "Invitation addresses",
+          "access": {
+            "read": [
+              "admin",
+              "role:organizer",
+              "app"
+            ],
+            "write": [
+              "admin",
+              "role:organizer",
+              "app"
+            ]
+          }
         }
       }
     }

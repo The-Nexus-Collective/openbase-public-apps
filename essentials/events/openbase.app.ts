@@ -159,6 +159,10 @@ export const eventTeams = defineCollection({
     event: f.ref('events', { required: true, label: 'Event' }),
     viewers: f.people({ label: 'Viewers' }),
     managers: f.people({ label: 'Managers' }),
+    invitationEmails: f.json<Record<string, string>>({
+      label: 'Invitation addresses',
+      access: { read: ['admin', 'role:organizer', 'app'], write: ['admin', 'role:organizer', 'app'] },
+    }),
   },
 })
 

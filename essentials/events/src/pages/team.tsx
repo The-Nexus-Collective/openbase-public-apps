@@ -3,6 +3,7 @@ import type { RecordOf } from '@openbase/app-sdk'
 import { useAction, usePeople } from '@openbase/app-sdk/react'
 import { Banner, Button, Card, Form, List, ListItem, PersonSelect, Section, SegmentedControl, Select, Stack, Text, TextField, notify } from '@openbase/app-sdk/ui'
 import app, { type eventTeams } from '../../openbase.app'
+import { teamMemberLabel } from '../../shared/team'
 import { useStrings } from '../i18n'
 
 type Team = RecordOf<typeof eventTeams>
@@ -80,7 +81,7 @@ export function TeamView({ event, team }: { event: string; team?: Team }) {
               return (
                 <ListItem
                   key={id}
-                  title={people.name(id)}
+                  title={teamMemberLabel(people.byId.get(id), team?.invitationEmails?.[id], people.loading, t.team)}
                   subtitle={manager ? t.team.manage : t.team.view}
                   actions={
                     <Stack direction="horizontal" gap="sm" wrap>
