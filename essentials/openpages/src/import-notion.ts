@@ -10,12 +10,27 @@ type ImportState = ImportProgress & { id: string }
 
 const LOCAL_BYTES = 512 * 1024 * 1024
 const STEPS_MAX = 400
+const RETRY_WAITS_MS = [2_000, 5_000, 15_000, 30_000]
+const BUSY_WAIT_MS = 5_000
 const ACCEPTED = ['.zip', '.md', '.txt', '.html', '.htm', '.docx', '.csv', '.tsv', '.xlsx', '.ods', '.enex', '.epub', '.opml']
 
 export async function asArchive(name: string, bytes: Uint8Array): Promise<Uint8Array> {
   if (/\.zip$/i.test(name)) return bytes
   const { zipSync } = await import('fflate')
   return zipSync({ [name.replace(/[\\/]/g, '_')]: bytes })
+}
+
+const pause = (ms: number) => new Promise((done) => setTimeout(done, ms))
+
+export async function withRetries<T>(call: () => Promise<T>, waits = RETRY_WAITS_MS): Promise<T> {
+  for (const wait of waits) {
+    try {
+      return await call()
+    } catch {
+      await pause(wait)
+    }
+  }
+  return call()
 }
 
 export function useNotionImport() {
@@ -48,22 +63,31 @@ export function useNotionImport() {
   }
 
   const steps = async (first: () => Promise<ImportState>): Promise<ImportProgress> => {
+    let last: ImportState | null = null
     try {
       let state = await first()
+      last = state
       setProgress(state)
       for (let step = 0; step < STEPS_MAX && (state.phase === 'planning' || state.phase === 'creating' || state.phase === 'filling'); step++) {
-        state = await runImport.run({ import: state.id })
+        const id = state.id
+        state = await withRetries(() => runImport.run({ import: id }))
+        if (state.phase === last.phase && state.made === last.made && state.filled === last.filled) await pause(BUSY_WAIT_MS)
+        last = state
         setProgress(state)
       }
       return state
     } catch (err) {
-      const failed: ImportProgress = { id: progress?.id ?? null, phase: 'failed', total: 0, made: 0, filled: 0, error: err instanceof Error ? err.message : String(err), resumable: false }
+      const failed: ImportProgress = { ...(last ?? { id: null, total: 0, made: 0, filled: 0, skipped: [] }), phase: 'failed', error: err instanceof Error ? err.message : String(err), resumable: last !== null }
       setProgress(failed)
       return failed
     }
   }
 
-  const resume = (id: string) => steps(() => resumeImport.run({ import: id }))
+  const resume = (id: string) =>
+    steps(async () => {
+      const state = await runImport.run({ import: id })
+      return state.phase === 'failed' && state.resumable ? resumeImport.run({ import: id }) : state
+    })
   const discard = async (id: string) => {
     const state = await discardImport.run({ import: id })
     setProgress(null)

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Exported } from '../server/exporting'
 import { withComments, withoutFiles } from '../src/exporting'
-import { asArchive } from '../src/import-notion'
+import { asArchive, withRetries } from '../src/import-notion'
 
 const exported: Exported = {
   pages: [{ id: 'p1', title: 'Trip', path: 'Trip.md', markdown: '# Trip\n\n![Map](Trip/map.png)\n\nSee [the plan](Trip/plan.pdf) and [the site](https://example.com).\n' }],
@@ -37,5 +37,17 @@ describe('export choices', () => {
     const zip = new Uint8Array([0x50, 0x4b, 3, 4])
     expect(await asArchive('export.zip', zip)).toBe(zip)
     expect([...(await asArchive('notes.enex', new Uint8Array([1]))).slice(0, 2)]).toEqual([0x50, 0x4b])
+  })
+
+  it('tries an import step again after a passing failure, and gives up after the last wait', async () => {
+    let calls = 0
+    const flaky = async () => {
+      calls++
+      if (calls < 3) throw new Error('HTTP 503')
+      return 'done'
+    }
+    expect(await withRetries(flaky, [0, 0, 0])).toBe('done')
+    expect(calls).toBe(3)
+    await expect(withRetries(() => Promise.reject(new Error('HTTP 503')), [0, 0])).rejects.toThrow('HTTP 503')
   })
 })
