@@ -2,6 +2,7 @@ import { defineApp, defineCollection, f } from '@openbase/app-sdk'
 import { strings } from './shared/strings'
 import { engineCollections } from './engine/collections'
 import { DOCUMENT_DELIVERY, DOCUMENT_STATES, KINDS, LOCALES } from './shared/offboarding'
+import { withFieldTitles } from './shared/field-titles'
 
 /** HR for offboarding (O19): templates, every run, legal steps. Workspace admins by default; a role can go to a group HR Core keeps per legal entity (ADR 0062). */
 const HR = ['role:hr', 'app'] as const
@@ -136,7 +137,7 @@ export default defineApp({
   roles: {
     hr: { label: 'HR (offboarding)', titles: strings.byLanguage('role_hr'), description: 'Keeps the step library, groups and templates, sees and changes every offboarding, releases it to the leaver and closes runs. Nobody else sees an offboarding unless a step names them.', descriptions: strings.byLanguage('role_hr_description'), default: 'admin' },
   },
-  collections: { ...engine, documents, exports, starts, hrScopes, setup },
+  collections: withFieldTitles({ ...engine, documents, exports, starts, hrScopes, setup }, strings),
   contracts: {
     asks: ['employee@1', 'employment@1', 'legal-entity@1', 'location@1', 'working-time@1', 'compensation@1', 'pay-component@1', 'absence-payroll@1', 'payroll-exit@1', 'reference@1', 'signature-request@1'],
   },

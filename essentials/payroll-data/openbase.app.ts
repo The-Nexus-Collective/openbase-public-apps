@@ -8,6 +8,7 @@ import { APPROVAL_ISSUES, CLOSE_STATES, EXPORT_KINDS, EXPORT_STATUSES, FIGURE_KI
 import { MAPPING_TABLES } from './shared/exports'
 import { CONTRACTS } from './contract'
 import { strings } from './shared/strings'
+import { withFieldTitles } from './shared/field-titles'
 
 /** HR running payroll: the admin role, and the app itself in triggers. */
 const SETUP = ['role:payrollAdmin', 'app'] as const
@@ -456,7 +457,7 @@ export default defineApp({
     payrollAdmin: { label: 'Payroll admin', titles: strings.byLanguage('role_payrollAdmin'), description: 'HR: sets up payroll per legal entity and does everything the payroll role does.', descriptions: strings.byLanguage('role_payrollAdmin_description'), default: 'admin' },
     payroll: { label: 'Payroll', titles: strings.byLanguage('role_payroll'), description: 'Keeps payroll master data, closes months and makes the exports, for every legal entity. Payroll admins also name people for one legal entity only, and its tax advisor or accounting office.', descriptions: strings.byLanguage('role_payroll_description') },
   },
-  collections: { settings, records, proposals, employers, connections, closes, figures, reviews, answers, exports, mappings, payslips, teams, holds, leavers, setup, ...importCollections() },
+  collections: withFieldTitles({ settings, records, proposals, employers, connections, closes, figures, reviews, answers, exports, mappings, payslips, teams, holds, leavers, setup, ...importCollections() }, strings),
   contracts: {
     defines: CONTRACTS,
     asks: [...ASKED_CONTRACTS, 'approval@1', 'compensation@1', 'pay-component@1', 'personal-details@1', 'absence-payroll@1', 'time-month@1'],

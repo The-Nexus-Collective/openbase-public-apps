@@ -1,6 +1,8 @@
 import { defineApp, defineCollection, f } from '@openbase/app-sdk'
 import { REPORT_KINDS, type ReportSettings } from './shared/reports'
 import { SURFACE_TITLES } from './shared/surfaces'
+import { withFieldTitles } from './shared/field-titles'
+import { fieldNames } from './shared/field-names'
 
 /**
  * The contracts HR Analytics reads at HR Core (ADR 0007). It keeps no copy:
@@ -47,7 +49,7 @@ export default defineApp({
   icon: 'chart',
   color: 'teal',
   category: 'hr',
-  collections: { reports },
+  collections: withFieldTitles({ reports }, fieldNames),
   contracts: { asks: [...READS] },
   // HR Core shows HR Analytics as a section of its own navigation (ADR 0040).
   surfaces: { 'nav:employee@1': { title: SURFACE_TITLES.nav.en, titles: SURFACE_TITLES.nav } },

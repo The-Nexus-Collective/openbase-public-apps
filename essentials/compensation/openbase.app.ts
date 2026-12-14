@@ -4,6 +4,7 @@ import { CONTRACTS } from './contract'
 import { CHANNELS, REQUEST_KINDS, REQUEST_STATES } from './shared/requests'
 import { CATEGORY_BASES } from './shared/categories'
 import { BUDGET_BASES, CHANGE_STATES, CYCLE_KINDS, CYCLE_STATES, INELIGIBLE, ROW_STATES } from './shared/cycles'
+import { withFieldTitles } from './shared/field-titles'
 
 /** Compensation admins: HR with the pay right in HR Core sees pay through it (C7); workspace admins by default. */
 const HR = ['role:hr', 'app'] as const
@@ -632,7 +633,7 @@ export default defineApp({
   },
   // Establishments are HR Core's (establishment@1) since 2026-12-11.
   removedCollections: ['establishments'],
-  collections: { bands, evaluations, categories, settings, setup, cycles, guidelines, participants, changes, policies, requests, notices, ownBands, letterTemplates, gapReports, gapFindings, gapQuestions, contributions, statements, councilRequests, councilNotices, answering },
+  collections: withFieldTitles({ bands, evaluations, categories, settings, setup, cycles, guidelines, participants, changes, policies, requests, notices, ownBands, letterTemplates, gapReports, gapFindings, gapQuestions, contributions, statements, councilRequests, councilNotices, answering }, strings),
   contracts: {
     defines: CONTRACTS,
     holds: {

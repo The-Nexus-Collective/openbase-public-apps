@@ -3,6 +3,7 @@ import { strings } from './shared/strings'
 import { engineCollections } from './engine/collections'
 import { CONTRACTS } from './contract'
 import { KINDS } from './shared/onboarding'
+import { withFieldTitles } from './shared/field-titles'
 
 /** HR for onboarding (O19): templates, every run, legal steps. Workspace admins by default; a role can go to a group HR Core keeps per legal entity (ADR 0062). */
 const HR = ['role:hr', 'app'] as const
@@ -196,7 +197,7 @@ export default defineApp({
   roles: {
     hr: { label: 'HR (onboarding)', titles: strings.byLanguage('role_hr'), description: 'Keeps the step library, groups and templates, sees and changes every onboarding, and closes runs.', descriptions: strings.byLanguage('role_hr_description'), default: 'admin' },
   },
-  collections: { ...engine, guestAddresses, connections, stepEvents, exports, starts, hrScopes, setup, payrollEntries },
+  collections: withFieldTitles({ ...engine, guestAddresses, connections, stepEvents, exports, starts, hrScopes, setup, payrollEntries }, strings),
   contracts: {
     defines: CONTRACTS,
     asks: ['employee@1', 'employment@1', 'legal-entity@1', 'location@1', 'team@1', 'absence-payroll@1', 'time-settings@1', 'working-time@1', 'signature-request@1', 'payroll-proposal@1'],

@@ -3,6 +3,7 @@ import { CONTRACTS } from './contract'
 import { ASKED_CONTRACTS } from './shared/sources'
 import { REQUEST_STATES, TRAIL_EVENTS } from './shared/states'
 import { strings } from './shared/strings'
+import { withFieldTitles } from './shared/field-titles'
 
 /** Workspace admins and the people with the app role run the policies, roles and grants. */
 const ADMIN = ['role:approvalAdmin', 'app'] as const
@@ -191,7 +192,7 @@ export default defineApp({
   roles: {
     approvalAdmin: { label: 'Approval admin', titles: strings.byLanguage('role_approvalAdmin'), description: 'Sets up policies, roles and which apps may ask, reads every request and withdraws one that is stuck.', descriptions: strings.byLanguage('role_approvalAdmin_description'), default: 'admin' },
   },
-  collections: { requests, trail, policies, roles, delegations, connections, kinds, setup },
+  collections: withFieldTitles({ requests, trail, policies, roles, delegations, connections, kinds, setup }, strings),
   // The setup checklist was hidden per person; it is now shown until an approval admin marks the setup done for everyone.
   removedCollections: ['prefs'],
   contracts: {

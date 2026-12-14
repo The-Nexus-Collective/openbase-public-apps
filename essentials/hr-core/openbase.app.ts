@@ -16,6 +16,8 @@ import { DEFAULT_MIN_GROUP, GENDER_DIMENSIONS, GENDER_MEASURES, MIN_GROUP_CEILIN
 import { NATIONAL_ID_TYPES } from './shared/national-ids'
 import { MAX_CHECKUPS, POSTINGS } from './shared/legal-facts'
 import { COLLECTIVE_BINDINGS, DAY_RULES, EMPLOYEE_STATES, EMPLOYMENT_STATES, GENDERS, PERSONAL_CHANGE_KINDS, RELATIONSHIPS, TEAM_KINDS, WORK_MODES, WORKING_TIME_KINDS } from './shared/hr'
+import { withFieldTitles } from './shared/field-titles'
+import { fieldNames } from './shared/field-names'
 
 /** HR (workspace admins and the `hr` role) and the app's own schedule change master data; nobody else does. */
 const HR = ['role:hr', 'app'] as const
@@ -1289,7 +1291,7 @@ export default defineApp({
   roles: {
     hr: { label: 'HR', titles: { de: 'HR', pl: 'HR', nb: 'HR' }, description: 'HR of the whole company with every right, and sets up HR Core. HR for only some legal entities or locations, or without some rights, belongs to an HR team instead.', descriptions: { de: 'HR des ganzen Unternehmens mit allen Rechten, richtet HR Core ein. HR nur für einige Gesellschaften oder Standorte, oder ohne einige Rechte, gehört stattdessen in ein HR-Team.', pl: 'HR całej firmy ze wszystkimi uprawnieniami, konfiguruje HR Core. HR tylko dla niektórych podmiotów prawnych lub lokalizacji albo bez części uprawnień należy zamiast tego do zespołu HR.', nb: 'HR for hele selskapet med alle rettigheter, setter opp HR Core. HR bare for noen juridiske enheter eller lokasjoner, eller uten noen rettigheter, hører i stedet til et HR-team.' }, default: 'admin' },
   },
-  collections: { employees, legalEntities, hrTeams, peopleViews, costCenters, jobFamilies, jobLevels, jobTitles, teams, locations, establishments, worksCouncils, employments, orgAssignments, workingTimeTemplates, workingTimes, payEntries, payComponents, companyDays, personalDetails, personalChanges, birthdays, directory, notes, documentCategories, personnelDocuments, copyRequests, fileHolds, termChanges, reminders, chartPlaceholders, teamChanges, templateWeeks, workingTimeWeeks, costShares, readerGrants, teamKeeping, workspaceGroups, groupKeeping, proposals, signings, signingPreviews, genderFigures, figureSettings, accessSettings, retentionSettings, setup, ...importCollections() },
+  collections: withFieldTitles({ employees, legalEntities, hrTeams, peopleViews, costCenters, jobFamilies, jobLevels, jobTitles, teams, locations, establishments, worksCouncils, employments, orgAssignments, workingTimeTemplates, workingTimes, payEntries, payComponents, companyDays, personalDetails, personalChanges, birthdays, directory, notes, documentCategories, personnelDocuments, copyRequests, fileHolds, termChanges, reminders, chartPlaceholders, teamChanges, templateWeeks, workingTimeWeeks, costShares, readerGrants, teamKeeping, workspaceGroups, groupKeeping, proposals, signings, signingPreviews, genderFigures, figureSettings, accessSettings, retentionSettings, setup, ...importCollections() }, fieldNames),
   contracts: {
     defines: CONTRACTS,
     asks: ['approval@1', 'signature-request@1', 'pay-range@1'],

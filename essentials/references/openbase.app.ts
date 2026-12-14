@@ -2,6 +2,7 @@ import { defineApp, defineCollection, f } from '@openbase/app-sdk'
 import { strings } from './shared/strings'
 import { CONTRACTS } from './contract'
 import { CATEGORIES, DELIVERY, REFERENCE_KINDS, REFERENCE_STATES, REFERENCE_TYPES, SECTIONS, TEMPLATES, TEXT_LANGUAGES } from './shared/references'
+import { withFieldTitles } from './shared/field-titles'
 
 /** HR for references (O19): HR by legal entity through groups HR Core keeps (ADR 0062); workspace admins by default. */
 const HR = ['role:hr', 'app'] as const
@@ -158,7 +159,7 @@ export default defineApp({
   roles: {
     hr: { label: 'HR (references)', titles: strings.byLanguage('role_hr'), description: 'Keeps the text modules and sections in Settings, sees and finishes every reference, prints, issues and files it. Assignable to a group HR Core keeps per legal entity.', descriptions: strings.byLanguage('role_hr_description'), default: 'admin' },
   },
-  collections: { modules, sections, setup, references, managers },
+  collections: withFieldTitles({ modules, sections, setup, references, managers }, strings),
   contracts: {
     defines: CONTRACTS,
     asks: ['employee@1', 'employment@1', 'legal-entity@1', 'location@1'],

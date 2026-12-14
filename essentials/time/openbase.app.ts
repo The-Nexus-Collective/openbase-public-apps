@@ -7,6 +7,7 @@ import { ACCOUNT_KINDS, ENTRY_SOURCES, ENTRY_STATES, WEEK_STATES } from './share
 import { CONTRACTS, MONTH_FIGURES } from './contract'
 import { MAX_BREAK_MINUTES } from './shared/time'
 import { strings } from './shared/strings'
+import { withFieldTitles } from './shared/field-titles'
 
 /** HR runs Time: settings per legal entity, flags, corrections in closed months, the exports. */
 const HR = ['role:timeAdmin', 'app'] as const
@@ -525,7 +526,7 @@ export default defineApp({
     timeSetup: { label: 'HR Time setup', titles: strings.byLanguage('role_timeSetup'), description: 'Keeps the settings per legal entity and the policies and who they apply to; reads no one’s time.', descriptions: strings.byLanguage('role_timeSetup_description') },
     timePayroll: { label: 'HR Time payroll', titles: strings.byLanguage('role_timePayroll'), description: 'Closes and reopens months, books on overtime accounts and runs the exports for payroll.', descriptions: strings.byLanguage('role_timePayroll_description') },
   },
-  collections: { settings, entries, clocks, flags, days, weeks, account, connections, setup, months, payrollMonths, exports, holds, policies, assignments, hrScopes, leavers, erasures, ...importCollections() },
+  collections: withFieldTitles({ settings, entries, clocks, flags, days, weeks, account, connections, setup, months, payrollMonths, exports, holds, policies, assignments, hrScopes, leavers, erasures, ...importCollections() }, strings),
   contracts: {
     defines: CONTRACTS,
     asks: [...ASKED_CONTRACTS, 'approval@1', 'absence@1', 'payroll-facts@1'],
