@@ -70,7 +70,7 @@ type Name = 'entries' | 'days' | 'weeks' | 'account' | 'months' | 'flags' | 'clo
 type Step = { name: Name; where: Record<string, string | null>; order: string; person: string; employment: string | null; legalEntity: string | null }
 
 type Counts = Record<string, number>
-type Job = { employee: string; event: 'reduced' | 'erased'; step: number; after?: string; removed: Counts; kept: Counts; keptUntil: string | null }
+type Job = { employee: string; event: 'reduced' | 'erased'; step: number; after?: string; removed: Counts; kept: Counts; keptUntil: string | null; retainedUntil: string | null }
 
 /** Working-time records keep their own retention (T17, PQ8): these are deleted only once it has passed. */
 const RECORDS: Partial<Record<Name, { rule: 'entry' | 'month'; day: (r: Record<string, unknown>) => string }>> = {
@@ -106,14 +106,29 @@ type Erasable = {
 
 const collection = (ctx: Ctx, name: Name | 'payrollMonths' | 'leavers') => ctx.db.collection(name) as unknown as Erasable
 
-/** Deletes a record for good; false where the collection's own floor still keeps it (two years from creation). */
-async function drop(ctx: Ctx, name: Name | 'payrollMonths' | 'leavers', id: string): Promise<boolean> {
+/**
+ * The day the platform keeps a record it refused to delete or forget until: its retention floor (two years from
+ * creation) names it in the refusal. Read from the refusal, so the erasure record says when it goes without a read per record.
+ */
+function retainedUntilOf(err: unknown): string | null {
+  if (!(err instanceof OpenBaseError)) return null
+  for (const issue of err.issues ?? []) {
+    const m = /retained until (\d{4}-\d{2}-\d{2})/.exec(issue)
+    if (m) return m[1]!
+  }
+  return null
+}
+
+const later = (a: string | null, b: string | null): string | null => (a && b ? (a > b ? a : b) : (a ?? b))
+
+/** Deletes a record for good; else whether the collection's own floor still keeps it, and until when. */
+async function drop(ctx: Ctx, name: Name | 'payrollMonths' | 'leavers', id: string): Promise<{ gone: boolean; retainedUntil: string | null }> {
   try {
     await collection(ctx, name).delete(id)
     await collection(ctx, name).purge(id)
-    return true
-  } catch {
-    return false
+    return { gone: true, retainedUntil: null }
+  } catch (err) {
+    return { gone: false, retainedUntil: retainedUntilOf(err) }
   }
 }
 
@@ -150,6 +165,10 @@ async function erase(ctx: Ctx, job: Job): Promise<void> {
   const count = (into: Counts, name: string) => {
     into[name] = (into[name] ?? 0) + 1
   }
+  const keep = (d: { gone: boolean; retainedUntil: string | null }) => {
+    job.retainedUntil = later(job.retainedUntil, d.retainedUntil)
+    return d.gone
+  }
   while (step < steps.length) {
     const s = steps[step]!
     if (s.name === 'account') {
@@ -159,6 +178,7 @@ async function erase(ctx: Ctx, job: Job): Promise<void> {
         if (r.removed) job.removed.account = (job.removed.account ?? 0) + r.removed
         if (r.kept) job.kept.account = (job.kept.account ?? 0) + r.kept
         if (r.keptUntil && (!job.keptUntil || r.keptUntil > job.keptUntil)) job.keptUntil = r.keptUntil
+        job.retainedUntil = later(job.retainedUntil, r.retainedUntil ?? null)
         budget -= r.removed + r.kept
       }
       step += 1
@@ -176,13 +196,13 @@ async function erase(ctx: Ctx, job: Job): Promise<void> {
       if (record) {
         const day = record.day(r)
         if (await due(s.person, s.employment ?? text(r.employment), s.legalEntity ?? text(r.legalEntity), record.rule, day)) {
-          if (s.name === 'months') for (const p of await ctx.db.collection('payrollMonths').list({ where: { key: r.key as string }, limit: 2 })) await drop(ctx, 'payrollMonths', p.id)
-          gone = await drop(ctx, s.name, r.id)
+          if (s.name === 'months') for (const p of await ctx.db.collection('payrollMonths').list({ where: { key: r.key as string }, limit: 2 })) job.retainedUntil = later(job.retainedUntil, (await drop(ctx, 'payrollMonths', p.id)).retainedUntil)
+          gone = keep(await drop(ctx, s.name, r.id))
         } else if (!job.keptUntil || day > job.keptUntil) job.keptUntil = day
       } else if (s.name === 'holds' && (!r.until || (r.until as string) >= now)) {
         gone = false
       } else {
-        gone = await drop(ctx, s.name, r.id)
+        gone = keep(await drop(ctx, s.name, r.id))
       }
       count(gone ? job.removed : job.kept, s.name)
     }
@@ -204,11 +224,11 @@ async function erase(ctx: Ctx, job: Job): Promise<void> {
     if (stays) await ctx.db.collection('leavers').update(r.id, { person: null, employee: null, erasedOn: now }, { expectedVersion: r.version })
     else await drop(ctx, 'leavers', r.id)
   }
-  await ctx.db.collection('erasures').insert({ employee: job.employee, event: job.event, on: now, removed: job.removed, kept: job.kept, keptUntil: stays ? job.keptUntil : null })
+  await ctx.db.collection('erasures').insert({ employee: job.employee, event: job.event, on: now, removed: job.removed, kept: job.kept, keptUntil: stays ? job.keptUntil : null, retainedUntil: stays ? job.retainedUntil : null })
 }
 
 type Due = ReturnType<typeof dueCheck>
-type Kept = { removed: number; kept: number; keptUntil: string | null }
+type Kept = { removed: number; kept: number; keptUntil: string | null; retainedUntil?: string | null }
 
 /** Pages of 100 bookings one account check reads; an account with more waits for a later night. */
 const ACCOUNT_PAGES = 20
@@ -243,7 +263,7 @@ export async function forgetAccount(ctx: Ctx, employment: string, legalEntity: s
     }
   } catch (err) {
     if (!(err instanceof OpenBaseError)) throw err
-    return { removed, kept: bookings.length - removed, keptUntil: null }
+    return { removed, kept: bookings.length - removed, keptUntil: null, retainedUntil: retainedUntilOf(err) }
   }
   return { removed, kept: 0, keptUntil: null }
 }
@@ -261,7 +281,7 @@ export async function forgetAccounts(ctx: Ctx): Promise<void> {
   }
 }
 
-const fresh = (employee: string, event: 'reduced' | 'erased'): Job => ({ employee, event, step: 0, removed: {}, kept: {}, keptUntil: null })
+const fresh = (employee: string, event: 'reduced' | 'erased'): Job => ({ employee, event, step: 0, removed: {}, kept: {}, keptUntil: null, retainedUntil: null })
 
 /**
  * Every night: what Time kept of an erased person's employment goes for good once the retention deleted the
@@ -310,5 +330,5 @@ export const continueRun = defineTrigger(app, { on: { timer: true }, as: 'app', 
   }
   if (d.run !== 'erase' || typeof d.employee !== 'string' || (d.event !== 'reduced' && d.event !== 'erased') || typeof d.step !== 'number') return
   const counts = (v: unknown): Counts => (v && typeof v === 'object' ? (v as Counts) : {})
-  await erase(ctx, { employee: d.employee, event: d.event, step: d.step, ...(typeof d.after === 'string' ? { after: d.after } : {}), removed: counts(d.removed), kept: counts(d.kept), keptUntil: typeof d.keptUntil === 'string' ? d.keptUntil : null })
+  await erase(ctx, { employee: d.employee, event: d.event, step: d.step, ...(typeof d.after === 'string' ? { after: d.after } : {}), removed: counts(d.removed), kept: counts(d.kept), keptUntil: typeof d.keptUntil === 'string' ? d.keptUntil : null, retainedUntil: typeof d.retainedUntil === 'string' ? d.retainedUntil : null })
 })

@@ -508,6 +508,7 @@ const erasures = defineCollection({
     removed: f.json({ label: 'Deleted', description: 'Records deleted, per collection.' }),
     kept: f.json({ label: 'Kept', description: 'Records kept, per collection: working-time records still under their retention, active holds, or a record its collection keeps two years from creation.' }),
     keptUntil: f.date({ label: 'Kept until', description: 'The last day a kept working-time record is for; the nightly retention deletes it once its period has passed.' }),
+    retainedUntil: f.date({ label: 'Kept by the platform until', description: 'The day the platform deletes the last record it still keeps two years from its creation (an account booking or a record made late); the nightly retention deletes it then. Empty: nothing is kept for that reason.' }),
   },
   guarantees: { revision: true },
 })

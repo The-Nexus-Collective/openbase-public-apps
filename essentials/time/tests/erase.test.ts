@@ -132,4 +132,32 @@ describe('a person HR Core erases (OPEN-263)', () => {
     expect(row).toMatchObject({ employment: kept, exitDate: '2025-12-31' })
     expect({ employee: row?.employee ?? null, person: row?.person ?? null }).toEqual({ employee: null, person: null })
   })
+
+  it('[S156] what the platform still keeps two years from its creation stays, and the erasure record names the day it goes', async () => {
+    const someone = await fakeHolder('employee@1', { records: [{ firstName: 'Lena', lastName: 'Late', account: people.employee.id }] })
+    const lena = someone.refs[0]!
+    const job = (await fakeHolder('employment@1', { records: [{ employee: lena, legalEntity: de, location: site, startDate: '2022-01-01', exitDate: '2024-03-31', personnelNumber: '1156' }] })).refs[0]!
+    await hr.triggers.fire('retention')
+    await settle()
+    const inTwoYears = () => {
+      const d = new Date()
+      d.setUTCFullYear(d.getUTCFullYear() + 2)
+      return d.toISOString().slice(0, 10)
+    }
+    const from = inTwoYears()
+    await hr.action('bookAccount', { person: people.employee.id, employment: job, kind: 'opening', hours: 8, date: '2023-05-02', note: 'S156' })
+    await hr.action('saveEntry', { person: people.employee.id, start: berlin('2023-05-08', '08:00'), end: berlin('2023-05-08', '12:00'), reason: 'Recorded late' })
+    await settle()
+
+    await someone.raise('reduced', lena)
+    await settle()
+    const until = inTwoYears()
+
+    expect(await hr.collection('account').list({ where: { employment: job }, limit: 5 })).toHaveLength(1)
+    const [erasure] = await hr.collection('erasures').list({ where: { employee: lena }, limit: 1 })
+    expect(erasure?.kept).toMatchObject({ account: 1 })
+    expect((erasure?.kept as Record<string, number>).entries).toBeGreaterThanOrEqual(1)
+    const retainedUntil = erasure?.retainedUntil as string
+    expect(retainedUntil >= from && retainedUntil <= until).toBe(true)
+  })
 })

@@ -1660,6 +1660,11 @@
           "type": "date",
           "label": "Kept until",
           "description": "The last day a kept working-time record is for; the nightly retention deletes it once its period has passed."
+        },
+        "retainedUntil": {
+          "type": "date",
+          "label": "Kept by the platform until",
+          "description": "The day the platform deletes the last record it still keeps two years from its creation (an account booking or a record made late); the nightly retention deletes it then. Empty: nothing is kept for that reason."
         }
       },
       "guarantees": {
@@ -4197,6 +4202,17 @@
       "given": "someone who left the German GmbH in September 2023 with an account booked in 2023, and who worked again until December 2025 with an account booked in 2023 and 2025",
       "when": "HR Core erases the person",
       "then": "the 2023 employment's account is gone as a whole; the 2025 employment's account stays as a whole, since one booking is still under Time's retention, and what Time kept of that employment names no one"
+    },
+    {
+      "id": "S156",
+      "rule": "R52",
+      "covers": [
+        "bookAccount"
+      ],
+      "expect": "allowed",
+      "given": "someone who left the German GmbH in March 2024 with an account booked in 2023, and a workday of 2023 recorded only now",
+      "when": "HR Core reduces the person",
+      "then": "the account and the workday stay, since the platform keeps both two years from when they were made, and the erasure record names the day the platform deletes them"
     },
     {
       "id": "S147",
