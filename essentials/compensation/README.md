@@ -12,7 +12,7 @@ It is the first app of M4. The decisions behind it are C1–C18 in [`docs/design
 2. Review cycles with write-back (OPEN-282).
 3. Statements and pay transparency (OPEN-283).
 
-The app stays experimental and held back until Till releases it.
+The app is experimental and visible in the App Store since 2026-12-14.
 
 ## Pay is HR Core's
 

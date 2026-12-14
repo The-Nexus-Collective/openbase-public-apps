@@ -18,29 +18,38 @@ type Person = { first: string; last: string; job?: number | null; entity?: numbe
 export type Org = { establishments?: string[]; collectiveBinding?: 'none' | 'bound' | 'applying'; worksCouncil?: boolean }
 
 export async function hrCore(staff: Person[] = [], org: Org = {}) {
-  const families = await fakeHolder('job-family@1', { records: [{ name: 'Engineering' }, { name: 'Finance' }] })
-  const levels = await fakeHolder('job-level@1', {
-    records: [
-      { track: 'Specialist', name: 'Professional', rank: 2, grade: 'G6' },
-      { track: 'Specialist', name: 'Senior', rank: 3, grade: 'G7' },
-    ],
-  })
-  const jobs = await fakeHolder('job@1', {
-    records: [
-      { name: 'Software Engineer', family: families.refs[0], level: levels.refs[0] },
-      { name: 'Senior Software Engineer', family: families.refs[0], level: levels.refs[1] },
-      { name: 'Financial Analyst', family: families.refs[1], level: levels.refs[0] },
-    ],
-  })
-  const entities = await fakeHolder('legal-entity@1', {
-    records: [
-      { name: 'Acme GmbH', country: 'DE', currency: 'EUR', timeZone: 'Europe/Berlin', isDefault: true, fullTimeHours: 40, collectiveBinding: org.collectiveBinding ?? 'none', worksCouncil: org.worksCouncil ?? false },
-      { name: 'Acme Sp. z o.o.', country: 'PL', currency: 'PLN', timeZone: 'Europe/Warsaw', isDefault: false },
-    ],
-  })
-  const establishments = org.establishments?.length ? await fakeHolder('establishment@1', { records: org.establishments.map((name) => ({ name, legalEntity: entities.refs[0], validFrom: '2024-01-01' })) }) : null
-  const locations = await fakeHolder('location@1', { records: [{ name: 'Berlin', legalEntity: entities.refs[0], currency: 'EUR', timeZone: 'Europe/Berlin', ...(establishments ? { establishment: establishments.refs[0] } : {}) }] })
-  const employees = await fakeHolder('employee@1', { records: staff.map((p) => ({ id: crypto.randomUUID(), firstName: p.first, lastName: p.last, account: p.account ?? null, ...(p.hidden ? { readable: false } : {}) })) })
+  // Each contract's fake is a row of its own: the ones that name no other are set together, then each that names them.
+  const [families, levels, entities, employees] = await Promise.all([
+    fakeHolder('job-family@1', { records: [{ name: 'Engineering' }, { name: 'Finance' }] }),
+    fakeHolder('job-level@1', {
+      records: [
+        { track: 'Specialist', name: 'Professional', rank: 2, grade: 'G6' },
+        { track: 'Specialist', name: 'Senior', rank: 3, grade: 'G7' },
+      ],
+    }),
+    fakeHolder('legal-entity@1', {
+      records: [
+        { name: 'Acme GmbH', country: 'DE', currency: 'EUR', timeZone: 'Europe/Berlin', isDefault: true, fullTimeHours: 40, collectiveBinding: org.collectiveBinding ?? 'none', worksCouncil: org.worksCouncil ?? false },
+        { name: 'Acme Sp. z o.o.', country: 'PL', currency: 'PLN', timeZone: 'Europe/Warsaw', isDefault: false },
+      ],
+    }),
+    fakeHolder('employee@1', { records: staff.map((p) => ({ id: crypto.randomUUID(), firstName: p.first, lastName: p.last, account: p.account ?? null, ...(p.hidden ? { readable: false } : {}) })) }),
+  ])
+  const places = async () => {
+    const establishments = org.establishments?.length ? await fakeHolder('establishment@1', { records: org.establishments.map((name) => ({ name, legalEntity: entities.refs[0], validFrom: '2024-01-01' })) }) : null
+    const locations = await fakeHolder('location@1', { records: [{ name: 'Berlin', legalEntity: entities.refs[0], currency: 'EUR', timeZone: 'Europe/Berlin', ...(establishments ? { establishment: establishments.refs[0] } : {}) }] })
+    return { establishments, locations }
+  }
+  const [jobs, { establishments, locations }] = await Promise.all([
+    fakeHolder('job@1', {
+      records: [
+        { name: 'Software Engineer', family: families.refs[0], level: levels.refs[0] },
+        { name: 'Senior Software Engineer', family: families.refs[0], level: levels.refs[1] },
+        { name: 'Financial Analyst', family: families.refs[1], level: levels.refs[0] },
+      ],
+    }),
+    places(),
+  ])
   const employments = await fakeHolder('employment@1', {
     records: staff.map((p, i) => ({
       id: crypto.randomUUID(),
@@ -56,12 +65,14 @@ export async function hrCore(staff: Person[] = [], org: Org = {}) {
       ...(p.hidden ? { readable: false } : {}),
     })),
   })
-  const pay = await fakeHolder('compensation@1', {
-    records: staff.flatMap((p, i) => (p.pay ? [{ employment: employments.refs[i], validFrom: '2024-01-01', validTo: null, ...p.pay, ...(p.hidden ? { readable: false } : {}) }] : [])),
-  })
-  const time = await fakeHolder('working-time@1', {
-    records: staff.flatMap((p, i) => (p.hours ? [{ employment: employments.refs[i], validFrom: '2024-01-01', validTo: null, ...p.hours, ...(p.hidden ? { readable: false } : {}) }] : [])),
-  })
+  const [pay, time] = await Promise.all([
+    fakeHolder('compensation@1', {
+      records: staff.flatMap((p, i) => (p.pay ? [{ employment: employments.refs[i], validFrom: '2024-01-01', validTo: null, ...p.pay, ...(p.hidden ? { readable: false } : {}) }] : [])),
+    }),
+    fakeHolder('working-time@1', {
+      records: staff.flatMap((p, i) => (p.hours ? [{ employment: employments.refs[i], validFrom: '2024-01-01', validTo: null, ...p.hours, ...(p.hidden ? { readable: false } : {}) }] : [])),
+    }),
+  ])
   return { jobs: jobs.refs as string[], entities: entities.refs as string[], locations: locations.refs as string[], establishments: (establishments?.refs ?? []) as string[], employees: employees.refs as string[], raise: employees.raise, employments: employments.refs as string[], pay, time }
 }
 

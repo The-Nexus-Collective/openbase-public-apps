@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { methodHtml } from '../shared/method'
 import { statementOf } from '../shared/statement'
+import { letterHtml } from '../server/letters'
+import { statementHtml } from '../server/statements'
+import { as, hr, hrCore, people } from './helpers'
 
 const eur = (amount: string) => ({ amount, currency: 'EUR' })
 
@@ -39,7 +43,6 @@ describe('yearly statements', () => {
   const eur = (amount: string) => ({ amount, currency: 'EUR' })
 
   it('[S49][S51] HR sets what the employer adds and makes the year’s statements; each person reads only theirs, and the notice of the year counts as sent', async () => {
-    const { hr, as, hrCore, people } = await import('./helpers')
     const core = await hrCore([
       { first: 'Erik', last: 'Statement', job: 0, account: people.employee.id, pay: { amount: eur('5000'), interval: 'month', paymentsPerYear: 12 }, hours: { weeklyHours: 40, fullTimeHours: 40 } },
       { first: 'Ada', last: 'NoAccount', job: 0, pay: { amount: eur('4000'), interval: 'month', paymentsPerYear: 12 }, hours: { weeklyHours: 40, fullTimeHours: 40 } },
@@ -59,7 +62,6 @@ describe('yearly statements', () => {
   })
 
   it('[S52] contributions need a label and a percent up to 100 or an amount; only HR sets them', async () => {
-    const { hr, as, hrCore } = await import('./helpers')
     const core = await hrCore()
     expect(await status(hr.action('saveContribution', { legalEntity: core.entities[0], label: ' ', kind: 'percent', value: 9 }))).toBe(400)
     expect(await status(hr.action('saveContribution', { legalEntity: core.entities[0], label: 'Pension', kind: 'percent', value: 120 }))).toBe(400)
@@ -72,7 +74,6 @@ describe('yearly statements', () => {
   })
 
   it('[S50] the statement is written in the person’s language and numbers, with the notice of the right to pay information', async () => {
-    const { statementHtml } = await import('../server/statements')
     const s = statementOf({ base: 6000000, components: [{ kind: 'bonus', amount: eur('1000'), recurrence: 'once', validFrom: '2026-06-30' }], year: 2026, day: '2026-12-31', currency: 'EUR', contributions: [{ label: 'Betriebsrente', kind: 'amount', value: 2400 }] })
     const de = statementHtml(s, 'Erik Example', 'Acme GmbH', 2026, 'EUR', 'de', '2026-12-15')
     expect(de).toContain('Ihre Gesamtvergütung 2026')
@@ -85,9 +86,6 @@ describe('yearly statements', () => {
   })
 
   it('[S67] every PDF Compensation makes names its language and title and reads in headings, so the tagged PDF serves a screen reader', async () => {
-    const { statementHtml } = await import('../server/statements')
-    const { letterHtml } = await import('../server/letters')
-    const { methodHtml } = await import('../shared/method')
     const s = statementOf({ base: 6000000, components: [], year: 2026, day: '2026-12-31', currency: 'EUR', contributions: [] })
     const documents = [
       statementHtml(s, 'Erik Example', 'Acme GmbH', 2026, 'EUR', 'pl', '2026-12-15'),

@@ -1,5 +1,5 @@
-import { defineAction, defineTrigger } from '@openbase/app-sdk/server'
-import { f, type Money } from '@openbase/app-sdk'
+import { defineAction, defineTrigger, pageSize } from '@openbase/app-sdk/server'
+import { f, type Money, type Person } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { keepLetterReaders } from './letter-readers'
 import { percentOf } from '../shared/cycles'
@@ -26,6 +26,15 @@ export async function languageOf(ctx: Ctx, r: Rec<'participants'>): Promise<stri
   return personLanguage(ctx, r.employee ?? null, r.legalEntity ?? null)
 }
 
+const BY_COUNTRY: Record<string, string> = { DE: 'de', AT: 'de', PL: 'pl', NO: 'nb' }
+
+/** The language Compensation writes in: the one the person chose if it is spoken here, else their legal entity's country's, else English. */
+export function languageFor(own: Pick<Person, 'language' | 'locale'> | null | undefined, country: string | null | undefined): string {
+  const chosen = own?.language ?? own?.locale
+  if (chosen && strings.languages.includes(chosen)) return chosen
+  return BY_COUNTRY[country ?? ''] ?? strings.source
+}
+
 /** A person's language for what Compensation writes to them: their own, else their legal entity's country's, else English. */
 export async function personLanguage(ctx: Ctx, employee: string | null, legalEntity: string | null): Promise<string> {
   const person = employee ? await quietly(() => formats(ctx).get(employee), null) : null
@@ -34,8 +43,15 @@ export async function personLanguage(ctx: Ctx, employee: string | null, legalEnt
   const chosen = own?.language ?? own?.locale
   if (chosen && strings.languages.includes(chosen)) return chosen
   const entity = legalEntity ? await quietly(() => formats(ctx).get(legalEntity), null) : null
-  const byCountry: Record<string, string> = { DE: 'de', AT: 'de', PL: 'pl', NO: 'nb' }
-  return byCountry[text(entity?.country) ?? ''] ?? strings.source
+  return languageFor(null, text(entity?.country))
+}
+
+/** The people behind these accounts as the workspace knows them, in pages of up to 200 ids. */
+export async function peopleOf(ctx: Ctx, accounts: readonly string[]): Promise<Map<string, Person>> {
+  const ids = [...new Set(accounts)]
+  const size = pageSize(ctx, 200)
+  const pages = await Promise.all(Array.from({ length: Math.ceil(ids.length / size) }, (_, i) => quietly(() => ctx.people.list({ ids: ids.slice(i * size, (i + 1) * size), limit: size }), [])))
+  return new Map(pages.flat().map((p) => [p.id, p]))
 }
 
 /** A reward letter as a page: what changes from which day, in the reader's language and number format; nothing else about the person. */

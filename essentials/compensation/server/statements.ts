@@ -6,7 +6,7 @@ import { cents, effectiveYearly, type PayInterval } from '../shared/pay'
 import { statementOf, type Contribution, type StatementLine } from '../shared/statement'
 import { strings, type Key } from '../shared/strings'
 import { companyDay, everyOf, inEffect, nameOf, num, placesOf, quietly, text, type Item } from './hr'
-import { personLanguage } from './letters'
+import { languageFor, peopleOf } from './letters'
 import { invalid, isHr, listAll, requireHr, type Ctx } from './model'
 
 const runsOn = (e: Item, day: string) => (text(e.startDate) ?? '9999') <= day && (!text(e.exitDate) || (text(e.exitDate) as string) >= day)
@@ -55,8 +55,7 @@ export const statementData = defineAction(
     input: {},
   },
   async (_input, ctx) => {
-    const hr = await isHr(ctx)
-    const all = await listAll(ctx, 'statements')
+    const [hr, all] = await Promise.all([isHr(ctx), listAll(ctx, 'statements')])
     const own = await Promise.all(
       all
         .filter((s) => s.person === ctx.user.id && s.file)
@@ -94,12 +93,11 @@ export const saveContribution = defineAction(
   },
   async (input, ctx) => {
     await requireHr(ctx)
-    const places = await placesOf(ctx)
-    if (!places.entities.some((e) => e.ref === input.legalEntity)) throw invalid('That is no legal entity of HR Core', ['legalEntity'])
     const label = input.label.trim()
     if (!label) throw invalid('Say what the employer adds', ['label'])
     if (input.kind === 'percent' && input.value > 100) throw invalid('A percent up to 100', ['value'])
-    const have = await listAll(ctx, 'contributions', { legalEntity: input.legalEntity })
+    const [places, have] = await Promise.all([placesOf(ctx), listAll(ctx, 'contributions', { legalEntity: input.legalEntity })])
+    if (!places.entities.some((e) => e.ref === input.legalEntity)) throw invalid('That is no legal entity of HR Core', ['legalEntity'])
     const values = { legalEntity: input.legalEntity, label, kind: input.kind, value: input.value }
     if (input.contribution) {
       if (!have.some((c) => c.id === input.contribution)) throw invalid('That is no contribution of this legal entity', ['contribution'])
@@ -139,67 +137,71 @@ export const makeStatements = defineAction(
   },
   async (input, ctx) => {
     await requireHr(ctx)
-    const places = await placesOf(ctx)
-    const entity = places.entities.find((e) => e.ref === input.legalEntity)
-    if (!entity) throw invalid('That is no legal entity of HR Core', ['legalEntity'])
-    const today = companyDay(places.entities)
-    if (`${input.year}-01-01` > today) throw invalid('That year has not begun', ['year'])
-    const day = `${input.year}-12-31` < today ? `${input.year}-12-31` : today
-    const currency = entity.currency ?? 'EUR'
-    const [employments, people, pay, time, components, settings] = await Promise.all([
+    // Everything the year's statements need, read in one round: a wrong legal entity or year is rare and refused after.
+    const [places, employments, people, pay, time, components, settings, ofYear, notices] = await Promise.all([
+      placesOf(ctx),
       everyOf(ctx, 'employment@1', { legalEntity: input.legalEntity }),
       everyOf(ctx, 'employee@1'),
       everyOf(ctx, 'compensation@1'),
       everyOf(ctx, 'working-time@1'),
       everyOf(ctx, 'pay-component@1'),
       listAll(ctx, 'contributions', { legalEntity: input.legalEntity }),
+      listAll(ctx, 'statements', { year: input.year }),
+      listAll(ctx, 'notices', { legalEntity: input.legalEntity }),
     ])
+    const entity = places.entities.find((e) => e.ref === input.legalEntity)
+    if (!entity) throw invalid('That is no legal entity of HR Core', ['legalEntity'])
+    const today = companyDay(places.entities)
+    if (`${input.year}-01-01` > today) throw invalid('That year has not begun', ['year'])
+    const day = `${input.year}-12-31` < today ? `${input.year}-12-31` : today
+    const currency = entity.currency ?? 'EUR'
     const contributions: Contribution[] = settings.sort((a, b) => (a.position ?? 0) - (b.position ?? 0)).map((c) => ({ label: c.label, kind: c.kind, value: c.value }))
     const of = (items: Item[], employment: string) => items.filter((i) => text(i.employment) === employment)
-    let made = 0
-    let skipped = 0
-    for (const e of employments.filter((x) => runsOn(x, day))) {
+    const running = employments.filter((x) => runsOn(x, day))
+    const due = running.flatMap((e) => {
       const person = people.find((p) => p.ref === text(e.employee))
       const account = text(person?.account)
       const base = inEffect(of(pay, e.ref), day)
       const hours = inEffect(of(time, e.ref), day)
       const amount = base?.amount as Money | undefined
       const yearly = amount && text(base?.interval) ? effectiveYearly({ amount, interval: text(base?.interval) as PayInterval, paymentsPerYear: num(base?.paymentsPerYear) }, { weeklyHours: num(hours?.weeklyHours), fullTimeHours: num(hours?.fullTimeHours) }) : null
-      if (!account || !yearly || yearly.currency !== currency) {
-        skipped++
-        continue
-      }
-      const s = statementOf({ base: cents(yearly.amount), components: of(components, e.ref) as unknown as Component[], year: input.year, day, currency, contributions })
-      const language = await personLanguage(ctx, text(e.employee), input.legalEntity)
-      const [have] = await ctx.db.collection('statements').list({ where: { employment: e.ref, year: input.year }, limit: 1 })
-      const row = have ?? (await ctx.db.collection('statements').insert({ person: account, employee: text(e.employee)!, employment: e.ref, legalEntity: input.legalEntity, legalEntityName: entity.name, year: input.year }))
+      if (!account || !yearly || yearly.currency !== currency) return []
+      return [{ e, person, account, s: statementOf({ base: cents(yearly.amount), components: of(components, e.ref) as unknown as Component[], year: input.year, day, currency, contributions }) }]
+    })
+    const readers = await peopleOf(ctx, due.map((d) => d.account))
+    const have = new Map(ofYear.map((m) => [m.employment, m]))
+    // One PDF per person: renderPdf takes one document, and the statement it lands on has a file field, which ctx.db.atomic refuses.
+    for (const { e, person, account, s } of due) {
+      const language = languageFor(readers.get(account), entity.country)
+      const row = have.get(e.ref) ?? (await ctx.db.collection('statements').insert({ person: account, employee: text(e.employee)!, employment: e.ref, legalEntity: input.legalEntity, legalEntityName: entity.name, year: input.year }))
       await ctx.files.renderPdf({
         html: statementHtml(s, nameOf(person), entity.name, input.year, currency, language, today),
         page: { size: 'A4', margin: '25mm' },
         name: `${strings.for(language)('stmtHeading', { year: input.year })} – ${nameOf(person)}`.slice(0, 150),
         into: { collection: 'statements', field: 'file' },
         trigger: 'statementMade',
-        data: { statement: row.id },
+        data: { statement: row.id, madeOn: today },
       })
-      made++
     }
     // The statement carries the yearly notice of the right to pay information (C11, CE13): the year's notice counts as sent.
-    if (made) {
-      const [notice] = await ctx.db.collection('notices').list({ where: { legalEntity: input.legalEntity, year: Number(today.slice(0, 4)) }, limit: 1 })
-      const values = { legalEntity: input.legalEntity, year: Number(today.slice(0, 4)), sentOn: today, sentBy: ctx.user.id, people: made }
+    if (due.length) {
+      const year = Number(today.slice(0, 4))
+      const notice = notices.find((n) => n.year === year)
+      const values = { legalEntity: input.legalEntity, year, sentOn: today, sentBy: ctx.user.id, people: due.length }
       if (notice) await ctx.db.collection('notices').update(notice.id, values)
       else await ctx.db.collection('notices').insert(values)
     }
-    return { made, skipped }
+    return { made: due.length, skipped: running.length - due.length }
   },
 )
 
 export const statementMade = defineTrigger(app, { on: { files: true }, as: 'actor', description: 'Keeps a yearly statement on its record and tells the person' }, async (event, ctx) => {
   if (event.kind !== 'files' || event.status !== 'done' || !event.file) return
-  const { statement } = (event.data ?? {}) as { statement?: string }
+  const { statement, madeOn } = (event.data ?? {}) as { statement?: string; madeOn?: string }
   const s = statement ? await ctx.db.collection('statements').get(statement) : null
   if (!s) return
-  const today = companyDay((await placesOf(ctx)).entities)
+  // The company's day the action made the statement on, as its PDF is dated; jobs started without it read the day again.
+  const today = madeOn ?? companyDay((await placesOf(ctx)).entities)
   await ctx.db.collection('statements').update(s.id, { file: event.file as never, madeOn: today })
   const words = everyLanguage('notifyStatement')
   await quietly(() => ctx.notify({ to: [s.person], title: words.title, translations: words.translations, path: '/transparency', key: `statement:${s.id}:${today}`, record: { collection: 'statements', id: s.id } }), null)
