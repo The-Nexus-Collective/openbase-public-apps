@@ -1,33 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { csvCell } from '../server/csv'
 import { cleanCss, cleanDoc, safeHref } from '../shared/doc'
-import { renderPage, type LandingModel } from '../shared/render'
-import { starterDoc } from '../shared/starter'
-
-const model = (doc = starterDoc('en')): LandingModel => ({
-  event: {
-    id: 'e1',
-    slug: 'night',
-    title: 'Night <of> Lights',
-    tagline: null,
-    summary: null,
-    startsAt: '2030-06-01T18:00:00.000Z',
-    endsAt: null,
-    timeZone: 'Europe/Berlin',
-    venue: 'Hall',
-    address: null,
-    online: false,
-    organizer: null,
-    language: 'en',
-    maxSeats: 2,
-    privacyUrl: null,
-  },
-  tickets: [{ id: 't1', name: 'Admission', description: null, price: null, available: 3, state: 'open', salesEnd: null }],
-  state: 'open',
-  seatsLeft: 3,
-  doc,
-  assets: {},
-} as unknown as LandingModel)
+import { renderPage } from '../shared/render'
+import { publicEventUrl } from '../shared/settings'
+import { model } from './landing-model'
 
 describe('the page format', () => {
   it('keeps links to anchors, the web, mail and phone only', () => {
@@ -95,5 +71,15 @@ describe('the renderer', () => {
     expect(csvCell('@SUM(A1)')).toBe("'@SUM(A1)")
     expect(csvCell('a,b')).toBe('"a,b"')
     expect(csvCell(true)).toBe('yes')
+  })
+})
+
+describe('the public event link', () => {
+  const base = 'https://app.example.org/events/'
+  it('uses the connected address including its path, with the app address as fallback', () => {
+    expect(publicEventUrl('https://events.example.org/de/', base, 'night')).toBe('https://events.example.org/de/e/night')
+    for (const setting of [null, 'https://', 'http://host', 'javascript:alert(1)']) {
+      expect(publicEventUrl(setting, base, 'night')).toBe('https://app.example.org/events/e/night')
+    }
   })
 })

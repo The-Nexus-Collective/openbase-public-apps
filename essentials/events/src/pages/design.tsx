@@ -5,8 +5,10 @@ import { Badge, Banner, Button, Canvas, SegmentedControl, Select, Stack, Text, n
 import app from '../../openbase.app'
 import { DESIGN_STALE_MS } from '../../shared/doc'
 import type { LandingModel } from '../../shared/render'
+import { publicEventUrl } from '../../shared/settings'
 import type { LandingMessage, LandingProps } from '../canvas/landing'
 import { fill, useStrings } from '../i18n'
+import { ButtonDialog } from './ButtonDialog'
 import type { EventRow } from './event'
 
 const STARTER = '—'
@@ -21,18 +23,21 @@ export function DesignView({ event }: { event: EventRow }) {
   const t = useStrings()
   const navigate = useNavigate()
   const { items: designs } = useCollection(app, 'designs', { where: { event: event.id }, orderBy: { field: 'number', direction: 'asc' }, limit: 500 })
+  const { items: settings, loading: loadingSettings } = useCollection(app, 'settings', { where: { scope: 'site' }, limit: 1 })
   const { items: assets } = useCollection(app, 'assets', { where: { event: event.id }, limit: 200 })
   const { items: pointers } = useCollection(app, 'pointers', { where: { event: event.id }, limit: 1 })
   const restore = useAction<{ version: number }>(app, 'restore')
   const goLive = useAction(app, 'goLive')
   const point = useAction(app, 'point')
   const [chosen, setChosen] = useState<number | null>(null)
+  const [editingButtons, setEditingButtons] = useState(false)
   const [device, setDevice] = useState<'desktop' | 'mobile'>('desktop')
 
   const pointer = pointers[0] ?? null
   const ready = designs.filter((d) => d.status === 'ready')
   const latest = ready[ready.length - 1]?.number ?? null
   const shown = chosen ?? latest
+  const selected = ready.find((d) => d.number === shown)
   const last = designs[designs.length - 1] ?? null
   const working = last?.status === 'working' && Date.now() - new Date(last.createdAt).getTime() < DESIGN_STALE_MS ? last : null
   const failed = last && !working && last.status !== 'ready' ? last : null
@@ -49,7 +54,7 @@ export function DesignView({ event }: { event: EventRow }) {
   const stopPointing = () => void point.run({ event: event.id }).catch(() => void notify(t.common.error))
 
   const live = event.published ? (event.pageVersion ?? null) : null
-  const publicUrl = new URL(`e/${encodeURIComponent(event.slug)}`, document.baseURI).href
+  const publicUrl = publicEventUrl(settings[0]?.siteUrl, document.baseURI, event.slug)
   const versionLabel = (d: { number: number; instruction: string }) => fill(t.design.version, { n: d.number }) + (d.instruction === STARTER ? ` · ${t.design.starter}` : '')
   const publish = async () => {
     await goLive.run({ event: event.id, published: true, ...(shown ? { version: shown } : {}) })
@@ -86,13 +91,18 @@ export function DesignView({ event }: { event: EventRow }) {
           ) : null}
           <Badge tone={live ? 'success' : 'neutral'}>{live ? fill(t.design.liveVersion, { n: live }) : t.design.notLive}</Badge>
         </Stack>
-        <Stack direction="horizontal" gap="sm" align="center">
+        <Stack direction="horizontal" gap="sm" align="center" wrap>
+          {selected?.doc ? (
+            <Button size="sm" variant="secondary" onPress={() => setEditingButtons(true)} disabled={!!working}>
+              {t.design.editButtons}
+            </Button>
+          ) : null}
           {shown ? (
             <Button size="sm" variant="secondary" icon="eye" onPress={() => navigate(`/events/${event.id}/preview/${shown}`)}>
               {t.design.openPreview}
             </Button>
           ) : null}
-          {event.published ? (
+          {event.published && !loadingSettings ? (
             <>
               <Button size="sm" variant="secondary" icon="external" href={publicUrl}>
                 {t.design.openPage}
@@ -134,6 +144,19 @@ export function DesignView({ event }: { event: EventRow }) {
         <Text size="sm" tone="muted">
           {t.design.askAssistant}
         </Text>
+      ) : null}
+      {editingButtons && selected?.doc ? (
+        <ButtonDialog
+          key={selected.id}
+          event={event}
+          version={selected.number}
+          doc={selected.doc}
+          onClose={() => setEditingButtons(false)}
+          onSaved={() => {
+            setChosen(null)
+            setEditingButtons(false)
+          }}
+        />
       ) : null}
       {preview ? (
         <Canvas<LandingProps & { device: 'desktop' | 'mobile' }, LandingMessage>

@@ -8,3 +8,19 @@ export function parseSenders(text: string | null | undefined): Array<{ name: str
     })
     .filter((m): m is { name: string; addresses: string[] } => !!m && m.addresses.length > 0)
 }
+
+export function publicEventUrl(siteUrl: string | null | undefined, base: string, slug: string): string {
+  const path = `e/${encodeURIComponent(slug)}`
+  if (siteUrl) {
+    try {
+      const url = new URL(siteUrl.trim())
+      if (url.protocol === 'https:' && !url.username && !url.password && !url.search && !url.hash) {
+        url.pathname = `${url.pathname.replace(/\/+$/, '')}/${path}`
+        return url.href
+      }
+    } catch {
+      // A malformed setting must not prevent the editor from opening.
+    }
+  }
+  return new URL(path, base).href
+}

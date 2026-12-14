@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CanvasComponentProps } from '@openbase/app-sdk/canvas'
 import type { FileRef } from '@openbase/app-sdk'
-import { errorText, renderOutcome, renderPage } from '../../shared/render'
+import { errorText, renderPage } from '../../shared/render'
 import type { LandingModel, RenderMode, ReserveOutcome } from '../../shared/render'
 import { publicStrings } from '../../shared/strings'
 
@@ -132,30 +132,33 @@ export function Landing({ props, emit, files, readFile }: CanvasComponentProps<L
   const model = props?.model
 
   const phone = mode === 'edit' && props?.device === 'mobile'
+  const answer = props?.outcome?.value
+  const confirmation = answer && 'status' in answer ? answer : undefined
   const rendered = useMemo(() => {
     if (!model || !urls) return null
-    const page = renderPage(model, { mode, fileUrl: (id) => urls[id] ?? `api/_files/${id}` })
+    const page = renderPage(model, { mode, confirmation, fileUrl: (id) => urls[id] ?? `api/_files/${id}` })
     if (!phone) return page
     return {
       html: page.html,
       css: `${atWidth(page.css, PHONE)}\nhtml,body{background:#e7e5e4}.ev-frame{width:${PHONE}px;margin:24px auto;border-radius:36px;overflow:hidden;box-shadow:0 0 0 10px #18181b,0 30px 60px -20px rgba(0,0,0,.45)}.ev-frame .ev-page{min-height:780px}`,
     }
-  }, [model, mode, urls, phone])
+  }, [model, mode, urls, phone, confirmation])
 
   useEffect(() => {
     const el = root.current
     if (!el || !model) return
     const s = publicStrings(model.event.language)
-    const onSubmit = (e: Event) => {
-      const form = e.target as HTMLFormElement
-      if (!(form instanceof HTMLFormElement)) return
-      e.preventDefault()
+    const send = (form: HTMLFormElement) => {
+      if (form.querySelector('button:disabled')) return
       if (mode === 'edit') {
         setStatus(form, s.previewOnly, 'info')
         return
       }
       if (form.dataset.ev === 'register') {
-        for (const x of form.querySelectorAll('.ev-invalid')) x.classList.remove('ev-invalid')
+        for (const x of form.querySelectorAll('.ev-invalid')) {
+          x.classList.remove('ev-invalid')
+          x.removeAttribute('aria-invalid')
+        }
         const { input, invalid } = collect(form, model)
         if (!input) {
           for (const x of invalid) {
@@ -183,17 +186,53 @@ export function Landing({ props, emit, files, readFile }: CanvasComponentProps<L
         setStatus(form, s.submitting, 'info')
       }
     }
+    // Sandboxed canvases can lose native submissions before the submit event.
+    // Send through the app for both button activation and implicit Enter.
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' || e.isComposing || !(e.target instanceof HTMLInputElement)) return
+      const form = e.target.form
+      if (!form || !['text', 'email'].includes(e.target.type)) return
+      e.preventDefault()
+      send(form)
+    }
+    const onSubmit = (e: Event) => {
+      if (!(e.target instanceof HTMLFormElement)) return
+      e.preventDefault()
+      send(e.target)
+    }
     const onClick = (e: MouseEvent) => {
-      if (mode !== 'edit') return
-      const target = (e.target as HTMLElement).closest<HTMLElement>('[data-ref]')
+      if (!(e.target instanceof Element)) return
+      if (mode === 'live') {
+        const button = e.target.closest<HTMLButtonElement>('button[type="submit"]')
+        if (button?.form) {
+          e.preventDefault()
+          send(button.form)
+          return
+        }
+        // The runtime's <base> points at the app root. Following a fragment
+        // normally would unload canvas.html and its entry instead of scrolling.
+        const href = e.target.closest('a')?.getAttribute('href')
+        if (!href?.startsWith('#')) return
+        e.preventDefault()
+        const section = href === '#' ? el : document.getElementById(href.slice(1))
+        const target = href === '#register' ? el.querySelector<HTMLElement>('[data-ev="register"], .ev-registration, .ev-result') ?? section : section
+        if (!target || !el.contains(target)) return
+        if (!target.hasAttribute('tabindex')) target.tabIndex = -1
+        target.focus({ preventScroll: true })
+        target.scrollIntoView({ block: 'start' })
+        return
+      }
+      const target = e.target.closest<HTMLElement>('[data-ref]')
       if (!target) return
       e.preventDefault()
       e.stopPropagation()
       emit({ type: 'pick', ref: target.dataset.ref!, text: (target.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 80) })
     }
+    el.addEventListener('keydown', onKeyDown)
     el.addEventListener('submit', onSubmit)
     el.addEventListener('click', onClick, true)
     return () => {
+      el.removeEventListener('keydown', onKeyDown)
       el.removeEventListener('submit', onSubmit)
       el.removeEventListener('click', onClick, true)
     }
@@ -210,26 +249,21 @@ export function Landing({ props, emit, files, readFile }: CanvasComponentProps<L
     const el = root.current
     const outcome = props?.outcome
     if (!el || !model || !outcome) return
+    if ('status' in outcome.value) {
+      const result = el.querySelector<HTMLElement>('.ev-result')
+      result?.focus({ preventScroll: true })
+      result?.scrollIntoView({ block: 'center' })
+      return
+    }
     const form = el.querySelector<HTMLFormElement>('form[data-ev="register"]')
     if (!form) return
     const button = form.querySelector<HTMLButtonElement>('.ev-button')
-    if ('error' in outcome.value) {
-      if (button) {
-        button.disabled = false
-        button.textContent = button.dataset.label ?? ''
-      }
-      for (const name of outcome.value.fields ?? []) form.querySelector(`[name="${CSS.escape(name)}"]`)?.classList.add('ev-invalid')
-      setStatus(form, errorText(model, outcome.value.error), 'error')
-      return
+    if (button) {
+      button.disabled = false
+      button.textContent = button.dataset.label ?? ''
     }
-    const box = document.createElement('div')
-    box.innerHTML = renderOutcome(model, outcome.value)
-    const result = box.firstElementChild as HTMLElement | null
-    if (result) {
-      form.replaceWith(result)
-      result.focus()
-      result.scrollIntoView({ block: 'center', behavior: 'smooth' })
-    }
+    for (const name of outcome.value.fields ?? []) form.querySelector(`[name="${CSS.escape(name)}"]`)?.classList.add('ev-invalid')
+    setStatus(form, errorText(model, outcome.value.error), 'error')
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props?.outcome?.n])
 

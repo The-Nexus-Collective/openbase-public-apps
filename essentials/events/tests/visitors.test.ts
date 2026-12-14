@@ -37,9 +37,11 @@ describe('what visitors see and do', () => {
     const xml = await sitemap.text()
     expect(xml).toContain(`/e/${shown.slug}`)
     expect(xml).not.toContain(hidden.slug)
-    const start = await (await fetchPage('/')).text()
-    expect(start).toContain('Open Studio')
-    expect(start).not.toContain('Board Dinner')
+    for (const path of ['/', '/e', '/e/']) {
+      const start = await (await fetchPage(path)).text()
+      expect(start).toContain('Open Studio')
+      expect(start).not.toContain('Board Dinner')
+    }
     expect(await (await fetchPage('/r/abc')).text()).toContain('noindex')
   })
 

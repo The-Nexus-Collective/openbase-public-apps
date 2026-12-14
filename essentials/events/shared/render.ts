@@ -53,6 +53,7 @@ export type RenderOptions = {
   mode: RenderMode
   /** The address of a stored file, by file id (not asset id). */
   fileUrl: (fileId: string) => string
+  confirmation?: Extract<ReserveOutcome, { status: string }>
   now?: Date
 }
 
@@ -276,6 +277,7 @@ function questionField(q: Question): string {
 
 function registration(slot: DocSlot, ctx: Ctx, ref: string | null): string {
   const { model, s } = ctx
+  if (ctx.opts.confirmation) return renderOutcome(model, ctx.opts.confirmation)
   const form: FormSpec = model.doc.form
   if (model.state === 'past' || model.state === 'closed' || model.state === 'full' || ctx.opts.mode === 'static') {
     const notice = `<p class="ev-notice">${esc(availabilityText(model.state, model.seatsLeft, s))}</p>`
@@ -288,7 +290,7 @@ function registration(slot: DocSlot, ctx: Ctx, ref: string | null): string {
       ? `<label class="ev-field"><span class="ev-label">${esc(s.seats)}</span><select class="ev-input" name="seats">${Array.from({ length: e.maxSeats }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join('')}</select></label>`
       : ''
   const privacy = e.privacyUrl && /^https?:\/\//i.test(e.privacyUrl) ? ` <a href="${esc(e.privacyUrl)}" target="_blank" rel="noopener noreferrer">${esc(s.privacy)}</a>` : ''
-  const submit = form.submit ?? (model.state === 'waitlist' ? s.submitWaitlist : s.submit)
+  const submit = model.state === 'waitlist' ? s.submitWaitlist : (form.submit ?? s.submit)
   const inner = [
     form.title ? `<h3 class="ev-form-title">${esc(form.title)}</h3>` : '',
     ticketList(ctx, true),
@@ -367,7 +369,7 @@ export type ReserveOutcome =
 export function renderOutcome(model: LandingModel, outcome: ReserveOutcome): string {
   const s = publicStrings(model.event.language)
   if ('error' in outcome) return ''
-  if (outcome.again) return `<div class="ev-result" role="status"><p class="ev-result-title">${esc(s.resendTitle)}</p><p>${esc(s.sentAgain)}</p></div>`
+  if (outcome.again) return `<div class="ev-result" role="status" tabindex="-1"><p class="ev-result-title">${esc(s.resendTitle)}</p><p>${esc(s.sentAgain)}</p></div>`
   const title = outcome.status === 'confirmed' ? (model.doc.form.success ?? s.confirmedTitle) : s.waitlistedTitle
   const text = fill(outcome.status === 'confirmed' ? s.confirmedText : s.waitlistedText, { email: outcome.email, code: outcome.code })
   return `<div class="ev-result" role="status" tabindex="-1"><p class="ev-result-title">${esc(title)}</p><p>${esc(text)}</p><p class="ev-result-code">${esc(outcome.code)}</p></div>`

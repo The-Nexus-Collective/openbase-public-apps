@@ -1,6 +1,7 @@
 import { createWorker, defineAction, defineTrigger, OpenBaseError, widget } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app, { LOCALES } from '../openbase.app'
+import { withButtonLabels } from '../shared/buttons'
 import { DESIGN_STALE_MS } from '../shared/doc'
 import type { Answers } from '../shared/doc'
 import { parseSenders } from '../shared/settings'
@@ -305,17 +306,39 @@ const point = defineAction(
   },
 )
 
+const versionInput = { event: f.string({ required: true, maxLength: 40 }), version: f.number({ required: true, integer: true, min: 1 }) }
+
+async function copyVersion(ctx: Ctx, input: { event: string; version: number }, labels?: { link?: string; submit?: string }) {
+  await requireOrganizer(ctx)
+  const [old] = await ctx.db.collection('designs').list({ where: { event: input.event, number: input.version }, limit: 1 })
+  if (!old?.doc || old.status !== 'ready') throw notFound('Version')
+  const event = await requireEvent(ctx, input.event)
+  const doc = labels ? withButtonLabels(old.doc, labels.link, labels.submit) : old.doc
+  const instruction = labels ? `✎ ${input.version}` : `↺ ${input.version}`
+  const design = await insertDesign(ctx, { event: event.id, instruction, status: 'ready', doc, reply: null })
+  if (!event.published) await ctx.db.collection('events').update(event.id, { page: doc, pageVersion: design.number })
+  return { design: design.id, version: design.number }
+}
+
 const restore = defineAction(
   app,
-  { description: 'Makes an earlier version of the page the newest one again', effect: 'write', reversible: true, input: { event: f.string({ required: true, maxLength: 40 }), version: f.number({ required: true, integer: true, min: 1 }) } },
+  { description: 'Makes an earlier version of the page the newest one again', effect: 'write', reversible: true, input: versionInput },
+  (input, ctx) => copyVersion(ctx, input),
+)
+
+const editButtons = defineAction(
+  app,
+  {
+    description: 'Changes the wording of links to the reservation form or its submit button in a new draft of a page version',
+    effect: 'write',
+    reversible: true,
+    input: { ...versionInput, link: f.string({ maxLength: 60 }), submit: f.string({ maxLength: 60 }) },
+  },
   async (input, ctx) => {
-    await requireOrganizer(ctx)
-    const [old] = await ctx.db.collection('designs').list({ where: { event: input.event, number: input.version }, limit: 1 })
-    if (!old?.doc || old.status !== 'ready') throw notFound('Version')
-    const event = await requireEvent(ctx, input.event)
-    const design = await insertDesign(ctx, { event: event.id, instruction: `↺ ${input.version}`, status: 'ready', doc: old.doc, reply: null })
-    if (!event.published) await ctx.db.collection('events').update(event.id, { page: old.doc, pageVersion: design.number })
-    return { design: design.id, version: design.number }
+    const link = input.link?.trim()
+    const submit = input.submit?.trim()
+    if (!link && !submit) throw invalid('A button label is required')
+    return copyVersion(ctx, input, { link, submit })
   },
 )
 
@@ -618,6 +641,7 @@ export default createWorker(app, {
     addPicture,
     point,
     restore,
+    editButtons,
     goLive,
     preview,
     guests,

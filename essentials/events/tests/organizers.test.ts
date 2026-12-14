@@ -269,6 +269,24 @@ describe('the designer agent', () => {
     expect(r.status).toBe('confirmed')
   })
 
+  it('[S31] saves button text in a new draft and leaves the public page alone until publication', async () => {
+    const event = await makeEvent()
+    const input = { event: event.id, version: 1, link: 'Get tickets', submit: 'Book my seat' }
+    await expect(as('employee').action('editButtons', input)).rejects.toMatchObject({ status: 403 })
+    await expect(visitor.action('editButtons', input)).rejects.toMatchObject({ status: 401 })
+    await expect(client.action('editButtons', { ...input, link: ' ', submit: ' ' })).rejects.toMatchObject({ status: 422 })
+    const { version } = await client.action<{ version: number }>('editButtons', input)
+    expect(version).toBe(2)
+    const draft = await client.action<{ model: LandingModel }>('preview', { event: event.id, version })
+    const rendered = renderPage(draft.model, { mode: 'live', fileUrl: (id) => id })
+    expect(rendered.html.match(/>Get tickets<\/a>/g)).toHaveLength(2)
+    expect(rendered.html).toContain('>Book my seat</button>')
+    expect((await pageOf(event.slug)).doc.form.submit).toBeUndefined()
+    await client.action('goLive', { event: event.id, version, published: true })
+    expect((await pageOf(event.slug)).doc).toEqual(draft.model.doc)
+    expect((await designsOf(event.id))[0]!.doc!.form.submit).toBeUndefined()
+  })
+
   it('[S21] shows visitors the version put live until another is put live, and hides the event when offline', async () => {
     await script([designerAnswer('Two Takes', { reply: 'First.', page: samplePage('Live One') })])
     const event = await makeEvent({ brief: 'First take', published: false, title: 'Two Takes' })

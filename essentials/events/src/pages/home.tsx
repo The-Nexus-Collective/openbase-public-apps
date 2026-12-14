@@ -12,15 +12,15 @@ function isUpcoming(e: { startsAt: string; endsAt?: string | null }): boolean {
   return new Date(e.endsAt ?? e.startsAt).getTime() >= Date.now()
 }
 
-function VisitorHome() {
+export function VisitorHome() {
   const t = useStrings()
   const navigate = useNavigate()
   const { locale } = useShellContext()
-  const { items: data } = useCollection(app, 'events', { where: { published: true }, orderBy: { field: 'startsAt', direction: 'asc' }, limit: 100 })
+  const { items: data, loading } = useCollection(app, 'events', { where: { published: true }, orderBy: { field: 'startsAt', direction: 'asc' }, limit: 100 })
   const events = data.filter(isUpcoming)
   return (
     <Page title={t.titles.events}>
-      {events.length ? (
+      {loading ? <Text tone="muted">{t.common.loading}</Text> : events.length ? (
         <Grid columns={2} gap="lg">
           {events.map((e) => (
             <Card key={e.id} padding="lg" onPress={() => navigate(`/e/${e.slug}`)} label={e.title}>

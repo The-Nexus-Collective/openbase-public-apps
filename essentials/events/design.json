@@ -707,6 +707,10 @@
       "effect": "write",
       "description": "Makes an earlier version of the page the newest one again"
     },
+    "editButtons": {
+      "effect": "write",
+      "description": "Changes the wording of links to the reservation form or its submit button in a new draft of a page version"
+    },
     "goLive": {
       "effect": "write",
       "description": "Puts a version of the page live and publishes the event, or takes the event offline"
@@ -852,6 +856,7 @@
       "id": "R11",
       "text": "Visitors see the version that was put live; new versions of a published event stay drafts until an organizer puts one live, and taking the event offline hides it again.",
       "enforcedBy": [
+        "editButtons",
         "goLive",
         "preview",
         "events.pageVersion"
@@ -1170,6 +1175,17 @@
       "given": "a published event",
       "when": "the designer makes a new version, then the organizer puts it live, then takes the event offline",
       "then": "visitors see the old version until it is put live, and the event disappears when offline"
+    },
+    {
+      "id": "S31",
+      "rule": "R11",
+      "covers": [
+        "editButtons"
+      ],
+      "expect": "allowed",
+      "given": "a published event",
+      "when": "an organizer changes the text of the reservation links and submit button",
+      "then": "the new version shows the new text and the public page keeps its wording until publication"
     },
     {
       "id": "S22",

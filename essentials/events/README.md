@@ -44,6 +44,11 @@ and `static` (the server-rendered page for search engines and link previews,
 with title, description, canonical address, Open Graph and schema.org
 `Event` data).
 
+Organizers can also change the text on buttons that lead to the form and
+the submit button directly from the Page tab. Changing the first label
+updates all links to the registration section. Leaving it alone preserves
+different labels on the page. A waiting list keeps its own submit label.
+
 Each request is a numbered version in `designs` with the instruction, the
 reply and what the agent changed. Any version can be previewed, restored as
 the newest or put live. An unpublished event always shows its newest version;
@@ -80,6 +85,7 @@ renderer and takes desktop and mobile screenshots (needs Chrome).
 | `designResult` | read | How a request turned out: working, ready with the designer's answer, or failed. |
 | `addPicture` | write | Copies a stored file the assistant hands over (`f.document`) into the event's pictures, with what it shows. |
 | `point` | write | Points at an element of the page, or stops; the editor's preview calls it on a click. |
+| `editButtons` | write | Saves new wording for registration links or the submit button as a new version. |
 | `restore` | write | Makes an earlier version the newest. |
 | `goLive` | write | Publishes the event with a version of the page, or takes it offline. |
 | `preview` | read | The page model of a version, for the editor. |
@@ -92,7 +98,7 @@ renderer and takes desktop and mobile screenshots (needs Chrome).
 Organizer actions are for workspace admins and people with the `organizer`
 role (admins hold it from the start).
 
-`ask`, `addPicture`, `point` and `restore` declare themselves `reversible`:
+`ask`, `addPicture`, `point`, `editButtons` and `restore` declare themselves `reversible`:
 they only add a new version, picture or pointer and change nothing guests
 see, so the assistant runs them without asking first, also after reading an
 attached file. Only `goLive` puts a version in front of guests, and the
@@ -119,10 +125,14 @@ the settings when it is https. At most 5 mails reach one address a day.
 
 ## Pages for visitors
 
-`server/pages.ts` renders `/` (upcoming published events), `/e/<slug>` (the
+`server/pages.ts` renders `/` and `/e` (upcoming published events), `/e/<slug>` (the
 event, for crawlers and link previews), `/sitemap.xml` and keeps `/r/<token>`
 (a guest's link) out of search engines. The web app then shows the live page
-in a canvas, where visitors reserve.
+in a canvas, where visitors reserve. The public list at `/e`, event pages
+and reservation links open without the app navigation. The canvas handles
+page anchors and form buttons locally so the visitor stays on the page.
+Opening or copying a published event link uses the public HTTPS address
+in Settings when configured, otherwise the app address.
 
 ## Test
 

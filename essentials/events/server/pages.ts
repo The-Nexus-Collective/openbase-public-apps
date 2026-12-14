@@ -96,7 +96,7 @@ async function sitemap(ctx: PCtx): Promise<PageResult> {
 
 export const pages = definePages(app, async (req, ctx) => {
   if (req.path === '/sitemap.xml') return sitemap(ctx)
-  if (req.path === '/' || req.path === '') return index(ctx)
+  if (req.path === '/' || req.path === '' || req.path === '/e' || req.path === '/e/') return index(ctx)
   const slug = /^\/e\/([a-z0-9-]{1,80})\/?$/.exec(req.path)?.[1]
   if (slug) return eventPage(ctx, slug, `/e/${slug}`)
   if (req.path.startsWith('/r/')) return { head: '<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">' }

@@ -28,10 +28,10 @@ export function LandingPage({ params }: { params: Record<string, string> }) {
   const model = data?.model
 
   if (error) return <Page title={t.titles.page}><EmptyState title={t.common.error} icon="calendar" /></Page>
-  if (!model) return <Page title={t.titles.page} width="full" />
+  if (!model) return <Page width="full" />
   return (
-    <Page title={model.event.title} width="full">
-      <LiveLanding model={model} refresh={refresh} />
+    <Page documentTitle={model.event.title} width="full">
+      <LiveLanding key={model.event.id} model={model} refresh={refresh} />
     </Page>
   )
 }
@@ -52,7 +52,7 @@ export function PreviewPage({ params }: { params: Record<string, string> }) {
   if (!model) return <Page title={t.design.previewTitle} width="full" actions={back} />
   return (
     <Page title={model.event.title} subtitle={version ? fill(t.design.previewOf, { n: version }) : t.design.previewTitle} width="full" actions={back}>
-      <LiveLanding model={model} refresh={refresh} />
+      <LiveLanding key={model.event.id} model={model} refresh={refresh} />
     </Page>
   )
 }
