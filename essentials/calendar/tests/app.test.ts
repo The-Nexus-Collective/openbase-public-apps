@@ -272,6 +272,34 @@ describe('calendar', () => {
     }
   })
 
+  it('[S17] an event whose video moved from its own room to the meetings app is joined in the meetings app, not in the earlier room', async () => {
+    const admin = createTestClient(app, { as: 'admin' })
+    const { calendars } = await admin.action<{ calendars: { id: string; own: boolean }[] }>('overview', {})
+    const mine = calendars.find((c) => c.own)
+    if (!mine) return
+    const start = new Date(Math.ceil(Date.now() / 3_600_000) * 3_600_000 + 4 * 86_400_000)
+    const end = new Date(start.getTime() + 30 * 60_000)
+    const item = async () => (await admin.action<{ items: { uid: string; conferences: Conference[]; call: string | null }[] }>('events', { from: start.toISOString(), to: end.toISOString() })).items.find((e) => e.uid === uid)!
+    const uid = (await admin.action<{ uid: string }>('save', { calendar: mine.id, timeZone: 'UTC', event: { title: 'Sync', start: start.toISOString(), end: end.toISOString(), video: true } })).uid
+    const link = 'https://workspace.test/meet/g/moved-token'
+    let meet: Awaited<ReturnType<typeof fakeHolder>> | null = null
+    try {
+      const [room] = await admin.collection('calls').list({ where: { uid } })
+      expect((await item()).call).toBe(room!.id)
+
+      await admin.action('save', { calendar: mine.id, uid, timeZone: 'UTC', event: { video: false } })
+      meet = await fakeHolder('meeting@1', { records: [{ id: 'm1', title: 'Sync' }], answers: { schedule: { result: { id: 'm1', joinUrl: link, guestUrl: link } } } })
+      await admin.action('save', { calendar: mine.id, uid, timeZone: 'UTC', event: { video: true } })
+
+      const after = await item()
+      expect(after.conferences).toEqual([{ url: link, label: MEET_LABEL }])
+      expect(after.call).toBeNull()
+    } finally {
+      await admin.action('remove', { calendar: mine.id, uid }).catch(() => undefined)
+      await meet?.remove()
+    }
+  })
+
   it('[S12] an event with a video meeting reminds each person in their own language', async () => {
     const rows = [
       ['manager', '', 'Termin', 'In 10 Minuten'],

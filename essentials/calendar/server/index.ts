@@ -174,9 +174,12 @@ function toOccurrence(e: RawEvent, calendar: CalendarSummary | undefined, calls:
     response: me ? ((['ACCEPTED', 'DECLINED', 'TENTATIVE'].includes(me.partstat) ? me.partstat : 'NEEDS-ACTION') as PartStat) : null,
     guests: guestsOf(e, mine),
     conferences: e.conferences,
-    call: calls.get(e.uid) ?? null,
+    call: hasOwnRoom(e) ? (calls.get(e.uid) ?? null) : null,
   }
 }
+
+/** Whether the event still carries a room of this app: once its video comes from the meetings app, an earlier room of the event is no longer where it meets. */
+const hasOwnRoom = (e: RawEvent) => e.conferences.some((c) => c.label === VIDEO_LABEL)
 
 async function callsFor(ctx: Ctx, uids: string[]): Promise<Map<string, string>> {
   const out = new Map<string, string>()
@@ -216,7 +219,7 @@ const events = defineAction(
       Promise.all([...years].map((y) => ctx.calendar.holidays(y).catch(() => []))),
     ])
     const byId = new Map(calendars.map((c) => [c.id, c]))
-    const calls = await callsFor(ctx, raw.filter((e) => e.conferences.length).map((e) => e.uid))
+    const calls = await callsFor(ctx, raw.filter(hasOwnRoom).map((e) => e.uid))
     const items = raw.map((e) => toOccurrence(e, byId.get(e.calendar), calls))
     const holidays = yearly.flat().filter((h) => h.date >= from.slice(0, 10) && h.date < to.slice(0, 10))
     return { items, holidays: holidays.map((h) => ({ date: h.date, name: h.name })), from, to }

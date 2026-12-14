@@ -147,6 +147,13 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - Then the meeting is asked from that app for the event, the event carries the meeting's link once and no room of the calendar's own, and deleting the event ends the meeting
 - Covers: save, events, remove
 
+### S17 (R13)
+
+- Given an event whose video meeting was a room of the calendar's own, in a workspace that has since gained an app that keeps meetings
+- When its organizer turns the video off, saves, turns it on again and saves
+- Then the event carries the new meeting's link and is joined there, no longer in the calendar's earlier room
+- Covers: save, events
+
 ## Shared data
 
 - Asks for **meeting@1**: An event's video meeting is made in the workspace's meetings app, such as Meet, so people join it there and it ends with the event
