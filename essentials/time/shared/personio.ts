@@ -4,6 +4,6 @@
  */
 export const PERSONIO_COLUMNS = {
   person: ['E-Mail', 'Email', 'Mitarbeiter', 'Employee', 'Personalnummer', 'Employee ID'],
-  hours: ['Überstunden (bestätigt)', 'Overtime (confirmed)', 'Überstundensaldo', 'Overtime balance', 'Überstunden', 'Overtime', 'Saldo', 'Balance'],
+  hours: ['Überstundenkonto', 'Überstunden (bestätigt)', 'Overtime (confirmed)', 'Überstundensaldo', 'Overtime balance', 'Überstunden', 'Overtime', 'Saldo', 'Balance'],
   date: ['Stichtag', 'Date', 'Datum', 'Bis', 'Until', 'End date', 'Enddatum'],
 } as const

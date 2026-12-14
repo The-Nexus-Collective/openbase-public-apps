@@ -44,9 +44,10 @@ describe('payroll master data kept in a spreadsheet: the spellings it reads', ()
   })
 
   it('[S111] reads keine, the flat-rate tax class G, Roman tax classes and the employment form as the category', () => {
-    expect(read('confession', 'keine')).toEqual({ value: 'none' })
-    expect(read('confession', 'ev')).toEqual({ value: 'ev' })
-    expect(read('confession', 'römisch-katholisch')).toEqual({ value: 'rk' })
+    // The confession is read as text and resolved by derive, which also takes Personio's `ev - Evangelische Kirchensteuer`.
+    expect(derive(dePack, { confession: 'keine' })).toEqual({ confession: 'none' })
+    expect(derive(dePack, { confession: 'ev' })).toEqual({ confession: 'ev' })
+    expect(derive(dePack, { confession: 'römisch-katholisch' })).toEqual({ confession: 'rk' })
     expect(read('taxClass', 'G')).toEqual({ value: 'flat' })
     expect(read('taxClass', 'IV')).toEqual({ value: '4' })
     expect(read('taxClass', '1')).toEqual({ value: '1' })

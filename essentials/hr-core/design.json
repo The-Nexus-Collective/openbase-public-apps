@@ -9657,6 +9657,19 @@
       "given": "The people of S310 in HR Core",
       "when": "HR checks the same spreadsheet again, and twice imports a row with an address and a moving day ahead",
       "then": "Nobody is created a second time: the person without a personnel number is found by first name, last name and date of birth; the move is planned once, as one entered on screen, and the current address stays until that day"
+    },
+    {
+      "id": "S312",
+      "rule": "R71",
+      "covers": [
+        "importStart",
+        "importCheck",
+        "importRun",
+        "importStatus"
+      ],
+      "given": "A legal entity and Personio's people list exported from a German account as Excel with every attribute: the real export's 208 columns in their order, with Vorname (bürgerlich), Nachname (bürgerlich), DATEV Personalnummer beside Personio's ID, Anstelldatum before Eintrittsdatum (aktueller Beschäftigungszeitraum), Führungskraft by name, Abteilung beside Team, Anstellungsart Intern and Extern, Beschäftigungsart Festanstellung and Werkstudenten, Fixgehalt per month, Straße and Hausnummer apart, Land (Adresse) and Nationalität as country names; eight made-up people",
+      "when": "HR checks the file without changing the mapping, ticks the departments and locations the dry run lists and runs it",
+      "then": "Every column HR Core keeps maps on its own and Personio's ID, the team, the pay per FTE and the other attributes stay out; the dry run passes every row; the run brings all eight with the DATEV number as personnel number, the start, seniority and probation, monthly pay, weekly hours, supervisors set by name also when their row comes later, externals as contractors, the working student, the private address with its house number and countries as codes"
     }
   ],
   "answers": {},

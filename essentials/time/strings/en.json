@@ -473,6 +473,7 @@
   "importBeforeStart": "The day lies before the employment starts on {day}",
   "importOpeningExists": "The account already has another opening balance: reverse it on the overtime account first",
   "importOpeningShown": "The account already shows this opening balance",
+  "importNoHours": "No overtime balance in this row: the person’s time is not tracked",
   "importOpeningNote": "Opening balance at go-live, imported",
   "collection_entries": "Time entries",
   "collection_clocks": "Running clocks",

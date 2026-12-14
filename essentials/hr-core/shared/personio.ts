@@ -6,31 +6,39 @@
  * spaces or punctuation. Values are compared the same way.
  */
 export const PERSONIO_COLUMNS = {
-  firstName: ['Vorname', 'First name'],
-  lastName: ['Nachname', 'Last name'],
+  firstName: ['Vorname (bürgerlich)', 'Vorname', 'First name'],
+  lastName: ['Nachname (bürgerlich)', 'Nachname', 'Last name'],
   displayName: ['Name (bevorzugt)', 'Bevorzugter Name', 'Rufname', 'Name (preferred)', 'Preferred name'],
   workEmail: ['E-Mail', 'Email', 'E-Mail-Adresse', 'Email address'],
-  personnelNumber: ['Mitarbeiter-ID', 'Personalnummer', 'Mitarbeiternummer', 'Employee ID', 'Employee number'],
+  personnelNumber: ['DATEV Personalnummer', 'Mitarbeiter-ID', 'Personalnummer', 'Mitarbeiternummer', 'Employee ID', 'Employee number'],
   gender: ['Geschlecht', 'Gender'],
   dateOfBirth: ['Geburtsdatum', 'Geburtstag', 'Date of birth', 'Birthday'],
   status: ['Status'],
   jobTitle: ['Position', 'Positionsbezeichnung', 'Stellenbezeichnung', 'Job title'],
-  manager: ['Vorgesetzte:r', 'Vorgesetzter', 'Vorgesetzte', 'Vorgesetzte*r', 'Supervisor'],
+  manager: ['Führungskraft', 'Vorgesetzte:r', 'Vorgesetzter', 'Vorgesetzte', 'Vorgesetzte*r', 'Supervisor'],
   team: ['Abteilung', 'Department'],
-  location: ['Büro', 'Arbeitsplatz', 'Arbeitsort', 'Workplace', 'Office'],
+  location: ['Standort', 'Büro', 'Arbeitsplatz', 'Arbeitsort', 'Workplace', 'Office'],
   legalEntity: ['Rechtliche Einheit', 'Juristische Person', 'Subunternehmen', 'Firma', 'Legal entity', 'Subcompany', 'Company'],
-  employmentType: ['Mitarbeitertyp', 'Anstellungsverhältnis', 'Intern/Extern', 'Employment type'],
+  employmentType: ['Anstellungsart', 'Mitarbeitertyp', 'Anstellungsverhältnis', 'Intern/Extern', 'Employment type'],
   relationship: ['Beschäftigungsart', 'Mitarbeitergruppe', 'Employee type'],
-  startDate: ['Eintrittsdatum (aktueller Beschäftigungszeitraum)', 'Eintrittsdatum', 'Einstellungsdatum', 'Entry date (current employment period)', 'Hire date', 'Start date'],
+  startDate: ['Anstelldatum', 'Eintrittsdatum (aktueller Beschäftigungszeitraum)', 'Eintrittsdatum', 'Einstellungsdatum', 'Entry date (current employment period)', 'Hire date', 'Start date'],
   seniorityDate: ['Ersteintrittsdatum', 'Ersteintritt', 'First company entry date', 'First entry date'],
   contractEndDate: ['Vertragsende', 'Befristet bis', 'Contract ends', 'Contract end date'],
   exitDate: ['Austrittsdatum (aktueller Beschäftigungszeitraum)', 'Austrittsdatum', 'Kündigungsdatum', 'Kündigungstermin', 'Exit date (current employment period)', 'Termination date', 'Exit date'],
-  probationEndDate: ['Ende der Probezeit', 'Probezeitende', 'Probezeit bis', 'Probation period end', 'End of probation'],
+  probationEndDate: ['Enddatum der Probezeit', 'Ende der Probezeit', 'Probezeitende', 'Probezeit bis', 'Probation period end', 'End of probation'],
   weeklyHours: ['Wochenstunden', 'Wöchentliche Arbeitszeit', 'Wöchentliche Arbeitsstunden', 'Weekly hours', 'Weekly working hours'],
   salary: ['Festgehalt', 'Fixgehalt', 'Fix salary', 'Fixed salary'],
   salaryInterval: ['Gehaltsintervall', 'Intervall Festgehalt', 'Salary interval', 'Fix salary interval'],
   hourlyPay: ['Stundenlohn', 'Stundengehalt', 'Hourly salary', 'Hourly wage'],
   costCenter: ['Kostenstelle', 'Kostenstellen', 'Cost center', 'Cost centers', 'Cost centre'],
+  privateHouseNumber: ['Hausnummer', 'House number'],
+  privateCountry: ['Land (Adresse)', 'Country (address)'],
+  nationality: ['Nationalität', 'Staatsangehörigkeit', 'Nationality'],
+  birthCountry: ['Geburtsland', 'Country of birth'],
+  birthPlace: ['Geburtsort', 'Place of birth'],
+  birthName: ['Geburtsname', 'Birth name'],
+  namePrefix: ['Vorsatzwort', 'Namensvorsatz', 'Name prefix'],
+  nameSuffix: ['Namenszusatz', 'Name suffix'],
 } as const
 
 /**
@@ -45,6 +53,7 @@ export const SHEET_COLUMNS = {
   salary: ['Brutto mtl. (€)', 'Brutto mtl.', 'Brutto monatlich', 'Monatsbrutto', 'Bruttomonatsgehalt', 'Bruttogehalt', 'Brutto', 'Gehalt', 'Monthly gross', 'Gross salary', 'Salary'],
   gender: ['Anrede', 'Salutation'],
   privateAddress: ['Straße', 'Strasse', 'Straße und Hausnummer', 'Straße, Nr.', 'Street', 'Street address'],
+  privateHouseNumber: ['Hausnr.', 'Haus-Nr.'],
   privatePostalCode: ['PLZ', 'Postleitzahl', 'Postal code', 'Postcode', 'ZIP', 'ZIP code'],
   privateCity: ['Ort', 'Wohnort', 'Stadt', 'City', 'Town'],
   privateCountry: ['Land', 'Country'],
@@ -122,11 +131,11 @@ export function statusOf(cell: string): 'active' | 'inactive' | 'onboarding' | '
  * may change, and in English exports.
  */
 export const PERSONIO_RELATIONSHIPS: Readonly<Record<'employee' | 'managing-director' | 'apprentice' | 'intern' | 'working-student' | 'contractor', readonly string[]>> = {
-  employee: ['Festangestellte', 'Festangestellt', 'Festangestellter', 'Angestellte', 'Vollzeit', 'Teilzeit', 'Permanent employee', 'Full-time', 'Part-time', 'Minijob', 'Mini-Job', 'Minijobber', 'Minijobberin', 'Geringfügig beschäftigt', 'Aushilfe', 'Midijob', 'Mini job'],
+  employee: ['Festanstellung', 'Festangestellte', 'Festangestellt', 'Festangestellter', 'Angestellte', 'Vollzeit', 'Teilzeit', 'Permanent employee', 'Full-time', 'Part-time', 'Minijob', 'Mini-Job', 'Minijobber', 'Minijobberin', 'Geringfügig beschäftigt', 'Aushilfe', 'Midijob', 'Mini job'],
   'managing-director': ['Geschäftsführer', 'Geschäftsführerin', 'Geschäftsführer:in', 'Managing director'],
   apprentice: ['Auszubildende', 'Auszubildender', 'Azubi', 'Trainee'],
   intern: ['Praktikant', 'Praktikantin', 'Praktikant:in', 'Praktikant:innen', 'Praktikanten'],
-  'working-student': ['Werkstudierende', 'Werkstudent', 'Werkstudentin', 'Werkstudent:in', 'Student employee'],
+  'working-student': ['Werkstudenten', 'Werkstudierende', 'Werkstudent', 'Werkstudentin', 'Werkstudent:in', 'Student employee'],
   contractor: ['Freelancer', 'Freie Mitarbeiter', 'Freier Mitarbeiter', 'Externe', 'External'],
 }
 

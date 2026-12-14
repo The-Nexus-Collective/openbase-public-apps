@@ -34,3 +34,30 @@ export function countryOptions(locale: string, kept?: string | null): { value: s
   const sorter = new Intl.Collator(locale)
   return codes.map((value) => ({ value, label: countryName(value, locale) })).sort((a, b) => sorter.compare(a.label, b.label))
 }
+
+let byName: Map<string, string> | null = null
+
+/**
+ * The ISO code a cell names a country by: the code itself, or the country's name in one of the platform's languages
+ * (`Deutschland`, `Polen`, `Germany`, `Polska`), as another tool's export writes it. Null when it names none.
+ */
+export function countryCodeOf(cell: string): string | null {
+  const text = cell.trim()
+  if (/^[A-Za-z]{2}$/.test(text)) return text.toUpperCase()
+  const fold = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z]/g, '')
+  if (!byName) {
+    byName = new Map()
+    for (const locale of ['en', 'de', 'pl', 'nb']) {
+      try {
+        const names = new Intl.DisplayNames([locale], { type: 'region', fallback: 'none' })
+        for (const code of COUNTRY_CODES) {
+          const name = names.of(code)
+          if (name && !byName.has(fold(name))) byName.set(fold(name), code)
+        }
+      } catch {
+        // Without region names only codes are read.
+      }
+    }
+  }
+  return byName.get(fold(text)) ?? null
+}

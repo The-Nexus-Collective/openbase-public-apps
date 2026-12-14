@@ -27,7 +27,7 @@ describe('import at go-live (ADR 0014)', () => {
     const described = await hr.action<{ fields: { key: string }[] }>('importDescribe', { target: 'masterData' })
     expect(described.fields.map((f) => f.key)).toEqual(expect.arrayContaining(['person', 'validFrom', 'taxId', 'svNumber', 'iban', 'zusTitle', 'taxOffice']))
     const file = [
-      'Personalnummer;Gültig ab;Steuer-ID;Steuerklasse;Krankenversicherung;IBAN;Kod tytułu ubezpieczenia;Tax office',
+      'Personalnummer;Gültig ab;Steuer-ID;Steuerklasse;Art der Krankenversicherung;IBAN;Kod tytułu ubezpieczenia;Tax office',
       '1001;01.01.2027;86095742719;1;statutory;DE89370400440532013000;;',
       '2001;01.01.2027;;;;PL61109010140000071219812874;011000;1435',
       '9999;01.01.2027;86095742719;;;;;',

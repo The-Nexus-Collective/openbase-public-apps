@@ -4548,6 +4548,20 @@
       "given": "An opening balance the app booked after the person’s first sign-in",
       "when": "HR undoes the import",
       "then": "The booking is reversed and the waiting rows are removed"
+    },
+    {
+      "id": "S164",
+      "rule": "R56",
+      "covers": [
+        "importStart",
+        "importCheck",
+        "importStatus",
+        "importRun"
+      ],
+      "expect": "allowed",
+      "given": "Eight people in HR Core, two with an account, and the Personio people list of S312 of HR Core with the overtime account (Überstundenkonto) as a column, empty for someone whose time is not tracked",
+      "when": "HR Time payroll imports the file without changing the mapping",
+      "then": "The person and the overtime account map on their own; the balances are booked as opening balances or wait for the account, and the empty one is skipped with the reason"
     }
   ],
   "answers": {},

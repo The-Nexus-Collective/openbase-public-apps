@@ -3637,6 +3637,20 @@
       "given": "Eighteen German employments in HR Core, one without a personnel number, and the master-data spreadsheet of S310 of HR Core with Pers.-Nr., Personengruppe (101 SV-pflichtig, 109 Minijob (lt. Fragebogen), 999 Gesellschafter-GF), Steuerklasse 1, 4 and G, Kinderfreibeträge 1,0 and keine, Konfession keine, ev and rk, Krankenkasse (one privat), IBAN and BIC",
       "when": "payroll checks the file without changing the mapping and runs it",
       "then": "the dry run passes every row; the person without a number is found by name; G is a flat-rate tax without a tax class; keine is no confession and no child allowances; the person group keeps its three digits and gives the category where the employment form does not; a named insurer is statutory insurance, privat private; KV-Satz, bank name, benefits and open points are left out"
+    },
+    {
+      "id": "S112",
+      "rule": "R27",
+      "covers": [
+        "importStart",
+        "importCheck",
+        "importRun",
+        "importStatus"
+      ],
+      "expect": "allowed",
+      "given": "Eight employments in HR Core found by work email, five with a DATEV number, and the Personio people list of S312 of HR Core: Lohnsteuerklasse, Kinderfreibetrag and Steuerpflichtige Kirchenzugehörigkeit twice each (an empty first column), Krankenversicherung with the insurer's name, Art der Krankenversicherung, Personengruppenschlüssel 101 and 106 with their meaning, the contribution group in four columns (KV, RV, AV, PV), Haupt- oder Nebenarbeitgeber, IBAN and BIC; the externals without payroll data",
+      "when": "HR Payroll checks the file, picks the second column of the two duplicates by hand, and runs it",
+      "then": "The insurer's name and the kind of insurance map apart and the four contribution columns become one key (0100 for the working student); `ev - Evangelische Kirchensteuer` is ev and `(Nicht kirchensteuerpflichtig)` none; the five numbered people are written and the three without payroll data skipped with the reason; the mapping proposed the empty first copy of the duplicates until the SDK takes the one with values"
     }
   ],
   "answers": {},

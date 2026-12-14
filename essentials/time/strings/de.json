@@ -473,6 +473,7 @@
   "importBeforeStart": "Der Tag liegt vor dem Beginn der Beschäftigung am {day}",
   "importOpeningExists": "Das Konto hat schon einen anderen Anfangssaldo: storniere ihn zuerst auf dem Überstundenkonto",
   "importOpeningShown": "Das Konto zeigt diesen Anfangssaldo schon",
+  "importNoHours": "Kein Überstundensaldo in dieser Zeile: die Zeit der Person wird nicht erfasst",
   "importOpeningNote": "Anfangssaldo zum Start, importiert",
   "collection_entries": "Zeiteinträge",
   "collection_clocks": "Laufende Stempeluhren",

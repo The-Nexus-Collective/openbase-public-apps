@@ -4,6 +4,9 @@
  * where each name says whether it is confirmed or assumed). Column names in
  * German and English; values compared without case, accents or punctuation.
  */
+/** Names of the paid vacation type in Personio accounts, as the people list's balance columns name it. */
+const VACATION = ['Bezahlter Urlaub', 'Urlaub', 'Erholungsurlaub', 'Jahresurlaub', 'Paid vacation', 'Vacation']
+
 export const PERSONIO_COLUMNS = {
   person: ['E-Mail', 'Email', 'Mitarbeiter', 'Mitarbeiter:in', 'Employee', 'Employee email', 'Personalnummer', 'Employee ID'],
   type: ['Abwesenheitsart', 'Abwesenheitstyp', 'Abwesenheitskategorie', 'Time-off type', 'Time off type', 'Absence type', 'Absence category'],
@@ -15,7 +18,11 @@ export const PERSONIO_COLUMNS = {
   days: ['Tage', 'Anzahl Tage', 'Dauer', 'Days', 'Days count', 'Duration'],
   comment: ['Kommentar', 'Notiz', 'Comment', 'Note'],
   year: ['Jahr', 'Kalenderjahr', 'Year'],
-  left: ['Verbleibend', 'Resturlaub', 'Restanspruch', 'Saldo', 'Kontostand', 'Remaining', 'Balance', 'Available'],
+  // Personio's people list keeps three columns per absence type: what is left after the planned days (empty when it
+  // is 0), the balance before them ("Effektiver Kontostand") and the planned days. The vacation type's usual names.
+  left: ['Verbleibend', 'Resturlaub', 'Restanspruch', 'Saldo', 'Kontostand', 'Remaining', 'Balance', 'Available', ...VACATION.map((t) => `Verbleibender Kontostand von ${t}`)],
+  beforePlanned: VACATION.map((t) => `Effektiver Kontostand von ${t}`),
+  planned: VACATION.map((t) => `Von ${t} geplante Tage`),
   asOf: ['Stichtag', 'Stand', 'Datum', 'As of', 'Date'],
 } as const
 
@@ -26,6 +33,7 @@ export const PERSONIO_COLUMNS = {
  */
 export const PERSONIO_TYPES: Readonly<Record<string, readonly string[]>> = {
   urlaub: ['vacation'],
+  bezahlterurlaub: ['vacation'],
   erholungsurlaub: ['vacation'],
   jahresurlaub: ['vacation'],
   vacation: ['vacation'],
@@ -36,6 +44,7 @@ export const PERSONIO_TYPES: Readonly<Record<string, readonly string[]>> = {
   krankheit: ['sick'],
   krankmeldung: ['sick'],
   krank: ['sick'],
+  krankheitohneau: ['sick'],
   arbeitsunfahigkeit: ['sick'],
   sick: ['sick'],
   sickleave: ['sick'],
@@ -51,6 +60,7 @@ export const PERSONIO_TYPES: Readonly<Record<string, readonly string[]>> = {
   remotework: ['home-office', 'pl.remote-work'],
   workfromhome: ['home-office'],
   sonderurlaub: ['special'],
+  sonderurlaubbeerdigung: ['de.special-death', 'special'],
   specialleave: ['special'],
   unbezahlterurlaub: ['unpaid'],
   unpaidleave: ['unpaid'],

@@ -16,23 +16,50 @@ type Lookup = ImportLookup<Collections>
 
 const L = (key: Key) => strings.byLanguage(key)
 
-/** Column names other tools export (DATEV, Personio, Polish payroll programs), so the mapping finds them. */
+const runLanguages = new Map<string, string>()
+
+/** A row's message in the language of the person who runs the import. */
+async function say(ctx: Ctx, row: ImportRow, key: Key): Promise<string> {
+  let lang = runLanguages.get(row.run)
+  if (!lang) {
+    const run = await ctx.db.collection('importRuns').get(row.run).catch(() => null)
+    lang = (run?.language as string | null | undefined) ?? 'en'
+    if (runLanguages.size > 100) runLanguages.clear()
+    runLanguages.set(row.run, lang)
+  }
+  return strings.for(lang)(key)
+}
+
+/**
+ * Column names other tools export (DATEV, Personio, Polish payroll programs), so the mapping finds them. Personio's
+ * German people list (checked against a real export, docs/designs/hr-bundle/personio-migration.md): `Lohnsteuerklasse`,
+ * `Steuerpflichtige Kirchenzugehörigkeit`, `Krankenversicherung` for the insurer's name and `Art der
+ * Krankenversicherung` for the kind, `Haupt- oder Nebenarbeitgeber`, `Abweichender Kontoinhaber`.
+ */
 const ALIASES: Record<string, readonly string[]> = {
   taxId: ['Steuer-ID', 'Steueridentifikationsnummer', 'Identifikationsnummer', 'Tax ID'],
-  employer: ['Haupt-/Nebenarbeitgeber', 'Hauptarbeitgeber'],
-  taxClass: ['Steuerklasse', 'Tax class'],
+  employer: ['Haupt-/Nebenarbeitgeber', 'Haupt- oder Nebenarbeitgeber', 'Hauptarbeitgeber'],
+  taxClass: ['Lohnsteuerklasse', 'Steuerklasse', 'Tax class'],
   childAllowances: ['Kinderfreibeträge', 'Kinderfreibetrag'],
-  confession: ['Konfession', 'Religion'],
+  confession: ['Konfession', 'Steuerpflichtige Kirchenzugehörigkeit', 'Kirchenzugehörigkeit', 'Religion'],
+  spouseConfession: ['Konfession Ehepartner', 'Konfession des Ehepartners'],
   svNumber: ['Sozialversicherungsnummer', 'SV-Nummer', 'Rentenversicherungsnummer', 'Social security number'],
-  insuranceKind: ['Krankenversicherung', 'Art der Krankenversicherung', 'Health insurance type'],
-  insurerName: ['Krankenkasse', 'Health insurer'],
+  insuranceKind: ['Art der Krankenversicherung', 'Health insurance type'],
+  insurerName: ['Krankenkasse', 'Krankenversicherung', 'Health insurer'],
   insurerNumber: ['Betriebsnummer der Krankenkasse'],
   personGroup: ['Personengruppe', 'Personengruppenschlüssel'],
   contributionGroup: ['Beitragsgruppe', 'Beitragsgruppenschlüssel'],
   activityKey: ['Tätigkeitsschlüssel'],
+  factor: ['Faktor'],
+  allowanceYear: ['Jährlicher Steuerfreibetrag'],
+  allowanceMonth: ['Monatlicher Steuerfreibetrag'],
+  trainingStart: ['Ausbildungsbeginn'],
+  trainingEnd: ['Ausbildungsende'],
+  disabilityAuthority: ['Schwerbehindertenausweis: Ausstellende Behörde'],
+  disabilityFile: ['Schwerbehindertenausweis: Ausweis-Nr./Aktenzeichen'],
   iban: ['IBAN', 'Bank account'],
   bic: ['BIC', 'SWIFT'],
-  holder: ['Kontoinhaber', 'Account holder', 'Właściciel rachunku'],
+  holder: ['Kontoinhaber', 'Abweichender Kontoinhaber', 'Account holder', 'Właściciel rachunku'],
   category: ['Beschäftigungsart', 'Employment type', 'Personio employment type', 'Kategorie', 'Category'],
   maritalStatus: ['Familienstand', 'Marital status'],
   taxOffice: ['Urząd skarbowy', 'Kod urzędu skarbowego', 'Tax office'],
@@ -65,17 +92,35 @@ const SPELLINGS: Readonly<Record<string, Readonly<Record<string, readonly string
     flat: ['G', 'Pauschal', 'pauschal versteuert', 'Pauschalsteuer', 'Pauschalversteuerung', 'flat rate', 'flat-rate tax', 'ryczałt'],
   },
   category: {
-    'de.regular': ['Vollzeit', 'Teilzeit', 'Festangestellt', 'Festangestellte', 'sozialversicherungspflichtig', 'SV-pflichtig', 'Geschäftsführer', 'Geschäftsführerin', 'Full-time', 'Part-time'],
+    'de.regular': ['Vollzeit', 'Teilzeit', 'Festanstellung', 'Festangestellt', 'Festangestellte', 'sozialversicherungspflichtig', 'SV-pflichtig', 'Geschäftsführer', 'Geschäftsführerin', 'Full-time', 'Part-time'],
     'de.mini-job': ['Minijob', 'Mini-Job', 'Minijobber', 'Minijobberin', 'geringfügig beschäftigt', 'geringfügige Beschäftigung', 'Mini job'],
     'de.midijob': ['Midijob', 'Übergangsbereich', 'Gleitzone'],
     'de.short-term': ['kurzfristig beschäftigt', 'kurzfristige Beschäftigung'],
     'de.trainee': ['Auszubildende', 'Auszubildender', 'Azubi', 'Ausbildung'],
-    'de.working-student': ['Werkstudent', 'Werkstudentin', 'Werkstudierende'],
+    'de.working-student': ['Werkstudenten', 'Werkstudent', 'Werkstudentin', 'Werkstudierende'],
   },
   insuranceKind: {
-    statutory: ['gesetzlich versichert', 'GKV', 'pflichtversichert', 'freiwillig gesetzlich'],
-    private: ['privat versichert', 'PKV'],
+    statutory: ['gesetzlich versichert', 'gesetzlich krankenversichert', 'freiwillig gesetzlich krankenversichert', 'GKV', 'pflichtversichert', 'freiwillig gesetzlich'],
+    private: ['privat versichert', 'privat krankenversichert', 'PKV'],
   },
+}
+
+/**
+ * Enums another tool writes as a key with its meaning (Personio: `ev - Evangelische Kirchensteuer`): read as text and
+ * resolved in `derive`, by the value, its names and spellings, or the key before ` - `.
+ */
+const CODED = new Set(['confession', 'spouseConfession'])
+
+/**
+ * The contribution group key in four columns, one digit each, as Personio exports it (`Beitragsgruppe
+ * Krankenversicherung` … `1 - allgemeiner Beitrag`): health, pension, unemployment and care insurance, in the key's order.
+ */
+const CONTRIBUTION_PARTS = ['contributionHealth', 'contributionPension', 'contributionUnemployment', 'contributionCare'] as const
+const PART_LABELS: Record<(typeof CONTRIBUTION_PARTS)[number], Key> = {
+  contributionHealth: 'importContributionHealth',
+  contributionPension: 'importContributionPension',
+  contributionUnemployment: 'importContributionUnemployment',
+  contributionCare: 'importContributionCare',
 }
 
 /** A tax class the import reads for "flat-rate taxed, no tax class" (German mini jobs: `G`). */
@@ -109,6 +154,7 @@ function enumValues(d: FieldDef): { values: string[]; names: Record<string, Impo
 function fieldOf(d: FieldDef): ImportField {
   const labels = L(`field_${d.key}` as Key)
   const aliases = ALIASES[d.key] ? { aliases: ALIASES[d.key] } : {}
+  if (d.kind === 'enum' && CODED.has(d.key)) return { input: f.string({ maxLength: 120 }), labels, ...aliases }
   if (d.kind === 'enum') {
     const { values, names } = enumValues(d)
     return { input: f.enum(values as [string, ...string[]]), labels, values: names, ...aliases }
@@ -119,11 +165,22 @@ function fieldOf(d: FieldDef): ImportField {
   return { input, labels, ...aliases }
 }
 
+/** The value of an enum a cell names: the value, one of its names or spellings, or the key before ` - ` (`ev - Evangelische Kirchensteuer`). */
+function enumOf(d: FieldDef, text: string): string | null {
+  const { values, names } = enumValues(d)
+  const n = normalizeName(text)
+  const named = values.find((v) => normalizeName(v) === n || Object.values(names[v] ?? {}).some((w) => normalizeName(w) === n))
+  if (named) return named
+  const lead = /^\s*([A-Za-z0-9]{1,4})\s+-\s/.exec(text)?.[1]?.toLowerCase()
+  return lead && values.includes(lead) ? lead : null
+}
+
 /**
  * The values of a row as the country keeps them, where a spreadsheet writes them otherwise: tax class `G` is a
- * flat-rate tax without a class; `keine` child allowances are none; a key with its meaning after it (`109 Minijob`)
- * is its digits; without a category, the first one the country suggests the person group for (101 → regular, 109 →
- * mini job); a health insurer named without the kind of insurance is a statutory one, `privat` a private one.
+ * flat-rate tax without a class; `keine` child allowances are none; a key with its meaning after it (`109 Minijob`,
+ * `ev - Evangelische Kirchensteuer`) is its key; the contribution group's four digits from four columns are one key;
+ * without a category, the first one the country suggests the person group for (101 → regular, 109 → mini job); a
+ * health insurer named without the kind of insurance is a statutory one, `privat` a private one.
  */
 export function derive(pack: Pick<PayrollPack, 'fields' | 'categories' | 'suggest'>, given: Readonly<Values>): Values {
   const v: Values = { ...given }
@@ -132,6 +189,16 @@ export function derive(pack: Pick<PayrollPack, 'fields' | 'categories' | 'sugges
   if (v.taxClass === FLAT) {
     delete v.taxClass
     v.flatTax ??= true
+  }
+  for (const key of CODED) {
+    const d = def(key)
+    if (typeof v[key] === 'string' && d?.kind === 'enum') v[key] = enumOf(d, v[key] as string) ?? v[key]
+  }
+  if (CONTRIBUTION_PARTS.some((k) => v[k] !== undefined)) {
+    // A part without its digit stays as written, so the key fails the check and says so.
+    const digit = (x: unknown) => (typeof x === 'number' ? String(x) : typeof x === 'string' ? (/^\s*(\d)(?!\d)/.exec(x)?.[1] ?? x.trim()) : '')
+    if (v.contributionGroup === undefined) v.contributionGroup = CONTRIBUTION_PARTS.map((k) => digit(v[k])).join('')
+    for (const k of CONTRIBUTION_PARTS) delete v[k]
   }
   if (typeof v.childAllowances === 'string') {
     const text = v.childAllowances
@@ -192,7 +259,7 @@ async function byName(ctx: Ctx, values: Readonly<Record<string, unknown>>): Prom
   return (jobs.find((j) => !j.exitDate) ?? jobs[jobs.length - 1])?.ref
 }
 
-const ROW_ONLY = new Set(['person', 'validFrom', 'firstName', 'lastName'])
+const ROW_ONLY = new Set(['person', 'validFrom', 'firstName', 'lastName', ...CONTRIBUTION_PARTS])
 
 /** The row's values sorted into the areas of its country; a field the country does not keep refuses the row. */
 async function prepare(ctx: Ctx, found: string | undefined, given: Readonly<Record<string, unknown>>) {
@@ -219,7 +286,6 @@ async function prepare(ctx: Ctx, found: string | undefined, given: Readonly<Reco
     byArea.set(area, checked.values)
   }
   if (issues.length) throw invalid('Some values are not valid here', issues)
-  if (!byArea.size) throw invalid('Nothing to import in this row')
   return { s, validFrom, byArea }
 }
 
@@ -241,14 +307,15 @@ export const masterData: Target = {
       person: {
         input: f.string({ maxLength: 320 }),
         labels: L('importPerson'),
-        aliases: ['Employee', 'Email', 'Personnel number', 'Mitarbeiter', 'Personalnummer', 'Personalnr', 'Personalnr.', 'Pers.-Nr.', 'Pers.Nr.', 'Mitarbeiter-ID', 'Mitarbeiternummer', 'Employee ID', 'Employee number', 'Pracownik', 'Numer ewidencyjny'],
+        aliases: ['Employee', 'Email', 'Personnel number', 'Mitarbeiter', 'Personalnummer', 'DATEV Personalnummer', 'Personalnr', 'Personalnr.', 'Pers.-Nr.', 'Pers.Nr.', 'Mitarbeiter-ID', 'Mitarbeiternummer', 'Employee ID', 'Employee number', 'Pracownik', 'Numer ewidencyjny'],
         lookup: 'person',
       },
-      firstName: { input: f.string({ maxLength: 100 }), labels: L('importFirstName'), hints: L('importNameHint'), aliases: ['Vorname', 'First name', 'Imię', 'Fornavn'] },
-      lastName: { input: f.string({ maxLength: 100 }), labels: L('importLastName'), hints: L('importNameHint'), aliases: ['Nachname', 'Last name', 'Nazwisko', 'Etternavn'] },
+      firstName: { input: f.string({ maxLength: 100 }), labels: L('importFirstName'), hints: L('importNameHint'), aliases: ['Vorname', 'Vorname (bürgerlich)', 'First name', 'Imię', 'Fornavn'] },
+      lastName: { input: f.string({ maxLength: 100 }), labels: L('importLastName'), hints: L('importNameHint'), aliases: ['Nachname', 'Nachname (bürgerlich)', 'Last name', 'Nazwisko', 'Etternavn'] },
       validFrom: { input: f.date(), labels: L('validFrom'), aliases: ['Gültig ab', 'Valid from', 'Od'] },
     }
     for (const [key, d] of allFields()) out[key] = fieldOf(d)
+    for (const k of CONTRIBUTION_PARTS) out[k] = { input: f.string({ maxLength: 120 }), labels: L(PART_LABELS[k]), hints: L('importContributionPartHint') }
     return out
   },
   lookups: { person: { labels: L('importPerson'), find: findEmployment } },
@@ -259,6 +326,8 @@ export const masterData: Target = {
     checkedRows.delete(row)
     const c = await checked(ctx, row)
     if (!row.dryRun) checkedRows.set(row, c)
+    // A people list of every attribute has rows without payroll data (external people): nothing to bring over.
+    if (!c.byArea.size) return 'skip'
     // A row dated on a new day is a new record (undone with the run); the same day again replaces its row.
     const exists = [...c.byArea.keys()].some((area) => c.rows.some((r) => r.area === area && r.validFrom === c.validFrom))
     return exists ? (row.existing === 'skip' ? 'skip' : 'update') : 'create'
@@ -266,6 +335,7 @@ export const masterData: Target = {
   write: async (row, ctx) => {
     const { s, validFrom, byArea, rows } = await checked(ctx, row)
     checkedRows.delete(row)
+    if (!byArea.size) return { status: 'skipped', message: await say(ctx, row, 'importNothing') }
     const existed = [...byArea.keys()].some((area) => rows.some((r) => r.area === area && r.validFrom === validFrom))
     if (existed && row.existing === 'skip') return { status: 'skipped', message: 'Already in HR Payroll data' }
     // The rows and the team are read once for every area (records keep a file, so no atomic write).

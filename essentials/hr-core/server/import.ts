@@ -2,6 +2,7 @@ import { f } from '@openbase/app-sdk'
 import { defineImport, parseNumber, readTable, type ImportField, type ImportLookup, type ImportRow, type ImportTarget, type ImportWritten, type WrittenRecord } from '@openbase/app-sdk/import'
 import app from '../openbase.app'
 import { dateIn, inEffect } from '../shared/dates'
+import { countryCodeOf } from '../shared/country-names'
 import { COUNTRY, GENDERS, RELATIONSHIPS, TEAM_KINDS, WEEKDAYS, WORKING_TIME_KINDS, WORK_MODES } from '../shared/hr'
 import { PERSONIO_COLUMNS as P, PERSONIO_EMPLOYMENT_TYPES, PERSONIO_GENDERS, PERSONIO_INTERVALS, PERSONIO_RELATIONSHIPS, SHEET_COLUMNS as S, folded, statusOf } from '../shared/personio'
 import { COMPONENT_KINDS, MAX_PAYMENTS, MAX_PERCENT, MIN_PAYMENTS, MIN_PERCENT, PAY_INTERVALS, PAY_REASONS, RECURRENCES } from '../shared/pay'
@@ -189,9 +190,16 @@ export const personFields = {
   gender: { input: f.enum(GENDERS), labels: L.gender, values: genderValues, aliases: [...P.gender, ...S.gender] },
   dateOfBirth: { ...date(L.dateOfBirth), aliases: [...P.dateOfBirth] },
   privateAddress: text(L.privateAddress, 500, { aliases: [...S.privateAddress] }),
+  privateHouseNumber: text(L.privateHouseNumber, 20, { hints: L.privateHouseNumberHint, aliases: [...P.privateHouseNumber, ...S.privateHouseNumber] }),
   privatePostalCode: text(L.privatePostalCode, 20, { aliases: [...S.privatePostalCode] }),
   privateCity: text(L.privateCity, 100, { aliases: [...S.privateCity] }),
-  privateCountry: text(L.privateCountry, 2, { hints: L.privateCountryHint, aliases: [...S.privateCountry] }),
+  privateCountry: text(L.privateCountry, 60, { hints: L.privateCountryHint, aliases: [...P.privateCountry, ...S.privateCountry] }),
+  nationality: text(L.nationality, 60, { hints: L.privateCountryHint, aliases: [...P.nationality] }),
+  birthCountry: text(L.birthCountry, 60, { hints: L.privateCountryHint, aliases: [...P.birthCountry] }),
+  birthPlace: text(L.birthPlace, 100, { aliases: [...P.birthPlace] }),
+  birthName: text(L.birthName, 100, { aliases: [...P.birthName] }),
+  namePrefix: text(L.namePrefix, 20, { aliases: [...P.namePrefix] }),
+  nameSuffix: text(L.nameSuffix, 20, { aliases: [...P.nameSuffix] }),
   addressFrom: { ...date(L.addressFrom), hints: L.addressFromHint },
   status: text(L.sourceStatus, 40, { hints: L.sourceStatusHint, aliases: [...P.status] }),
   jobDescription: { input: f.text({ maxLength: 4000 }), labels: L.jobDescription },
@@ -345,21 +353,36 @@ function weekOf(weekly: number): Record<(typeof WEEKDAYS)[number], number> {
   return Object.fromEntries(WEEKDAYS.map((d, i) => [d, i < 5 ? day : 0])) as Record<(typeof WEEKDAYS)[number], number>
 }
 
-const PERSONAL = ['gender', 'dateOfBirth'] as const
+const PERSONAL = ['gender', 'dateOfBirth', 'birthName', 'namePrefix', 'nameSuffix', 'birthPlace', 'birthCountry', 'nationality'] as const
+const COUNTRIES = ['birthCountry', 'nationality'] as const
 const ADDRESS = ['privateAddress', 'privatePostalCode', 'privateCity', 'privateCountry'] as const
 
-const hasPersonal = (row: ImportRow) => [...PERSONAL, ...ADDRESS].some((k) => row.values[k] !== undefined)
+const hasPersonal = (row: ImportRow) => [...PERSONAL, ...ADDRESS, 'privateHouseNumber'].some((k) => row.values[k] !== undefined)
+
+/** The personal details a row gives, as HR Core keeps them: trimmed, a country named by its name as its code. */
+export function personalOf(values: Readonly<Record<string, unknown>>): Partial<Record<(typeof PERSONAL)[number], unknown>> {
+  const out: Partial<Record<(typeof PERSONAL)[number], unknown>> = {}
+  for (const k of PERSONAL) {
+    const v = values[k]
+    if (v === undefined) continue
+    out[k] = typeof v !== 'string' ? v : (COUNTRIES as readonly string[]).includes(k) ? (countryCodeOf(v) ?? v.trim()) : v.trim()
+  }
+  return out
+}
 
 /**
- * The private address a row gives, as HR Core keeps it: trimmed, the country in capitals. A German postal code of
- * four digits lost its leading zero to a spreadsheet that kept it as a number (01067 → 1067) and gets it back.
+ * The private address a row gives, as HR Core keeps it: trimmed, the country as its code. A house number in a column of
+ * its own (Personio's `Straße` and `Hausnummer`) is added to the street. A German postal code of four digits lost its
+ * leading zero to a spreadsheet that kept it as a number (01067 → 1067) and gets it back.
  */
 export function addressOf(values: Readonly<Record<string, unknown>>, entityCountry: string | null | undefined): Partial<Record<(typeof ADDRESS)[number], string>> {
   const out: Partial<Record<(typeof ADDRESS)[number], string>> = {}
   for (const k of ADDRESS) {
     const v = trimmed(str(values[k]))
-    if (v) out[k] = k === 'privateCountry' ? v.toUpperCase() : v
+    if (v) out[k] = k === 'privateCountry' ? (countryCodeOf(v) ?? v) : v
   }
+  const number = trimmed(str(values.privateHouseNumber))
+  if (number && out.privateAddress && !out.privateAddress.endsWith(` ${number}`)) out.privateAddress = `${out.privateAddress} ${number}`
   if (out.privatePostalCode && /^\d{4}$/.test(out.privatePostalCode) && (out.privateCountry ?? entityCountry) === 'DE') out.privatePostalCode = `0${out.privatePostalCode}`
   return out
 }
@@ -371,8 +394,10 @@ async function checkExtras(ctx: Ctx, scope: HrScope, row: ImportRow, place: Plac
   if (hasPersonal(row) && !hrOf(scope, place, 'personalDetails')) throw forbidden(importMessage(lang, 'personalRight'))
   const born = str(row.values.dateOfBirth)
   if (born && (born < '1900-01-01' || born > new Date().toISOString().slice(0, 10))) throw invalid(importMessage(lang, 'birthDate', born))
-  const country = trimmed(str(row.values.privateCountry))
-  if (country && !COUNTRY.test(country.toUpperCase())) throw invalid(importMessage(lang, 'countryCode', country))
+  for (const k of ['privateCountry', ...COUNTRIES] as const) {
+    const country = trimmed(str(row.values[k]))
+    if (country && !COUNTRY.test(countryCodeOf(country) ?? '')) throw invalid(importMessage(lang, 'countryCode', country))
+  }
   if ((row.values.salary !== undefined || row.values.hourlyPay !== undefined) && !hrOf(scope, place, 'pay')) throw forbidden(importMessage(lang, 'payRight'))
   payOfRow(row, currency, lang)
   const split = row.texts.costCenter ? costSharesOf(row.texts.costCenter) : []
@@ -391,8 +416,10 @@ async function writeExtras(ctx: Ctx, e: Rec<'employments'>, row: ImportRow, isNe
   if (hasPersonal(row)) {
     // Someone new has no personal details yet; anyone else may.
     const [had] = isNew && !plan?.person ? [] : await ctx.db.collection('personalDetails').list({ where: { employee: e.employee }, limit: 1 })
-    const patch: Record<string, unknown> = Object.fromEntries(PERSONAL.filter((k) => row.values[k] !== undefined && row.values[k] !== had?.[k]).map((k) => [k, row.values[k]]))
-    for (const k of Object.keys(patch)) if (had) before[k] = had[k as 'gender'] ?? null
+    const given = personalOf(row.values)
+    const patch: Record<string, unknown> = Object.fromEntries(PERSONAL.filter((k) => given[k] !== undefined && given[k] !== had?.[k]).map((k) => [k, given[k]]))
+    // Like the earlier address, birth and nationality are not copied into the run's report.
+    for (const k of Object.keys(patch)) if (had && (k === 'gender' || k === 'dateOfBirth')) before[k] = had[k] ?? null
     const address = addressOf(row.values, entity?.country)
     const moves = str(row.values.addressFrom) ?? null
     const differs = (Object.keys(address) as (typeof ADDRESS)[number][]).filter((k) => address[k] !== (had?.[k] ?? undefined))

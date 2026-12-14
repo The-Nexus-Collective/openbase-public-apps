@@ -4523,6 +4523,20 @@
       "given": "An absence the app booked after the person’s first sign-in, unchanged since",
       "when": "HR undoes the import",
       "then": "The absence and the waiting rows are removed"
+    },
+    {
+      "id": "S134",
+      "rule": "R19",
+      "covers": [
+        "importStart",
+        "importCheck",
+        "importStatus",
+        "importRun"
+      ],
+      "expect": "allowed",
+      "given": "Eight people in HR Core, three with an account, and the Personio people list of S312 of HR Core, which keeps per absence type three columns: the remaining balance (empty when it is 0), the balance before planned days and the planned days",
+      "when": "HR for leave imports the file as balances without changing the mapping",
+      "then": "The person and the paid vacation type's three columns map on their own and other types stay out; each remaining balance is reached or waits for the account, an empty remaining balance is the one before planned days less the planned days, and a person without any balance of the type is skipped with the reason"
     }
   ],
   "confirmed": true

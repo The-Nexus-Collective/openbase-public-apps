@@ -479,6 +479,7 @@
   "importBeforeStart": "Ten dzień przypada przed początkiem zatrudnienia {day}",
   "importOpeningExists": "Konto ma już inne saldo otwarcia: najpierw je wycofaj na koncie nadgodzin",
   "importOpeningShown": "Konto pokazuje już to saldo otwarcia",
+  "importNoHours": "Brak salda nadgodzin w tym wierszu: czas tej osoby nie jest ewidencjonowany",
   "importOpeningNote": "Saldo otwarcia na start, zaimportowane",
   "collection_entries": "Wpisy czasu",
   "collection_clocks": "Uruchomione zegary",

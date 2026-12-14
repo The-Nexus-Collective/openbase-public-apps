@@ -219,13 +219,17 @@ const balancesTarget: Target = {
     type: { input: f.string({ maxLength: 100 }), labels: L('type'), hints: L('importBalanceTypeHint'), aliases: [...P.type] },
     part: { input: f.enum(PARTS), labels: L('part') },
     left: { input: f.number({ min: -366 * 24, max: 366 * 24 }), labels: L('left'), aliases: ['Balance', 'Remaining', 'Resturlaub', 'Saldo', 'Pozostało', ...P.left] },
+    beforePlanned: { input: f.number({ min: -366 * 24, max: 366 * 24 }), labels: L('importBeforePlanned'), hints: L('importBeforePlannedHint'), aliases: [...P.beforePlanned] },
+    planned: { input: f.number({ min: 0, max: 366 * 24 }), labels: L('importPlanned'), aliases: [...P.planned] },
     note: { input: f.text({ maxLength: 500 }), labels: L('note') },
   },
   lookups: { person },
-  needs: [['person'], ['left']],
+  needs: [['person'], ['left', 'beforePlanned']],
   key: (v, texts) => `${texts.person ?? ''}|${String(v.year ?? v.asOf ?? '')}|${String(v.type ?? '')}|${String(v.part ?? 'statutory')}`,
   allowed,
   check: async (row, ctx) => {
+    // An export with one column per type (Personio's people list) leaves the cells empty for someone without the type.
+    if (!leftOf(row)) return 'skip'
     if (await otherType(row, ctx)) return 'skip'
     const w = keep(row, 'waits', await waitsFor(ctx as Ctx, row, 'balances'))
     if (w) return w.already ? 'skip' : 'create'
@@ -233,6 +237,7 @@ const balancesTarget: Target = {
     return Math.abs(b.diff) < 1e-6 ? 'skip' : b.opened ? 'update' : 'create'
   },
   write: async (row, ctx) => {
+    if (!leftOf(row)) return { status: 'skipped', message: await say(ctx as Ctx, row, 'importNoBalance') }
     const other = await otherType(row, ctx)
     if (other) return { status: 'skipped', message: await say(ctx as Ctx, row, 'importOtherBalance', { type: other }) }
     const w = await reuse(row, 'waits', () => waitsFor(ctx as Ctx, row, 'balances'))
@@ -246,6 +251,16 @@ const balancesTarget: Target = {
     return { status: b.opened ? 'updated' : 'created', records: made.map((m) => ({ collection: 'ledger', id: m.id, version: m.version })) }
   },
   reverse: async (records, ctx) => undo(ctx as Ctx, records),
+}
+
+/**
+ * Whether a balance row says what is left, filling it in from the balance before planned days less the planned days
+ * where the remaining one is empty: Personio's people list leaves it empty when it is 0.
+ */
+function leftOf(row: ImportRow): boolean {
+  const v = row.values
+  if (v.left === undefined && typeof v.beforePlanned === 'number') v.left = round(v.beforePlanned - (typeof v.planned === 'number' ? v.planned : 0), 4)
+  return v.left !== undefined
 }
 
 /** A balance row of another type than vacation (an export of every account lists them all): its type, else null. */

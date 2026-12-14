@@ -143,6 +143,8 @@ const balancesTarget: Target = {
   key: (_v, texts) => (texts.person ? lower(texts.person) : null),
   allowed: async (ctx) => requirePayroll(ctx as Ctx),
   async check(row, ctx) {
+    // A people list with the overtime account as a column leaves it empty for someone whose time is not tracked.
+    if (row.values.hours === undefined) return 'skip'
     const p = keep(row, 'plan', await plan(row, ctx as Ctx))
     if (!p.person) {
       if (!p.waiting) return 'create'
@@ -155,6 +157,7 @@ const balancesTarget: Target = {
   },
   async write(row, c) {
     const ctx = c as Ctx
+    if (row.values.hours === undefined) return { status: 'skipped', message: await say(ctx, row, 'importNoHours') }
     const p = await reuse(row, 'plan', () => plan(row, ctx))
     if (!p.person) return wait(ctx, row, p)
     if (p.had) return { status: 'skipped', message: await say(ctx, row, 'importOpeningShown') }

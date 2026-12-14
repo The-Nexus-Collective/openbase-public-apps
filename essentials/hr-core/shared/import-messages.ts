@@ -48,10 +48,10 @@ export const IMPORT_MESSAGES = {
     nb: 'Andelene av kostnadsstedene «{value}» blir ikke 100 %',
   },
   countryCode: {
-    en: 'The country “{value}” is not a two-letter ISO code such as DE',
-    de: 'Das Land „{value}“ ist kein ISO-Code aus zwei Buchstaben wie DE',
-    pl: 'Kraj „{value}” nie jest dwuliterowym kodem ISO, takim jak PL',
-    nb: 'Landet «{value}» er ikke en ISO-kode med to bokstaver, som NO',
+    en: 'The country “{value}” is neither a two-letter ISO code such as DE nor the name of a country',
+    de: 'Das Land „{value}“ ist weder ein ISO-Code aus zwei Buchstaben wie DE noch der Name eines Landes',
+    pl: 'Kraj „{value}” nie jest ani dwuliterowym kodem ISO, takim jak PL, ani nazwą kraju',
+    nb: 'Landet «{value}» er verken en ISO-kode med to bokstaver, som NO, eller navnet på et land',
   },
   birthDate: {
     en: 'The date of birth {value} cannot be right: between 1900 and today',
