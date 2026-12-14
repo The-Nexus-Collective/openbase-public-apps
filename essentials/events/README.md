@@ -7,9 +7,8 @@ hands it to the app's designer agent, which answers with a new version of the
 landing page and its reservation form. The app has no chat of its own and no
 section editor: the page tab is the preview, pointing at an element in it
 aims the next request at it, and the assistant shows each new version as a
-live card. Visitors reserve seats per ticket, a full ticket keeps a
-waiting list, guests get their confirmation with QR code and calendar file by
-mail, and organizers check them in at the door. OpenEvents is an official
+live card. Visitors can reply, reserve seats or join a waiting list.
+Ticketed events also support check-in at the door. OpenEvents is an official
 OpenBase.one app that workspaces install from the App Store.
 
 ## Creating and running an event
@@ -25,8 +24,18 @@ previous version. A published page only changes when you publish a version.
 The cover in **Details** takes precedence over the theme illustration and
 also appears in link previews.
 
-Two-option questions use tappable choices. Confirmed guests see a QR code
-immediately. A new reservation opens from the confirmation, even when mail
+Choose **Simple RSVP** or **Ticketed event** when creating an event or in
+**Details → Registration type**. The app starts new events with a simple
+yes/no invitation. Ticketed events show a QR code and booking code and
+enable Check-in. Switching modes takes effect immediately and preserves the
+form, guest list, answers and existing private links. It sends no new mail.
+
+Older single-option invitations with an attendance question, no listed price
+and no prior bookings default to simple RSVP. The first reply saves the
+mode. Existing tickets and API creations without a mode keep ticketed behavior.
+
+Two-option questions use tappable choices. A new reservation opens from the
+confirmation, even when mail
 is unavailable. A duplicate request never gets a code or private link.
 Confirmed guests can add the event to Google Calendar. The link includes
 the event title, venue and times. If there is no end time, it proposes one
@@ -183,9 +192,9 @@ Mail goes out from a shared mailbox the app is a member of: an admin adds the
 app under Admin, Mail, Mailboxes. Until then reservations work and the guest
 list shows who got no mail. Each state of a reservation (confirmed, waiting,
 moved up, cancelled, declined) is mailed once, keyed by status, code and the last
-request to send again; reminders go out a day before the event. Mails carry
-the code as QR image and an `.ics` file; links point to the public address in
-the settings when it is https. At most 5 mails reach one address a day.
+request to send again. Reminders go out a day before the event. Confirmations
+include an `.ics` file. Only ticketed events include a code and QR image.
+Links point to the public address in the settings when it is https. At most 5 mails reach one address a day.
 
 ## Pages for visitors
 

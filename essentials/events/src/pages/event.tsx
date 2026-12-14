@@ -4,10 +4,11 @@ import { useCollection, useMe } from '@openbase/app-sdk/react'
 import { Button, EmptyState, Page } from '@openbase/app-sdk/ui'
 import app, { events } from '../../openbase.app'
 import { useFormat, useStrings } from '../i18n'
+import { registrationMode } from '../../shared/rsvp'
 import { publicEventUrl } from '../../shared/settings'
 import { CheckInView } from './checkin'
 import { DesignView } from './design'
-import { DetailsView } from './details'
+import { DetailsView, useTickets } from './details'
 import { GuestsView } from './guests'
 import { TeamView } from './team'
 
@@ -45,9 +46,13 @@ export function EventPage({ params }: { params: Record<string, string> }) {
   const organizer = !!me.access && (me.access.isAdmin || me.access.roles.includes('organizer'))
   const manage = organizer || !!team?.managers?.includes(me.user?.id ?? '')
   const allowed = manage || !!team?.viewers?.includes(me.user?.id ?? '')
-  const view = organizer ? (selected ?? 'design') : manage && (selected === 'details' || selected === 'checkin') ? selected : 'guests'
+  const requested = organizer ? (selected ?? 'design') : manage && (selected === 'details' || selected === 'checkin') ? selected : 'guests'
   const { items: data, loading } = useCollection(app, 'events', EVENTS_QUERY)
-  const event = data.find((e) => e.id === params.id)
+  const row = data.find((e) => e.id === params.id)
+  const tickets = useTickets(params.id!)
+  const event = row && { ...row, registrationMode: registrationMode(row, tickets.items) }
+  const ticketed = event?.registrationMode === 'ticket'
+  const view = requested === 'checkin' && !ticketed ? 'guests' : requested
   if (!event || !allowed)
     return <Page title={t.titles.event}>{loading || teams.loading || !me.access ? null : <EmptyState title={t.team.denied} icon="calendar" />}</Page>
   return (
@@ -73,15 +78,15 @@ export function EventPage({ params }: { params: Record<string, string> }) {
         ...(organizer ? [{ value: 'design', label: t.views.design, icon: 'layout' as const }] : []),
         ...(manage ? [{ value: 'details', label: t.views.details, icon: 'settings' as const }] : []),
         { value: 'guests', label: t.views.guests, icon: 'users' },
-        ...(manage ? [{ value: 'checkin', label: t.views.checkin, icon: 'check' as const }] : []),
+        ...(manage && ticketed ? [{ value: 'checkin', label: t.views.checkin, icon: 'check' as const }] : []),
         ...(organizer ? [{ value: 'team', label: t.team.title, icon: 'users' as const }] : []),
       ]}
       view={view}
       onViewChange={(v) => setView(v as View)}
     >
       {view === 'design' ? <DesignView event={event} /> : null}
-      {view === 'details' ? <DetailsView event={event} /> : null}
-      {view === 'guests' ? <GuestsView key={event.id} event={event} manage={manage} organizer={organizer} /> : null}
+      {view === 'details' ? <DetailsView event={event} tickets={tickets} /> : null}
+      {view === 'guests' ? <GuestsView key={event.id + event.registrationMode} event={event} manage={manage} organizer={organizer} /> : null}
       {view === 'team' ? <TeamView key={event.id} event={event.id} team={team} /> : null}
       {view === 'checkin' ? <CheckInView event={event} /> : null}
     </Page>

@@ -88,14 +88,14 @@ export function ManagePage({ params }: { params: Record<string, string> }) {
               <Property label={s.seats} value={String(r.seats)} />
               {r.code ? <Property label={s.code} value={r.code} /> : null}
             </Properties>
-            {!done && !e.past && r.code && r.status === 'confirmed' ? (
+            {!done && !e.past && r.status === 'confirmed' ? (
               <>
-                <Canvas entry="pass" label={s.admissionCode} bare height={192} props={{ code: r.code, label: s.admissionCode }} />
-                <Text tone="muted">{s.showCode}</Text>
+                {r.code && <>
+                  <Canvas entry="pass" label={s.admissionCode} bare height={192} props={{ code: r.code, label: s.admissionCode }} />
+                  <Text tone="muted">{s.showCode}</Text>
+                </>}
                 <Stack direction="horizontal" wrap gap="sm">
-                  <Button variant="secondary" icon="copy" copy={r.code}>
-                    {s.copyCode}
-                  </Button>
+                  {r.code && <Button variant="secondary" icon="copy" copy={r.code}>{s.copyCode}</Button>}
                   <Button variant="secondary" icon="calendar" href={calendarLink(e)}>
                     {s.calendar}
                   </Button>

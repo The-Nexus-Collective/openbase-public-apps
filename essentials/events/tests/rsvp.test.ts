@@ -1,6 +1,9 @@
 import { expect, it } from 'vitest'
 import { starterDoc } from '../shared/starter'
-import { client, makeEvent, pageOf, reservationsOf, reserve, settle } from './helpers'
+import { compose } from '../server/mail'
+import { renderOutcome, renderPage } from '../shared/render'
+import { publicStrings } from '../shared/strings'
+import { client, makeEvent, pageOf, reservationsOf, reserve, settle, visitor } from './helpers'
 
 async function party(waitlist = true) {
   const event = await makeEvent({ capacity: 2, waitlist })
@@ -61,4 +64,79 @@ it('uses the purpose of translated questions and ignores unrelated yes/no answer
   expect((await pageOf(event.slug)).seatsLeft).toBe(8)
   const decline = await reserve(event, { answers: { going: 'Nie' } })
   expect(decline.status).toBe('declined')
+})
+
+it('keeps replies, companion seats and the private link when switching admission on and off', async () => {
+  const event = await party()
+  await client.collection('events').update(event.id, { registrationMode: 'simple' })
+  const answers = { teilnahme: 'Ja', plus1: 'Ja', plus1_name: 'B', hotel: 'Ja', anreise: 'Nein' }
+  const reply = await reserve(event, { answers })
+  expect(reply).toMatchObject({ status: 'confirmed', code: null, token: expect.any(String) })
+  expect(await reserve(event, { answers: { teilnahme: 'Ja' } })).toMatchObject({ status: 'waitlisted', code: null, token: expect.any(String) })
+  await settle()
+  const lookup = () => visitor.action('lookup', { token: reply.token })
+  expect(await lookup()).toMatchObject({ reservation: { status: 'confirmed', seats: 2, code: null, ticket: null } })
+  const [row] = await reservationsOf(event.id)
+  const host = (await client.collection('events').get(event.id))!
+  const ticket = await client.collection('ticketTypes').get(event.ticket)
+  const check = () => client.action('checkIn', { event: event.id, code: row!.code })
+  expect(await check()).toMatchObject({ result: 'not_found' })
+  expect(await client.action('guests', { event: event.id })).toMatchObject({
+    guests: expect.arrayContaining([expect.objectContaining({ answers, code: '', seats: 2 })]),
+    totals: { confirmed: 2, waitlisted: 1, checkedIn: 0 },
+  })
+  const model = await pageOf(event.slug)
+  for (const locale of ['de', 'en', 'nb', 'pl'] as const) {
+    const s = publicStrings(locale)
+    const page = { ...model, event: { ...model.event, language: locale } }
+    for (const status of ['confirmed', 'waitlisted'] as const) {
+      const result = renderOutcome(page, { status, code: row!.code, email: '' }, true)
+      expect(result).not.toMatch(/ev-qr|ev-result-code/)
+      expect(result).toContain(status === 'confirmed' ? s.simpleConfirmed : s.simpleWaiting)
+      expect(result).toContain('data-ev="manage"')
+    }
+    for (const kind of ['confirmed', 'waitlisted', 'promoted', 'reminder', 'cancelled'] as const) {
+      const mail = compose(kind, { ...row!, locale }, host, ticket, 'https://example.org/r/test')
+      expect(mail.html + mail.text).not.toContain(row!.code)
+      expect(mail.html + mail.text).not.toContain(s.showCode)
+      expect(mail.attachments.map(a => a.name)).toEqual(kind === 'waitlisted' ? [] : ['event.ics'])
+      for (const attachment of mail.attachments) expect(new TextDecoder().decode(attachment.bytes)).not.toContain(row!.code)
+    }
+  }
+  await client.collection('events').update(event.id, { registrationMode: 'ticket' })
+  expect(await lookup()).toMatchObject({ reservation: { code: row!.code, seats: 2 } })
+  expect(await check()).toMatchObject({ result: 'ok', seats: 2 })
+  await client.collection('events').update(event.id, { registrationMode: 'simple' })
+  expect(await lookup()).toMatchObject({ reservation: { code: null } })
+  expect((await reservationsOf(event.id))[0]).toMatchObject({ answers, seats: 2 })
+})
+
+it('offers a yes/no question on new simple invitations and accepts both replies', async () => {
+  const event = await makeEvent({ registrationMode: 'simple' })
+  const model = await pageOf(event.slug)
+  expect(model.event.registrationMode).toBe('simple')
+  expect(model.doc.form.questions[0]).toMatchObject({ purpose: 'attendance', options: ['Yes', 'No'] })
+  expect(await reserve(event, { answers: { attendance: 'No' } })).toMatchObject({ status: 'declined', code: null, token: null })
+  expect(await reserve(event, { answers: { attendance: 'Yes' } })).toMatchObject({ status: 'confirmed', code: null })
+})
+
+it('keeps legacy tickets valid and pins the simple default before the first RSVP takes a seat', async () => {
+  const booked = await party()
+  const old = await reserve(booked, { answers: { teilnahme: 'Ja' } })
+  await client.collection('events').update(booked.id, { registrationMode: null })
+  expect((await pageOf(booked.slug)).event.registrationMode).toBe('ticket')
+  expect(await client.action('checkIn', { event: booked.id, code: old.code })).toMatchObject({ result: 'ok' })
+
+  const event = await party()
+  await client.collection('events').update(event.id, { registrationMode: null })
+  const model = await pageOf(event.slug)
+  expect(model.event.registrationMode).toBe('simple')
+  model.doc.body = [{ t: 'section', id: 'register', k: ['Your confirmation code will arrive by email.', 'Dress code: festive', { s: 'registration' }] }]
+  const html = renderPage(model, { mode: 'live', fileUrl: () => '' }).html
+  expect(html).not.toContain('confirmation code')
+  expect(html).toContain('Dress code: festive')
+  for (const reply of await Promise.all([1, 2].map(() => reserve(event, { answers: { teilnahme: 'Ja' } })))) {
+    expect(reply).toMatchObject({ status: 'confirmed', code: null })
+  }
+  expect((await client.collection('events').get(event.id))?.registrationMode).toBe('simple')
 })

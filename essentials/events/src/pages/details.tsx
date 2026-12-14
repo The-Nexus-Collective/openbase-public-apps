@@ -7,6 +7,7 @@ import { LANGUAGE_NAMES } from '../../shared/languages'
 import { response } from '../../shared/rsvp'
 import { fill, useStrings } from '../i18n'
 import { EVENTS_QUERY, type EventRow } from './event'
+import { RegistrationModePicker } from './RegistrationModePicker'
 import { instant } from './home'
 
 function split(iso: string | null | undefined): { date: string; time: string } {
@@ -63,9 +64,14 @@ function TicketCard({ ticket, onSave }: { ticket: TicketRow; onSave: (patch: { n
   )
 }
 
-function TicketsSection({ event }: { event: EventRow }) {
+export function useTickets(event: string) {
+  return useCollection(app, 'ticketTypes', { where: { event }, orderBy: { field: 'position', direction: 'asc' }, limit: 50 })
+}
+
+type DetailsProps = { event: EventRow; tickets: ReturnType<typeof useTickets> }
+
+function TicketsSection({ event, tickets }: DetailsProps) {
   const t = useStrings()
-  const tickets = useCollection(app, 'ticketTypes', { where: { event: event.id }, orderBy: { field: 'position', direction: 'asc' }, limit: 50 })
   const add = () => tickets.insert({ event: event.id, position: tickets.items.length, name: t.details.newTicket, capacity: 50 })
   return (
     <Section
@@ -86,7 +92,7 @@ function TicketsSection({ event }: { event: EventRow }) {
 }
 
 /** The facts of the event: what the page shows through its facts, the reservation rules and what search engines read. */
-export function DetailsView({ event }: { event: EventRow }) {
+export function DetailsView({ event, tickets }: DetailsProps) {
   const t = useStrings()
   const events = useCollection(app, 'events', EVENTS_QUERY)
   const init = () => {
@@ -205,6 +211,7 @@ export function DetailsView({ event }: { event: EventRow }) {
         </Stack>
       </Form>
       <Section title={t.details.registration}>
+        <RegistrationModePicker value={event.registrationMode ?? 'ticket'} onChange={(registrationMode) => flag({ registrationMode })} />
         <Grid columns={2} gap="md">
           <Select
             label={t.details.registration}
@@ -231,7 +238,7 @@ export function DetailsView({ event }: { event: EventRow }) {
           <Switch label={t.details.waitlist} checked={!!event.waitlist} onChange={(c) => flag({ waitlist: c })} />
         </Grid>
       </Section>
-      <TicketsSection event={event} />
+      <TicketsSection event={event} tickets={tickets} />
     </Stack>
   )
 }

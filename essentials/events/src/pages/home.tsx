@@ -6,6 +6,8 @@ import { LANGUAGE_NAMES } from '../../shared/languages'
 import { themeOf, type Theme } from '../../shared/starter'
 import type { DirectoryProps, DirectoryMessage } from '../canvas/Directory'
 import { validTimeZone } from '../../shared/strings'
+import type { RegistrationMode } from '../../shared/rsvp'
+import { RegistrationModePicker } from './RegistrationModePicker'
 import { ThemePicker } from './ThemePicker'
 import { useStrings } from '../i18n'
 import { EVENTS_QUERY, type EventRow } from './event'
@@ -92,6 +94,7 @@ function CreateDialog({ open, onClose }: { open: boolean; onClose: () => void })
   const navigate = useNavigate()
   const { locale } = useShellContext()
   const create = useAction<{ id: string }>(app, 'createEvent')
+  const [registrationMode, setMode] = useState<RegistrationMode>('simple')
   const [theme, setTheme] = useState<Theme>('alpine')
   const [more, setMore] = useState(false)
   const start = new Date(Date.now() + 30 * 86_400_000)
@@ -120,6 +123,7 @@ function CreateDialog({ open, onClose }: { open: boolean; onClose: () => void })
     try {
       r = await create.run({
         theme,
+        registrationMode,
         title: form.title.trim(),
         startsAt,
         ...(endsAt && endsAt > startsAt ? { endsAt } : {}),
@@ -159,6 +163,7 @@ function CreateDialog({ open, onClose }: { open: boolean; onClose: () => void })
       <Form onSubmit={() => void submit()}>
         <Stack gap="md">
           <TextField label={t.create.name} value={form.title} onChange={set('title')} required autoFocus />
+          <RegistrationModePicker value={registrationMode} onChange={setMode} />
           <ThemePicker selected={theme} onChange={setTheme} />
           <Grid columns={2} gap="md">
             <TextField label={t.create.date} type="date" value={form.date} onChange={set('date')} required />

@@ -1,7 +1,7 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
 import { LOCALES } from '../openbase.app'
 import type { Answers, Question } from '../shared/doc'
-import { response, purpose } from '../shared/rsvp'
+import { registrationMode, response, purpose } from '../shared/rsvp'
 import { starterDoc } from '../shared/starter'
 import { EMAIL, conflict, eventState, invalid, isUnique, listAll, newCode, newToken, normalizeEmail, notFound, seatsTaken, ticketOpen } from './model'
 import type { Ctx, EventRecord, ReservationRecord, TicketRecord } from './model'
@@ -73,6 +73,25 @@ async function readTicket(ctx: Ctx, event: EventRecord, id: string): Promise<Tic
   return ticket
 }
 
+// Pin the default before lastBookedAt changes. Concurrent first replies share the winning mode.
+async function pinRegistrationMode(ctx: Ctx, event: EventRecord, now: Date) {
+  const types = await ctx.db.collection('ticketTypes').list({ where: { event: event.id }, limit: 2 })
+  let mode = registrationMode(event, types)
+  if (mode === 'simple') {
+    const previous = await ctx.db.collection('reservations').list({ where: { event: event.id, status: { in: ['confirmed', 'waitlisted'] } }, limit: 1 })
+    if (previous.length) mode = 'ticket'
+  }
+  try {
+    await ctx.db.collection('events').update(event.id, { registrationMode: mode }, { expectedVersion: event.version })
+    return mode
+  } catch (error) {
+    if (!versionConflict(error)) throw error
+    const current = await ctx.db.collection('events').get(event.id)
+    if (!current?.registrationMode || eventState(current, now) !== 'open' || (isVisitor(ctx) && !current.published)) throw error
+    return current.registrationMode
+  }
+}
+
 /**
  * Reserves seats. A seat is confirmed only while the ticket has room: the
  * reservation commits together with a change of the ticket, against the
@@ -106,12 +125,14 @@ export async function reserve(ctx: Ctx, input: ReserveInput): Promise<ReserveRes
   }
 
   const team = await teamFor(ctx, event.id)
+  let mode = event.registrationMode
   for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
     const ticket = await readTicket(ctx, event, input.ticket)
     if (!ticketOpen(ticket, now)) throw closed('This ticket is no longer available')
     const free = reply.declined ? 0 : ticket.capacity - (await seatsTaken(ctx, ticket.id))
     const status = reply.declined ? 'declined' : free >= seats ? 'confirmed' : event.waitlist ? 'waitlisted' : null
     if (!status) throw full()
+    if (!mode && reply.hasAttendance) mode = await pinRegistrationMode(ctx, event, now)
     const data = {
       team: team.id,
       ticketType: ticket.id,
@@ -139,7 +160,7 @@ export async function reserve(ctx: Ctx, input: ReserveInput): Promise<ReserveRes
       const { results } = await ctx.db.atomic({ operations: status === 'confirmed' ? [reservation, claim] : [reservation] })
       const saved = results[0] as ReservationRecord
       if (status === 'waitlisted') await fillFromWaitlist(ctx, ticket.id)
-      return { status, code: reply.declined ? null : data.code, token: reply.declined ? null : data.token, again: false, reservation: saved.id }
+      return { status, code: reply.declined || mode === 'simple' ? null : data.code, token: reply.declined ? null : data.token, again: false, reservation: saved.id }
     } catch (err) {
       if (versionConflict(err) && attempt < ATTEMPTS - 1) {
         await new Promise((ok) => setTimeout(ok, 5 + Math.random() * 20 * (attempt + 1)))

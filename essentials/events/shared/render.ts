@@ -2,7 +2,7 @@ import { SVG, VOID, isSlot } from './doc'
 import type { DocNode, DocSlot, FormSpec, PageDoc, Question } from './doc'
 import { fill, formatRange, formatWhen, publicStrings } from './strings'
 import type { Strings } from './strings'
-import { purpose, response } from './rsvp'
+import { purpose, response, type RegistrationMode } from './rsvp'
 import type { Translation } from './languages'
 import { FONTS } from './fonts'
 
@@ -18,6 +18,7 @@ export type PublicTicket = {
 }
 
 export type PublicEvent = {
+  registrationMode?: RegistrationMode
   id: string
   title: string
   cover?: string | null
@@ -138,6 +139,8 @@ textarea.ev-input{min-height:96px;resize:vertical}
 .ev-pass{justify-items:center;text-align:center;gap:12px}
 .ev-pass .ev-result-title{font:650 1.65rem var(--ev-font-heading)}
 .ev-pass p{margin:0}
+.ev-rsvp-mark{display:grid;place-items:center;background:var(--ev-accent);color:var(--ev-accent-text);border-radius:50%;width:48px;height:48px}
+.ev-rsvp-mark::after{content:"";width:20px;height:10px;border:solid currentColor;border-width:0 0 3px 3px;transform:translateY(-2px) rotate(-45deg)}
 .ev-pass .ev-result-code{letter-spacing:.14em;font:700 1.35rem ui-monospace,monospace}
 .ev-qr{width:156px;height:156px;border-radius:14px;image-rendering:pixelated;background:#fff}
 .ev-form .ev-ticket:has(input:checked){box-shadow:0 0 0 1px var(--ev-accent);background:color-mix(in srgb,var(--ev-accent) 6%,var(--ev-surface))}
@@ -174,7 +177,7 @@ export function pageCss(model: LandingModel, opts: RenderOptions): string {
   })
 }
 
-type Ctx = { model: LandingModel; opts: RenderOptions; s: Strings; locale: string }
+type Ctx = { inRegistration?: boolean; model: LandingModel; opts: RenderOptions; s: Strings; locale: string }
 
 function attrs(tag: string, a: Record<string, string> | undefined, ctx: Ctx, ref: string | null): string {
   let out = ''
@@ -210,14 +213,22 @@ function renderNodes(nodes: DocNode[] | undefined, ctx: Ctx, prefix: string): st
   return nodes.map((n, i) => renderNode(n, ctx, prefix ? `${prefix}.${i}` : String(i))).join('')
 }
 
+// Older designs sometimes promise an emailed admission code beside the form.
+// Leave the saved page and its translations intact if the host switches back.
+function promisesCode(text: string): boolean {
+  const code = /\b(?:code|kod(?:e|en|em)?|qr[ -]?code|qr[ -]?kod|einlasscode|buchungscode|inngangskode)\b/i
+  return code.test(text) && /(?:confirm|bestätigung|potwierdzen|bekreftelse)/i.test(text) && /(?:mail|e-post)/i.test(text)
+}
+
 function renderNode(node: DocNode, ctx: Ctx, path: string): string {
-  if (typeof node === 'string') return esc(node)
+  if (typeof node === 'string') return esc(ctx.inRegistration && promisesCode(node) ? ctx.s.simpleHint : node)
   const ref = ctx.opts.mode === 'edit' ? path : null
   if (isSlot(node)) return renderSlot(node, ctx, ref)
   const tag = node.t
   const open = `<${SVG_CASE[tag] ?? tag}${node.id ? ` id="${esc(node.id)}"` : ''}${node.c ? ` class="${esc(node.c)}"` : ''}${attrs(tag, node.a, ctx, SVG.has(tag) && tag !== 'svg' ? null : ref)}`
   if (VOID.has(tag)) return `${open}>`
-  return `${open}>${renderNodes(node.k, ctx, path)}</${SVG_CASE[tag] ?? tag}>`
+  const inner = node.id === 'register' && ctx.model.event.registrationMode === 'simple' ? { ...ctx, inRegistration: true } : ctx
+  return `${open}>${renderNodes(node.k, inner, path)}</${SVG_CASE[tag] ?? tag}>`
 }
 
 function wrap(tag: string, cls: string, slot: DocSlot, ref: string | null, inner: string, extra = ''): string {
@@ -283,6 +294,10 @@ function ticketList(ctx: Ctx, choose: boolean): string {
     const summary = ctx.model.doc.body.some(hasTicketList) ? '' : ticketList(ctx, false)
     return `<input type="hidden" name="ticket" value="${esc(tickets[0]!.id)}">${summary}`
   }
+  if (ctx.model.event.registrationMode === 'simple' && tickets.length === 1 && !tickets[0]!.price && !tickets[0]!.description) {
+    const hint = ticketAvailability(tickets[0]!, ctx)
+    return hint ? `<span class="ev-ticket-avail">${esc(hint)}</span>` : ''
+  }
   const first = tickets.find(t => t.state === 'open') ?? tickets.find(t => t.state === 'waitlist')
   return `<div class="ev-tickets"${choose ? ` role="radiogroup" aria-label="${esc(ctx.s.ticket)}"` : ''}>${tickets
     .map((t) => {
@@ -331,7 +346,7 @@ function registration(slot: DocSlot, ctx: Ctx, ref: string | null): string {
       ? `<label class="ev-field"><span class="ev-label">${esc(s.seats)}</span><select class="ev-input" name="seats">${Array.from({ length: e.maxSeats }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join('')}</select></label>`
       : ''
   const privacy = e.privacyUrl && /^https?:\/\//i.test(e.privacyUrl) ? ` <a href="${esc(e.privacyUrl)}" target="_blank" rel="noopener noreferrer">${esc(s.privacy)}</a>` : ''
-  const submit = model.state === 'waitlist' ? s.submitWaitlist : (form.submit ?? s.submit)
+  const submit = model.state === 'waitlist' ? s.submitWaitlist : (form.submit ?? (e.registrationMode === 'simple' && reply.hasAttendance ? s.reply : s.submit))
   const inner = [
     form.title ? `<h3 class="ev-form-title">${esc(form.title)}</h3>` : '',
     ticketList(ctx, true),
@@ -416,16 +431,20 @@ export function renderOutcome(model: LandingModel, outcome: ReserveOutcome, canM
   if ('error' in outcome) return ''
   if (outcome.status === 'declined') return `<div class="ev-result" role="status" tabindex="-1"><p class="ev-result-title">${esc(s.declinedTitle)}</p><p>${esc(s.declinedText)}</p></div>`
   if (outcome.again) return `<div class="ev-result" role="status" tabindex="-1"><p class="ev-result-title">${esc(s.resendTitle)}</p><p>${esc(s.sentAgain)}</p></div>`
-  const title = outcome.status === 'confirmed' ? (model.doc.form.success ?? s.confirmedTitle) : s.waitlistedTitle
-  const text = fill(outcome.status === 'confirmed' ? s.confirmedText : s.waitlistedText, { email: outcome.email, code: outcome.code })
   const confirmed = outcome.status === 'confirmed'
-  const qr = confirmed && outcome.code ? `<canvas width="232" height="232" class="ev-qr" role="img" aria-label="${esc(s.admissionCode)}"></canvas>` : ''
+  const simple = model.event.registrationMode === 'simple' || !outcome.code
+  const success = model.doc.form.success
+  const title = confirmed ? (success && !(simple && promisesCode(success)) ? success : s.confirmedTitle) : s.waitlistedTitle
+  const text = simple ? (confirmed ? s.simpleConfirmed : s.simpleWaiting)
+    : fill(confirmed ? s.confirmedText : s.waitlistedText, { email: outcome.email, code: outcome.code })
+  const qr = confirmed && !simple ? `<canvas width="232" height="232" class="ev-qr" role="img" aria-label="${esc(s.admissionCode)}"></canvas>` : ''
   const actions = canManage ? `<button class="ev-button" type="button" data-ev="manage">${esc(s.openReservation)}</button>` : ''
   return `<div class="ev-result ev-pass" role="status" tabindex="-1">
+    ${simple && confirmed ? '<span class="ev-rsvp-mark" aria-hidden="true"></span>' : ''}
     <p class="ev-result-title">${esc(title)}</p>
     <strong>${esc(model.event.title)}</strong>
     <div>${esc(formatRange(model.event.startsAt, model.event.endsAt, model.event.language, model.event.timeZone))}</div>
-    ${qr}<p class="ev-result-code">${esc(outcome.code)}</p><p>${esc(text)}</p>${actions}
+    ${qr}${simple ? '' : `<p class="ev-result-code">${esc(outcome.code)}</p>`}<p>${esc(text)}</p>${actions}
   </div>`
 }
 

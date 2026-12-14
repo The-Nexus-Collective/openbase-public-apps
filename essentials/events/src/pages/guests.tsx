@@ -52,6 +52,7 @@ export function useGuests(event: string) {
 export function GuestsView({ event, manage, organizer }: { event: EventRow; manage: boolean; organizer: boolean }) {
   const t = useStrings()
   const fmt = useFormat()
+  const ticketed = event.registrationMode !== 'simple'
   const { data, error } = useGuests(event.id)
   const [answers, setAnswers] = useState(false)
   const [filter, setFilter] = useState('all')
@@ -128,10 +129,10 @@ export function GuestsView({ event, manage, organizer }: { event: EventRow; mana
 
   return (
     <Stack gap="lg">
-      <Grid columns={4} gap="md">
+      <Grid columns={ticketed ? 4 : 3} gap="md">
         <Stat label={t.guests.confirmed} value={`${totals.confirmed} / ${totals.capacity}`} />
         <Stat label={t.guests.waiting} value={String(totals.waitlisted)} />
-        <Stat label={t.guests.arrived} value={String(totals.checkedIn)} />
+        {ticketed && <Stat label={t.guests.arrived} value={String(totals.checkedIn)} />}
         <Stat label={t.experience.remaining} value={String(data.tickets.reduce((n, ticket) => n + (ticket.available ?? 0), 0))} />
       </Grid>
       <Grid columns={4} gap="md">
@@ -154,7 +155,7 @@ export function GuestsView({ event, manage, organizer }: { event: EventRow; mana
             { value: 'all', label: t.team.all },
             ...Object.entries(t.guests.statuses).map(([value, label]) => ({ value, label })),
             ...shown,
-            { value: 'arrived', label: t.guests.arrived },
+            ...(ticketed ? [{ value: 'arrived', label: t.guests.arrived }] : []),
           ]}
         />
         <TextField label={t.guests.search} value={query} onChange={setQuery} size="sm" />
@@ -193,9 +194,9 @@ export function GuestsView({ event, manage, organizer }: { event: EventRow; mana
             ...(answers && data.questions.length
               ? data.questions.map((q) => ({ key: `answer_${q.id}`, label: q.label }))
               : [
-                  { key: 'ticket', label: t.guests.ticket },
+                  ...(ticketed ? [{ key: 'ticket', label: t.guests.ticket }] : []),
                   { key: 'seats', label: t.guests.seats, type: 'number' as const },
-                  { key: 'checkedIn', label: t.guests.checkedIn },
+                  ...(ticketed ? [{ key: 'checkedIn', label: t.guests.checkedIn }] : []),
                   { key: 'mail', label: t.guests.mail },
                   { key: 'reserved', label: t.guests.reserved, type: 'relative' as const },
                 ]),
@@ -232,11 +233,11 @@ export function GuestsView({ event, manage, organizer }: { event: EventRow; mana
         {open ? (
           <Properties>
             <Property label={t.guests.email} value={open.email} />
-            <Property label={t.guests.ticket} value={open.ticket} />
+            {ticketed && <Property label={t.guests.ticket} value={open.ticket} />}
             <Property label={t.guests.seats} value={String(open.seats)} />
             <Property label={t.guests.status} value={t.guests.statuses[open.status] ?? open.status} />
-            {open.code ? <Property label={t.guests.code} value={open.code} /> : null}
-            {open.checkedInAt ? <Property label={t.guests.checkedIn} value={fmt.date(open.checkedInAt)} /> : null}
+            {ticketed && open.code ? <Property label={t.guests.code} value={open.code} /> : null}
+            {ticketed && open.checkedInAt ? <Property label={t.guests.checkedIn} value={fmt.date(open.checkedInAt)} /> : null}
             {data.questions.map((q) => {
               const v = open.answers[q.id]
               return v === undefined ? null : <Property key={q.id} label={q.label} value={v === true ? '✓' : String(v)} />

@@ -1,6 +1,10 @@
 export type Locale = 'en' | 'de' | 'pl' | 'nb'
 
 const en = {
+  attendance: 'Will you be joining us?', yes: 'Yes', no: 'No', reply: 'Send RSVP',
+  simpleHint: 'You’ll see your confirmation here as soon as you reply.',
+  simpleConfirmed: 'Thanks for signing up. We look forward to seeing you!',
+  simpleWaiting: 'Your reply is saved. Your spot is not confirmed yet.',
   openReservation: 'Open reservation',
   missingName: 'Enter your name.',
   invalidEmail: 'Enter a valid email address.',
@@ -97,6 +101,10 @@ const en = {
 export type Strings = typeof en
 
 const de: Strings = {
+  attendance: 'Bist du dabei?', yes: 'Ja', no: 'Nein', reply: 'Antwort senden',
+  simpleHint: 'Du siehst deine Bestätigung direkt nach dem Absenden.',
+  simpleConfirmed: 'Danke für deine Anmeldung. Wir freuen uns auf dich!',
+  simpleWaiting: 'Deine Antwort ist gespeichert. Dein Platz ist noch nicht bestätigt.',
   openReservation: 'Reservierung öffnen',
   missingName: 'Gib deinen Namen ein.',
   invalidEmail: 'Gib eine gültige E-Mail-Adresse ein.',
@@ -191,6 +199,10 @@ const de: Strings = {
 }
 
 const pl: Strings = {
+  attendance: 'Czy weźmiesz udział?', yes: 'Tak', no: 'Nie', reply: 'Wyślij odpowiedź',
+  simpleHint: 'Potwierdzenie zobaczysz od razu po wysłaniu odpowiedzi.',
+  simpleConfirmed: 'Dziękujemy za zgłoszenie. Do zobaczenia!',
+  simpleWaiting: 'Zapisaliśmy Twoją odpowiedź. Twoje miejsce nie jest jeszcze potwierdzone.',
   openReservation: 'Otwórz rezerwację',
   missingName: 'Podaj imię i nazwisko.',
   invalidEmail: 'Podaj prawidłowy adres e-mail.',
@@ -285,6 +297,10 @@ const pl: Strings = {
 }
 
 const nb: Strings = {
+  attendance: 'Blir du med?', yes: 'Ja', no: 'Nei', reply: 'Send svar',
+  simpleHint: 'Du får bekreftelsen her så snart du har svart.',
+  simpleConfirmed: 'Takk for påmeldingen. Vi gleder oss til å se deg!',
+  simpleWaiting: 'Svaret ditt er lagret. Plassen din er ikke bekreftet ennå.',
   openReservation: 'Åpne reservasjon',
   missingName: 'Skriv inn navnet ditt.',
   invalidEmail: 'Skriv inn en gyldig e-postadresse.',

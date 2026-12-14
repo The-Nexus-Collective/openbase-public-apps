@@ -149,6 +149,14 @@
           "required": true,
           "label": "Registration"
         },
+        "registrationMode": {
+          "type": "enum",
+          "values": [
+            "simple",
+            "ticket"
+          ],
+          "label": "Registration mode"
+        },
         "waitlist": {
           "type": "boolean",
           "label": "Waiting list when full"

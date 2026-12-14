@@ -48,3 +48,16 @@ export function response(questions: Question[], answers: Answers) {
   }
   return { declined, companion, hotel, travel, visible, hasCompanion: fields.has('companion'), hasAttendance: fields.has('attendance') }
 }
+
+export type RegistrationMode = 'simple' | 'ticket'
+
+/** Only unbooked, single-option RSVP invitations pre-dating the switch default to simple. */
+export function registrationMode(
+  event: { registrationMode?: RegistrationMode | null; page?: { form: { questions: Question[] } } | null },
+  tickets: { lastBookedAt?: string | null; price?: string | null; hidden?: boolean | null; capacity: number }[],
+): RegistrationMode {
+  if (event.registrationMode) return event.registrationMode
+  const [only] = tickets
+  return tickets.length === 1 && only && !only.hidden && !only.price && !only.lastBookedAt && only.capacity > 0 &&
+    event.page?.form.questions.some(q => purpose(q) === 'attendance') ? 'simple' : 'ticket'
+}

@@ -3,7 +3,7 @@ import type { RecordOf } from '@openbase/app-sdk'
 import type app from '../openbase.app'
 import type { LandingModel, PageState, PublicTicket } from '../shared/render'
 import { currentRows } from '../shared/languages'
-import { response } from '../shared/rsvp'
+import { registrationMode, response, type RegistrationMode } from '../shared/rsvp'
 import { starterDoc } from '../shared/starter'
 import type { PageDoc } from '../shared/doc'
 
@@ -121,7 +121,7 @@ export function ticketOpen(t: TicketRecord, now: Date): boolean {
 }
 
 /** The tickets of an event as visitors see them, and whether the page takes reservations. */
-export async function availability(ctx: Pick<Ctx, 'db'>, event: EventRecord, now: Date, counted = true): Promise<{ tickets: PublicTicket[]; state: PageState; seatsLeft: number | null }> {
+export async function availability(ctx: Pick<Ctx, 'db'>, event: EventRecord, now: Date, counted = true): Promise<{ mode: RegistrationMode; tickets: PublicTicket[]; state: PageState; seatsLeft: number | null }> {
   const all = await ctx.db.collection('ticketTypes').list({ where: { event: event.id }, orderBy: { field: 'position', direction: 'asc' }, limit: 50 })
   const base = eventState(event, now)
   const shown = all.filter((t) => !t.hidden)
@@ -136,7 +136,7 @@ export async function availability(ctx: Pick<Ctx, 'db'>, event: EventRecord, now
   }
   const state: PageState =
     base !== 'open' ? base : tickets.some((t) => t.state === 'open') ? 'open' : tickets.some((t) => t.state === 'waitlist') ? 'waitlist' : tickets.length ? 'full' : 'closed'
-  return { tickets, state, seatsLeft: counted ? seatsLeft : null }
+  return { mode: registrationMode(event, all), tickets, state, seatsLeft: counted ? seatsLeft : null }
 }
 
 /**
@@ -146,7 +146,7 @@ export async function availability(ctx: Pick<Ctx, 'db'>, event: EventRecord, now
  * pages rendered for them leave availability out.
  */
 export async function landingModel(ctx: Pick<Ctx, 'db'>, event: EventRecord, now: Date, options: { doc?: PageDoc | null; counted?: boolean } = {}): Promise<LandingModel> {
-  const [{ tickets, state, seatsLeft }, pics] = await Promise.all([
+  const [{ mode, tickets, state, seatsLeft }, pics] = await Promise.all([
     availability(ctx, event, now, options.counted ?? true),
     ctx.db.collection('assets').list({ where: { event: event.id }, limit: 200 }),
   ])
@@ -155,6 +155,7 @@ export async function landingModel(ctx: Pick<Ctx, 'db'>, event: EventRecord, now
   const model: LandingModel = {
     event: {
       id: event.id,
+      registrationMode: mode,
       cover: event.socialImage?.id ?? null,
       title: event.title,
       slug: event.slug,

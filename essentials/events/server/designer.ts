@@ -130,6 +130,7 @@ A node is one of:
   Attributes: href (https, mailto, tel or #anchor) on a; asset (id of a picture below) and alt on img; style (CSS declarations) on any element; aria-label, aria-hidden, role, title, lang; SVG presentation attributes.
 - a slot, a working part the app fills in: {"s": name, "c": "class names"}. Slots: ${SLOTS.join(', ')}.
   registration: the reservation form (ticket choice, name, email, seats, the form's questions, consent, submit button, the answer after sending). Exactly one per page, inside an element with id "register"; link buttons to "#register".
+  Leave confirmation instructions to the registration slot. Keep page copy independent of the delivery method and admission credentials, since organizers can change the registration mode.
   tickets: the tickets with live availability. countdown: days/hours/minutes/seconds until the start, ticking.
   cover: the event cover, including the organizer’s own uploaded image when present. Keep the existing cover unless a new image or design is requested.
   fact: {"s":"fact","f": one of ${FACTS.join(', ')}}: a detail of the event, always current. Use facts for dates, times, venue, address and seats left instead of writing them yourself.
@@ -168,7 +169,7 @@ type Context = {
 
 async function contextMessage(ctx: Ctx, c: Context): Promise<string> {
   const now = new Date()
-  const { tickets } = await availability(ctx, c.event, now)
+  const { tickets, mode } = await availability(ctx, c.event, now)
   const all = await ctx.db.collection('ticketTypes').list({ where: { event: c.event.id }, orderBy: { field: 'position', direction: 'asc' }, limit: 50 })
   const pics = await ctx.db.collection('assets').list({ where: { event: c.event.id }, limit: 100 })
   const e = c.event
@@ -186,6 +187,7 @@ async function contextMessage(ctx: Ctx, c: Context): Promise<string> {
     waitlist: !!e.waitlist,
     maxSeats: e.maxSeats ?? 1,
     registration: e.registration,
+    registrationMode: mode,
     tickets: await Promise.all(
       all.map(async (t) => ({ id: t.id, name: t.name, description: t.description ?? null, price: t.price ?? null, capacity: t.capacity, booked: await seatsTaken(ctx, t.id), hidden: !!t.hidden, shown: tickets.some((p) => p.id === t.id) })),
     ),

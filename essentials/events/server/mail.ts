@@ -30,7 +30,7 @@ async function senderAccount(ctx: Ctx): Promise<{ id: string; from?: string } | 
   return match ? { id: match.id, from: match.addresses.find((x) => x.toLowerCase() === wanted) } : { id: accounts[0]!.id }
 }
 
-function compose(kind: MailKind, r: ReservationRecord, event: EventRecord, ticket: TicketRecord | null, manageUrl: string | null) {
+export function compose(kind: MailKind, r: ReservationRecord, event: EventRecord, ticket: TicketRecord | null, manageUrl: string | null) {
   const s = publicStrings(r.locale)
   const m = s.mail
   const title = translatedText(event.translations, event.language, r.locale, event.title)
@@ -48,13 +48,14 @@ function compose(kind: MailKind, r: ReservationRecord, event: EventRecord, ticke
     }[kind],
     { title },
   )
+  const ticketed = event.registrationMode !== 'simple'
   const attending = kind === 'confirmed' || kind === 'promoted' || kind === 'reminder'
   const rows: Array<[string, string]> = [
     [s.when, when],
     ...(where ? ([[s.where, where]] as Array<[string, string]>) : []),
-    ...(ticket && kind !== 'declined' ? ([[m.ticket, translatedText(event.translations, event.language, r.locale, ticket.name)]] as Array<[string, string]>) : []),
+    ...(ticketed && ticket && kind !== 'declined' ? ([[m.ticket, translatedText(event.translations, event.language, r.locale, ticket.name)]] as Array<[string, string]>) : []),
     [m.seats, String(r.seats)],
-    ...(kind !== 'cancelled' && kind !== 'declined' ? ([[s.code, r.code]] as Array<[string, string]>) : []),
+    ...(ticketed && kind !== 'cancelled' && kind !== 'declined' ? ([[s.code, r.code]] as Array<[string, string]>) : []),
   ]
   const online = attending && event.onlineUrl && /^https:\/\//i.test(event.onlineUrl) ? event.onlineUrl : null
   const text = [
@@ -64,7 +65,7 @@ function compose(kind: MailKind, r: ReservationRecord, event: EventRecord, ticke
     '',
     ...rows.map(([k, v]) => `${k}: ${v}`),
     ...(online ? ['', `${m.onlineLink}: ${online}`] : []),
-    ...(attending ? ['', s.showCode, m.calendar] : []),
+    ...(attending ? ['', ...(ticketed ? [s.showCode] : []), m.calendar] : []),
     ...(manageUrl && kind !== 'cancelled' ? ['', `${m.manage}: ${manageUrl}`] : []),
     '',
     '—',
@@ -85,7 +86,7 @@ function compose(kind: MailKind, r: ReservationRecord, event: EventRecord, ticke
     )
     .join('')}</table>
 ${online ? `<p style="margin:0 0 16px">${button(online, m.onlineLink)}</p>` : ''}
-${attending ? `<p style="margin:0 0 8px;color:#52525b;font-size:14px">${esc(s.showCode)} ${esc(m.calendar)}</p>` : ''}
+${attending ? `<p style="margin:0 0 8px;color:#52525b;font-size:14px">${ticketed ? esc(s.showCode) + ' ' : ''}${esc(m.calendar)}</p>` : ''}
 ${manageUrl && kind !== 'cancelled' ? `<p style="margin:16px 0 0">${button(manageUrl, m.manage)}</p>` : ''}
 <p style="margin:28px 0 0;color:#a1a1aa;font-size:12px">${esc(fill(m.footer, { title }))}</p>
 </div></body></html>`
@@ -94,10 +95,10 @@ ${manageUrl && kind !== 'cancelled' ? `<p style="margin:16px 0 0">${button(manag
     attachments.push({
       name: 'event.ics',
       mediaType: 'text/calendar',
-      bytes: ics({ uid: `${r.id}@events.openbase.one`, title, startsAt: event.startsAt, endsAt: event.endsAt ?? null, location: where || null, description: `${s.code}: ${r.code}`, url: manageUrl, cancelled: kind === 'cancelled' }),
+      bytes: ics({ uid: `${r.id}@events.openbase.one`, title, startsAt: event.startsAt, endsAt: event.endsAt ?? null, location: where || null, description: ticketed ? `${s.code}: ${r.code}` : title, url: manageUrl, cancelled: kind === 'cancelled' }),
     })
   }
-  if (attending) attachments.push({ name: `${r.code}.png`, mediaType: 'image/png', bytes: qrPng(r.code) })
+  if (attending && ticketed) attachments.push({ name: `${r.code}.png`, mediaType: 'image/png', bytes: qrPng(r.code) })
   return { subject, text, html, attachments }
 }
 

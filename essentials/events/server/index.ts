@@ -5,6 +5,7 @@ import { linkLabels, withButtonLabels } from '../shared/buttons'
 import { DESIGN_STALE_MS } from '../shared/doc'
 import type { Answers } from '../shared/doc'
 import { translatedText } from '../shared/languages'
+import { publicStrings } from '../shared/strings'
 import { parseSenders } from '../shared/settings'
 import { starterDoc, THEMES, type Theme } from '../shared/starter'
 import { backfillLanguages, editTranslations, queueLanguages, translatePage, translationTicket } from './languages'
@@ -89,7 +90,7 @@ const lookup = defineAction(
     if (!r) throw notFound('Reservation')
     const [event, ticket] = await Promise.all([requireEvent(ctx, r.event), ctx.db.collection('ticketTypes').get(r.ticketType)])
     return {
-      reservation: { name: r.name, seats: r.seats, status: r.status, code: r.status === 'cancelled' || r.status === 'declined' ? null : r.code, ticket: ticket ? translatedText(event.translations, event.language, r.locale, ticket.name) : null, checkedIn: !!r.checkedInAt, locale: r.locale },
+      reservation: { name: r.name, seats: r.seats, status: r.status, code: event.registrationMode === 'simple' || r.status === 'cancelled' || r.status === 'declined' ? null : r.code, ticket: ticket && event.registrationMode !== 'simple' ? translatedText(event.translations, event.language, r.locale, ticket.name) : null, checkedIn: !!r.checkedInAt, locale: r.locale },
       event: { title: translatedText(event.translations, event.language, r.locale, event.title), slug: event.slug, startsAt: event.startsAt, endsAt: event.endsAt ?? null, timeZone: event.timeZone ?? null, venue: event.venue ?? null, address: event.address ?? null, language: event.language, past: new Date(event.endsAt ?? event.startsAt).getTime() < Date.now() },
     }
   },
@@ -143,11 +144,19 @@ const createEvent = defineAction(
       organizer: f.string({ maxLength: 160 }),
       brief: f.text({ maxLength: 4_000 }),
       theme: f.enum(THEMES),
+      registrationMode: f.enum(['simple', 'ticket']),
     },
   },
   async (input, ctx) => {
     await requireOrganizer(ctx)
     if (input.endsAt && new Date(input.endsAt).getTime() < new Date(input.startsAt).getTime()) throw invalid('The event ends before it starts', ['endsAt: after startsAt'])
+    const mode = input.registrationMode ?? 'ticket'
+    const page = starterDoc(input.language, input.theme ?? undefined)
+    if (mode === 'simple') {
+      const s = publicStrings(input.language)
+      page.form.questions.push({ id: 'attendance', purpose: 'attendance', label: s.attendance, type: 'select', options: [s.yes, s.no], required: true })
+      page.form.submit = s.reply
+    }
     const base = slugify(input.title)
     let event: EventRecord | null = null
     for (let n = 1; !event && n < 50; n++) {
@@ -167,7 +176,8 @@ const createEvent = defineAction(
           waitlist: true,
           maxSeats: 1,
           published: false,
-          page: starterDoc(input.language, input.theme ?? undefined),
+          registrationMode: mode,
+          page,
           pageVersion: 1,
         })
       } catch (err) {
@@ -176,7 +186,7 @@ const createEvent = defineAction(
     }
     if (!event) throw conflict('No free address for this title')
     await ctx.db.collection('ticketTypes').insert({ event: event.id, position: 0, name: { en: 'Admission', de: 'Eintritt', pl: 'Wstęp', nb: 'Inngang' }[input.language], capacity: input.capacity ?? 100 })
-    await insertDesign(ctx, { event: event.id, instruction: '—', status: 'ready', doc: starterDoc(input.language, input.theme ?? undefined), reply: null })
+    await insertDesign(ctx, { event: event.id, instruction: '—', status: 'ready', doc: page, reply: null })
     const brief = input.brief?.trim()
     if (brief) await insertDesign(ctx, { event: event.id, instruction: brief, status: 'working' })
     return { id: event.id, slug: event.slug }
@@ -400,14 +410,14 @@ const preview = defineAction(
   },
 )
 
-function guestRow(r: ReservationRecord, tickets: Map<string, string>) {
+function guestRow(r: ReservationRecord, tickets: Map<string, string>, simple: boolean) {
   return {
     id: r.id,
     name: r.name,
     email: r.email,
     seats: r.seats,
     status: r.status,
-    code: r.status === 'declined' ? '' : r.code,
+    code: simple || r.status === 'declined' ? '' : r.code,
     ticket: tickets.get(r.ticketType) ?? '',
     answers: r.answers ?? {},
     checkedInAt: r.checkedInAt ?? null,
@@ -431,7 +441,7 @@ const guests = defineAction(
     for (const r of all) if (r.status === 'confirmed') occupied.set(r.ticketType, (occupied.get(r.ticketType) ?? 0) + r.seats)
     const seats = (status: ReservationRecord['status']) => all.filter((r) => r.status === status).reduce((n, r) => n + r.seats, 0)
     return {
-      guests: all.map((r) => guestRow(r, tickets)),
+      guests: all.map((r) => guestRow(r, tickets, event.registrationMode === 'simple')),
       totals: {
         confirmed: seats('confirmed'),
         waitlisted: seats('waitlisted'),
@@ -483,6 +493,9 @@ const checkIn = defineAction(
   },
   async (input, ctx) => {
     await requireTeam(ctx, input.event)
+    if ((await requireEvent(ctx, input.event)).registrationMode === 'simple') {
+      return { result: 'not_found' as const, name: null, seats: null, ticket: null, checkedInAt: null, reservation: null }
+    }
     const raw = input.code.toUpperCase().replace(/[^A-Z0-9]/g, '')
     const code = raw.length === 8 ? `${raw.slice(0, 4)}-${raw.slice(4)}` : input.code.trim().toUpperCase()
     for (let attempt = 0; ; attempt++) {
@@ -525,8 +538,9 @@ const exportGuests = defineAction(
     const ticketList = await ctx.db.collection('ticketTypes').list({ where: { event: event.id }, limit: 50 })
     const tickets = new Map(ticketList.map((t) => [t.id, t.name]))
     const questions = (event.page ?? starterDoc(event.language)).form.questions
-    const header = ['Name', 'Email', 'Ticket', 'Seats', 'Status', 'Code', 'Checked in', 'Reserved', ...questions.map((q) => q.label)]
-    const rows = all.map((r) => [r.name, r.email, tickets.get(r.ticketType) ?? '', r.seats, r.status, r.status === 'declined' ? '' : r.code, r.checkedInAt ?? '', r.createdAt, ...questions.map((q) => r.answers?.[q.id] ?? '')])
+    const ticketed = event.registrationMode !== 'simple'
+    const header = ['Name', 'Email', 'Ticket', 'Seats', 'Status', ...(ticketed ? ['Code', 'Checked in'] : []), 'Reserved', ...questions.map((q) => q.label)]
+    const rows = all.map((r) => [r.name, r.email, tickets.get(r.ticketType) ?? '', r.seats, r.status, ...(ticketed ? [r.status === 'declined' ? '' : r.code, r.checkedInAt ?? ''] : []), r.createdAt, ...questions.map((q) => r.answers?.[q.id] ?? '')])
     const csv = toCsv([header, ...rows])
     const file = await ctx.files.upload({ collection: 'exports', field: 'file', name: `${event.slug}-guests.csv`, contentType: 'text/csv' }, new TextEncoder().encode(csv))
     const record = await ctx.db.collection('exports').insert({ event: event.id, file, requestedBy: ctx.user.id })

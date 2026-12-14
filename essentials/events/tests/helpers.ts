@@ -37,7 +37,7 @@ const inDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOS
 export type Made = { id: string; slug: string; ticket: string; title: string }
 
 /** An event with one ticket, published unless asked otherwise. */
-export async function makeEvent(opts: { capacity?: number; published?: boolean; waitlist?: boolean; maxSeats?: number; brief?: string; title?: string } = {}): Promise<Made> {
+export async function makeEvent(opts: { registrationMode?: 'simple' | 'ticket'; capacity?: number; published?: boolean; waitlist?: boolean; maxSeats?: number; brief?: string; title?: string } = {}): Promise<Made> {
   const title = opts.title ?? `Summer Evening ${++n}`
   const made = await client.action<{ id: string; slug: string }>('createEvent', {
     title,
@@ -46,6 +46,7 @@ export async function makeEvent(opts: { capacity?: number; published?: boolean; 
     venue: 'Harbour Hall',
     address: 'Kai 1, Hamburg',
     language: 'en',
+    ...(opts.registrationMode ? { registrationMode: opts.registrationMode } : {}),
     capacity: opts.capacity ?? 10,
     organizer: 'OpenBase.one Events',
     ...(opts.brief ? { brief: opts.brief } : {}),

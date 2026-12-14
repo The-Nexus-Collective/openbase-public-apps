@@ -2,6 +2,7 @@ import { useShellContext } from '@openbase/app-sdk/ui'
 
 const en = {
   titles: { events: 'Events', event: 'Event', settings: 'Settings', reservation: 'Reservation', page: 'Event', preview: 'Preview' },
+  mode: { label: 'Registration type', simple: 'Simple RSVP', ticket: 'Ticketed event', simpleHelp: 'Guests see a confirmation without an admission code. You keep the guest list and all replies.', ticketHelp: 'Guests get a QR code and booking code for check-in.' },
   experience: {
     themes: 'Themes',
     apply: 'Create draft',
@@ -241,6 +242,7 @@ export type UiStrings = typeof en
 
 const de: UiStrings = {
   titles: { events: 'Veranstaltungen', event: 'Veranstaltung', settings: 'Einstellungen', reservation: 'Reservierung', page: 'Veranstaltung', preview: 'Vorschau' },
+  mode: { label: 'Art der Anmeldung', simple: 'Einfache Anmeldung', ticket: 'Ticket-Event', simpleHelp: 'Gäste erhalten eine Bestätigung ohne Einlasscode. Die Gästeliste und alle Antworten bleiben erhalten.', ticketHelp: 'Gäste erhalten einen QR-Code und einen Buchungscode für den Check-in.' },
   experience: {
     themes: 'Designs',
     apply: 'Entwurf erstellen',
@@ -478,6 +480,7 @@ const de: UiStrings = {
 
 const pl: UiStrings = {
   titles: { events: 'Wydarzenia', event: 'Wydarzenie', settings: 'Ustawienia', reservation: 'Rezerwacja', page: 'Wydarzenie', preview: 'Podgląd' },
+  mode: { label: 'Rodzaj zapisów', simple: 'Proste zapisy', ticket: 'Wydarzenie z biletami', simpleHelp: 'Goście otrzymają potwierdzenie bez kodu wstępu. Lista gości i odpowiedzi pozostaną dostępne.', ticketHelp: 'Goście otrzymają kod QR i kod rezerwacji do okazania przy wejściu.' },
   experience: {
     themes: 'Motywy',
     apply: 'Utwórz wersję roboczą',
@@ -715,6 +718,7 @@ const pl: UiStrings = {
 
 const nb: UiStrings = {
   titles: { events: 'Arrangementer', event: 'Arrangement', settings: 'Innstillinger', reservation: 'Reservasjon', page: 'Arrangement', preview: 'Forhåndsvisning' },
+  mode: { label: 'Påmeldingstype', simple: 'Enkel påmelding', ticket: 'Med billetter', simpleHelp: 'Gjestene får en bekreftelse uten inngangskode. Gjestelisten og alle svarene beholdes.', ticketHelp: 'Gjestene får en QR-kode og en bestillingskode til innsjekking.' },
   experience: {
     themes: 'Temaer',
     apply: 'Lag utkast',

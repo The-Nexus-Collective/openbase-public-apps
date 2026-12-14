@@ -49,6 +49,7 @@ export const events = defineCollection({
     onlineUrl: f.string({ maxLength: 500, label: 'Online link', description: 'Sent to confirmed guests only, never shown on the page.' }),
     published: f.boolean({ label: 'Published' }),
     registration: f.enum(['open', 'closed'], { required: true, label: 'Registration' }),
+    registrationMode: f.enum(['simple', 'ticket'], { label: 'Registration mode' }),
     waitlist: f.boolean({ label: 'Waiting list when full' }),
     maxSeats: f.number({ integer: true, min: 1, max: 10, label: 'Seats per reservation' }),
     language: f.enum(LOCALES, { required: true, label: 'Language of the page' }),
