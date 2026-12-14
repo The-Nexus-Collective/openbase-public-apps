@@ -3,7 +3,7 @@ import { OpenBaseError } from '@openbase/app-sdk'
 import { useAction, useReadAction } from '@openbase/app-sdk/react'
 import { Banner, Button, Dialog, SegmentedControl, Stack, Text, TextField, notify } from '@openbase/app-sdk/ui'
 import app, { LOCALES } from '../../openbase.app'
-import { LANGUAGE_NAMES, pageTexts, type Translation } from '../../shared/languages'
+import { LANGUAGE_NAMES, currentRows, type Translation } from '../../shared/languages'
 import type { LandingModel } from '../../shared/render'
 import { fill, useStrings } from '../i18n'
 import type { EventRow } from './event'
@@ -19,7 +19,9 @@ export function LanguagesDialog({ event, onClose }: { event: EventRow; onClose: 
   const [draft, setDraft] = useState(new Map<string, Translation>())
   const [version, setVersion] = useState<number>()
   const [failure, setFailure] = useState('')
-  const rows: Translation[] = data ? data.model.translations ?? pageTexts(data.model).map(source => ({ source })) : []
+  const rows: Translation[] = data ? currentRows(event.translations, {
+    ...data.model, doc: { ...data.model.doc, form: event.registrationForm ?? data.model.doc.form },
+  }) : []
   const missing = rows.some(row => targets.some(lang => !row[lang]))
   const working = event.translationStatus === 'working' || event.translationStatus === 'queued'
   const stale = version !== undefined && version !== event.version

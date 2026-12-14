@@ -155,7 +155,7 @@ export function DetailsView({ event, tickets }: DetailsProps) {
     }
   }
 
-  const hasCompanion = response(event.page?.form.questions ?? [], {}).hasCompanion
+  const hasCompanion = response(event.registrationForm?.questions ?? event.page?.form.questions ?? [], {}).hasCompanion
   const flag = (patch: Parameters<typeof events.update>[1]) => void events.update(event.id, patch).catch(() => notify(t.common.error))
 
   return (

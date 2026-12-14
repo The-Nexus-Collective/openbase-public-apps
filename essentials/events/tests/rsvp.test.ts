@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { conditionalQuestions } from './conditional-form'
 import { starterDoc } from '../shared/starter'
 import { compose } from '../server/mail'
 import { renderOutcome, renderPage } from '../shared/render'
@@ -139,4 +140,25 @@ it('keeps legacy tickets valid and pins the simple default before the first RSVP
     expect(reply).toMatchObject({ status: 'confirmed', code: null })
   }
   expect((await client.collection('events').get(event.id))?.registrationMode).toBe('simple')
+})
+
+it('checks option rules on direct reserve and only stores visible answers', async () => {
+  const event = await makeEvent()
+  const page = starterDoc('de')
+  page.form.questions = conditionalQuestions()
+  await client.collection('events').update(event.id, { page })
+  const answers = { plus1: 'Nein', hotel: 'Ja', anreise: 'Nein' }
+  await expect(reserve(event, { answers: { ...answers, hotel_zimmer: '2 Personen' } })).rejects.toMatchObject({ status: 422, code: 'invalid' })
+  await expect(reserve(event, { answers: { ...answers, plus1: 'Ja', guest_name: 'A' } })).rejects.toMatchObject({ status: 422 })
+  await reserve(event, { answers: { ...answers, guest_name: 'hidden', origin: 'hidden', transport: 'Zug' } })
+  await reserve(event, { answers: { ...answers, hotel: 'Nein', hotel_zimmer: '2 Personen' } })
+  const rows = await reservationsOf(event.id)
+  expect(rows.map(r => r.answers)).toEqual([{ ...answers, hotel_zimmer: '1 Person' }, { ...answers, hotel: 'Nein' }])
+  expect(await client.action('guests', { event: event.id })).toMatchObject({
+    guests: expect.arrayContaining([expect.objectContaining({ answers: rows[1]!.answers })]),
+  })
+  const { file } = await client.action<{ file: { id: string } }>('exportGuests', { event: event.id })
+  const csv = await (await client.files.download(file.id)).text()
+  expect(csv).toContain(',Nein,,Ja,1 Person,Nein,,\r\n')
+  expect(csv).toContain(',Nein,,Nein,,Nein,,\r\n')
 })

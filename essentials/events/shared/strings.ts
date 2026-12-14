@@ -1,6 +1,8 @@
 export type Locale = 'en' | 'de' | 'pl' | 'nb'
 
 const en = {
+  firstName: 'First name', lastName: 'Last name',
+  verification: 'Your registration code', expiry: 'Enter this code on the invitation page. It expires within 30 minutes.',
   attendance: 'Will you be joining us?', yes: 'Yes', no: 'No', reply: 'Send RSVP',
   simpleHint: 'You’ll see your confirmation here as soon as you reply.',
   simpleConfirmed: 'Thanks for signing up. We look forward to seeing you!',
@@ -47,6 +49,7 @@ const en = {
   waitlistedText: 'Keep this code. Your place is not confirmed yet.',
   sentAgain: 'We already have a reply for this address. It has not been changed.',
   errorFull: 'These seats were just taken. Please choose fewer seats or another ticket.',
+  errorOption: 'That option is unavailable for your earlier answers. Please choose another option.',
   errorInvalid: 'Please check the fields marked above.',
   errorLimit: 'Too many attempts. Please try again in a minute.',
   errorGeneric: 'That did not work. Please try again.',
@@ -101,6 +104,8 @@ const en = {
 export type Strings = typeof en
 
 const de: Strings = {
+  firstName: 'Vorname', lastName: 'Nachname',
+  verification: 'Dein Anmeldecode', expiry: 'Gib diesen Code auf der Einladungsseite ein. Er gilt maximal 30 Minuten.',
   attendance: 'Bist du dabei?', yes: 'Ja', no: 'Nein', reply: 'Antwort senden',
   simpleHint: 'Du siehst deine Bestätigung direkt nach dem Absenden.',
   simpleConfirmed: 'Danke für deine Anmeldung. Wir freuen uns auf dich!',
@@ -147,6 +152,7 @@ const de: Strings = {
   waitlistedText: 'Bewahre diesen Code auf. Dein Platz ist noch nicht bestätigt.',
   sentAgain: 'Zu dieser Adresse liegt bereits eine Antwort vor. Sie bleibt unverändert.',
   errorFull: 'Diese Plätze sind gerade vergeben worden. Bitte wähle weniger Plätze oder ein anderes Ticket.',
+  errorOption: 'Diese Auswahl passt nicht zu deinen bisherigen Antworten. Bitte wähle eine andere Option.',
   errorInvalid: 'Bitte prüfe die markierten Felder.',
   errorLimit: 'Zu viele Versuche. Bitte versuche es in einer Minute noch einmal.',
   errorGeneric: 'Das hat nicht geklappt. Bitte versuche es noch einmal.',
@@ -199,6 +205,8 @@ const de: Strings = {
 }
 
 const pl: Strings = {
+  firstName: 'Imię', lastName: 'Nazwisko',
+  verification: 'Twój kod rejestracji', expiry: 'Wpisz kod na stronie zaproszenia. Jest ważny przez maksymalnie 30 minut.',
   attendance: 'Czy weźmiesz udział?', yes: 'Tak', no: 'Nie', reply: 'Wyślij odpowiedź',
   simpleHint: 'Potwierdzenie zobaczysz od razu po wysłaniu odpowiedzi.',
   simpleConfirmed: 'Dziękujemy za zgłoszenie. Do zobaczenia!',
@@ -245,6 +253,7 @@ const pl: Strings = {
   waitlistedText: 'Zachowaj ten kod. Twoje miejsce nie zostało jeszcze potwierdzone.',
   sentAgain: 'Odpowiedź dla tego adresu już istnieje. Nie została zmieniona.',
   errorFull: 'Te miejsca zostały właśnie zajęte. Wybierz mniej miejsc lub inny bilet.',
+  errorOption: 'Ta opcja jest niedostępna przy wcześniejszych odpowiedziach. Wybierz inną opcję.',
   errorInvalid: 'Sprawdź zaznaczone pola.',
   errorLimit: 'Zbyt wiele prób. Spróbuj ponownie za minutę.',
   errorGeneric: 'Nie udało się. Spróbuj ponownie.',
@@ -297,6 +306,8 @@ const pl: Strings = {
 }
 
 const nb: Strings = {
+  firstName: 'Fornavn', lastName: 'Etternavn',
+  verification: 'Påmeldingskoden din', expiry: 'Skriv inn koden på invitasjonssiden. Den er gyldig i opptil 30 minutter.',
   attendance: 'Blir du med?', yes: 'Ja', no: 'Nei', reply: 'Send svar',
   simpleHint: 'Du får bekreftelsen her så snart du har svart.',
   simpleConfirmed: 'Takk for påmeldingen. Vi gleder oss til å se deg!',
@@ -343,6 +354,7 @@ const nb: Strings = {
   waitlistedText: 'Ta vare på koden. Plassen din er ikke bekreftet ennå.',
   sentAgain: 'Vi har allerede et svar for denne adressen. Det er ikke endret.',
   errorFull: 'Disse plassene ble akkurat tatt. Velg færre plasser eller en annen billett.',
+  errorOption: 'Dette valget er ikke tilgjengelig med svarene du har gitt. Velg et annet alternativ.',
   errorInvalid: 'Sjekk feltene som er merket.',
   errorLimit: 'For mange forsøk. Prøv igjen om et minutt.',
   errorGeneric: 'Det gikk ikke. Prøv igjen.',

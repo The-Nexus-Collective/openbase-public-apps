@@ -6,13 +6,14 @@ import type { CanvasComponentProps } from '@openbase/app-sdk/canvas'
 import type { FileRef } from '@openbase/app-sdk'
 import { errorText, renderPage } from '../../shared/render'
 import type { LandingModel, RenderMode, ReserveOutcome } from '../../shared/render'
-import { purpose, response } from '../../shared/rsvp'
+import { resolveForm } from '../../shared/conditions'
 import { publicStrings, type Locale } from '../../shared/strings'
 import { LANGUAGE_NAMES, localizedPage, preferredLanguage } from '../../shared/languages'
 
 export type LandingProps = {
   model: LandingModel
   accountLocale?: string
+  verifiedEmail?: string
   canManage?: boolean
   mode: Exclude<RenderMode, 'static'>
   /** Path of the element the organizer points at, in the editor. */
@@ -27,7 +28,7 @@ export type LandingProps = {
 export type LandingMessage =
   | {
       type: 'reserve'
-      input: { locale: string; ticket: string; name: string; email: string; seats: number; answers: Record<string, string | boolean>; consent: boolean }
+      input: { locale: string; ticket: string; name: string; firstName?: string; lastName?: string; email: string; seats: number; answers: Record<string, string | boolean>; consent: boolean }
     }
   | { type: 'resend'; email: string }
   | { type: 'manage' }
@@ -109,16 +110,34 @@ function syncReply(form: HTMLFormElement, model: LandingModel) {
     const field = form.elements.namedItem(`q_${q.id}`) as HTMLInputElement | null
     if (field) values[q.id] = q.type === 'checkbox' ? field.checked : field.value
   }
-  const reply = response(questions, values)
+  const state = resolveForm(questions, values)
+  const { reply } = state
   for (const q of questions) {
-    const field = form.elements.namedItem(`q_${q.id}`) as HTMLInputElement | null
+    const field = form.elements.namedItem(`q_${q.id}`) as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement | null
     const label = field?.closest('label')
-    if (!label) continue
-    label.hidden = !reply.visible(q)
+    if (!field || !label) continue
+    const hidden = !state.visible.has(q.id)
+    label.hidden = hidden
+    field.disabled = hidden
+    if (field instanceof HTMLInputElement && field.type === 'checkbox') {
+      if (hidden) field.checked = false
+    } else if (hidden) field.value = ''
+    if (!(field instanceof HTMLSelectElement)) continue
+    const allowed = state.options.get(q.id) ?? []
+    for (const option of field.options) {
+      const unavailable = option.value ? !allowed.includes(option.value) : state.automatic.has(q.id)
+      option.hidden = unavailable
+      option.disabled = unavailable
+    }
+    field.value = String(state.answers[q.id] ?? '')
     const group = label.nextElementSibling
-    if (group instanceof HTMLElement && group.classList.contains('ev-choices') && field instanceof HTMLSelectElement) {
-      group.hidden = label.hidden
-      for (const option of group.querySelectorAll('button')) option.setAttribute('aria-pressed', String(Number(option.dataset.choice) === field.selectedIndex))
+    if (group instanceof HTMLElement && group.classList.contains('ev-choices')) {
+      group.hidden = hidden
+      for (const button of group.querySelectorAll('button')) {
+        const index = Number(button.dataset.choice)
+        button.disabled = button.hidden = hidden || !!field.options[index]?.disabled
+        button.setAttribute('aria-pressed', String(index === field.selectedIndex))
+      }
     }
   }
   const seats = form.querySelector('[name="seats"]')?.closest('label')
@@ -132,7 +151,7 @@ function syncReply(form: HTMLFormElement, model: LandingModel) {
     const wait = model.tickets.some((t) => t.id === ticket?.value && t.state === 'waitlist')
     button.textContent = reply.declined ? s.decline : wait ? s.submitWaitlist : (button.dataset.label ?? '')
   }
-  return reply
+  return state
 }
 
 function collect(form: HTMLFormElement, model: LandingModel): { input: Extract<LandingMessage, { type: 'reserve' }>['input'] | null; invalid: HTMLElement[] } {
@@ -147,27 +166,19 @@ function collect(form: HTMLFormElement, model: LandingModel): { input: Extract<L
     const el = form.querySelector<HTMLElement>(`[name="${name}"]`)
     if (el) invalid.push(el)
   }
-  const name = value('name')
+  const split = model.doc.form.splitName
+  const firstName = value('firstName')
+  const lastName = value('lastName')
+  if (split && !firstName) mark('firstName')
+  if (split && !lastName) mark('lastName')
+  const name = split ? [firstName, lastName].join(' ') : value('name')
   const email = value('email')
   if (!name) mark('name')
   if (!EMAIL.test(email)) mark('email')
   const consent = (get('consent') as HTMLInputElement | null)?.checked ?? false
   if (!consent) mark('consent')
-  const reply = syncReply(form, model)
-  const answers: Record<string, string | boolean> = {}
-  for (const q of model.doc.form.questions) {
-    if (!reply.visible(q)) continue
-    const field = `q_${q.id}`
-    if (q.type === 'checkbox') {
-      const checked = (get(field) as HTMLInputElement | null)?.checked ?? false
-      if (checked) answers[q.id] = true
-      else if (q.required || purpose(q) === 'attendance') mark(field)
-      continue
-    }
-    const v = value(field)
-    if (v) answers[q.id] = v
-    else if (q.required || purpose(q) === 'attendance') mark(field)
-  }
+  const { reply, answers, missing } = syncReply(form, model)
+  for (const q of missing) mark(`q_${q.id}`)
   const ticket = value('ticket') || (reply.declined ? (model.tickets.find((t) => t.state !== 'ended')?.id ?? '') : '')
   if (!ticket) {
     const first = form.querySelector<HTMLElement>('input[name="ticket"]')
@@ -175,7 +186,7 @@ function collect(form: HTMLFormElement, model: LandingModel): { input: Extract<L
   }
   const seats = reply.companion ? 2 : Number(value('seats') || '1')
   if (invalid.length) return { input: null, invalid }
-  return { input: { ticket, name, email, seats, answers, consent, locale: model.event.language }, invalid }
+  return { input: { ticket, name, ...(split ? { firstName, lastName } : {}), email, seats, answers, consent, locale: model.event.language }, invalid }
 }
 
 /** An event's page, drawn from the shared renderer; the form, countdown and pointing work here. */
@@ -194,7 +205,7 @@ export function Landing({ props, emit, files, readFile }: CanvasComponentProps<L
 
   const draft = useRef<FormData[] | null>(null)
   function changeLanguage(value: string) {
-    if (!root.current || root.current.querySelector('.ev-form button:disabled')) return
+    if (!root.current || root.current.querySelector('.ev-form button[type=submit]:disabled')) return
     draft.current = Array.from(root.current.querySelectorAll('form'), (form) => new FormData(form))
     setChosen(value)
   }
@@ -265,14 +276,20 @@ export function Landing({ props, emit, files, readFile }: CanvasComponentProps<L
     })
   }, [rendered])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = root.current
     if (!el || !model) return
+    const address = el.querySelector<HTMLInputElement>('.ev-form [name=email]')
+    if (address && props?.verifiedEmail) {
+      address.value = props.verifiedEmail
+      address.readOnly = true
+    }
     const s = publicStrings(model.event.language)
     const clear = (field: Element) => {
       field.classList.remove('ev-invalid')
       field.removeAttribute('aria-invalid')
       field.removeAttribute('aria-describedby')
+      if (field instanceof HTMLSelectElement && field.hidden) field.closest('label')?.nextElementSibling?.removeAttribute('aria-describedby')
       field.closest('label')?.querySelector('.ev-invalid-text')?.remove()
     }
     const editing = (e: Event) => {
@@ -288,11 +305,7 @@ export function Landing({ props, emit, files, readFile }: CanvasComponentProps<L
     cover?.addEventListener('error', hideBroken)
     if (cover?.complete && !cover.naturalWidth) hideBroken()
     const send = (form: HTMLFormElement) => {
-      if (form.querySelector('button:disabled')) return
-      if (mode === 'edit') {
-        setStatus(form, s.previewOnly, 'info')
-        return
-      }
+      if (form.querySelector('button[type=submit]:disabled')) return
       if (form.dataset.ev === 'register') {
         for (const x of form.querySelectorAll('.ev-invalid')) {
           clear(x)
@@ -318,12 +331,17 @@ export function Landing({ props, emit, files, readFile }: CanvasComponentProps<L
                       ? s.chooseAnswer
                       : s.missingValue
             field.setAttribute('aria-describedby', message.id)
+            if (field.hidden) field.closest('label')?.nextElementSibling?.setAttribute('aria-describedby', message.id)
             field.closest('label')?.append(message)
           }
           const first = fields[0]
-          if (first?.hidden) first.closest('label')?.nextElementSibling?.querySelector('button')?.focus()
+          if (first?.hidden) first.closest('label')?.nextElementSibling?.querySelector<HTMLButtonElement>('button:not([disabled])')?.focus()
           else first?.focus()
           setStatus(form, s.errorInvalid, 'error')
+          return
+        }
+        if (mode === 'edit') {
+          setStatus(form, s.previewOnly, 'info')
           return
         }
         const button = form.querySelector<HTMLButtonElement>('.ev-button')
@@ -333,7 +351,7 @@ export function Landing({ props, emit, files, readFile }: CanvasComponentProps<L
         }
         setStatus(form, '', 'info')
         emit({ type: 'reserve', input })
-      } else if (form.dataset.ev === 'resend') {
+      } else if (mode === 'live' && form.dataset.ev === 'resend') {
         const email = (form.elements.namedItem('email') as HTMLInputElement | null)?.value.trim() ?? ''
         if (!EMAIL.test(email)) {
           setStatus(form, s.errorInvalid, 'error')
@@ -359,9 +377,10 @@ export function Landing({ props, emit, files, readFile }: CanvasComponentProps<L
     }
     const onClick = (e: MouseEvent) => {
       if (!(e.target instanceof Element)) return
-      if (mode === 'live') {
+      if (mode === 'live' || e.target.closest('form[data-ev="register"] :is(button,input,textarea,select,label,a)')) {
         const option = e.target.closest<HTMLButtonElement>('button[data-choice]')
         if (option) {
+          if (option.disabled) return
           const select = option.parentElement?.previousElementSibling?.querySelector('select')
           if (select) {
             select.selectedIndex = select.selectedIndex === Number(option.dataset.choice) && !select.required ? 0 : Number(option.dataset.choice)
@@ -377,6 +396,10 @@ export function Landing({ props, emit, files, readFile }: CanvasComponentProps<L
         if (button?.form) {
           e.preventDefault()
           send(button.form)
+          return
+        }
+        if (mode === 'edit') {
+          if (e.target.closest('a')) e.preventDefault()
           return
         }
         // The runtime's <base> points at the app root. Following a fragment
@@ -404,9 +427,13 @@ export function Landing({ props, emit, files, readFile }: CanvasComponentProps<L
     }
     const form = el.querySelector<HTMLFormElement>('form[data-ev="register"]')
     const update = () => {
-      if (!form || mode !== 'live') return
+      if (!form) return
       syncReply(form, model)
-      for (const hidden of form.querySelectorAll('label[hidden] .ev-invalid')) clear(hidden)
+      const errors = form.querySelectorAll('.ev-invalid')
+      for (const field of errors) {
+        if (field.closest('label[hidden]') || (field instanceof HTMLSelectElement && field.value)) clear(field)
+      }
+      if (errors.length && !form.querySelector('.ev-invalid')) setStatus(form, '', 'info')
     }
     update()
     form?.addEventListener('change', update)
@@ -424,7 +451,7 @@ export function Landing({ props, emit, files, readFile }: CanvasComponentProps<L
       el.removeEventListener('submit', onSubmit)
       el.removeEventListener('click', onClick, true)
     }
-  }, [model, mode, emit, rendered])
+  }, [model, mode, emit, rendered, props?.verifiedEmail])
 
   useEffect(() => {
     const el = root.current

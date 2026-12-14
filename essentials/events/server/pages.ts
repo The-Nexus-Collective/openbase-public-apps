@@ -99,6 +99,6 @@ export const pages = definePages(app, async (req, ctx) => {
   if (req.path === '/' || req.path === '' || req.path === '/e' || req.path === '/e/') return index(ctx)
   const slug = /^\/e\/([a-z0-9-]{1,80})\/?$/.exec(req.path)?.[1]
   if (slug) return eventPage(ctx, slug, `/e/${slug}`)
-  if (req.path.startsWith('/r/')) return { head: '<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">' }
+  if (req.path.startsWith('/r/') || req.path.startsWith('/i/')) return { head: '<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">' }
   return null
 })

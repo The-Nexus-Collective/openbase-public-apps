@@ -22,7 +22,7 @@ function kindOf(r: ReservationRecord): MailKind {
 
 type Sent = 'sent' | 'not_set_up' | 'suppressed' | 'limit' | 'failed'
 
-async function senderAccount(ctx: Ctx): Promise<{ id: string; from?: string } | null> {
+export async function senderAccount(ctx: Ctx): Promise<{ id: string; from?: string } | null> {
   const accounts = (await ctx.mailboxes.accounts()).filter((a) => a.kind === 'shared' && a.canSend)
   if (!accounts.length) return null
   const wanted = (await loadSettings(ctx))?.fromAddress?.trim().toLowerCase()

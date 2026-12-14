@@ -2,8 +2,9 @@ import { createWorker, defineAction, defineTrigger, OpenBaseError, widget } from
 import { f } from '@openbase/app-sdk'
 import app, { LOCALES } from '../openbase.app'
 import { linkLabels, withButtonLabels } from '../shared/buttons'
-import { DESIGN_STALE_MS } from '../shared/doc'
-import type { Answers } from '../shared/doc'
+import { cleanForm, DESIGN_STALE_MS } from '../shared/doc'
+import type { Answers, FormSpec } from '../shared/doc'
+import { formFor, seatLimit } from '../shared/variants'
 import { translatedText } from '../shared/languages'
 import { publicStrings } from '../shared/strings'
 import { parseSenders } from '../shared/settings'
@@ -15,6 +16,7 @@ import { SLUG, TOKEN, conflict, invalid, isUnique, requireOrganizer, landingMode
 import type { Ctx, EventRecord, ReservationRecord } from './model'
 import { requireTeam, setEventAccess } from './team'
 import { toCsv } from './csv'
+import { admission, expireRegistrationCode, liveFields, original, requestRegistrationCode, sendRegistrationCode, setRegistrationAccess } from './registration'
 import { pages } from './pages'
 import { ATTEMPTS, byToken, cancelReservation, fillFromWaitlist, guestsOf, reserve, versionConflict } from './reserve'
 
@@ -51,11 +53,13 @@ async function insertDesign(ctx: Ctx, data: { event: string; instruction: string
 
 const page = defineAction(
   app,
-  { description: 'The page of a published event, with its tickets and seats left', effect: 'read', public: true, input: { slug: f.string({ required: true, maxLength: 80 }) } },
+  { description: 'The page of a published event, with its tickets and seats left', effect: 'read', public: true, input: { slug: f.string({ required: true, maxLength: 80 }), entry: f.string({ maxLength: 64 }), proof: f.string({ maxLength: 20 }), email: f.string({ maxLength: 254 }) } },
   async (input, ctx) => {
     const [event] = await ctx.db.collection('events').list({ where: { slug: input.slug, ...(ctx.user.role === 'visitor' ? { published: true } : {}) }, limit: 1 })
     if (!event) throw notFound('Event')
-    return { model: await landingModel(ctx, event, new Date()) }
+    const grant = await admission(ctx, event, input)
+    if (!grant) return { locked: true }
+    return { model: await landingModel(ctx, { ...event, maxSeats: grant.maxSeats }, new Date(), { doc: grant.doc }) }
   },
 )
 
@@ -68,10 +72,12 @@ const reserveAction = defineAction(
     input: {
       event: f.string({ required: true, maxLength: 40 }),
       ticket: f.string({ required: true, maxLength: 40 }),
-      name: f.string({ required: true, maxLength: 120 }),
+      name: f.string({ maxLength: 120 }),
+      firstName: f.string({ maxLength: 60 }), lastName: f.string({ maxLength: 59 }),
+      entry: f.string({ maxLength: 64 }), proof: f.string({ maxLength: 20 }),
       email: f.string({ required: true, maxLength: 254 }),
       seats: f.number({ integer: true, min: 1, max: 10 }),
-      answers: f.json<Answers>({ description: 'Answers to the questions of the event\'s form, by question id (see the page action: doc.form.questions); text and choice answers are strings, checkboxes true, e.g. {"diet": "Vegetarian", "newsletter": true}.' }),
+      answers: f.json<Answers>({ description: 'Answers to the questions of the event\'s form, by question id (see the page action: doc.form.questions); text and choice answers are strings, checkboxes true. Use original options, respect showIf and optionRules, omit hidden answers, e.g. {"diet": "Vegetarian", "newsletter": true}.' }),
       consent: f.boolean(),
       locale: f.string({ maxLength: 20 }),
     },
@@ -322,6 +328,33 @@ const point = defineAction(
 
 const versionInput = { event: f.string({ required: true, maxLength: 40 }), version: f.number({ required: true, integer: true, min: 1 }) }
 
+function checkRules(form: FormSpec | undefined) {
+  const issues: string[] = []
+  cleanForm(form, issues)
+  if (issues.length) throw invalid('Invalid question conditions', issues)
+}
+
+const editRegistration = defineAction(app, {
+  description: 'Save a new page draft with the specified registration form and variants',
+  effect: 'write', input: { ...versionInput, form: f.json<FormSpec>({
+    required: true,
+    description: 'Full form, e.g. {"splitName":true,"questions":[{"id":"travel","type":"checkbox","label":"Arrange travel?"}]}. Optional variants [{id,label,access}] start with public default, then public, link or invite. Questions can specify variant IDs, showIf and optionRules.',
+  }) },
+}, async (input, ctx) => {
+  await requireOrganizer(ctx)
+  const event = await requireEvent(ctx, input.event)
+  const [base] = await ctx.db.collection('designs').list({ where: { event: event.id, status: 'ready' }, orderBy: { field: 'number', direction: 'desc' }, limit: 1 })
+  if (!base?.doc || base.number !== input.version) throw conflict('Load the latest draft')
+  if (!input.form) throw invalid('Registration form required')
+  checkRules(input.form)
+  const form = cleanForm(input.form)
+  if (!Array.isArray(input.form.questions) || form.questions.length !== input.form.questions.length) throw invalid('Check the questions')
+  const doc = { ...base.doc, form }
+  const design = await insertDesign(ctx, { event: event.id, instruction: '✎ ' + input.version, status: 'ready', doc })
+  if (!event.published) await ctx.db.collection('events').update(event.id, { ...liveFields(event, doc), pageVersion: design.number }, { expectedVersion: event.version })
+  return { version: design.number }
+})
+
 async function copyVersion(ctx: Ctx, input: { event: string; version: number }, labels?: { link?: string; submit?: string }, theme?: Theme) {
   await requireOrganizer(ctx)
   const [old] = await ctx.db.collection('designs').list({ where: { event: input.event, number: input.version }, limit: 1 })
@@ -329,9 +362,10 @@ async function copyVersion(ctx: Ctx, input: { event: string; version: number }, 
   const event = await requireEvent(ctx, input.event)
   const themed = theme && { ...starterDoc(event.language, theme), form: old.doc.form }
   const doc = themed ? withButtonLabels(themed, linkLabels(old.doc)[0]) : labels ? withButtonLabels(old.doc, labels.link, labels.submit) : old.doc
+  checkRules(doc.form)
   const instruction = theme ? `✦ ${input.version}` : labels ? `✎ ${input.version}` : `↺ ${input.version}`
   const design = await insertDesign(ctx, { event: event.id, instruction, status: 'ready', doc, reply: null })
-  if (!event.published) await ctx.db.collection('events').update(event.id, { page: doc, pageVersion: design.number })
+  if (!event.published) await ctx.db.collection('events').update(event.id, { ...liveFields(event, doc), pageVersion: design.number })
   return { design: design.id, version: design.number }
 }
 
@@ -382,14 +416,16 @@ const goLive = defineAction(
       await ctx.db.collection('events').update(event.id, { published: false })
       return { published: false, version: event.pageVersion ?? null }
     }
-    let patch: Partial<EventRecord> = { published: true }
+    let patch: { published: boolean; pageVersion?: number } & Partial<ReturnType<typeof liveFields>> = { published: true }
     if (input.version) {
       const [d] = await ctx.db.collection('designs').list({ where: { event: event.id, number: input.version }, limit: 1 })
       if (!d?.doc || d.status !== 'ready') throw notFound('Version')
-      patch = { ...patch, page: d.doc, pageVersion: d.number }
+      checkRules(d.doc.form)
+      patch = { ...patch, ...liveFields(event, d.doc), pageVersion: d.number }
     }
+    if (!input.version) checkRules(original(event).form)
     if (!SLUG.test(event.slug)) throw invalid('The address of the event is not valid', ['slug: lowercase letters, digits and hyphens'])
-    await ctx.db.collection('events').update(event.id, patch)
+    await ctx.db.collection('events').update(event.id, patch, { expectedVersion: event.version })
     return { published: true, version: patch.pageVersion ?? event.pageVersion ?? null }
   },
 )
@@ -403,10 +439,12 @@ const preview = defineAction(
       requireEvent(ctx, input.event),
       input.version ? ctx.db.collection('designs').list({ where: { event: input.event, number: input.version }, limit: 1 }) : Promise.resolve([]),
     ])
-    let doc = event.page ?? null
+    let doc = original(event)
     const [d] = designs
     if (d?.doc) doc = d.doc
-    return { model: await landingModel(ctx, event, new Date(), { doc }) }
+    const form = formFor(doc.form)
+    const maxSeats = seatLimit(doc.form, form, event.maxSeats ?? 1)
+    return { model: await landingModel(ctx, { ...event, maxSeats }, new Date(), { doc: { ...doc, form } }), variants: !!doc.form.variants }
   },
 )
 
@@ -414,6 +452,8 @@ function guestRow(r: ReservationRecord, tickets: Map<string, string>, simple: bo
   return {
     id: r.id,
     name: r.name,
+    variantId: r.variantId ?? '',
+    variantLabel: r.variantLabel ?? null,
     email: r.email,
     seats: r.seats,
     status: r.status,
@@ -452,7 +492,8 @@ const guests = defineAction(
         notMailed: all.filter((r) => r.mailState && r.mailState !== 'sent' && r.mailState !== 'pending').length,
       },
       tickets: ticketList.map((t) => ({ id: t.id, name: t.name, capacity: t.capacity, hidden: !!t.hidden, available: t.hidden ? null : Math.max(0, t.capacity - (occupied.get(t.id) ?? 0)) })),
-      questions: (event.page ?? starterDoc(event.language)).form.questions.map((q) => ({ id: q.id, label: q.label })),
+      questions: original(event).form.questions,
+      variants: original(event).form.variants?.map(({ id, label }) => ({ id, label })) ?? [],
     }
   },
 )
@@ -537,10 +578,12 @@ const exportGuests = defineAction(
     const all = await guestsOf(ctx, event.id)
     const ticketList = await ctx.db.collection('ticketTypes').list({ where: { event: event.id }, limit: 50 })
     const tickets = new Map(ticketList.map((t) => [t.id, t.name]))
-    const questions = (event.page ?? starterDoc(event.language)).form.questions
+    const { questions, variants, splitName } = original(event).form
+    const split = splitName || all.some(r => r.firstName)
+    const groups = variants || all.some(r => r.variantId)
     const ticketed = event.registrationMode !== 'simple'
-    const header = ['Name', 'Email', 'Ticket', 'Seats', 'Status', ...(ticketed ? ['Code', 'Checked in'] : []), 'Reserved', ...questions.map((q) => q.label)]
-    const rows = all.map((r) => [r.name, r.email, tickets.get(r.ticketType) ?? '', r.seats, r.status, ...(ticketed ? [r.status === 'declined' ? '' : r.code, r.checkedInAt ?? ''] : []), r.createdAt, ...questions.map((q) => r.answers?.[q.id] ?? '')])
+    const header = ['Name', ...(split ? ['First name', 'Last name'] : []), ...(groups ? ['Registration variant'] : []), 'Email', 'Ticket', 'Seats', 'Status', ...(ticketed ? ['Code', 'Checked in'] : []), 'Reserved', ...questions.map((q) => q.label)]
+    const rows = all.map((r) => [r.name, ...(split ? [r.firstName ?? '', r.lastName ?? ''] : []), ...(groups ? [r.variantLabel ?? ''] : []), r.email, tickets.get(r.ticketType) ?? '', r.seats, r.status, ...(ticketed ? [r.status === 'declined' ? '' : r.code, r.checkedInAt ?? ''] : []), r.createdAt, ...questions.map((q) => r.answers?.[q.id] ?? '')])
     const csv = toCsv([header, ...rows])
     const file = await ctx.files.upload({ collection: 'exports', field: 'file', name: `${event.slug}-guests.csv`, contentType: 'text/csv' }, new TextEncoder().encode(csv))
     const record = await ctx.db.collection('exports').insert({ event: event.id, file, requestedBy: ctx.user.id })
@@ -662,7 +705,7 @@ const remind = defineTrigger(app, { on: { timer: true }, as: 'app', description:
 export default createWorker(app, {
   actions: {
     page,
-    reserve: reserveAction,
+    reserve: reserveAction, editRegistration, setRegistrationAccess, requestRegistrationCode,
     lookup,
     cancel,
     resendLink,
@@ -688,6 +731,7 @@ export default createWorker(app, {
     checkMail,
   },
   triggers: {
+    expireRegistrationCode, registrationCreated: sendRegistrationCode('created'), registrationUpdated: sendRegistrationCode('updated'),
     backfillLanguages, translatePage, ticketCreated: translationTicket('created'), ticketUpdated: translationTicket('updated'),
     sendersOnCreate, sendersOnUpdate, design, mailOnCreate, mailOnUpdate, waitlist, schedule, remind,
   },

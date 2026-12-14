@@ -19,6 +19,7 @@ import {
   notify,
 } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
+import type { Question } from '../../shared/doc'
 import { response, purpose } from '../../shared/rsvp'
 import { fill, useFormat, useStrings } from '../i18n'
 import type { EventRow } from './event'
@@ -26,6 +27,8 @@ import type { EventRow } from './event'
 type Guest = {
   id: string
   name: string
+  variantId: string
+  variantLabel: string | null
   email: string
   seats: number
   status: 'declined' | 'confirmed' | 'waitlisted' | 'cancelled'
@@ -41,7 +44,8 @@ type GuestsResult = {
   guests: Guest[]
   tickets: Array<{ available: number | null }>
   totals: { declined: number; confirmed: number; waitlisted: number; cancelled: number; checkedIn: number; capacity: number; notMailed: number }
-  questions: Array<{ id: string; label: string }>
+  questions: Question[]
+  variants: Array<{ id: string; label: string }>
 }
 
 export function useGuests(event: string) {
@@ -55,6 +59,7 @@ export function GuestsView({ event, manage, organizer }: { event: EventRow; mana
   const ticketed = event.registrationMode !== 'simple'
   const { data, error } = useGuests(event.id)
   const [answers, setAnswers] = useState(false)
+  const [variant, setVariant] = useState('')
   const [filter, setFilter] = useState('all')
   const cancel = useAction(app, 'organizerCancel')
   const resend = useAction(app, 'resendConfirmation')
@@ -69,16 +74,18 @@ export function GuestsView({ event, manage, organizer }: { event: EventRow; mana
     const q = query.trim().toLowerCase()
     return (data?.guests ?? [])
       .filter((g) => {
+        if (variant && g.variantId !== variant) return false
         if (filter === 'arrived') {
           if (g.status !== 'confirmed' || !g.checkedInAt) return false
         } else if (filter === 'hotel' || filter === 'travel' || filter === 'companion') {
-          if (g.status !== 'confirmed' || !response(event.page?.form.questions ?? [], g.answers)[filter]) return false
+          if (g.status !== 'confirmed' || !response(data?.questions ?? [], g.answers)[filter]) return false
         } else if (filter !== 'all' && g.status !== filter) return false
         return !q || [g.name, g.email, g.code, ...Object.values(g.answers)].some((v) => String(v).toLowerCase().includes(q))
       })
       .map((g) => ({
         id: g.id,
         name: g.name,
+        variant: data?.variants.find(v => v.id === g.variantId)?.label ?? g.variantLabel ?? '',
         email: g.email,
         ticket: g.ticket,
         ...Object.fromEntries((data?.questions ?? []).map(({ id }) => [`answer_${id}`, g.answers[id] === true ? '✓' : String(g.answers[id] ?? '')])),
@@ -89,11 +96,13 @@ export function GuestsView({ event, manage, organizer }: { event: EventRow; mana
         mail: g.mailState ? (t.guests.mailStates[g.mailState] ?? g.mailState) : '',
         reserved: g.createdAt,
       }))
-  }, [data, query, filter, event.page, t, fmt])
+  }, [data, query, filter, variant, t, fmt])
 
   if (error) return <Banner tone="warning">{t.team.denied}</Banner>
   if (!data) return null
-  const questions = event.page?.form.questions ?? []
+  const questions = data.questions
+  const variants = new Map(data.variants.map(v => [v.id, v.label]))
+  for (const guest of data.guests) if (guest.variantLabel && !variants.has(guest.variantId)) variants.set(guest.variantId, guest.variantLabel)
   const confirmed = data.guests.filter((g) => g.status === 'confirmed').map((g) => response(questions, g.answers))
   const metrics = [
     { value: 'companion', label: t.team.companions },
@@ -158,6 +167,8 @@ export function GuestsView({ event, manage, organizer }: { event: EventRow; mana
             ...(ticketed ? [{ value: 'arrived', label: t.guests.arrived }] : []),
           ]}
         />
+        {variants.size > 0 && <Select label={t.registration.variant} value={variant} onChange={setVariant}
+          options={[{ value: '', label: t.registration.all }, ...Array.from(variants, ([value, label]) => ({ value, label }))]} />}
         <TextField label={t.guests.search} value={query} onChange={setQuery} size="sm" />
         {organizer ? (
           <Stack direction="horizontal" gap="sm" align="center">
@@ -190,6 +201,7 @@ export function GuestsView({ event, manage, organizer }: { event: EventRow; mana
           columns={[
             { key: 'name', label: t.guests.name },
             { key: 'email', label: t.guests.email, type: 'subtitle' },
+            ...(variants.size ? [{ key: 'variant', label: t.registration.variant }] : []),
             { key: 'status', label: t.guests.status, type: 'badge', tones: statusTones },
             ...(answers && data.questions.length
               ? data.questions.map((q) => ({ key: `answer_${q.id}`, label: q.label }))
@@ -221,6 +233,7 @@ export function GuestsView({ event, manage, organizer }: { event: EventRow; mana
             onPress={() => {
               setQuery('')
               setFilter('all')
+              setVariant('')
             }}
           >
             {t.experience.reset}
@@ -233,6 +246,7 @@ export function GuestsView({ event, manage, organizer }: { event: EventRow; mana
         {open ? (
           <Properties>
             <Property label={t.guests.email} value={open.email} />
+            {open.variantLabel && <Property label={t.registration.variant} value={variants.get(open.variantId) ?? open.variantLabel} />}
             {ticketed && <Property label={t.guests.ticket} value={open.ticket} />}
             <Property label={t.guests.seats} value={String(open.seats)} />
             <Property label={t.guests.status} value={t.guests.statuses[open.status] ?? open.status} />

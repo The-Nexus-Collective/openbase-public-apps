@@ -350,7 +350,10 @@ function registration(slot: DocSlot, ctx: Ctx, ref: string | null): string {
   const inner = [
     form.title ? `<h3 class="ev-form-title">${esc(form.title)}</h3>` : '',
     ticketList(ctx, true),
-    `<div class="ev-row"><label class="ev-field"><span class="ev-label">${esc(s.name)}</span><input class="ev-input" name="name" autocomplete="name" maxlength="120" required></label><label class="ev-field"><span class="ev-label">${esc(
+    form.splitName
+      ? `<div class="ev-row"><label class="ev-field"><span class="ev-label">${esc(s.firstName)}</span><input class="ev-input" name="firstName" autocomplete="given-name" maxlength="60" required></label><label class="ev-field"><span class="ev-label">${esc(s.lastName)}</span><input class="ev-input" name="lastName" autocomplete="family-name" maxlength="59" required></label></div><div class="ev-row">`
+      : `<div class="ev-row"><label class="ev-field"><span class="ev-label">${esc(s.name)}</span><input class="ev-input" name="name" autocomplete="name" maxlength="120" required></label>`,
+    `<label class="ev-field"><span class="ev-label">${esc(
       s.email,
     )}</span><input class="ev-input" type="email" name="email" autocomplete="email" autocapitalize="off" spellcheck="false" maxlength="254" required></label></div>`,
     seats,
@@ -423,7 +426,7 @@ export function renderPage(model: LandingModel, opts: RenderOptions): { html: st
 
 export type ReserveOutcome =
   | { status: 'confirmed' | 'waitlisted' | 'declined'; code: string; email: string; again?: boolean }
-  | { error: 'full' | 'invalid' | 'limit' | 'generic'; fields?: string[] }
+  | { error: 'full' | 'invalid' | 'option' | 'limit' | 'generic'; fields?: string[] }
 
 /** What the reservation form turns into once it is sent. */
 export function renderOutcome(model: LandingModel, outcome: ReserveOutcome, canManage = false): string {
@@ -448,7 +451,7 @@ export function renderOutcome(model: LandingModel, outcome: ReserveOutcome, canM
   </div>`
 }
 
-export function errorText(model: LandingModel, error: 'full' | 'invalid' | 'limit' | 'generic'): string {
+export function errorText(model: LandingModel, error: 'full' | 'invalid' | 'option' | 'limit' | 'generic'): string {
   const s = publicStrings(model.event.language)
-  return { full: s.errorFull, invalid: s.errorInvalid, limit: s.errorLimit, generic: s.errorGeneric }[error]
+  return { full: s.errorFull, invalid: s.errorInvalid, option: s.errorOption, limit: s.errorLimit, generic: s.errorGeneric }[error]
 }

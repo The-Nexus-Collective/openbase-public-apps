@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { conditionalQuestions } from './conditional-form'
 import { themeOf } from '../shared/starter'
 import { linkLabels } from '../shared/buttons'
 import { renderPage } from '../shared/render'
@@ -401,4 +402,21 @@ describe('the reminder', () => {
     const [row] = await reservationsOf(event.id)
     expect(row!.remindedFor).toBeTruthy()
   })
+})
+
+it('keeps new conditions in a draft and refuses invalid references after a repair attempt', async () => {
+  const event = await makeEvent({ published: false })
+  const questions = conditionalQuestions()
+  const answer = () => designerAnswer(event.title, { reply: 'Updated.', page: { form: { questions } } })
+  await script([answer()])
+  await client.action('ask', { event: event.id, instruction: 'Zimmer für 2 nur mit Plus 1' })
+  await settle()
+  const [, version] = await designsOf(event.id)
+  expect(version!.doc!.form.questions).toEqual(questions)
+  questions[3]!.optionRules![0]!.showIf[0]!.question = 'unknown'
+  await script([answer(), answer()])
+  await client.action('ask', { event: event.id, instruction: 'Change room conditions' })
+  await settle()
+  expect((await designsOf(event.id))[2]).toMatchObject({ status: 'failed', error: 'invalid_answer' })
+  expect((await client.collection('events').get(event.id))!.pageVersion).toBe(2)
 })

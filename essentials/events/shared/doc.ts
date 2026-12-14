@@ -7,6 +7,8 @@
  * public page.
  */
 
+import { readScope, readVariants, type Variant } from './variants'
+import { readRules, type Condition, type OptionRule } from './conditions'
 import { PURPOSES, type Purpose } from './rsvp'
 
 export type Answers = Record<string, string | boolean>
@@ -17,13 +19,18 @@ export type Question = {
   id: string
   label: string
   type: (typeof QUESTION_TYPES)[number]
+  variants?: string[]
   purpose?: Purpose
   options?: string[]
+  showIf?: Condition[]
+  optionRules?: OptionRule[]
   required?: boolean
   help?: string
 }
 
 export type FormSpec = {
+  splitName?: boolean
+  variants?: Variant[]
   title?: string
   submit?: string
   success?: string
@@ -254,11 +261,24 @@ function cleanQuestion(raw: unknown, seen: Set<string>): Question | null {
   return q
 }
 
-export function cleanForm(raw: unknown): FormSpec {
+export function cleanForm(raw: unknown, issues: string[] = []): FormSpec {
   const r = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
   const seen = new Set<string>()
-  const questions = (Array.isArray(r.questions) ? r.questions : []).map((q) => cleanQuestion(q, seen)).filter((q): q is Question => q !== null).slice(0, LIMITS.questions)
+  const variants = readVariants(r.variants, issues)
+  const questions: Question[] = []
+  for (const item of Array.isArray(r.questions) ? r.questions : []) {
+    const q = cleanQuestion(item, seen)
+    if (!q || questions.length >= LIMITS.questions) {
+      if (item?.showIf || item?.optionRules) issues.push('Conditions need a valid question within the form limit')
+      continue
+    }
+    readRules(item, q, questions, issues)
+    readScope(item.variants, variants, q, questions, issues)
+    questions.push(q)
+  }
   const form: FormSpec = { questions }
+  if (variants) form.variants = variants
+  if (r.splitName === true) form.splitName = true
   const title = str(r.title, 120)
   const submit = str(r.submit, 60)
   const success = str(r.success, 400)
@@ -273,7 +293,7 @@ export function cleanForm(raw: unknown): FormSpec {
  * left out. A page always keeps one reservation form: without one the slot
  * is added at the end.
  */
-export function cleanDoc(raw: unknown): { doc: PageDoc; issues: DocIssue[] } {
+export function cleanDoc(raw: unknown): { doc: PageDoc; issues: DocIssue[]; ruleIssues: string[] } {
   const parsed = parseJson(raw)
   const r = parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {}
   const w: Walk = { nodes: 0, issues: [], slots: new Map() }
@@ -285,7 +305,9 @@ export function cleanDoc(raw: unknown): { doc: PageDoc; issues: DocIssue[] } {
     w.issues.push('the page had no registration slot; one was added at the end')
     body.push({ t: 'section', id: 'register', c: 'ev-auto-register', k: [{ s: 'registration' }] })
   }
-  return { doc: { v: 1, css, body, form: cleanForm(r.form) }, issues: w.issues }
+  const rules: string[] = []
+  const form = cleanForm(r.form, rules)
+  return { doc: { v: 1, css, body, form }, issues: [...rules, ...w.issues], ruleIssues: rules }
 }
 
 /** Models sometimes send a nested part of the page as a JSON string. */

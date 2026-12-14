@@ -2,7 +2,7 @@ import { f } from '@openbase/app-sdk'
 import { defineAction, defineTrigger, OpenBaseError, pageSize } from '@openbase/app-sdk/server'
 import app, { LOCALES, MODELS } from '../openbase.app'
 import { currentRows, LANGUAGE_NAMES, type Translation } from '../shared/languages'
-import { starterDoc } from '../shared/starter'
+import { original } from './registration'
 import type { Locale } from '../shared/strings'
 import { availability, conflict, invalid, requireEvent, requireOrganizer, type Ctx, type EventRecord } from './model'
 import { versionConflict } from './reserve'
@@ -14,7 +14,7 @@ const complete = (row: Translation, languages: Locale[]) => languages.every(lang
 async function copy(ctx: Ctx, e: EventRecord) {
   const { tickets } = await availability(ctx, e, new Date(), false)
   const event = { title: e.title, tagline: e.tagline ?? null, summary: e.summary ?? null, language: e.language }
-  return currentRows(e.translations, { event, tickets, doc: e.page ?? starterDoc(e.language) })
+  return currentRows(e.translations, { event, tickets, doc: original(e) })
 }
 
 /** Only visible wording goes to the model. The numeric keys refer to this request alone. */

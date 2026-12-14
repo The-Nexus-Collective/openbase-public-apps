@@ -4,7 +4,7 @@ import { IMAGE_MODEL, MODELS } from '../openbase.app'
 import { FACTS, SLOTS, cleanDoc, isEmptyDoc, nodeAt, textOf } from '../shared/doc'
 import type { DocIssue, PageDoc } from '../shared/doc'
 import { FONTS, contrast } from '../shared/fonts'
-import { starterDoc } from '../shared/starter'
+import { original, liveFields } from './registration'
 import { availability, listAll, requireEvent, seatsTaken } from './model'
 import type { Ctx, DesignRecord, EventRecord } from './model'
 
@@ -18,6 +18,16 @@ const IMAGES_BY_MS = 75_000
 const REPAIR_BY_MS = 50_000
 const ASPECTS = ['21:9', '16:9', '3:2', '4:3', '5:4', '1:1', '4:5', '3:4', '2:3', '9:16'] as const
 const RASTER = /^image\/(png|jpe?g|webp|gif)$/
+
+const CONDITIONS = {
+  type: 'array',
+  description: 'All conditions must hold. Reference an earlier choice by its original option string or an earlier checkbox by true or false.',
+  items: {
+    type: 'object',
+    required: ['question', 'equals'],
+    properties: { question: { type: 'string' }, equals: { type: ['string', 'boolean'] } },
+  },
+} as const
 
 export const ANSWER_SCHEMA = {
   type: 'object',
@@ -39,6 +49,12 @@ export const ANSWER_SCHEMA = {
             title: { type: 'string' },
             submit: { type: 'string' },
             success: { type: 'string' },
+            splitName: { type: 'boolean', description: 'Collect separate first and last names' },
+            variants: {
+              type: 'array', items: { type: 'object', required: ['id', 'label', 'access'], properties: {
+                id: { type: 'string' }, label: { type: 'string' }, access: { type: 'string', enum: ['public', 'link', 'invite'] },
+              } },
+            },
             questions: {
               type: 'array',
               items: {
@@ -52,6 +68,17 @@ export const ANSWER_SCHEMA = {
                   options: { type: 'array', items: { type: 'string' } },
                   required: { type: 'boolean' },
                   help: { type: 'string' },
+                  variants: { type: 'array', items: { type: 'string' } },
+                  showIf: CONDITIONS,
+                  optionRules: {
+                    type: 'array',
+                    description: 'Restrict individual options of this select. Options without a rule stay available.',
+                    items: {
+                      type: 'object',
+                      required: ['option', 'showIf'],
+                      properties: { option: { type: 'string' }, showIf: CONDITIONS },
+                    },
+                  },
                 },
               },
             },
@@ -140,6 +167,8 @@ Theme variables the slots read (set them in :root): --ev-bg --ev-text --ev-muted
 Fonts available (and only these): ${fonts}.
 
 RULES
+- A single event can have different registration links. For separate audiences use form.variants, starting with {id:"default",label:"…",access:"public"} for the usual link. Give additional variants unique stable lowercase IDs and access "link" for a private link, "invite" for verified invited email addresses, or "public" for a public route. Never put addresses, keys or audience-specific instructions into shared page copy. Organizers manage access separately.
+- Limit questions to variant IDs with question.variants. Omitted scope means all audiences. Keep controllers available in every variant of their dependents. Preserve scopes on edits. Set form.splitName to collect first and last names separately, never create redundant contact questions.
 - Only the format above: nothing else is drawn. No scripts, no external fonts, images or URLs in CSS; a picture in CSS is url(asset:<id>).
 - Use only the pictures listed below, or make new ones with "images" (at most ${MAX_IMAGES} per answer). Never pretend a picture exists.
 
@@ -156,6 +185,7 @@ PICTURES
 - Keep what the organizer did not ask to change. When they point at an element, change that element first.
 - Everything your reply says was changed must be in the answer: a change described in "reply" without sending it in "page", "event" or "tickets" is lost.
 - "form.questions": extra questions of the reservation form, at most 10 (ids in snake_case; name, email, seats, ticket and consent are always asked and are not questions). Ask only what the organizer wants to know. For an RSVP, mark the required yes/no select with purpose "attendance" (no reserves zero seats). Mark a plus-one yes/no select "companion" (yes reserves two seats in total), lodging and travel yes/no selects "hotel" and "travel". Use localized yes/no options. Mark the matching conditional follow-ups "companionName", "room", "origin" and "transport". Use each purpose at most once and keep question ids stable. Omit purpose on other questions.
+- Express dependencies as rules, including when replacing a help text that described a condition. For a conditional question set showIf to an array of {question, equals}. If only one answer needs a prerequisite, keep the question and its other options available and put {option, showIf} in that select's optionRules. Both kinds of rules can apply together. Put controlling questions first. Reference their stable ids and exact original option strings, or boolean true/false for checked/unchecked. All conditions in one array must hold. Keep the full set of original options and existing rules when editing. A visible question is required only when marked required. A single remaining choice is selected automatically.
 - Change "event" or "tickets" only when the organizer asks for it (e.g. "50 seats", "add a student ticket", "turn on the waiting list"); say so in the reply.
 - If the request is unclear, reply with one short question and "page": null.`
 }
@@ -369,6 +399,23 @@ async function applyTicketChanges(ctx: Ctx, event: EventRecord, changes: Answer[
   return done
 }
 
+function mergeRegistration(raw: unknown, prior: unknown) {
+  if (!raw || typeof raw !== 'object' || !prior || typeof prior !== 'object') return raw
+  const form = raw as Record<string, unknown>
+  const old = prior as Record<string, unknown>
+  if (!old.variants && !old.splitName) return raw
+  const result = { ...form }
+  if (old.splitName && form.splitName == null) result.splitName = true
+  if (old.variants) {
+    result.variants = form.variants ?? old.variants
+    if (Array.isArray(form.questions) && Array.isArray(old.questions)) {
+      const scopes = new Map(old.questions.map(q => [q?.id, q?.variants]))
+      result.questions = form.questions.map(q => q && !q.variants && scopes.get(q.id) ? { ...q, variants: scopes.get(q.id) } : q)
+    }
+  }
+  return result
+}
+
 export type MergedPage = { css: unknown; body: unknown; form: unknown }
 
 /** Merges a full or partial page answer onto the base page, or returns null when none of css, body or form was sent. */
@@ -392,7 +439,7 @@ export function mergePage(raw: unknown, base: Pick<PageDoc, 'css' | 'body' | 'fo
   return {
     css: hasCss ? p.css : base.css,
     body: hasBody ? p.body : base.body,
-    form: hasForm ? p.form : base.form,
+    form: hasForm ? mergeRegistration(p.form, base.form) : base.form,
   }
 }
 
@@ -418,7 +465,7 @@ export async function runDesign(ctx: Ctx, designId: string): Promise<void> {
   const event = await requireEvent(ctx, design.event)
   const earlier = (await listAll(ctx, 'designs', { event: event.id })).filter((d) => d.number < design.number).sort((a, b) => a.number - b.number)
   const base = [...earlier].reverse().find((d) => d.status === 'ready' && d.doc)
-  const current = base?.doc ?? event.page ?? starterDoc(event.language)
+  const current = base?.doc ?? original(event)
   const system = systemPrompt(event.language)
   // The starter and restored versions have no conversation to carry on.
   const history = earlier.filter((d) => d.status === 'ready' && d.reply?.trim() && d.instruction.trim()).slice(-HISTORY)
@@ -445,7 +492,7 @@ export async function runDesign(ctx: Ctx, designId: string): Promise<void> {
       const cleaned = cleanDoc(merged)
       const quality = qualityIssues(cleaned.doc)
       const empty = isEmptyDoc(cleaned.doc)
-      if (quality.length || empty) {
+      if (quality.length || empty || cleaned.ruleIssues.length) {
         messages.push(
           { role: 'assistant', content: JSON.stringify(answer) },
           { role: 'user', content: `Fix these problems and answer again:\n- ${[...quality, ...(empty ? ['the page body is empty'] : []), ...cleaned.issues].join('\n- ')}` },
@@ -456,7 +503,9 @@ export async function runDesign(ctx: Ctx, designId: string): Promise<void> {
         merged = mergePage(answer.page, merged) ?? merged
         answer = mergeCorrection(first, answer)
       }
-      if (merged && isEmptyDoc(cleanDoc(merged).doc)) throw new OpenBaseError(422, 'invalid_answer', 'The designer sent an empty page twice')
+      const final = cleanDoc(merged)
+      if (final.ruleIssues.length) throw new OpenBaseError(422, 'invalid_answer', 'Invalid question conditions', final.ruleIssues)
+      if (isEmptyDoc(final.doc)) throw new OpenBaseError(422, 'invalid_answer', 'The designer sent an empty page twice')
     }
     const late = Date.now() - started > IMAGES_BY_MS
     const images = late ? { ids: new Map<string, string>(), notes: answer.images?.length ? ['pictures left out to finish in time; ask again to add them'] : [], costCents: 0 } : await makeImages(ctx, event, answer.images)
@@ -475,7 +524,7 @@ export async function runDesign(ctx: Ctx, designId: string): Promise<void> {
       changes: [...changes, ...issues.slice(0, 5)].join('\n').slice(0, 2_000) || null,
       costCents,
     })
-    if (doc && !event.published) await ctx.db.collection('events').update(event.id, { page: doc, pageVersion: design.number })
+    if (doc && !event.published) await ctx.db.collection('events').update(event.id, { ...liveFields(event, doc), pageVersion: design.number })
   } catch (err) {
     const code = err instanceof OpenBaseError ? err.code : 'failed'
     await ctx.db.collection('designs').update(design.id, { status: 'failed', error: code === 'limit' ? 'limit' : code === 'unavailable' ? 'unavailable' : code === 'invalid_answer' ? 'invalid_answer' : 'failed', costCents })

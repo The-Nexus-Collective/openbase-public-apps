@@ -1,6 +1,7 @@
 import { defineApp, defineCollection, f } from '@openbase/app-sdk'
 import type { Translation } from './shared/languages'
-import type { Answers, PageDoc } from './shared/doc'
+import type { RegistrationLinks } from './shared/variants'
+import type { Answers, FormSpec, PageDoc } from './shared/doc'
 
 export const LOCALES = ['en', 'de', 'pl', 'nb'] as const
 export const RESERVATION_STATUSES = ['confirmed', 'waitlisted', 'cancelled', 'declined'] as const
@@ -56,8 +57,10 @@ export const events = defineCollection({
     translationStatus: f.enum(['queued', 'working', 'ready', 'failed', 'limit'], { label: 'Translation status', access: { write: ['admin', 'role:organizer', 'app'] } }),
     translations: f.json<{ from: string; rows: Translation[] }>({
       label: 'Page translations',
-      access: { read: ['members', 'admin', 'role:organizer', 'app'], write: ['admin', 'role:organizer', 'app'] },
+      access: { read: ['admin', 'role:organizer', 'app'], write: ['admin', 'role:organizer', 'app'] },
     }),
+    registrationForm: f.json<FormSpec>({ label: 'All registration variants', access: { read: ['admin', 'role:organizer', 'app'], write: ['admin', 'role:organizer', 'app'] } }),
+    registrationLinks: f.json<RegistrationLinks>({ label: 'Registration access', access: { read: ['admin', 'role:organizer', 'app'], write: ['admin', 'role:organizer', 'app'] } }),
     page: f.json<PageDoc>({ label: 'Live page', access: { write: ['admin', 'role:organizer', 'app'] } }),
     pageVersion: f.number({ integer: true, min: 0, label: 'Live version', access: { write: ['admin', 'role:organizer', 'app'] } }),
     seoTitle: f.string({ maxLength: 70, label: 'Title for search engines' }),
@@ -176,6 +179,10 @@ export const reservations = defineCollection({
     event: f.ref('events', { required: true, label: 'Event' }),
     team: f.ref('eventTeams', { label: 'Event team' }),
     ticketType: f.ref('ticketTypes', { required: true, label: 'Ticket' }),
+    firstName: f.string({ maxLength: 60, label: 'First name' }),
+    lastName: f.string({ maxLength: 59, label: 'Last name' }),
+    variantId: f.string({ maxLength: 32, label: 'Registration variant ID' }),
+    variantLabel: f.string({ maxLength: 60, label: 'Registration variant' }),
     name: f.string({ required: true, maxLength: 120, search: true, label: 'Name' }),
     email: f.string({ required: true, maxLength: 254, search: true, label: 'Email' }),
     seats: f.number({ required: true, integer: true, min: 0, max: 10, label: 'Seats' }),
@@ -207,6 +214,22 @@ export const exports = defineCollection({
   },
 })
 
+export const registrationProofs = defineCollection({
+  label: 'Registration verification', titles: { de: 'Anmeldebestätigung', pl: 'Weryfikacja rejestracji', nb: 'Bekreftelse av påmelding' },
+  classification: 'personal',
+  writes: 'actions',
+  access: { read: ['app'], write: ['app'] },
+  unique: [['event', 'entry', 'email']],
+  fields: {
+    event: f.ref('events', { required: true, label: 'Event' }),
+    entry: f.string({ required: true, maxLength: 64, label: 'Registration link' }),
+    email: f.string({ required: true, maxLength: 254, label: 'Email' }),
+    code: f.string({ required: true, maxLength: 20, label: 'Verification code' }),
+    expires: f.datetime({ required: true, label: 'Valid until' }),
+    language: f.enum(LOCALES, { required: true, label: 'Language' }),
+  },
+})
+
 export default defineApp({
   name: 'OpenEvents',
   description: 'Event pages a designer agent builds from what you tell your assistant, reservations with waiting lists, and the mails guests get.',
@@ -217,11 +240,11 @@ export default defineApp({
   roles: {
     organizer: { label: 'Organizer', titles: { de: 'Organisation', pl: 'Organizator', nb: 'Arrangør' }, description: 'Creates events, has their pages designed and manages the guests', descriptions: { de: 'Legt Veranstaltungen an, lässt ihre Seiten gestalten und verwaltet die Gäste.', pl: 'Tworzy wydarzenia, zleca projektowanie ich stron i zarządza gośćmi.', nb: 'Oppretter arrangementer, får sidene deres utformet og styrer gjestene.' }, default: 'admin' },
   },
-  collections: { settings, events, designs, pointers, assets, ticketTypes, eventTeams, reservations, exports },
+  collections: { settings, events, designs, pointers, assets, ticketTypes, eventTeams, reservations, registrationProofs, exports },
   widgets: {
     design: { title: 'Page version', description: 'A version of an event page the designer is making or made: its state, answer and a way to open it.' },
   },
   services: ['ai', 'mailboxes'],
   models: [...MODELS, IMAGE_MODEL],
-  site: { sitemaps: ['sitemap.xml'], disallow: ['/r/'] },
+  site: { sitemaps: ['sitemap.xml'], disallow: ['/r/', '/i/'] },
 })

@@ -261,7 +261,38 @@
           "label": "Page translations",
           "access": {
             "read": [
-              "members",
+              "admin",
+              "role:organizer",
+              "app"
+            ],
+            "write": [
+              "admin",
+              "role:organizer",
+              "app"
+            ]
+          }
+        },
+        "registrationLinks": {
+          "type": "json",
+          "label": "Registration access",
+          "access": {
+            "read": [
+              "admin",
+              "role:organizer",
+              "app"
+            ],
+            "write": [
+              "admin",
+              "role:organizer",
+              "app"
+            ]
+          }
+        },
+        "registrationForm": {
+          "type": "json",
+          "label": "All registration variants",
+          "access": {
+            "read": [
               "admin",
               "role:organizer",
               "app"
@@ -675,6 +706,26 @@
           "type": "ref",
           "collection": "eventTeams",
           "label": "Event team"
+        },
+        "firstName": {
+          "type": "string",
+          "maxLength": 60,
+          "label": "First name"
+        },
+        "lastName": {
+          "type": "string",
+          "maxLength": 59,
+          "label": "Last name"
+        },
+        "variantId": {
+          "type": "string",
+          "maxLength": 32,
+          "label": "Registration variant ID"
+        },
+        "variantLabel": {
+          "type": "string",
+          "maxLength": 60,
+          "label": "Registration variant"
         }
       },
       "unique": [
@@ -777,6 +828,68 @@
               "app"
             ]
           }
+        }
+      }
+    },
+    "registrationProofs": {
+      "label": "Registration verification",
+      "classification": "personal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "app"
+        ],
+        "write": [
+          "app"
+        ]
+      },
+      "unique": [
+        [
+          "event",
+          "entry",
+          "email"
+        ]
+      ],
+      "fields": {
+        "event": {
+          "type": "ref",
+          "collection": "events",
+          "required": true,
+          "label": "Event"
+        },
+        "entry": {
+          "type": "string",
+          "required": true,
+          "maxLength": 64,
+          "label": "Registration link"
+        },
+        "email": {
+          "type": "string",
+          "required": true,
+          "maxLength": 254,
+          "label": "Email"
+        },
+        "code": {
+          "type": "string",
+          "required": true,
+          "maxLength": 20,
+          "label": "Verification code"
+        },
+        "expires": {
+          "type": "datetime",
+          "required": true,
+          "label": "Valid until"
+        },
+        "language": {
+          "type": "enum",
+          "values": [
+            "en",
+            "de",
+            "pl",
+            "nb"
+          ],
+          "required": true,
+          "label": "Language"
         }
       }
     }
@@ -888,6 +1001,18 @@
     "editTranslations": {
       "effect": "write",
       "description": "Save translated text for a live event or retry missing translations"
+    },
+    "editRegistration": {
+      "effect": "write",
+      "description": "Save a new page draft with the specified registration form and variants"
+    },
+    "setRegistrationAccess": {
+      "effect": "write",
+      "description": "Replace the email list for an invitation-only registration or revoke and replace a private link"
+    },
+    "requestRegistrationCode": {
+      "effect": "write",
+      "description": "Send a temporary registration code to an invited address"
     }
   },
   "rules": [
@@ -1064,6 +1189,20 @@
         "editTranslations",
         "reserve",
         "events.translations"
+      ]
+    },
+    {
+      "id": "R19",
+      "text": "Registration variants share one event and capacity. Visitors see only the questions and translations for their link. An invitation-only form requires a valid code for the invited address both to open and to reserve.",
+      "enforcedBy": [
+        "events.registrationForm",
+        "events.registrationLinks",
+        "registrationProofs.access",
+        "page",
+        "reserve",
+        "editRegistration",
+        "setRegistrationAccess",
+        "requestRegistrationCode"
       ]
     }
   ],
@@ -1499,6 +1638,34 @@
       "given": "an event with saved translations",
       "when": "a visitor reads the record or tries to edit the translations",
       "then": "the stored dictionary is masked and edits are refused"
+    },
+    {
+      "id": "S38",
+      "rule": "R19",
+      "covers": [
+        "page",
+        "reserve",
+        "editRegistration",
+        "setRegistrationAccess"
+      ],
+      "expect": "allowed",
+      "given": "a public form and a private form with additional questions on the same event",
+      "when": "guests register through their respective links",
+      "then": "each sees only the intended questions and both count toward the same capacity and guest list"
+    },
+    {
+      "id": "S39",
+      "rule": "R19",
+      "covers": [
+        "requestRegistrationCode",
+        "page",
+        "reserve",
+        "setRegistrationAccess"
+      ],
+      "expect": "refused",
+      "given": "a registration variant restricted to invited email addresses",
+      "when": "a visitor requests the form or submits a reservation without a valid verification code",
+      "then": "the form stays locked and the booking is refused"
     }
   ],
   "answers": {},

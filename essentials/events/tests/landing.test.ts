@@ -6,6 +6,7 @@ import { linkLabels, withButtonLabels } from '../shared/buttons'
 import { pageTexts } from '../shared/languages'
 import { starterDoc } from '../shared/starter'
 import { Landing, type LandingProps } from '../src/canvas/landing'
+import { conditionalQuestions } from './conditional-form'
 import { model } from './landing-model'
 
 describe('the visitor canvas', () => {
@@ -43,6 +44,26 @@ describe('the visitor canvas', () => {
       ),
     )
   }
+
+  it('requires both names and keeps the verified address fixed for invitation-only forms', () => {
+    const page = model()
+    page.doc.form = { questions: [], splitName: true }
+    const verifiedEmail = 'guest@example.org'
+    render({ mode: 'live', model: page, verifiedEmail })
+    const form = document.querySelector<HTMLFormElement>('form[data-ev="register"]')!
+    const input = (name: string) => form.elements.namedItem(name) as HTMLInputElement
+    expect(input('email').readOnly).toBe(true)
+    expect(input('email').value).toBe(verifiedEmail)
+    expect(input('name')).toBeNull()
+    input('firstName').value = 'Jo'
+    input('consent').checked = true
+    click(form.querySelector('button[type="submit"]')!)
+    expect(input('lastName').getAttribute('aria-invalid')).toBe('true')
+    expect(emit).not.toHaveBeenCalled()
+    input('lastName').value = 'Example'
+    click(form.querySelector('button[type="submit"]')!)
+    expect(emit.mock.calls[0]![0].input).toMatchObject({ firstName: 'Jo', lastName: 'Example', name: 'Jo Example', email: verifiedEmail })
+  })
 
   function click(target: Element) {
     const event = new MouseEvent('click', { bubbles: true, cancelable: true })
@@ -136,6 +157,100 @@ describe('the visitor canvas', () => {
     render({ mode: 'live', model: page, outcome: { n: 1, value: { status: 'declined', email: 'a@example.org', code: '' } } })
     expect(document.querySelector('.ev-result-title')?.textContent).toBe('Absage gespeichert')
     expect(document.querySelector('.ev-result-code')).toBeNull()
+  })
+
+  it.each(['edit', 'live'] as const)('filters, clears and auto-selects choices in %s mode', mode => {
+    const page = model(starterDoc('de'))
+    page.event.language = 'de'
+    page.doc.form.questions = conditionalQuestions()
+    render({ mode, model: page })
+    const form = document.querySelector<HTMLFormElement>('form[data-ev="register"]')!
+    const get = (name: string) => form.querySelector<HTMLInputElement>(`[name="${name}"]`)!
+    const choices = (id: string) => [...get('q_' + id).closest('label')!.nextElementSibling!.querySelectorAll('button')]
+    const pick = (id: string, index: number) => click(choices(id)[index]!)
+    const room = get('q_hotel_zimmer')
+    expect(room.disabled).toBe(true)
+    pick('plus1', 1)
+    pick('hotel', 0)
+    expect(room.value).toBe('1 Person')
+    expect(choices('hotel_zimmer')[1]!.disabled).toBe(true)
+    expect(choices('hotel_zimmer')[1]!.hidden).toBe(true)
+    pick('plus1', 0)
+    get('q_guest_name').value = 'Test'
+    expect(choices('hotel_zimmer').every(b => !b.hidden && !b.disabled)).toBe(true)
+    pick('hotel_zimmer', 1)
+    expect(room.value).toBe('2 Personen')
+    pick('plus1', 1)
+    expect(room.value).toBe('1 Person')
+    expect(get('q_guest_name').value).toBe('')
+    expect(get('q_guest_name').disabled).toBe(true)
+    pick('hotel', 1)
+    expect(room.value).toBe('')
+    expect(room.disabled).toBe(true)
+    pick('anreise', 0)
+    get('q_origin').value = 'Hamburg'
+    pick('transport', 0)
+    pick('anreise', 1)
+    expect(get('q_origin').value).toBe('')
+    expect(get('q_transport').value).toBe('')
+    get('name').value = 'Test'
+    get('email').value = 'test@example.org'
+    get('consent').checked = true
+    click(form.querySelector('button[type=submit]')!)
+    expect(form.querySelector('.ev-invalid')).toBeNull()
+    if (mode === 'live') expect(emit.mock.calls[0]![0].input.answers).toEqual({ plus1: 'Nein', hotel: 'Nein', anreise: 'Nein' })
+    else expect(emit).not.toHaveBeenCalled()
+  })
+
+  it('clears a native select and its follow-up when a checkbox restricts the selection', () => {
+    const page = model()
+    page.doc.form.questions = [
+      { id: 'extra', type: 'checkbox', label: 'Extra' },
+      { id: 'choice', type: 'select', label: 'Choice', options: ['A', 'B', 'C'], required: true,
+        optionRules: [{ option: 'C', showIf: [{ question: 'extra', equals: true }] }] },
+      { id: 'detail', type: 'text', label: 'Detail', showIf: [{ question: 'choice', equals: 'C' }] },
+    ]
+    render({ mode: 'edit', model: page })
+    const extra = document.querySelector<HTMLInputElement>('[name=q_extra]')!
+    const choice = document.querySelector<HTMLSelectElement>('[name=q_choice]')!
+    const detail = document.querySelector<HTMLInputElement>('[name=q_detail]')!
+    expect(choice.options[3]!.disabled).toBe(true)
+    extra.click()
+    expect(choice.options[3]!.disabled).toBe(false)
+    choice.value = 'C'
+    choice.dispatchEvent(new Event('change', { bubbles: true }))
+    expect(detail.disabled).toBe(false)
+    detail.value = 'Test'
+    extra.click()
+    expect(choice.options[3]!.hidden).toBe(true)
+    expect(choice.value).toBe('')
+    expect(detail.disabled).toBe(true)
+    expect(detail.value).toBe('')
+    extra.click()
+    expect(choice.value).toBe('')
+    expect(emit).not.toHaveBeenCalled()
+  })
+
+  it('restores original option values when switching language with restricted choices', () => {
+    const page = model(starterDoc('de'))
+    page.event.language = 'de'
+    page.doc.form.questions = conditionalQuestions()
+    page.translations = pageTexts(page).map(source => ({ source, en: 'EN ' + source }))
+    render({ mode: 'live', model: page, accountLocale: 'de' })
+    const get = (name: string) => document.querySelector<HTMLSelectElement>(`[name="q_${name}"]`)!
+    for (const [name, value] of [['plus1', 'Nein'], ['hotel', 'Ja']] as const) {
+      get(name).value = value
+      get(name).dispatchEvent(new Event('change', { bubbles: true }))
+    }
+    const picker = document.querySelector<HTMLSelectElement>('select[aria-label="Sprache"]')!
+    act(() => {
+      picker.value = 'en'
+      picker.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(get('hotel_zimmer').value).toBe('1 Person')
+    expect(get('hotel_zimmer').selectedOptions[0]!.textContent).toBe('EN 1 Person')
+    expect(get('hotel_zimmer').options[2]!.disabled).toBe(true)
+    expect(get('guest_name').disabled).toBe(true)
   })
 
   it('switches languages without losing entered data or changing the meaning of the RSVP', () => {

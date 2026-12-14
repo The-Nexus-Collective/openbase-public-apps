@@ -45,6 +45,32 @@ In **Guests**, switch between Overview and Answers or open a row for an
 individual reply. **Check-in** accepts a scanned code or a search by name
 or email followed by an explicit check-in. Recent arrivals appear below.
 
+## Registration variants
+
+In **Registration**, choose a full name or separate first and last names.
+Keep a single form or add named variants. The first variant uses the existing
+public event URL. Each additional variant has a separate link to the same
+event. Assign questions to one or more variants. A question and all its
+conditions must be available together. Preview the selected variant on a
+phone or computer, save a draft and publish the version from **Page**.
+
+Guests see only the form for their link. All variants share the guest list,
+seat limits, waiting list and one reservation per email address. **Guests**
+can filter by variant. The CSV includes the variant and separate names when
+used, with empty cells for questions that were skipped.
+
+Anyone with a private link can forward it. For **Invitation only**, enter
+allowed addresses under **Published links** and share the link. A guest
+requests a code from the page. The shared mailbox sends it to the invited
+address. Codes expire within 30 minutes. Updating the list or replacing a
+link changes access immediately. It does not change existing bookings.
+
+The public event record contains only the default form in `page`. The app,
+organizers and admins can read the complete `registrationForm`, translation
+dictionary and `registrationLinks`. Both `page` and `reserve` resolve
+`entry` on the server and require matching `email` and `proof` for restricted
+invitations. Keep shared page copy suitable for all guests.
+
 ## The page
 
 A page is data, never code (`shared/doc.ts`): a tree of allowed elements
@@ -53,6 +79,16 @@ with classes and a stylesheet, plus slots the app fills with live content:
 `cover`, `registration` (the form), `tickets`, `countdown`, `fact` (title, date, venue,
 seats left, …), `map` and `resend`. The form's own questions (text, long
 text, choice, checkbox) are part of the page.
+
+Describe follow-up questions and restricted choices to the designer and try
+them in the preview. Each version stores optional `showIf` conditions on a
+question and `optionRules` on individual select options. Each condition names
+an earlier select or checkbox in `question` and compares `equals` with its
+original option string or boolean value. All conditions must match. A hidden
+checkbox cannot satisfy a condition, even one checking for false. The preview,
+public page and reservation action use the same rules. They clear hidden
+answers and select a sole remaining option. A direct request with a disallowed
+choice fails validation. Invalid references must be corrected before saving.
 
 Whatever the agent answers is cleaned before it is kept: unknown elements are
 drawn as plain containers, event handlers are dropped, links go only to
@@ -135,7 +171,8 @@ address show a role label until a profile name or a new invitation is available.
 | `ticketTypes` | Tickets of an event: name, price text, capacity, sales end, hidden | like their event |
 | `assets` | Pictures of an event, uploaded or generated | like their event |
 | `eventTeams` | People with view or manage access for one event | organizers, admins and the named people |
-| `reservations` | Guests: name, email, seats, status, code, answers, check-in, mail state; the secret of the guest's link is read only by the app | organizers, admins and this event’s team |
+| `registrationProofs` | Temporary verification code, link, address and expiration | app only |
+| `reservations` | Guests: name, registration variant, email, seats, status, code, answers, check-in, mail state; the secret of the guest's link is read only by the app | organizers, admins and this event’s team |
 | `exports` | CSV exports of a guest list | the person who asked |
 | `settings` | Public address, the mailbox to send from, who hears about reservations, the shared mailboxes the app found | members read, organizers write |
 
@@ -145,6 +182,9 @@ address show a role label until a profile name or a new invitation is available.
 |---|---|---|
 | `page` | read, public | The page model of a published event with tickets and seats left. |
 | `reserve` | write, public | Reserves seats (consent required for visitors) or puts the guest on the waiting list; the same address again mails the existing reservation instead. |
+| `requestRegistrationCode` | write, public | Send an invited address a temporary code. |
+| `editRegistration` | write | Save registration questions, variants and name fields as a page draft. |
+| `setRegistrationAccess` | write | Replace the invitation list or rotate the access link for a variant. |
 | `lookup` | read, public | A guest's reservation by the secret of their link. |
 | `cancel` | write, public | Cancels by the secret of the link; refused after check-in. |
 | `resendLink` | write, public | Mails a guest their link again; answers the same for unknown addresses. |

@@ -139,3 +139,11 @@ describe('mergeCorrection', () => {
     expect(merged.reply).toBe('a')
   })
 })
+
+it('preserves restricted questions and split names when a designer edit omits their scope', () => {
+  const variants = [{ id: 'default', label: 'Guests', access: 'public' }, { id: 'team', label: 'Team', access: 'link' }]
+  const questions = [{ id: 'travel', type: 'text', label: 'Travel', variants: ['team'] }]
+  const current = { ...basePage, form: { splitName: true, variants, questions } }
+  const merged = mergePage({ form: { questions: [{ id: 'travel', type: 'text', label: 'Travel preferences' }] } }, current)
+  expect(cleanDoc(merged).doc.form).toMatchObject({ splitName: true, variants, questions: [{ label: 'Travel preferences', variants: ['team'] }] })
+})

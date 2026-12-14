@@ -10,6 +10,7 @@ import { CheckInView } from './checkin'
 import { DesignView } from './design'
 import { DetailsView, useTickets } from './details'
 import { GuestsView } from './guests'
+import { RegistrationView } from './RegistrationView'
 import { TeamView } from './team'
 
 export type EventRow = RecordOf<typeof events>
@@ -17,7 +18,7 @@ export type EventRow = RecordOf<typeof events>
 /** The organizers' list of events, the one home shows, so opening an event reads it from there and stays live. */
 export const EVENTS_QUERY = { orderBy: { field: 'startsAt', direction: 'asc' as const }, limit: 500 }
 
-type View = 'team' | 'design' | 'details' | 'guests' | 'checkin'
+type View = 'registration' | 'team' | 'design' | 'details' | 'guests' | 'checkin'
 
 function Share({ event }: { event: EventRow }) {
   const t = useStrings()
@@ -77,6 +78,7 @@ export function EventPage({ params }: { params: Record<string, string> }) {
       views={[
         ...(organizer ? [{ value: 'design', label: t.views.design, icon: 'layout' as const }] : []),
         ...(manage ? [{ value: 'details', label: t.views.details, icon: 'settings' as const }] : []),
+        ...(organizer ? [{ value: 'registration', label: t.registration.title, icon: 'list' as const }] : []),
         { value: 'guests', label: t.views.guests, icon: 'users' },
         ...(manage && ticketed ? [{ value: 'checkin', label: t.views.checkin, icon: 'check' as const }] : []),
         ...(organizer ? [{ value: 'team', label: t.team.title, icon: 'users' as const }] : []),
@@ -86,6 +88,7 @@ export function EventPage({ params }: { params: Record<string, string> }) {
     >
       {view === 'design' ? <DesignView event={event} /> : null}
       {view === 'details' ? <DetailsView event={event} tickets={tickets} /> : null}
+      {view === 'registration' ? <RegistrationView key={event.id} event={event} /> : null}
       {view === 'guests' ? <GuestsView key={event.id + event.registrationMode} event={event} manage={manage} organizer={organizer} /> : null}
       {view === 'team' ? <TeamView key={event.id} event={event.id} team={team} /> : null}
       {view === 'checkin' ? <CheckInView event={event} /> : null}

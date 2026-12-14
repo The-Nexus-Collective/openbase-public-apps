@@ -1,8 +1,10 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
 import { LOCALES } from '../openbase.app'
 import type { Answers, Question } from '../shared/doc'
-import { registrationMode, response, purpose } from '../shared/rsvp'
-import { starterDoc } from '../shared/starter'
+import { resolveForm } from '../shared/conditions'
+import { publicStrings } from '../shared/strings'
+import { registrationMode, response } from '../shared/rsvp'
+import { admission } from './registration'
 import { EMAIL, conflict, eventState, invalid, isUnique, listAll, newCode, newToken, normalizeEmail, notFound, seatsTaken, ticketOpen } from './model'
 import type { Ctx, EventRecord, ReservationRecord, TicketRecord } from './model'
 import { teamFor } from './team'
@@ -12,7 +14,11 @@ export const ATTEMPTS = 25
 export type ReserveInput = {
   event: string
   ticket: string
-  name: string
+  name?: string | null
+  firstName?: string | null
+  lastName?: string | null
+  entry?: string | null
+  proof?: string | null
   email: string
   seats?: number | null
   answers?: Answers | null
@@ -35,31 +41,12 @@ export function versionConflict(err: unknown): boolean {
 }
 
 /** The answers to the page's questions, with unknown keys dropped and required ones checked. */
-export function cleanAnswers(questions: Question[], raw: Answers | null | undefined): Answers {
-  const out: Answers = {}
-  const issues: string[] = []
-  const { visible } = response(questions, raw ?? {})
-  for (const q of questions) {
-    if (!visible(q)) continue
-    const v = raw?.[q.id]
-    if (q.type === 'checkbox') {
-      if (v === true) out[q.id] = true
-      else if (q.required || purpose(q) === 'attendance') issues.push(`answers.${q.id}: required`)
-      continue
-    }
-    const text = typeof v === 'string' ? v.trim().slice(0, q.type === 'longtext' ? 1_000 : 300) : ''
-    if (!text) {
-      if (q.required || purpose(q) === 'attendance') issues.push(`answers.${q.id}: required`)
-      continue
-    }
-    if (q.type === 'select' && !(q.options ?? []).includes(text)) {
-      issues.push(`answers.${q.id}: one of the options`)
-      continue
-    }
-    out[q.id] = text
-  }
-  if (issues.length) throw invalid('Some answers are missing', issues)
-  return out
+export function cleanAnswers(questions: Question[], raw: Answers | null | undefined, locale?: string): Answers {
+  const { answers, rejected, missing } = resolveForm(questions, raw ?? {})
+  const issues = [...rejected].map(id => `answers.${id}: unavailable option`)
+  for (const q of missing) if (!rejected.has(q.id)) issues.push(`answers.${q.id}: required`)
+  if (issues.length) throw invalid(rejected.size ? publicStrings(locale).errorOption : 'Some answers are missing', issues)
+  return answers
 }
 
 function localeOf(v: string | null | undefined, fallback: EventRecord['language']): ReservationRecord['locale'] {
@@ -105,18 +92,24 @@ export async function reserve(ctx: Ctx, input: ReserveInput): Promise<ReserveRes
   const state = eventState(event, now)
   if (state !== 'open') throw closed(state === 'past' ? 'The event has ended' : 'Reservations are closed')
   if (isVisitor(ctx) && input.consent !== true) throw invalid('Consent is required', ['consent: required'])
-  const name = input.name.trim()
+  const grant = await admission(ctx, event, input)
+  if (!grant) throw invalid('Verify the invited email address', ['email: verification required'])
+  const { questions, splitName } = grant.doc.form
+  const firstName = splitName ? input.firstName?.trim() : null
+  const lastName = splitName ? input.lastName?.trim() : null
+  const name = splitName ? [firstName, lastName].join(' ') : input.name?.trim() ?? ''
   const email = normalizeEmail(input.email)
   const issues: string[] = []
+  if (splitName && !firstName) issues.push('firstName: required')
+  if (splitName && !lastName) issues.push('lastName: required')
   if (!name) issues.push('name: required')
   if (!EMAIL.test(email)) issues.push('email: a valid address')
-  const questions = (event.page ?? starterDoc(event.language)).form.questions
-  const answers = cleanAnswers(questions, input.answers)
+  const locale = localeOf(input.locale, event.language)
+  const answers = cleanAnswers(questions, input.answers, locale)
   const reply = response(questions, answers)
   const seats = reply.declined ? 0 : reply.hasCompanion ? (reply.companion ? 2 : 1) : input.seats ?? 1
-  if (!reply.declined && !reply.hasCompanion && (!Number.isInteger(seats) || seats < 1 || seats > (event.maxSeats ?? 1))) issues.push(`seats: 1 to ${event.maxSeats ?? 1}`)
+  if (!reply.declined && !reply.hasCompanion && (!Number.isInteger(seats) || seats < 1 || seats > grant.maxSeats)) issues.push(`seats: 1 to ${grant.maxSeats}`)
   if (issues.length) throw invalid('Please check the reservation', issues)
-  const locale = localeOf(input.locale, event.language)
 
   const [existing] = await ctx.db.collection('reservations').list({ where: { event: event.id, email }, limit: 1 })
   if (existing && existing.status !== 'cancelled' && existing.status !== 'declined') {
@@ -137,6 +130,7 @@ export async function reserve(ctx: Ctx, input: ReserveInput): Promise<ReserveRes
       team: team.id,
       ticketType: ticket.id,
       name: name.slice(0, 120),
+      firstName, lastName, variantId: grant.variant?.id ?? null, variantLabel: grant.variant?.label ?? null,
       email,
       seats,
       status,
@@ -156,6 +150,14 @@ export async function reserve(ctx: Ctx, input: ReserveInput): Promise<ReserveRes
     // A seat is claimed against the ticket's version; a place on the waiting list claims nothing,
     // and seats freed meanwhile reach it through the waiting list.
     const claim = { op: 'update' as const, collection: 'ticketTypes' as const, id: ticket.id, patch: { lastBookedAt: now.toISOString() }, expectedVersion: ticket.version }
+    // Events contain files, so they cannot participate in the atomic ticket claim.
+    // Revalidate restricted access after counting seats, including on contention retries.
+    if (input.entry) {
+      const current = await ctx.db.collection('events').get(event.id)
+      if (!current?.published || current.pageVersion !== event.pageVersion || !await admission(ctx, current, input)) {
+        throw invalid('Verify the invited email address', ['email: verification required'])
+      }
+    }
     try {
       const { results } = await ctx.db.atomic({ operations: status === 'confirmed' ? [reservation, claim] : [reservation] })
       const saved = results[0] as ReservationRecord

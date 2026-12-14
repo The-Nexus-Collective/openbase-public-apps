@@ -13,6 +13,7 @@ mountApp({
     '/': { title: 'Events', titles: titles('events'), icon: 'calendar', component: HomePage },
     '/e': { title: 'Events', titles: titles('events'), component: VisitorHome, nav: false, sidebar: false },
     '/e/:slug': { title: 'Event', titles: titles('page'), component: LandingPage, sidebar: false },
+    '/i/:slug/:entry': { title: 'Event', titles: titles('page'), component: LandingPage, sidebar: false },
     '/r/:token': { title: 'Reservation', titles: titles('reservation'), component: ManagePage, sidebar: false },
     '/events/:id/preview/:version': { title: 'Preview', titles: titles('preview'), component: PreviewPage, visitors: false, sidebar: false },
     '/events/:id': { title: 'Event', titles: titles('event'), component: EventPage, visitors: false, sidebar: false },
