@@ -195,45 +195,44 @@ Not localized; Apple reads English.
   - **Calendar is installed**, and the account has events this week, among them one with guests (so it has a video meeting) and an invitation from a colleague still to answer. Otherwise the reviewer sees an empty calendar and nothing to accept.
   - **Meet is installed** too, so "Join meeting" works.
   - **Password sign-in is on** for the workspace (admins can switch it off) and the demo password works on openbase.one.
-- **Review notes:** the answers to App Review's questions for a new app (guideline 2.1, "Information Needed"), numbered as Apple asks them. Apple asks for them in the reply in App Store Connect and in this field, for every later submission. The field takes at most 4000 characters.
+- **Review notes:** the answers to App Review's questions for a new app (guideline 2.1, "Information Needed"), numbered as Apple asks them, kept short. Apple asks for them in the reply in App Store Connect and in this field, for every later submission (at most 4000 characters).
 
 ```
 1. SCREEN RECORDING
-Attached to our reply in App Store Connect: recorded on an iPhone with the latest iOS, starting at launch: sign-in with the demo account, the week strip and the list and day views, creating an event with a guest (it gets a video meeting), answering an invitation with Accept, opening an event's location in Maps, joining its video meeting, settings and sign-out.
-- Account registration and deletion: the app has no registration. Accounts belong to a company's OpenBase.one workspace; the company creates it on openbase.one and its admin invites people. The app cannot create accounts or workspaces: signing in with an address that has no workspace shows "You are not in a workspace yet", so there is nothing to delete in the app (guideline 5.1.1(v)). Admins remove people in the workspace's Admin > People.
-- User content: the app has no public content, feed or messaging. It shows the person's own events and invitations from colleagues and from people they invite. Any invitation can be declined ("Not going"); declined events are hidden unless the person turns on "Show declined events".
+Attached to our reply, recorded on an iPhone.
+- Registration and account deletion: none in the app. A company's admin adds and removes people in its OpenBase.one workspace (Admin > Team). Signing in with an address that has no workspace shows "You are not in a workspace yet".
+- User-generated content: none. The app shows the person's own events and invitations, and any invitation can be declined.
 - Paid content: none.
 
 2. PURPOSE AND AUDIENCE
-Calendar is the calendar app of OpenBase.one, a workspace platform any company can sign up for on openbase.one (mail, calendars, files, chat and other business apps). It is for the people who work in such a workspace. It shows their own and their shared calendars from one or several workspaces in one place, lets them plan events with guests and see right away who is busy, answer invitations, and join the video meeting every event with guests gets. The events stay in the company's calendars (CalDAV), so the web, desktop calendar programs and other phones show the same.
+A calendar for people who work in an OpenBase.one workspace, a business platform companies sign up for on openbase.one. It shows their work calendars in one place, plans events with colleagues and guests, and adds a video meeting to events with guests.
 
 3. SETUP
-Use the demo account in Sign-In Information. Launch the app, tap "Sign in with OpenBase.one"; the sign-in page opens in the system sheet. Tap "Continue with email", then "Sign in with a workspace password", and enter the demo email and password. The app returns signed in and shows what is coming. The week strip at the top picks a day, and the switch below it shows the events as a list or as the day's timeline; on iPad the event opens beside them. "New event" (+) creates an event: add a title, time, location and guests; an event with guests gets a video meeting. Tap an event to see it, answer an invitation (Accept, Maybe, Decline), open the location in Maps or tap "Join meeting", which opens the call in our Meet app (a separate App Store app, "Meet - OpenBase"). The "Calendars" button opens the calendars to show, Settings (time zone, first day of the week, default duration and notification) and Sign out. No sample files are needed.
+Tap "Sign in with OpenBase.one", then "Continue with email", then "Sign in with a workspace password", and use the demo account from Sign-In Information. Google and Microsoft sign-in are for existing work accounts, so Sign in with Apple is not offered (guideline 4.8).
 
 4. EXTERNAL SERVICES
-- OpenBase.one, our own platform (hosted on DigitalOcean): accounts, sign-in, calendars, contacts and video meetings (LiveKit, run by us on our own servers).
-- Amazon SES: sends the email invitations to guests from outside the workspace.
-- Apple Push Notification service: event reminders.
-- Sign-in page: email code or password, or Google or Microsoft sign-in with an existing work account where the company uses them, so there is no Sign in with Apple (guideline 4.8, business apps); Cloudflare Turnstile protects the form against bots.
-- Apple Maps: opens an event's location when the person taps it.
-- No AI, no advertising, no analytics, no tracking. Public holidays come from a list built into our platform.
+- OpenBase.one, our platform on DigitalOcean: accounts, calendars, video meetings (LiveKit, run by us).
+- Amazon SES: invitation emails to outside guests.
+- Apple Push Notification service: reminders.
+- Cloudflare Turnstile: bot protection on the sign-in page.
+No AI, ads, analytics or tracking.
 
 5. REGIONS
-The app works the same in every region where it is offered (all but China mainland), in English, German, Polish and Norwegian. Only the public holidays shown differ, by the workspace's country.
+The same in every region where it is offered (all but China mainland).
 
 6. REGULATED INDUSTRY
-Not applicable. The app shows no protected third-party material.
+Not applicable.
 
 7. IN-APP PURCHASE
-None. The app is free and offers nothing to buy. Companies pay for their workspace with OpenBase.one directly, outside the app.
+None. The app is free.
 ```
 
-The recording is made by hand on an iPhone with the TestFlight build and the demo account, in the order the notes list. Apple wants it to start with launching the app.
+The recording is made by hand on an iPhone with the TestFlight build and the demo account, starting at launch.
 
 ### Review risks
 
 - **Account deletion (guideline 5.1.1(v)).** Answered in point 1 of the review notes: since #2016 a sign-in from the app only reaches workspaces that already exist; an address without one gets "You are not in a workspace yet" instead of a new workspace. **Submit only after #2016 is deployed.**
-- **Sign in with Apple (guideline 4.8).** Answered in point 4 of the review notes. If App Review insists, the app needs Sign in with Apple on the sign-in page.
+- **Sign in with Apple (guideline 4.8).** Answered in point 3 of the review notes. If App Review insists, the app needs Sign in with Apple on the sign-in page.
 
 ## Screenshots
 

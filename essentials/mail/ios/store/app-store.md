@@ -212,7 +212,7 @@ Not localized; Apple reads English.
 ```
 1. SCREEN RECORDING
 Attached to our reply in App Store Connect: recorded on an iPhone with the latest iOS, starting at launch: sign-in with the demo account, inbox, reading, the question whether AI may read mail for bookings and the booking card after a yes, answering an invitation, writing and sending a reply with a photo, Report spam, settings and sign-out.
-- Account registration and deletion: the app has no registration. Accounts belong to a company's OpenBase.one workspace; the company creates it on openbase.one and its admin invites people. The sign-in sheet in the app offers sign-in only, and an address without a workspace is sent back to the app with an error, so no account can be created from the app. Admins remove people in the workspace's Admin > People, which also deletes or hands over their mailbox.
+- Account registration and deletion: the app has no registration. Accounts belong to a company's OpenBase.one workspace; the company creates it on openbase.one and its admin invites people. The sign-in sheet in the app offers sign-in only, and an address without a workspace is sent back to the app with an error, so no account can be created from the app. Admins invite and remove people in the workspace's Admin > Team, which also deletes or hands over their mailbox.
 - User content: the app is an email client for the person's own work mailboxes. "Report spam" is in each message's menu, a row's long-press menu and the selection toolbar; it moves the mail to Junk and teaches the workspace's spam filter. Workspace admins block senders and domains for everyone in Admin > Mail > Spam.
 - Paid content: none.
 
