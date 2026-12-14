@@ -35,7 +35,7 @@ export function EventPage({ params }: { params: Record<string, string> }) {
     <Page
       title={event.title}
       subtitle={[fmt.date(event.startsAt, event.timeZone), event.venue].filter(Boolean).join(' · ')}
-      width="full"
+      width={view === 'details' ? 'default' : 'full'}
       icon="calendar"
       views={[
         ...(organizer ? [{ value: 'design', label: t.views.design, icon: 'layout' as const }] : []),

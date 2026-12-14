@@ -164,11 +164,13 @@ export function DetailsView({ event }: { event: EventRow }) {
               <TextField label={t.details.organizer} value={form.organizer} onChange={set('organizer')} />
             </Grid>
             <TextField label={t.details.summary} multiline value={form.summary} onChange={set('summary')} />
+          </Section>
+          <Section title={t.details.schedule}>
             <Grid columns={4} gap="md">
-              <TextField label={t.details.startsAt} type="date" value={form.date} onChange={set('date')} required />
-              <TextField label="" type="time" value={form.from} onChange={set('from')} required />
-              <TextField label={t.details.endsAt} type="date" value={form.endDate} onChange={set('endDate')} />
-              <TextField label="" type="time" value={form.until} onChange={set('until')} />
+              <TextField label={t.details.startDate} type="date" value={form.date} onChange={set('date')} required />
+              <TextField label={t.details.startTime} type="time" value={form.from} onChange={set('from')} required />
+              <TextField label={t.details.endDate} type="date" value={form.endDate} onChange={set('endDate')} />
+              <TextField label={t.details.endTime} type="time" value={form.until} onChange={set('until')} />
             </Grid>
             <TextField label={t.details.timeZone} value={form.timeZone} onChange={set('timeZone')} placeholder="Europe/Berlin" />
           </Section>
