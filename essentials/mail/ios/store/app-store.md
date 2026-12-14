@@ -75,7 +75,7 @@ One inbox for the mailboxes of all your OpenBase.one workspaces, your own and th
 ```
 Mail is the mail app of OpenBase.one. Read and write the mail of all your workspaces in one place: your own mailbox and the shared ones you belong to.
 
-Reply, forward, flag, archive and move mail. Attach photos and files, add your signature, and undo a send for a few seconds.
+Reply, forward, star, archive and move mail. Attach photos and files, add your signature, and undo a send for a few seconds.
 
 Answer invitations with Accept, Maybe or Decline right in the mail. Flights, trains, hotels, rental cars, tables and tickets show as a card and go into your calendar with one tap.
 
@@ -131,7 +131,7 @@ Jedna skrzynka odbiorcza dla skrzynek ze wszystkich Twoich workspace OpenBase.on
 ```
 Mail to aplikacja pocztowa OpenBase.one. Czytaj i pisz pocztę ze wszystkich swoich workspace w jednym miejscu: swoją skrzynkę i skrzynki współdzielone, do których należysz.
 
-Odpowiadaj, przekazuj dalej, oznaczaj flagą, archiwizuj i przenoś wiadomości. Dodawaj zdjęcia, pliki i podpis, a wysłaną wiadomość cofnij jeszcze przez kilka sekund.
+Odpowiadaj, przekazuj dalej, oznaczaj gwiazdką, archiwizuj i przenoś wiadomości. Dodawaj zdjęcia, pliki i podpis, a wysłaną wiadomość cofnij jeszcze przez kilka sekund.
 
 Odpowiadaj na zaproszenia przyciskami Akceptuj, Może lub Odrzuć prosto w wiadomości. Loty, pociągi, hotele, wynajem samochodów, stoliki i bilety widać jako kartę, a jednym stuknięciem trafiają do kalendarza.
 
@@ -159,7 +159,7 @@ poczta,e-mail,skrzynka,współdzielona,praca,firma,workspace,kalendarz,zaproszen
 ```
 Mail er e-postappen i OpenBase.one. Les og skriv e-post fra alle arbeidsområdene dine på ett sted: din egen postkasse og de delte du er med i.
 
-Svar, videresend, flagg, arkiver og flytt e-post. Legg ved bilder og filer, legg til signaturen din, og hent tilbake en sendt e-post i noen sekunder.
+Svar, videresend, stjernemerk, arkiver og flytt e-post. Legg ved bilder og filer, legg til signaturen din, og hent tilbake en sendt e-post i noen sekunder.
 
 Svar på invitasjoner med Godta, Kanskje eller Avslå rett i e-posten. Flyreiser, tog, hoteller, leiebiler, bord og billetter vises som et kort og havner i kalenderen med ett trykk.
 
@@ -211,40 +211,41 @@ Not localized; Apple reads English.
 
 ```
 1. SCREEN RECORDING
-Attached to our reply in App Store Connect: recorded on an iPhone with the latest iOS, starting at launch: sign-in with the demo account, inbox, reading, the question whether AI may read mail for bookings and the booking card after a yes, answering an invitation, writing and sending a reply with a photo, Report spam, settings and sign-out.
-- Account registration and deletion: the app has no registration. Accounts belong to a company's OpenBase.one workspace; the company creates it on openbase.one and its admin invites people. The sign-in sheet in the app offers sign-in only, and an address without a workspace is sent back to the app with an error, so no account can be created from the app. Admins invite and remove people in the workspace's Admin > Team, which also deletes or hands over their mailbox.
-- User content: the app is an email client for the person's own work mailboxes. "Report spam" is in each message's menu, a row's long-press menu and the selection toolbar; it moves the mail to Junk and teaches the workspace's spam filter. Workspace admins block senders and domains for everyone in Admin > Mail > Spam.
+Attached to our reply, recorded on an iPhone.
+- Registration and account deletion: none in the app. A company's admin adds and removes people in its OpenBase.one workspace (Admin > Team). Signing in with an address that has no workspace shows "You are not in a workspace yet".
+- User-generated content: the person's own work mail. "Report spam" moves a mail to Spam, and admins block senders in Admin > Mail > Spam.
 - Paid content: none.
 
 2. PURPOSE AND AUDIENCE
-Mail is the email app of OpenBase.one, a workspace platform any company can sign up for on openbase.one (mail, calendars, files, chat and other business apps). It is for the people who work in such a workspace. It brings their own and their shared mailboxes from one or several workspaces into one inbox, lets them answer meeting invitations inside the mail and puts flights, trains, hotels and other bookings from confirmations into their calendar with one tap. Remote images stay blocked until the person asks. The mail stays in the company's mailboxes, so the web, desktop and other mail programs show the same.
+An email app for people who work in an OpenBase.one workspace, a business platform companies sign up for on openbase.one. It shows their own and shared mailboxes in one inbox and puts invitations and bookings into their calendar.
 
 3. SETUP
-Use the demo account in Sign-In Information. Launch the app, tap "Sign in with OpenBase.one"; the sign-in page opens in the system sheet. Tap "Continue with email", then "Sign in with a workspace password", and enter the demo email and password. The app returns signed in and shows the inbox. Open a mail to read it; reply and forward from its toolbar. Swipe or long-press a row to flag, archive, move, mark read or unread, or report spam. The compose button writes a new mail. The mailbox list holds the folders, Settings (signature, booking recognition) and Sign out. No sample files are needed.
+Tap "Sign in with OpenBase.one", then "Continue with email", then "Sign in with a workspace password", and use the demo account from Sign-In Information. Google and Microsoft sign-in are for existing work accounts, so Sign in with Apple is not offered (guideline 4.8).
 
 4. EXTERNAL SERVICES
-- OpenBase.one, our own platform (hosted on DigitalOcean): accounts, sign-in, mailboxes, calendars and files.
-- Amazon SES: sends and receives email at the internet edge.
+- OpenBase.one, our platform on DigitalOcean: accounts, mailboxes, calendars.
+- Amazon SES: sending and receiving email.
 - Apple Push Notification service: new-mail notifications.
-- Sign-in page: email code or password, or Google or Microsoft sign-in where the company uses them; Cloudflare Turnstile protects the form against bots.
-- AI: no mail goes to an AI until the person agrees. The first time they open a mail, the app asks "Recognise bookings with AI?", names Anthropic's Claude and OpenRouter and what is sent, and offers "Turn on" and "Not now". Only after "Turn on" are the subject, sender and text of mail they open sent to Anthropic's Claude Haiku through OpenRouter, to read travel and reservation details. Booking markup in a mail is read without AI. The answer can be changed in Settings. Nothing is used for advertising or tracking.
+- Cloudflare Turnstile: bot protection on the sign-in page.
+- AI, only after consent: the app first asks "Recognise bookings with AI?". Only after "Turn on" is opened mail sent to Anthropic's Claude through OpenRouter to find bookings. It can be turned off in Settings.
+No ads, analytics or tracking.
 
 5. REGIONS
-The app works the same in all regions, in English, German, Polish and Norwegian.
+The same in every region where it is offered (all but China mainland).
 
 6. REGULATED INDUSTRY
-Not applicable. The app shows no protected third-party material.
+Not applicable.
 
 7. IN-APP PURCHASE
-None. The app is free and offers nothing to buy. Companies pay for their workspace with OpenBase.one directly, outside the app.
+None. The app is free.
 ```
 
-The recording is made by hand on an iPhone with the TestFlight build and the demo account, in the order the notes list. Apple wants it to start with launching the app.
+The recording is made by hand on an iPhone with the TestFlight build and the demo account, starting at launch.
 
 ### Review risks
 
 - **Account deletion (guideline 5.1.1(v)).** Answered in the review notes (point 1): since #2016 a sign-in from the app only reaches workspaces that already exist; an address without one gets "You are not in a workspace yet" instead of a new workspace.
-- **Sign in with Apple (guideline 4.8).** The sign-in page offers Google and Microsoft, which sign in with an existing work account; Apple allows that for business apps without Sign in with Apple. If App Review asks, answer that way; if it insists, the app needs Sign in with Apple on the sign-in page.
+- **Sign in with Apple (guideline 4.8).** The sign-in page offers Google and Microsoft, which sign in with an existing work account; Apple allows that for business apps without Sign in with Apple. The review notes say so (point 3); if App Review insists, the app needs Sign in with Apple on the sign-in page.
 
 ## Screenshots
 
