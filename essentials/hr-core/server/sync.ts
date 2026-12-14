@@ -1,3 +1,4 @@
+import { pageSize } from '@openbase/app-sdk/server'
 import { inEffect } from '../shared/dates'
 import { dueReminders, fixedTermExit, probationOutcome, type ReminderKind } from '../shared/exits'
 import { employeeSteps, employeeTarget, isGone, employmentSteps, employmentTarget, managerChains, type EmployeeState, type EmploymentState } from '../shared/hr'
@@ -139,31 +140,39 @@ export async function refreshManagers(ctx: Ctx, known: Known = {}): Promise<numb
     people,
     all.filter((e) => e.state !== 'left'),
   )
-  let changed = 0
   // The rounds below read the chains just written: a person's follow-up does not run for a change of managers alone (DERIVED_FIELDS).
-  const fresh: Rec<'employees'>[] = []
+  const moved: { p: Rec<'employees'>; next: string[] }[] = []
   for (const p of people) {
     const next = (chains.get(p.id) ?? []).slice(0, 200)
-    if (same(next, [...(p.managers ?? [])].sort())) {
-      fresh.push(p)
-      continue
-    }
-    fresh.push(await ctx.db.collection('employees').update(p.id, { managers: next }))
-    changed++
+    if (!same(next, [...(p.managers ?? [])].sort())) moved.push({ p, next })
   }
+  const written = new Map<string, Rec<'employees'>>()
+  const perCall = pageSize(ctx, MANAGERS_PER_CALL)
+  for (let i = 0; i < moved.length; i += perCall) {
+    const batch = moved.slice(i, i + perCall)
+    try {
+      const { results } = await ctx.db.atomic({ operations: batch.map(({ p, next }) => ({ op: 'update' as const, collection: 'employees' as const, id: p.id, patch: { managers: next }, expectedVersion: p.version })) })
+      results.forEach((r, j) => written.set(batch[j]!.p.id, r as unknown as Rec<'employees'>))
+    } catch {
+      // Someone changed one of them since it was read: each is written on its own, as it is now.
+      for (const { p, next } of batch) written.set(p.id, await ctx.db.collection('employees').update(p.id, { managers: next }))
+    }
+  }
+  const fresh = people.map((p) => written.get(p.id) ?? p)
   const byId = new Map(fresh.map((p) => [p.id, p]))
+  const viewers: Patch[] = []
   for (const e of all) {
     if (e.state === 'left') continue
     const person = byId.get(e.employee)
     const chain = chains.get(e.employee) ?? []
     const next = [...new Set([...(person?.account ? [person.account] : []), ...chain])].sort().slice(0, 200)
-    if (same(next, [...(e.viewers ?? [])].sort())) continue
-    await ctx.db.collection('employments').update(e.id, { viewers: next })
+    if (!same(next, [...(e.viewers ?? [])].sort())) viewers.push({ collection: 'employments', id: e.id, version: e.version, patch: { viewers: next } })
   }
+  await patchAll(ctx, viewers)
   await refreshTeamHr(ctx, { ...known, people: fresh, employments: all, teams })
   await refreshDirectory(ctx, fresh, all)
   await sendWorkspaceOrg(ctx, {}, { teams, employments: all, people: fresh })
-  return changed
+  return moved.length
 }
 
 export async function refreshReaderApps(ctx: Ctx): Promise<void> {
@@ -316,6 +325,45 @@ export async function refreshTeamHr(ctx: Ctx, known: Known & { teams?: readonly 
 
 const RANK: Record<string, number> = { active: 0, leaving: 1, hired: 2, left: 3 }
 
+type DirectoryValues = { account: string | null; name: string; jobTitle: string | null; team: string | null; manager: string | null; relationship: Rec<'employments'>['relationship'] | null; location: string | null; hidden: boolean }
+type DirectoryWrite = { op: 'insert'; employee: string; next: DirectoryValues } | { op: 'update'; have: Rec<'directory'>; next: DirectoryValues } | { op: 'delete'; have: Rec<'directory'> }
+
+// One atomic call writes up to this many directory entries, or managers of people.
+const DIRECTORY_PER_CALL = 50
+const MANAGERS_PER_CALL = 50
+
+/** What the directory needs written to show these entries: new people, changed ones, and entries of people who no longer work here. */
+function directoryWrites(entries: readonly Rec<'directory'>[], wanted: ReadonlyMap<string, DirectoryValues>): DirectoryWrite[] {
+  const existing = new Map(entries.map((d) => [d.employee, d]))
+  const out: DirectoryWrite[] = []
+  for (const [employee, next] of wanted) {
+    const have = existing.get(employee)
+    if (!have) out.push({ op: 'insert', employee, next })
+    else if ((Object.keys(next) as (keyof DirectoryValues)[]).some((k) => (have[k] ?? null) !== next[k])) out.push({ op: 'update', have, next })
+  }
+  for (const d of entries) if (!d.employee || !wanted.has(d.employee)) out.push({ op: 'delete', have: d })
+  return out
+}
+
+/** Writes one entry on its own: what another run wrote meanwhile is updated, not inserted twice, and one it removed stays removed. */
+async function writeDirectoryEntry(ctx: Ctx, w: DirectoryWrite): Promise<void> {
+  const directory = ctx.db.collection('directory')
+  if (w.op === 'insert') {
+    try {
+      await directory.insert({ employee: w.employee, ...w.next })
+    } catch (err) {
+      const [now] = await directory.list({ where: { employee: w.employee }, limit: 1 })
+      if (!now) throw err
+      await directory.update(now.id, w.next)
+    }
+  } else if (w.op === 'update') await directory.update(w.have.id, w.next)
+  else {
+    await directory.delete(w.have.id).catch(async (err: unknown) => {
+      if (await directory.get(w.have.id)) throw err
+    })
+  }
+}
+
 /**
  * Writes the directory everyone reads: one entry per person who works here
  * (not former), with the job title, team and manager of their current
@@ -326,13 +374,11 @@ export async function refreshDirectory(ctx: Ctx, people?: readonly Rec<'employee
   const all = employments ?? (await listAll(ctx, 'employments'))
   const byPerson = new Map<string, Rec<'employments'>[]>()
   for (const e of all) byPerson.set(e.employee, [...(byPerson.get(e.employee) ?? []), e])
-  const entries = await listAll(ctx, 'directory')
-  const existing = new Map(entries.map((d) => [d.employee, d]))
-  const wanted = new Set<string>()
+  const wanted = new Map<string, DirectoryValues>()
   for (const p of persons) {
     if (isGone(p.state)) continue
     const current = [...(byPerson.get(p.id) ?? [])].sort((a, b) => (RANK[a.state] ?? 9) - (RANK[b.state] ?? 9) || b.startDate.localeCompare(a.startDate))[0]
-    const next = {
+    wanted.set(p.id, {
       account: p.account ?? null,
       name: p.displayName?.trim() || `${p.firstName} ${p.lastName}`,
       jobTitle: current?.jobTitle ?? null,
@@ -341,30 +387,39 @@ export async function refreshDirectory(ctx: Ctx, people?: readonly Rec<'employee
       relationship: current?.relationship ?? null,
       location: current?.location ?? null,
       hidden: Boolean(p.hiddenInOrgChart),
-    }
-    wanted.add(p.id)
-    const have = existing.get(p.id)
-    if (!have) {
-      // Several triggers refresh at once after one change; the one that inserts second updates instead.
-      try {
-        await ctx.db.collection('directory').insert({ employee: p.id, ...next })
-      } catch (err) {
-        const [now] = await ctx.db.collection('directory').list({ where: { employee: p.id }, limit: 1 })
-        if (!now) throw err
-        await ctx.db.collection('directory').update(now.id, next)
-      }
-      continue
-    }
-    const differs = (Object.keys(next) as (keyof typeof next)[]).some((k) => (have[k] ?? null) !== next[k])
-    if (differs) await ctx.db.collection('directory').update(have.id, next)
-  }
-  for (const d of entries) {
-    if (d.employee && wanted.has(d.employee)) continue
-    // Another run may have removed it already.
-    await ctx.db.collection('directory').delete(d.id).catch(async (err: unknown) => {
-      if (await ctx.db.collection('directory').get(d.id)) throw err
     })
   }
+  const perCall = pageSize(ctx, DIRECTORY_PER_CALL)
+  // Several triggers refresh at once after one change: a batch another one got ahead of is read again with what it wrote.
+  for (let round = 0; round < DIRECTORY_ROUNDS; round++) {
+    const writes = directoryWrites(await listAll(ctx, 'directory'), wanted)
+    if (await writeDirectoryBatches(ctx, writes, perCall)) return
+  }
+  // Still racing: what is missing is written entry by entry.
+  for (const w of directoryWrites(await listAll(ctx, 'directory'), wanted)) await writeDirectoryEntry(ctx, w)
+}
+
+const DIRECTORY_ROUNDS = 3
+
+/** Writes directory entries in atomic batches; false when one was refused, as someone wrote an entry since it was read. */
+async function writeDirectoryBatches(ctx: Ctx, writes: readonly DirectoryWrite[], perCall: number): Promise<boolean> {
+  for (let i = 0; i < writes.length; i += perCall) {
+    const batch = writes.slice(i, i + perCall)
+    try {
+      await ctx.db.atomic({
+        operations: batch.map((w) =>
+          w.op === 'insert'
+            ? { op: 'insert' as const, collection: 'directory' as const, data: { employee: w.employee, ...w.next } }
+            : w.op === 'update'
+              ? { op: 'update' as const, collection: 'directory' as const, id: w.have.id, patch: w.next, expectedVersion: w.have.version }
+              : { op: 'delete' as const, collection: 'directory' as const, id: w.have.id, expectedVersion: w.have.version },
+        ),
+      })
+    } catch {
+      return false
+    }
+  }
+  return true
 }
 
 /** After one employment changed: its state, its person's state and the reporting lines. */

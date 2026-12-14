@@ -205,11 +205,11 @@ async function currencyOf(ctx: Ctx, e: Rec<'employments'>): Promise<string> {
 export type PayChange = { amount: Money; interval: PayInterval; paymentsPerYear?: number | null; reason?: PayReason | null; note?: string | null }
 
 /** Checks a base pay change of one employment before anything is written, and returns it with the amount as stored. */
-export async function checkPayChange(ctx: Ctx, e: Rec<'employments'>, validFrom: string, pay: PayChange): Promise<PayChange> {
+export async function checkPayChange(ctx: Ctx, e: Rec<'employments'>, validFrom: string, pay: PayChange, read?: readonly Rec<'payEntries'>[]): Promise<PayChange> {
   withinEmployment(e, validFrom, 'validFrom')
   const amount = checkMoney(pay.amount, 'amount')
   if (pay.interval !== 'month' && pay.paymentsPerYear) throw invalid('Salaries a year are for a monthly salary only', ['paymentsPerYear: leave it out for a yearly salary or an hourly wage'])
-  const refusal = sameDayRefusal(await listAll(ctx, 'payEntries', { employment: e.id }), validFrom, await dayOf(ctx, e))
+  const refusal = sameDayRefusal(read ?? (await listAll(ctx, 'payEntries', { employment: e.id })), validFrom, await dayOf(ctx, e))
   if (refusal) throw conflict(refusal)
   return { ...pay, amount }
 }
@@ -228,10 +228,11 @@ export async function payOn(ctx: Ctx, employment: string, day: string): Promise<
  * not meet a record the trigger just wrote. When a record it read changed
  * before the write anyway (upkeep, someone else), it reads again and retries.
  */
-export async function writePay(ctx: Ctx, e: Rec<'employments'>, validFrom: string, pay: PayChange): Promise<Rec<'payEntries'>> {
+export async function writePay(ctx: Ctx, e: Rec<'employments'>, validFrom: string, pay: PayChange, read?: readonly Rec<'payEntries'>[]): Promise<Rec<'payEntries'>> {
   const readers = await readersOf(ctx, e)
   for (let attempt = 0; ; attempt++) {
-    const [entries, grant] = await Promise.all([listAll(ctx, 'payEntries', { employment: e.id }), payGrant(ctx)])
+    // The entries the caller just read serve the first try; a retry reads them again.
+    const [entries, grant] = await Promise.all([attempt === 0 && read ? [...read] : listAll(ctx, 'payEntries', { employment: e.id }), payGrant(ctx)])
     const place = placeEntry(entries, validFrom)
     const values = {
       amount: pay.amount,

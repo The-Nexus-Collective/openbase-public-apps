@@ -690,9 +690,9 @@ export async function sharesOfEntry(ctx: Ctx, entry: string | null | undefined):
 const sameList = (a: readonly string[] | null | undefined, b: readonly string[] | null) => JSON.stringify(a ?? null) === JSON.stringify(b)
 
 /** Replaces the cost centre split of an org entry, and the copy on the entry that `org-assignment@1` shares. */
-export async function setShares(ctx: Ctx, entry: string, shares: readonly CostShare[]): Promise<void> {
+export async function setShares(ctx: Ctx, entry: string, shares: readonly CostShare[], written?: Rec<'orgAssignments'>): Promise<void> {
   const old = await listAll(ctx, 'costShares', { assignment: entry })
-  const record = await ctx.db.collection('orgAssignments').get(entry)
+  const record = written ?? (await ctx.db.collection('orgAssignments').get(entry))
   const list = shareList(shares)
   const stale = record && !sameList(record.costShares, list)
   if (!old.length && !shares.length && !stale) return
@@ -729,10 +729,10 @@ export async function planOrgChange(ctx: Ctx, e: Rec<'employments'>, validFrom: 
   const baseShares = await sharesOfEntry(ctx, base?.id)
   const backShares = back ? (split !== undefined ? baseShares : await sharesOfEntry(ctx, inEffect(entries, back)?.id)) : []
   const entry = await writeEntry(ctx, e, validFrom, { ...valuesOn(base), ...given })
-  await setShares(ctx, entry.id, split === undefined ? baseShares : (split ?? []))
+  await setShares(ctx, entry.id, split === undefined ? baseShares : (split ?? []), entry)
   if (back && returning) {
     const after = await writeEntry(ctx, e, back, returning as OrgValues)
-    await setShares(ctx, after.id, backShares)
+    await setShares(ctx, after.id, backShares, after)
   }
   const days = await daysOf(ctx)
   if (validFrom <= days.of(e)) await applyAssignments(ctx, [e], days)
@@ -1067,10 +1067,10 @@ export async function detailsOf(ctx: Ctx, employee: string): Promise<Rec<'person
 }
 
 /** Writes checked personal details; with `validFrom` a new address is a move from that day. `tell` tells the person, when someone else changed them. */
-export async function writeDetails(ctx: Ctx, person: Rec<'employees'>, given: Record<string, unknown>, validFrom: string | null, tell: boolean): Promise<Rec<'personalDetails'>> {
+export async function writeDetails(ctx: Ctx, person: Rec<'employees'>, given: Record<string, unknown>, validFrom: string | null, tell: boolean, read?: { details: Rec<'personalDetails'> | null; employments?: readonly Rec<'employments'>[] }): Promise<Rec<'personalDetails'>> {
   const patch = { ...given }
-  const found = await detailsOf(ctx, person.id)
-  const allowed = (await teamMembers(ctx, await listAll(ctx, 'employments', { employee: person.id }))).private
+  const found = read ? read.details : await detailsOf(ctx, person.id)
+  const allowed = (await teamMembers(ctx, read?.employments ?? (await listAll(ctx, 'employments', { employee: person.id })))).private
   const current = found ?? (await namedForAccount(ctx, 'personalDetails', await ctx.db.collection('personalDetails').insert({ employee: person.id, person: person.account ?? null, privateHr: allowed })))
   const moving = validFrom && ADDRESS.some((k) => k in patch)
   if (moving) {

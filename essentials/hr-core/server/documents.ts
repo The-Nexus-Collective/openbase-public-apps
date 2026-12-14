@@ -20,13 +20,15 @@ export async function ensureCategories(ctx: Ctx): Promise<Category[]> {
   const have = await listAll(ctx, 'documentCategories')
   const missing = SYSTEM_CATEGORIES.filter((s) => !have.some((c) => c.system === s))
   if (!missing.length) return have
-  for (const system of missing) {
+  const dataOf = (system: (typeof SYSTEM_CATEGORIES)[number]) => {
     const d = SYSTEM_DEFAULTS[system]
-    // Two first calls at once: the unique system key lets one of them win.
-    await ctx.db
-      .collection('documentCategories')
-      .insert({ system, person: d.person, managers: d.managers, health: d.health, retentionYears: d.retentionYears, retentionFrom: d.retentionFrom, position: SYSTEM_CATEGORIES.indexOf(system) })
-      .catch(() => undefined)
+    return { system, person: d.person, managers: d.managers, health: d.health, retentionYears: d.retentionYears, retentionFrom: d.retentionFrom, position: SYSTEM_CATEGORIES.indexOf(system) }
+  }
+  try {
+    await ctx.db.atomic({ operations: missing.map((system) => ({ op: 'insert' as const, collection: 'documentCategories' as const, data: dataOf(system) })) })
+  } catch {
+    // Two first calls at once: the unique system key lets one of them win, category by category.
+    for (const system of missing) await ctx.db.collection('documentCategories').insert(dataOf(system)).catch(() => undefined)
   }
   return listAll(ctx, 'documentCategories')
 }

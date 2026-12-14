@@ -89,8 +89,8 @@ export const setWorkingTime = defineAction(
 export type TimeInput = { validFrom: string; template?: string | null; model?: string | null; kind?: (typeof WORKING_TIME_KINDS)[number] | null; leaveEntitlement?: number | null; rotation?: RotationInput | null } & Partial<Record<(typeof WEEKDAYS)[number], number | null>>
 
 /** Writes one employment's working time from a date as a dated entry, filled from the template, else from the entry valid then, and tells the person. */
-export async function writeWorkingTime(ctx: Ctx, e: Rec<'employments'>, template: Rec<'workingTimeTemplates'> | null, input: TimeInput, tell = true): Promise<Rec<'workingTimes'>> {
-  const entries = await listAll(ctx, 'workingTimes', { employment: e.id })
+export async function writeWorkingTime(ctx: Ctx, e: Rec<'employments'>, template: Rec<'workingTimeTemplates'> | null, input: TimeInput, tell = true, read?: readonly Rec<'workingTimes'>[]): Promise<Rec<'workingTimes'>> {
+  const entries = read ?? (await listAll(ctx, 'workingTimes', { employment: e.id }))
   const base = template ?? inEffect(entries, input.validFrom)
   const hours = Object.fromEntries(WEEKDAYS.map((d) => [d, input[d] ?? base?.[d] ?? 0])) as WeekHours
   const issues = rotationIssues(input.rotation)

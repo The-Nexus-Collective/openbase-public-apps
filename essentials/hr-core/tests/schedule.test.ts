@@ -37,7 +37,18 @@ function memoryCtx(data: Record<string, Row[]>): Ctx {
       },
     }
   }
-  return { db: { collection } } as unknown as Ctx
+  type Operation = { op: 'insert' | 'update' | 'delete'; collection: string; id?: string; data?: Record<string, unknown>; patch?: Record<string, unknown> }
+  const atomic = async ({ operations }: { operations: Operation[] }) => {
+    const results: unknown[] = []
+    for (const o of operations) {
+      const c = collection(o.collection)
+      if (o.op === 'insert') results.push(await c.insert(o.data ?? {}))
+      else if (o.op === 'update') results.push(await c.update(o.id!, o.patch ?? {}))
+      else results.push({ deleted: Boolean(await c.delete(o.id!)) })
+    }
+    return { results }
+  }
+  return { env: 'test-memory', db: { collection, atomic } } as unknown as Ctx
 }
 
 describe('the daily schedule', () => {

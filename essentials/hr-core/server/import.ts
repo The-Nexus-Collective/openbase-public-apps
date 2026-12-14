@@ -13,6 +13,7 @@ import { importMessage, labelIn, type ImportMessage } from '../shared/import-mes
 import { conflict, forbidden, hrOf, hrScope, invalid, isHr, listAll, meOf, trimmed, type Collections, type Ctx, type HrRight, type HrScope, type Place, type Rec } from './model'
 import { assign, planHire, updateEmployment, updatePerson, writeDetails, writeHire, type HireInput, type HirePlan } from './people'
 import { deleteLocation, deleteTeam, saveCostCenter, saveJobTitle, saveLocation, saveTeam } from './org'
+import { readingOnce } from './read-once'
 import { removeEverything } from './retention'
 import { setWorkingTime, writeWorkingTime } from './time'
 import { checkPayChange, removePayComponent, savePayComponent, setPay, writePay } from './pay'
@@ -65,8 +66,8 @@ const say = async (ctx: Ctx, row: ImportRow, key: ImportMessage, value?: string 
 
 /** Records found by one of their text fields, compared without case: names of teams, locations and legal entities, codes. */
 function byText<K extends keyof Collections & string>(name: K, fields: readonly string[]): Lookup['find'] {
-  return async (values, ctx) => {
-    const all = (await listAll(ctx, name)) as unknown as Record<string, unknown>[]
+  return async (values, c) => {
+    const all = (await listAll(readingOnce(c as Ctx), name)) as unknown as Record<string, unknown>[]
     const out = new Map<string, string>()
     for (const v of values) {
       const hit = all.find((r) => fields.some((k) => typeof r[k] === 'string' && lower(r[k] as string) === lower(v)))
@@ -94,7 +95,7 @@ const findPeople: Lookup['find'] = async (values, ctx) => {
   if (numbers.length) for (const e of await ctx.db.collection('employments').list({ where: { personnelNumber: { in: numbers.map((n) => n.trim()) } }, limit: 50 })) for (const v of numbers) if (v.trim() === e.personnelNumber && !out.has(v)) out.set(v, e.employee)
   const names = numbers.filter((v) => !out.has(v) && /\p{L}/u.test(v))
   if (names.length) {
-    const all = await listAll(ctx as Ctx, 'employees')
+    const all = await listAll(readingOnce(ctx as Ctx), 'employees')
     for (const v of names) {
       const hits = all.filter((p) => namesOf(p).includes(folded(v)))
       if (hits.length === 1) out.set(v, hits[0]!.id)
@@ -117,7 +118,8 @@ export function costSharesOf(cell: string): { code: string; share: number }[] {
 const mainCostCenter = (cell: string) => [...costSharesOf(cell)].sort((a, b) => b.share - a.share)[0]!.code
 
 /** Creates a value the person ticked, when they may: HR of the whole company. For an HR team it stays missing, and its rows say so. */
-const createAs = (make: (value: string, ctx: Ctx) => unknown): Lookup['create'] => async (value, ctx) => {
+const createAs = (make: (value: string, ctx: Ctx) => unknown): Lookup['create'] => async (value, c) => {
+  const ctx = readingOnce(c as Ctx)
   if (await isHr(ctx)) await make(value, ctx)
 }
 
@@ -223,6 +225,9 @@ function entityOf(ctx: Ctx, row: ImportRow): Promise<string | null> {
 
 type Match = { person: Rec<'employees'>; employment: Rec<'employments'> | null }
 
+/** The legal entity in which matching found a row's personnel number free, so the check need not ask again. */
+const freeNumbers = new WeakMap<ImportRow, string>()
+
 /** The person a row means (decided 6): by work email, else by personnel number within the legal entity. */
 async function matchPerson(ctx: Ctx, row: ImportRow): Promise<Match | null> {
   const email = str(row.values.workEmail)
@@ -233,6 +238,7 @@ async function matchPerson(ctx: Ctx, row: ImportRow): Promise<Match | null> {
   if (!person && number && entity) {
     const [e] = await ctx.db.collection('employments').list({ where: { legalEntity: entity, personnelNumber: number }, limit: 1 })
     if (e) person = await ctx.db.collection('employees').get(e.employee)
+    else freeNumbers.set(row, entity)
   }
   if (!person && !email && !number) person = await byNameAndBirth(ctx, row)
   if (!person) return null
@@ -434,7 +440,8 @@ async function writeExtras(ctx: Ctx, e: Rec<'employments'>, row: ImportRow, isNe
       changed = true
       // The rights were checked with the row (checkExtras); an import tells nobody (ADR 0014 decided 7).
       const person = plan?.person ?? (isNew ? null : await ctx.db.collection('employees').get(e.employee))
-      await writeDetails(ctx, (person ?? { id: e.employee, account: plan?.employment.account ?? null }) as Rec<'employees'>, patch, moves, false)
+      // Someone new has this employment alone.
+      await writeDetails(ctx, (person ?? { id: e.employee, account: plan?.employment.account ?? null }) as Rec<'employees'>, patch, moves, false, { details: had ?? null, ...(isNew && !plan?.person ? { employments: [e] } : {}) })
     }
   }
   // Someone who has not started yet is compared with the entries of their start day.
@@ -448,7 +455,7 @@ async function writeExtras(ctx: Ctx, e: Rec<'employments'>, row: ImportRow, isNe
     const current = inEffect(entries, isNew ? e.startDate : today)
     if (!current || Math.abs((current.weeklyHours ?? 0) - row.values.weeklyHours) > 0.01) {
       if (current && !isNew) before.weeklyHours = current.weeklyHours ?? null
-      await writeWorkingTime(ctx, e, null, { validFrom: from(entries), ...weekOf(row.values.weeklyHours) }, false)
+      await writeWorkingTime(ctx, e, null, { validFrom: from(entries), ...weekOf(row.values.weeklyHours) }, false, entries)
       changed = true
     }
   }
@@ -472,7 +479,7 @@ async function writeExtras(ctx: Ctx, e: Rec<'employments'>, row: ImportRow, isNe
       if (current && !isNew) before.salary = `${current.amount.amount} ${current.amount.currency} / ${current.interval}`
       const validFrom = from(entries)
       // A new employment's first pay starts with it and has nothing to refuse or replace; any other is checked as setPay checks it.
-      await writePay(ctx, e, validFrom, isNew && !entries.length && /^[A-Z]{3}$/.test(pay.amount.currency) ? { ...pay, reason: 'hire' } : await checkPayChange(ctx, e, validFrom, { ...pay, reason: isNew ? 'hire' : 'correction' }))
+      await writePay(ctx, e, validFrom, isNew && !entries.length && /^[A-Z]{3}$/.test(pay.amount.currency) ? { ...pay, reason: 'hire' } : await checkPayChange(ctx, e, validFrom, { ...pay, reason: isNew ? 'hire' : 'correction' }, entries), entries)
       changed = true
     }
   }
@@ -684,6 +691,20 @@ async function removeImportedPerson(records: readonly WrittenRecord[], ctx: Ctx)
 type Checked = { m: Match | null; input?: HireInput; plan?: HirePlan }
 const checkedRows = new WeakMap<ImportRow, Checked>()
 
+/**
+ * Writes a planned hire. The step reads the legal entity once (readingOnce), so a hire that takes the next personnel
+ * number may meet a legal entity another hire or HR Core's upkeep has written since: it plans once more with what is
+ * there now, as a row checked and written at that moment would.
+ */
+async function hireOf(ctx: Ctx, input: HireInput, plan: HirePlan, again: () => Promise<HirePlan>): Promise<Awaited<ReturnType<typeof writeHire>>> {
+  try {
+    return await writeHire(ctx, input, plan)
+  } catch (err) {
+    if (!plan.numbering) throw err
+    return writeHire(ctx, input, await again())
+  }
+}
+
 const placeOfPlan = (plan: HirePlan): Place => ({ legalEntity: plan.legalEntity.id, location: plan.location?.id ?? null, team: plan.team?.id ?? null, relationship: plan.employment.relationship })
 
 export const people: Target = {
@@ -692,9 +713,9 @@ export const people: Target = {
   lookups,
   needs: [['workEmail', 'personnelNumber']],
   key: (v) => (typeof v.workEmail === 'string' ? lower(v.workEmail) : null),
-  allowed: async (ctx) => void (await importScope(ctx as Ctx)),
+  allowed: async (ctx) => void (await importScope(readingOnce(ctx as Ctx))),
   async check(row, c) {
-    const ctx = c as Ctx
+    const ctx = readingOnce(c as Ctx)
     const scope = await importScope(ctx)
     await checkSupervisors(ctx, row)
     const m = await matchPerson(ctx, row)
@@ -727,14 +748,14 @@ export const people: Target = {
     const place = placeOfPlan(plan)
     await requireImportOf(ctx, row, scope, place)
     await checkExtras(ctx, scope, row, place, plan.legalEntity.currency ?? 'EUR')
-    if (await numberTaken(ctx, plan.legalEntity.id, input.personnelNumber)) throw conflict(await say(ctx, row, 'numberTaken', String(input.personnelNumber)))
+    if (freeNumbers.get(row) !== plan.legalEntity.id && (await numberTaken(ctx, plan.legalEntity.id, input.personnelNumber))) throw conflict(await say(ctx, row, 'numberTaken', String(input.personnelNumber)))
     if (row.planned.some((k) => k === 'team' || k === 'location') && !scope.all) throw forbidden(await say(ctx, row, 'onlyHrCreates'))
     // The dry run plans with what other rows will create; only the run's own check is taken over by its write.
     if (!row.dryRun) checkedRows.set(row, { m: null, input, plan })
     return 'create'
   },
   async write(row, c): Promise<ImportWritten> {
-    const ctx = c as Ctx
+    const ctx = readingOnce(c as Ctx)
     const scope = await importScope(ctx)
     const checked = checkedRows.get(row)
     checkedRows.delete(row)
@@ -743,7 +764,7 @@ export const people: Target = {
       const input = checked?.input ?? asRehire(await hireInputOf(ctx, row), m.person.id)
       const plan = checked?.plan ?? (await planHire(ctx, input))
       await requireImportOf(ctx, row, scope, placeOfPlan(plan))
-      const made = await writeHire(ctx, input, plan)
+      const made = await hireOf(ctx, input, plan, () => planHire(ctx, input))
       const e = await ctx.db.collection('employments').get(made.id)
       if (e) await writeExtras(ctx, e, row, true, plan)
       const reports = await supervisorsOf(ctx, row, m.person)
@@ -764,7 +785,7 @@ export const people: Target = {
       }
       plan ??= await planHire(ctx, input, { emailFree: true })
       await requireImportOf(ctx, row, scope, placeOfPlan(plan))
-      const made = await writeHire(ctx, input, plan)
+      const made = await hireOf(ctx, input, plan, () => planHire(ctx, input, { emailFree: true }))
       const e = await ctx.db.collection('employments').get(made.id)
       if (e) await writeExtras(ctx, e, row, true, plan)
       const reports = await supervisorsOf(ctx, row, { id: made.employee, firstName: input.firstName ?? '', lastName: input.lastName ?? '', displayName: input.displayName ?? undefined, workEmail: input.workEmail?.toLowerCase() })
@@ -801,7 +822,7 @@ export const people: Target = {
     }
     return { status: 'updated', records: [matched], before, ...(message ? { message } : {}) }
   },
-  reverse: (records, ctx) => removeImportedPerson(records, ctx as Ctx),
+  reverse: (records, ctx) => removeImportedPerson(records, readingOnce(ctx as Ctx)),
 }
 
 const teamFields = {
@@ -835,9 +856,9 @@ export const teams: Target = {
   lookups: { team: { labels: L.team, rows: true, find: byText('teams', ['name', 'code']) }, person: lookups.person },
   needs: [['name']],
   key: (v) => (typeof v.name === 'string' ? lower(v.name) : null),
-  allowed: async (ctx) => void (await importScope(ctx as Ctx)),
+  allowed: async (ctx) => void (await importScope(readingOnce(ctx as Ctx))),
   async check(row, c) {
-    const ctx = c as Ctx
+    const ctx = readingOnce(c as Ctx)
     if (!(await isHr(ctx))) throw forbidden(await say(ctx, row, 'teamsOnlyHr'))
     const had = await matchTeam(ctx, row)
     if (had) return row.existing === 'skip' ? 'skip' : 'update'
@@ -845,14 +866,14 @@ export const teams: Target = {
     return 'create'
   },
   async write(row, c) {
-    const ctx = c as Ctx
+    const ctx = readingOnce(c as Ctx)
     const had = await matchTeam(ctx, row)
     if (had && row.existing === 'skip') return { status: 'skipped' }
     const saved = (await saveTeam(teamInput(row, had), ctx)) as Rec<'teams'>
     return had ? { status: 'updated', before: { name: had.name, code: had.code ?? null, parent: had.parent ?? null } } : { status: 'created', records: [await record(ctx, 'teams', saved.id)] }
   },
   async reverse(records, c) {
-    for (const r of records) await deleteTeam({ team: r.id }, c as Ctx)
+    for (const r of records) await deleteTeam({ team: r.id }, readingOnce(c as Ctx))
   },
 }
 
@@ -879,9 +900,9 @@ export const locations: Target = {
   lookups: { legalEntity: lookups.legalEntity },
   needs: [['name']],
   key: (v) => (typeof v.name === 'string' ? lower(v.name) : null),
-  allowed: async (ctx) => void (await importScope(ctx as Ctx)),
+  allowed: async (ctx) => void (await importScope(readingOnce(ctx as Ctx))),
   async check(row, c) {
-    const ctx = c as Ctx
+    const ctx = readingOnce(c as Ctx)
     if (!(await isHr(ctx))) throw forbidden(await say(ctx, row, 'locationsOnlyHr'))
     const had = await matchLocation(ctx, row)
     if (had) return row.existing === 'skip' ? 'skip' : 'update'
@@ -889,7 +910,7 @@ export const locations: Target = {
     return 'create'
   },
   async write(row, c) {
-    const ctx = c as Ctx
+    const ctx = readingOnce(c as Ctx)
     const had = await matchLocation(ctx, row)
     if (had && row.existing === 'skip') return { status: 'skipped' }
     const v = row.values
@@ -900,7 +921,7 @@ export const locations: Target = {
     return had ? { status: 'updated', before: { street: had.street ?? null, city: had.city ?? null } } : { status: 'created', records: [await record(ctx, 'locations', saved.id)] }
   },
   async reverse(records, c) {
-    for (const r of records) await deleteLocation({ location: r.id }, c as Ctx)
+    for (const r of records) await deleteLocation({ location: r.id }, readingOnce(c as Ctx))
   },
 }
 
@@ -957,9 +978,9 @@ async function writeCustom(ctx: Ctx, patch: ReturnType<typeof customOf>['patch']
 {
   // People take the fields the workspace added as columns of their own.
   const base = people.write.bind(people)
-  people.fields = async (ctx) => ({ ...personFields, ...(await customFields(ctx as Ctx)) })
+  people.fields = async (ctx) => ({ ...personFields, ...(await customFields(readingOnce(ctx as Ctx))) })
   people.write = async (row, c) => {
-    const ctx = c as Ctx
+    const ctx = readingOnce(c as Ctx)
     const done = await base(row, ctx)
     if (done.status === 'skipped' && row.existing === 'skip') return done
     // A row without a custom field's value needs no second look at its person.
@@ -1035,9 +1056,9 @@ function dated(opts: {
     fields: { ...whoFields, validFrom: { input: f.date({ required: true }), labels: L.validFrom, aliases: ['Valid from', 'Valid since', 'Gültig ab', 'Gültig seit', 'From', 'Ab'] }, ...opts.fields },
     lookups: { legalEntity: lookups.legalEntity, ...(opts.lookups ?? {}) },
     needs: [['workEmail', 'personnelNumber'], ['validFrom']],
-    allowed: async (ctx) => void (await importScope(ctx as Ctx)),
+    allowed: async (ctx) => void (await importScope(readingOnce(ctx as Ctx))),
     async check(row, c) {
-      const ctx = c as Ctx
+      const ctx = readingOnce(c as Ctx)
       if (!row.values.validFrom) throw invalid(await say(ctx, row, 'needsValidFrom'))
       const { e, had } = await prepare(row, ctx)
       await opts.checkRow?.(row, e, ctx)
@@ -1045,7 +1066,7 @@ function dated(opts: {
       return had ? (row.existing === 'skip' ? 'skip' : 'update') : 'create'
     },
     async write(row, c): Promise<ImportWritten> {
-      const ctx = c as Ctx
+      const ctx = readingOnce(c as Ctx)
       if (!row.values.validFrom) throw invalid(await say(ctx, row, 'needsValidFrom'))
       const { e, had, day } = await prepare(row, ctx)
       if (had && row.existing === 'skip') return { status: 'skipped' }
@@ -1055,7 +1076,7 @@ function dated(opts: {
       const [made] = (await ctx.db.collection(opts.collection).list({ where: { employment: e.id, validFrom: day }, limit: 1 })) as unknown as { id: string; version: number }[]
       return { status: 'created', records: made ? [{ collection: opts.collection, id: made.id, version: made.version }] : [] }
     },
-    reverse: (records, c) => removeImportedEntries(records, c as Ctx),
+    reverse: (records, c) => removeImportedEntries(records, readingOnce(c as Ctx)),
   }
 }
 
@@ -1199,9 +1220,9 @@ export const payComponents: Target = {
   },
   lookups: { legalEntity: lookups.legalEntity },
   needs: [['workEmail', 'personnelNumber'], ['kind'], ['validFrom'], ['amount', 'percent']],
-  allowed: async (ctx) => void (await importScope(ctx as Ctx)),
+  allowed: async (ctx) => void (await importScope(readingOnce(ctx as Ctx))),
   async check(row, c) {
-    const ctx = c as Ctx
+    const ctx = readingOnce(c as Ctx)
     if (!row.values.validFrom) throw invalid(await say(ctx, row, 'componentDay'))
     const byAmount = Boolean(row.values.amount)
     const byPercent = row.values.percent !== undefined && row.values.percent !== null
@@ -1214,7 +1235,7 @@ export const payComponents: Target = {
     return had ? (row.existing === 'skip' ? 'skip' : 'update') : 'create'
   },
   async write(row, c): Promise<ImportWritten> {
-    const ctx = c as Ctx
+    const ctx = readingOnce(c as Ctx)
     const scope = await importScope(ctx)
     const e = await employmentOfRow(ctx, row)
     await requireImportOf(ctx, row, scope, placeOfRow(e))
@@ -1239,7 +1260,7 @@ export const payComponents: Target = {
     if (had) return { status: 'updated', before: pick(had as unknown as Record<string, unknown>, ['amount', 'percent', 'recurrence', 'validTo', 'note']) }
     return { status: 'created', records: [await recordOf(ctx, 'payComponents', saved.id)] }
   },
-  reverse: (records, c) => removeImportedEntries(records, c as Ctx),
+  reverse: (records, c) => removeImportedEntries(records, readingOnce(c as Ctx)),
 }
 
 const CATEGORY_NAMES: Record<(typeof SYSTEM_CATEGORIES)[number], string[]> = {
@@ -1255,7 +1276,7 @@ const CATEGORY_NAMES: Record<(typeof SYSTEM_CATEGORIES)[number], string[]> = {
 
 /** Categories of the personnel file by their name, or a system category by its name in any language. */
 const findCategory: Lookup['find'] = async (values, ctx) => {
-  const all = await listAll(ctx as Ctx, 'documentCategories')
+  const all = await listAll(readingOnce(ctx as Ctx), 'documentCategories')
   const out = new Map<string, string>()
   for (const v of values) {
     const hit = all.find((c) => !c.archived && ((c.name && lower(c.name) === lower(v)) || (c.system && !c.name && (CATEGORY_NAMES[c.system] ?? []).some((n) => lower(n) === lower(v)))))
@@ -1285,9 +1306,9 @@ export const documents: Target = {
   lookups: { legalEntity: lookups.legalEntity, category: { labels: L.documentCategory, find: findCategory } },
   needs: [['workEmail', 'personnelNumber'], ['file'], ['category']],
   attachments: { collection: 'personnelDocuments', field: 'file' },
-  allowed: async (ctx) => void (await importScope(ctx as Ctx)),
+  allowed: async (ctx) => void (await importScope(readingOnce(ctx as Ctx))),
   async check(row, c) {
-    const ctx = c as Ctx
+    const ctx = readingOnce(c as Ctx)
     const scope = await importScope(ctx)
     const e = await employmentOfRow(ctx, row)
     await requireImportOf(ctx, row, scope, placeOfRow(e))
@@ -1299,7 +1320,7 @@ export const documents: Target = {
     return 'create'
   },
   async write(row, c) {
-    const ctx = c as Ctx
+    const ctx = readingOnce(c as Ctx)
     const scope = await importScope(ctx)
     const e = await employmentOfRow(ctx, row)
     await requireImportOf(ctx, row, scope, placeOfRow(e))
@@ -1308,7 +1329,7 @@ export const documents: Target = {
     const doc = (await addDocument({ employee: e.employee, category: row.refs.category!, title, date: str(row.values.date), comment: str(row.values.comment), validUntil: str(row.values.validUntil), file: file as never, notify: false, ...(row.values.part ? { part: row.values.part } : {}) } as Parameters<typeof addDocument>[0], ctx)) as { id: string }
     return { status: 'created', records: [await recordOf(ctx, 'personnelDocuments', doc.id)] }
   },
-  reverse: (records, c) => removeImportedEntries(records, c as Ctx),
+  reverse: (records, c) => removeImportedEntries(records, readingOnce(c as Ctx)),
 }
 
 async function recordOf(ctx: Ctx, collection: keyof Collections & string, id: string): Promise<WrittenRecord> {
