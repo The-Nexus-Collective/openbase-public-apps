@@ -222,8 +222,7 @@ async function tellProtected(ctx: Ctx, person: string, id: string, date: string,
 }
 
 /** A changed entry recomputes its workday and the days around it (rest, weekly rest, averages). */
-async function onEntry(ctx: Ctx, id: string): Promise<void> {
-  const entry = (await ctx.db.collection('entries').get(id)) as Rec<'entries'> | null
+async function onEntry(ctx: Ctx, entry: Rec<'entries'> | null): Promise<void> {
   if (!entry) return
   await computeDays(ctx, entry.person, entry.employment ?? null, entry.legalEntity ?? null, addDays(entry.workday, -2), addDays(entry.workday, 2))
   if (weekday(entry.workday) === 7) await laterSundays(ctx, entry)
@@ -254,11 +253,20 @@ async function laterSundays(ctx: Ctx, entry: Rec<'entries'>): Promise<void> {
 }
 
 export const entryCreated = defineTrigger(app, { on: { collection: 'entries', event: 'created' }, as: 'app', description: 'Computes the workday of a new entry with the country rules: breaks, limits, premium windows.' }, async (event, ctx) => {
-  if (event.kind === 'record') await onEntry(ctx, event.recordId)
+  if (event.kind === 'record') await onEntry(ctx, (await ctx.db.collection('entries').get(event.recordId)) as Rec<'entries'> | null)
 })
 
+/** Fields of an entry whose change leaves its workdays as they are: who is HR for its legal entity (§17, `restamp`). */
+const UNCOUNTED = new Set(['hrTeam'])
+
 export const entryUpdated = defineTrigger(app, { on: { collection: 'entries', event: 'updated' }, as: 'app', description: 'Computes the workdays of a changed or withdrawn entry again.' }, async (event, ctx) => {
-  if (event.kind === 'record') await onEntry(ctx, event.recordId)
+  if (event.kind !== 'record') return
+  const entries = ctx.db.collection('entries')
+  const [entry, history] = await Promise.all([entries.get(event.recordId), entries.history(event.recordId)])
+  // A new HR scope stamps every entry again; counting the days again for each would cost a whole recount per entry.
+  const change = history.find((h) => h.version === event.version)
+  if (change?.op === 'update' && Object.keys(change.changes.after ?? {}).every((k) => UNCOUNTED.has(k))) return
+  await onEntry(ctx, entry as Rec<'entries'> | null)
 })
 
 /** A flag set or changed recomputes the person's last 62 days it covers. */
