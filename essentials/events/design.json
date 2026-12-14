@@ -809,6 +809,10 @@
       "effect": "write",
       "description": "Makes an earlier version of the page the newest one again"
     },
+    "applyTheme": {
+      "effect": "write",
+      "description": "Creates a themed page draft preserving the registration form and button text"
+    },
     "editButtons": {
       "effect": "write",
       "description": "Changes the wording of links to the reservation form or its submit button in a new draft of a page version"
@@ -966,6 +970,7 @@
       "id": "R11",
       "text": "Visitors see the version that was put live; new versions of a published event stay drafts until an organizer puts one live, and taking the event offline hides it again.",
       "enforcedBy": [
+        "applyTheme",
         "editButtons",
         "goLive",
         "preview",
@@ -1319,11 +1324,12 @@
       "id": "S31",
       "rule": "R11",
       "covers": [
+        "applyTheme",
         "editButtons"
       ],
       "expect": "allowed",
       "given": "a published event",
-      "when": "an organizer changes the text of the reservation links and submit button",
+      "when": "an organizer changes the theme or text of the reservation links and submit button",
       "then": "the new version shows the new text and the public page keeps its wording until publication"
     },
     {

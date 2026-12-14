@@ -12,12 +12,36 @@ waiting list, guests get their confirmation with QR code and calendar file by
 mail, and organizers check them in at the door. OpenEvents is an official
 OpenBase.one app that workspaces install from the App Store.
 
+## Creating and running an event
+
+Search the agenda by event or venue. Upcoming and past events include drafts.
+The Drafts filter shows all unpublished events. Visitors see only upcoming
+published events.
+
+Choose Alpine, Bloom, Midnight or Citrus when creating an event. In **Page →
+Themes**, applying a theme creates a new version with the event details,
+registration questions and button wording. Custom sections stay in the
+previous version. A published page only changes when you publish a version.
+The cover in **Details** takes precedence over the theme illustration and
+also appears in link previews.
+
+Two-option questions use tappable choices. Confirmed guests see a QR code
+immediately. A new reservation opens from the confirmation, even when mail
+is unavailable. A duplicate request never gets a code or private link.
+Confirmed guests can add the event to Google Calendar. The link includes
+the event title, venue and times. If there is no end time, it proposes one
+hour. The guest can adjust it before saving.
+
+In **Guests**, switch between Overview and Answers or open a row for an
+individual reply. **Check-in** accepts a scanned code or a search by name
+or email followed by an explicit check-in. Recent arrivals appear below.
+
 ## The page
 
 A page is data, never code (`shared/doc.ts`): a tree of allowed elements
 (text, headings, lists, links, buttons, inline SVG, pictures of the event)
 with classes and a stylesheet, plus slots the app fills with live content:
-`registration` (the form), `tickets`, `countdown`, `fact` (title, date, venue,
+`cover`, `registration` (the form), `tickets`, `countdown`, `fact` (title, date, venue,
 seats left, …), `map` and `resend`. The form's own questions (text, long
 text, choice, checkbox) are part of the page.
 
@@ -117,6 +141,7 @@ guest invitation and need no workspace membership.
 | `point` | write | Points at an element of the page, or stops; the editor's preview calls it on a click. |
 | `editTranslations` | write | Correct translations on a published page or retry missing ones. |
 | `editButtons` | write | Saves new wording for registration links or the submit button as a new version. |
+| `applyTheme` | write | Save the chosen theme as a new draft with the existing form. |
 | `restore` | write | Makes an earlier version the newest. |
 | `goLive` | write | Publishes the event with a version of the page, or takes it offline. |
 | `preview` | read | The page model of a version, for the editor. |

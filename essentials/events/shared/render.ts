@@ -2,7 +2,7 @@ import { SVG, VOID, isSlot } from './doc'
 import type { DocNode, DocSlot, FormSpec, PageDoc, Question } from './doc'
 import { fill, formatRange, formatWhen, publicStrings } from './strings'
 import type { Strings } from './strings'
-import { response } from './rsvp'
+import { purpose, response } from './rsvp'
 import type { Translation } from './languages'
 import { FONTS } from './fonts'
 
@@ -20,6 +20,7 @@ export type PublicTicket = {
 export type PublicEvent = {
   id: string
   title: string
+  cover?: string | null
   slug: string
   tagline: string | null
   summary: string | null
@@ -56,6 +57,7 @@ export type RenderOptions = {
   mode: RenderMode
   /** The address of a stored file, by file id (not asset id). */
   fileUrl: (fileId: string) => string
+  canManage?: boolean
   confirmation?: Extract<ReserveOutcome, { status: string }>
   now?: Date
 }
@@ -118,7 +120,7 @@ textarea.ev-input{min-height:96px;resize:vertical}
 .ev-button[disabled]{opacity:.6;cursor:progress}
 .ev-form [hidden]{display:none!important}
 .ev-status{min-height:1.2em;margin:0;font-size:.92em}
-.ev-status[data-tone="error"]{color:#d32f2f}
+.ev-status[data-tone="error"]{color:var(--ev-error,#b42318)}
 .ev-invalid{border-color:#d32f2f!important}
 .ev-notice{border:1px solid var(--ev-border);border-radius:var(--ev-radius);padding:18px 20px;background:var(--ev-surface)}
 .ev-result{display:grid;gap:8px;border-radius:var(--ev-radius);padding:24px;background:var(--ev-surface);border:1px solid var(--ev-border)}
@@ -132,6 +134,27 @@ textarea.ev-input{min-height:96px;resize:vertical}
 .ev-resend{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
 .ev-resend .ev-field{flex:1;min-width:220px}
 .ev-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.ev-cover{position:relative;overflow:hidden}.ev-cover img{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover;border-radius:inherit}
+.ev-pass{justify-items:center;text-align:center;gap:12px}
+.ev-pass .ev-result-title{font:650 1.65rem var(--ev-font-heading)}
+.ev-pass p{margin:0}
+.ev-pass .ev-result-code{letter-spacing:.14em;font:700 1.35rem ui-monospace,monospace}
+.ev-qr{width:156px;height:156px;border-radius:14px;image-rendering:pixelated;background:#fff}
+.ev-form .ev-ticket:has(input:checked){box-shadow:0 0 0 1px var(--ev-accent);background:color-mix(in srgb,var(--ev-accent) 6%,var(--ev-surface))}
+.ev-form .ev-ticket input{width:18px;height:18px;flex-shrink:0}
+.ev-form .ev-label:has(+ [required])::after{content:" *";color:var(--ev-muted)}
+.ev-choices{display:flex;flex-wrap:wrap;gap:8px;margin-top:-6px}
+.ev-choices[hidden]{display:none}
+.ev-choices button{cursor:pointer;flex:1 1 95px;font:inherit;font-weight:550;min-height:44px;background:var(--ev-field-bg);color:var(--ev-field-text);border:1px solid var(--ev-border);border-radius:10px;padding:8px 12px}
+.ev-choices button[aria-pressed=true]{background:var(--ev-accent);color:var(--ev-accent-text);border-color:transparent}
+.ev-invalid-text{font-size:.875rem;line-height:1.35;color:var(--ev-error,#b42318)}
+.ev-check:has(.ev-invalid-text){flex-wrap:wrap}
+.ev-check .ev-invalid-text{flex-basis:100%}
+.ev-form .ev-check span:not(.ev-invalid-text){flex:1}
+.ev-choices button:focus-visible{outline:3px solid var(--ev-text);outline-offset:3px}
+.ev-form :focus-visible,.ev-resend :focus-visible,.ev-page a:focus-visible,.ev-page summary:focus-visible{outline:3px solid currentColor;outline-offset:3px}
+.ev-form,.ev-result{scroll-margin:20px}
+@media(max-width:600px){.ev-form .ev-input,.ev-resend .ev-input{font-size:16px}.ev-form .ev-button{min-height:48px}}
 .ev-edit [data-ref]{cursor:pointer}
 .ev-edit [data-ref]:hover{outline:2px dashed rgba(99,102,241,.7);outline-offset:2px}
 .ev-edit [data-picked]{outline:3px solid #6366f1!important;outline-offset:2px}
@@ -249,10 +272,18 @@ function ticketAvailability(t: PublicTicket, ctx: Ctx): string {
   return t.salesEnd ? `${left} · ${fill(ctx.s.until, { date: formatWhen(t.salesEnd, ctx.locale, ctx.model.event.timeZone, 'datetime') })}` : left
 }
 
+function hasTicketList(node: DocNode): boolean {
+  if (typeof node === 'string') return false
+  return isSlot(node) ? node.s === 'tickets' : !!node.k?.some(hasTicketList)
+}
+
 function ticketList(ctx: Ctx, choose: boolean): string {
   const tickets = ctx.model.tickets
-  if (choose && tickets.length === 1) return `<input type="hidden" name="ticket" value="${esc(tickets[0]!.id)}">`
-  const first = tickets.find((t) => t.state === 'open' || t.state === 'waitlist')
+  if (choose && tickets.length === 1) {
+    const summary = ctx.model.doc.body.some(hasTicketList) ? '' : ticketList(ctx, false)
+    return `<input type="hidden" name="ticket" value="${esc(tickets[0]!.id)}">${summary}`
+  }
+  const first = tickets.find(t => t.state === 'open') ?? tickets.find(t => t.state === 'waitlist')
   return `<div class="ev-tickets"${choose ? ` role="radiogroup" aria-label="${esc(ctx.s.ticket)}"` : ''}>${tickets
     .map((t) => {
       const disabled = t.state === 'full' || t.state === 'ended'
@@ -267,23 +298,26 @@ function ticketList(ctx: Ctx, choose: boolean): string {
     .join('')}</div>`
 }
 
-function questionField(q: Question & { optionLabels?: string[] }): string {
+function questionField(q: Question & { optionLabels?: string[] }, s: Strings): string {
   const name = `q_${q.id}`
-  const req = q.required ? ' required' : ''
+  const quick = q.type === 'select' && q.options?.length === 2
+  const req = q.required || purpose(q) === 'attendance' ? ' required' : ''
   const label = esc(q.label)
   const help = q.help ? `<span class="ev-help">${esc(q.help)}</span>` : ''
   if (q.type === 'checkbox') return `<label class="ev-check"><input type="checkbox" name="${name}"${req}><span>${label}${help ? `<br>${help}` : ''}</span></label>`
   let input: string
   if (q.type === 'longtext') input = `<textarea class="ev-input" name="${name}" maxlength="1000"${req}></textarea>`
   else if (q.type === 'select')
-    input = `<select class="ev-input" name="${name}"${req}><option value=""></option>${(q.options ?? []).map((o, i) => `<option value="${esc(o)}">${esc(q.optionLabels?.[i] ?? o)}</option>`).join('')}</select>`
+    input = `<select${quick ? ' hidden' : ''} class="ev-input" name="${name}"${req}><option value="">${esc(s.choose)}</option>${(q.options ?? []).map((o, i) => `<option value="${esc(o)}">${esc(q.optionLabels?.[i] ?? o)}</option>`).join('')}</select>`
   else input = `<input class="ev-input" type="text" name="${name}" maxlength="300"${req}>`
-  return `<label class="ev-field"><span class="ev-label">${label}</span>${input}${help}</label>`
+  const choices = quick && q.options
+    ? `<div class="ev-choices" role="group" aria-label="${label}">${q.options.map((o, i) => `<button type="button" data-choice="${i+1}" aria-pressed="false">${esc(q.optionLabels?.[i] ?? o)}</button>`).join('')}</div>` : ''
+  return `<label class="ev-field"><span class="ev-label">${label}</span>${input}${help}</label>${choices}`
 }
 
 function registration(slot: DocSlot, ctx: Ctx, ref: string | null): string {
   const { model, s } = ctx
-  if (ctx.opts.confirmation) return renderOutcome(model, ctx.opts.confirmation)
+  if (ctx.opts.confirmation) return renderOutcome(model, ctx.opts.confirmation, ctx.opts.canManage)
   const form: FormSpec = model.doc.form
   const reply = response(form.questions, {})
   if (model.state === 'past' || model.state === 'closed' || (model.state === 'full' && !reply.hasAttendance) || ctx.opts.mode === 'static') {
@@ -303,9 +337,9 @@ function registration(slot: DocSlot, ctx: Ctx, ref: string | null): string {
     ticketList(ctx, true),
     `<div class="ev-row"><label class="ev-field"><span class="ev-label">${esc(s.name)}</span><input class="ev-input" name="name" autocomplete="name" maxlength="120" required></label><label class="ev-field"><span class="ev-label">${esc(
       s.email,
-    )}</span><input class="ev-input" type="email" name="email" autocomplete="email" maxlength="254" required></label></div>`,
+    )}</span><input class="ev-input" type="email" name="email" autocomplete="email" autocapitalize="off" spellcheck="false" maxlength="254" required></label></div>`,
     seats,
-    form.questions.map(questionField).join(''),
+    form.questions.map(q => questionField(q, s)).join(''),
     `<label class="ev-check"><input type="checkbox" name="consent" required><span>${esc(s.consent)}${privacy}</span></label>`,
     `<button class="ev-button" type="submit" data-label="${esc(submit)}">${esc(submit)}</button>`,
     `<p class="ev-status" role="status" aria-live="polite">${ctx.opts.mode === 'edit' ? esc(s.previewOnly) : ''}</p>`,
@@ -331,6 +365,10 @@ function countdown(slot: DocSlot, ctx: Ctx, ref: string | null): string {
 function renderSlot(slot: DocSlot, ctx: Ctx, ref: string | null): string {
   const e = ctx.model.event
   switch (slot.s) {
+    case 'cover': {
+      const file = e.cover ? ctx.opts.fileUrl(e.cover) : null
+      return wrap('div', 'ev-cover', slot, ref, file ? `<img alt="" src="${esc(file)}">` : '', ' aria-hidden="true"')
+    }
     case 'registration':
       return registration(slot, ctx, ref)
     case 'tickets':
@@ -352,7 +390,7 @@ function renderSlot(slot: DocSlot, ctx: Ctx, ref: string | null): string {
         'ev-resend',
         slot,
         ref,
-        `<label class="ev-field"><span class="ev-label">${esc(slot.label ?? ctx.s.resendText)}</span><input class="ev-input" type="email" name="email" autocomplete="email" required></label><button class="ev-button" type="submit">${esc(
+        `<label class="ev-field"><span class="ev-label">${esc(slot.label ?? ctx.s.resendText)}</span><input class="ev-input" type="email" name="email" autocomplete="email" autocapitalize="off" spellcheck="false" required></label><button class="ev-button" type="submit">${esc(
           ctx.s.resendButton,
         )}</button><p class="ev-status" role="status" aria-live="polite"></p>`,
         ' data-ev="resend" novalidate',
@@ -373,14 +411,22 @@ export type ReserveOutcome =
   | { error: 'full' | 'invalid' | 'limit' | 'generic'; fields?: string[] }
 
 /** What the reservation form turns into once it is sent. */
-export function renderOutcome(model: LandingModel, outcome: ReserveOutcome): string {
+export function renderOutcome(model: LandingModel, outcome: ReserveOutcome, canManage = false): string {
   const s = publicStrings(model.event.language)
   if ('error' in outcome) return ''
   if (outcome.status === 'declined') return `<div class="ev-result" role="status" tabindex="-1"><p class="ev-result-title">${esc(s.declinedTitle)}</p><p>${esc(s.declinedText)}</p></div>`
   if (outcome.again) return `<div class="ev-result" role="status" tabindex="-1"><p class="ev-result-title">${esc(s.resendTitle)}</p><p>${esc(s.sentAgain)}</p></div>`
   const title = outcome.status === 'confirmed' ? (model.doc.form.success ?? s.confirmedTitle) : s.waitlistedTitle
   const text = fill(outcome.status === 'confirmed' ? s.confirmedText : s.waitlistedText, { email: outcome.email, code: outcome.code })
-  return `<div class="ev-result" role="status" tabindex="-1"><p class="ev-result-title">${esc(title)}</p><p>${esc(text)}</p><p class="ev-result-code">${esc(outcome.code)}</p></div>`
+  const confirmed = outcome.status === 'confirmed'
+  const qr = confirmed && outcome.code ? `<canvas width="232" height="232" class="ev-qr" role="img" aria-label="${esc(s.admissionCode)}"></canvas>` : ''
+  const actions = canManage ? `<button class="ev-button" type="button" data-ev="manage">${esc(s.openReservation)}</button>` : ''
+  return `<div class="ev-result ev-pass" role="status" tabindex="-1">
+    <p class="ev-result-title">${esc(title)}</p>
+    <strong>${esc(model.event.title)}</strong>
+    <div>${esc(formatRange(model.event.startsAt, model.event.endsAt, model.event.language, model.event.timeZone))}</div>
+    ${qr}<p class="ev-result-code">${esc(outcome.code)}</p><p>${esc(text)}</p>${actions}
+  </div>`
 }
 
 export function errorText(model: LandingModel, error: 'full' | 'invalid' | 'limit' | 'generic'): string {

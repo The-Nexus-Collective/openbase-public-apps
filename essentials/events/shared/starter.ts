@@ -1,94 +1,114 @@
 import type { DocNode, PageDoc } from './doc'
 
+export const THEMES = ['alpine', 'bloom', 'midnight', 'citrus'] as const
+export type Theme = (typeof THEMES)[number]
+
 const WORDS = {
-  en: { register: 'Reserve', about: 'About the event', seat: 'Save your seat', seatText: 'Reserving takes a minute. You get a confirmation with your code by mail.', when: 'When', where: 'Where', lost: 'Already reserved?', by: 'Organized by' },
-  de: { register: 'Reservieren', about: 'Worum es geht', seat: 'Sichere dir deinen Platz', seatText: 'Die Reservierung dauert eine Minute. Die Bestätigung mit deinem Code kommt per Mail.', when: 'Wann', where: 'Wo', lost: 'Schon reserviert?', by: 'Veranstaltet von' },
-  pl: { register: 'Zarezerwuj', about: 'O wydarzeniu', seat: 'Zarezerwuj miejsce', seatText: 'Rezerwacja zajmuje minutę. Potwierdzenie z kodem przyjdzie e-mailem.', when: 'Kiedy', where: 'Gdzie', lost: 'Masz już rezerwację?', by: 'Organizator' },
-  nb: { register: 'Reserver', about: 'Om arrangementet', seat: 'Sikre deg en plass', seatText: 'Reservasjonen tar et minutt. Du får bekreftelsen med koden din på e-post.', when: 'Når', where: 'Hvor', lost: 'Allerede reservert?', by: 'Arrangert av' },
+  en: { register: 'Reserve', about: 'About the event', seat: 'Registration', lost: 'Already reserved?', by: 'Hosted by' },
+  de: { register: 'Reservieren', about: 'Über die Veranstaltung', seat: 'Anmeldung', lost: 'Schon reserviert?', by: 'Veranstaltet von' },
+  pl: { register: 'Zarezerwuj', about: 'O wydarzeniu', seat: 'Zapisy', lost: 'Masz już rezerwację?', by: 'Organizator' },
+  nb: { register: 'Reserver', about: 'Om arrangementet', seat: 'Påmelding', lost: 'Allerede reservert?', by: 'Arrangert av' },
 } as const
 
-const CSS = `
-:root{--ev-bg:#0b0a16;--ev-text:#f5f3ff;--ev-muted:#b3aed3;--ev-accent:#8b5cf6;--ev-accent-text:#ffffff;--ev-surface:#16142a;--ev-border:#2c2950;--ev-field-bg:#100e20;--ev-radius:16px;--ev-font-heading:var(--ev-font-space-grotesk);--ev-font-body:var(--ev-font-inter)}
-.hero{position:relative;overflow:hidden;padding:clamp(20px,4vw,40px) clamp(20px,6vw,80px) clamp(64px,10vw,140px);background:radial-gradient(1200px 600px at 10% -10%,rgba(139,92,246,.45),transparent 60%),radial-gradient(900px 500px at 100% 10%,rgba(34,211,238,.28),transparent 60%),var(--ev-bg)}
-.nav{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:clamp(48px,9vw,120px)}
-.brand{font-family:var(--ev-font-heading);font-weight:700;letter-spacing:-.01em}
-.pill{display:inline-flex;align-items:center;gap:8px;padding:10px 18px;border-radius:999px;background:var(--ev-accent);color:var(--ev-accent-text);font-weight:650;text-decoration:none;transition:transform .2s ease,box-shadow .2s ease;box-shadow:0 10px 30px -10px rgba(139,92,246,.8)}
-.pill:hover{transform:translateY(-2px)}
-.ghost{background:transparent;border:1px solid var(--ev-border);box-shadow:none;color:var(--ev-text)}
-.kicker{display:inline-block;font-size:.8rem;letter-spacing:.14em;text-transform:uppercase;color:var(--ev-muted);margin-bottom:18px}
-.title{font-size:clamp(2.6rem,8vw,6.5rem);letter-spacing:-.035em;font-weight:700;max-width:14ch;margin:0 0 20px;background:linear-gradient(120deg,#fff 30%,#c4b5fd 70%,#67e8f9);-webkit-background-clip:text;background-clip:text;color:transparent}
-.lead{font-size:clamp(1.1rem,2vw,1.45rem);color:var(--ev-muted);max-width:52ch;margin-bottom:32px}
-.facts{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:40px}
-.fact{display:grid;gap:2px;padding:14px 18px;border:1px solid var(--ev-border);border-radius:14px;background:rgba(22,20,42,.6);backdrop-filter:blur(8px)}
-.fact small{color:var(--ev-muted);text-transform:uppercase;letter-spacing:.1em;font-size:.7rem}
-.actions{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:48px}
-.band{padding:clamp(56px,9vw,120px) clamp(20px,6vw,80px)}
-.inner{max-width:1100px;margin:0 auto}
-.split{display:grid;gap:clamp(32px,6vw,80px);grid-template-columns:repeat(auto-fit,minmax(300px,1fr));align-items:start}
-.band h2{font-size:clamp(2rem,4.5vw,3.4rem);letter-spacing:-.025em}
-.muted{color:var(--ev-muted);font-size:1.1rem}
-.surface{background:var(--ev-surface);border-top:1px solid var(--ev-border);border-bottom:1px solid var(--ev-border)}
-.card{background:var(--ev-bg);border:1px solid var(--ev-border);border-radius:24px;padding:clamp(20px,4vw,36px);box-shadow:0 30px 80px -40px rgba(0,0,0,.8)}
-.footer{padding:48px clamp(20px,6vw,80px);color:var(--ev-muted);display:grid;gap:20px}
-.footer .inner{display:flex;justify-content:space-between;gap:24px;flex-wrap:wrap;align-items:flex-end;width:100%}
-.ev-countdown .ev-cd-num{color:var(--ev-text)}
-@keyframes rise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
-.title,.lead,.facts,.actions{animation:rise .8s cubic-bezier(.2,.7,.2,1) both}
-.lead{animation-delay:.08s}.facts{animation-delay:.16s}.actions{animation-delay:.24s}
-`
+const PALETTE = {
+  alpine: ['#f6f5ed', '#162f28', '#53635b', '#164f40', '#dedfd2', '#ffffff', 'fraunces'],
+  bloom: ['#f2f3ff', '#19204b', '#565b78', '#2933ad', '#dadcf1', '#ffffff', 'bricolage'],
+  midnight: ['#15111d', '#fbf7ff', '#c4b8ce', '#a32167', '#45374d', '#241c2f', 'space-grotesk'],
+  citrus: ['#fff5dc', '#2b2118', '#655440', '#9d360c', '#ead8b1', '#fffdf8', 'playfair'],
+} as const
 
-/** The page every new event starts with, before anyone asked the designer for anything. */
-export function starterDoc(language: string): PageDoc {
+function styles(theme: Theme) {
+  const [bg, text, muted, accent, border, surface, font] = PALETTE[theme]
+  return `
+:root{--ev-error:${theme === 'midnight' ? '#ffa9b2' : '#aa2518'};--ev-bg:${bg};--ev-text:${text};--ev-muted:${muted};--ev-accent:${accent};--ev-accent-text:#ffffff;--ev-border:${border};--ev-surface:${surface};--ev-field-bg:${surface};--ev-field-text:${text};--ev-radius:14px;--ev-font-heading:var(--ev-font-${font});--ev-font-body:var(--ev-font-dm-sans)}
+.invitation{max-width:1120px;padding:clamp(22px,5vw,68px) 36px 64px;margin:auto;display:grid;grid-template-columns: minmax(0, .9fr) minmax(0, 1fr);gap:clamp(32px,6vw,80px);align-items:start}
+.poster{position:sticky;top:24px}
+@media(max-height:700px){.poster{position:static}}
+.ev-cover{width:100%;aspect-ratio:1;border-radius:24px;box-shadow:0 12px 32px -16px #281a0755;background-color:var(--ev-border);background-size:cover;background-position:center}
+.host{display:grid;gap:3px;margin:22px 4px 0;font-weight:650;font-size:18px}
+.host small,.about h2,.venue .ev-fact-address,.schedule .ev-fact-time{font:500 15px/1.5 var(--ev-font-body);color:var(--ev-muted)}
+.host:has(.ev-fact-organizer:empty),.about:has(.ev-fact-summary:empty),.venue:not(:has(.ev-map)):has(.ev-fact-venue:empty),.tagline:has(:empty){display:none}
+.intro h1{font-size:clamp(40px,5vw,68px);font-weight:600;line-height:1.04;letter-spacing:-.042em;margin:0 0 16px}
+.tagline{font-size:clamp(17px,1.5vw,21px);line-height:1.45;color:var(--ev-muted)}
+.info{display:grid;gap:18px;margin:26px 0}
+.schedule,.venue{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:0 14px;align-items:center;font-weight:650;font-size:17px}
+.schedule:before,.venue:before{content:"";grid-row:1/3;align-self:start;background:var(--ev-text);mask:var(--icon-calendar) center/23px no-repeat;width:44px;height:44px}
+.venue:before{mask-image:var(--icon-pin)}
+.info .ev-fact{grid-column:2}
+.venue .ev-map{grid-column:3;grid-row:1/3;font-size:13px;text-underline-offset:3px}
+.ev-fact-address:empty{display:none}
+.booking{border-radius:20px;background:var(--ev-surface);border:1px solid var(--ev-border);box-shadow:0 4px 16px #24140005;overflow:hidden}
+.booking>h2{font:650 18px var(--ev-font-body);letter-spacing:-.02em;padding:18px 24px;border-bottom:1px solid var(--ev-border);margin:0}
+.booking:has(.ev-result) h2,.booking:has(.ev-form-title) h2{display:none}
+.booking .ev-form{padding:22px 24px;gap:18px;max-width:none}
+.booking .ev-row{grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr))}
+.booking .ev-label{font-size:14px}
+.booking .ev-input{padding:12px;border-radius:10px;font-size:16px}
+.booking .ev-button,.jump{padding:14px 20px;border-radius:12px;min-height:48px}
+.ev-check{font-size:14px;align-items:flex-start;color:var(--ev-muted)}
+.ev-check input{flex-shrink:0;margin:1px 0 0}
+.ev-status:empty{display:none}
+.ev-ticket{background:transparent}
+.ev-form .ev-tickets:not([role]) .ev-ticket{border:0;border-bottom:1px dashed var(--ev-border);border-radius:0;padding:0 0 16px}
+.ev-ticket-avail,.ev-ticket-desc{font-size:14px}
+.ev-ticket-price{white-space:normal}
+.about{margin-top:32px;line-height:1.65}
+.about h2{margin-bottom:10px;border-bottom:1px solid var(--ev-border);padding-bottom:10px}
+.about p{white-space:pre-line}
+.recover{font-size:15px;margin-top:22px}
+.recover summary{cursor:pointer;font-weight:600;color:var(--ev-muted);padding:10px 0}
+.recover .ev-resend{padding:12px 0}
+.jump{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;background:var(--ev-accent);color:#fff;font-weight:650}
+.poster .jump{display:flex;margin-top:18px}
+@media(min-width:761px){.poster .jump{background:transparent;color:var(--ev-accent);border:1px solid var(--ev-border)}.midnight .poster .jump{color:var(--ev-text)}.poster .jump:hover{background:var(--ev-surface)}}
+.about .jump{background:none;color:var(--ev-text);text-decoration:underline;text-underline-offset:4px;padding:0}
+.invitation:has(.ev-result,.ev-notice) .jump,.invitation:has(.ev-pass) .recover{display:none}
+@media(max-width:760px){
+.invitation{grid-template-columns:minmax(0,1fr);gap:24px;padding:12px 20px 52px;max-width:560px}
+.poster{position:static;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:16px}
+.ev-cover{grid-column:1/-1;aspect-ratio:1.6;border-radius:18px}
+.host{font-size:16px;margin:0}.host small{font-size:13px}
+.poster .jump{margin:0;grid-column:2;max-width:46vw;text-align:center;padding:11px 16px}
+.intro h1{font-size:clamp(36px,10vw,50px)}
+.schedule,.venue{grid-template-columns:44px minmax(0,1fr);gap:0 12px;font-size:16px}
+.venue .ev-map{grid-column:2;grid-row:auto;margin-top:3px}
+.booking .ev-form,.booking>h2{padding:18px}
+}
+`.trim()
+}
+
+export function themeOf(doc?: PageDoc | null): Theme | undefined {
+  const first = doc?.body[0]
+  return first && typeof first !== 'string' && 't' in first ? THEMES.find(name => first.c === `invitation ${name}`) : undefined
+}
+
+/** A theme is a versioned design. Applying it keeps the original response contract. */
+export function starterDoc(language: string, theme: Theme = 'alpine'): PageDoc {
   const w = WORDS[(language as keyof typeof WORDS) in WORDS ? (language as keyof typeof WORDS) : 'en']
-  const fact = (label: string, f: 'date' | 'time' | 'venue'): DocNode => ({ t: 'div', c: 'fact', k: [{ t: 'small', k: [label] }, { s: 'fact', f }] })
+  const reserve: DocNode = { t: 'a', c: 'jump', a: { href: '#register' }, k: [w.register] }
   return {
     v: 1,
-    css: CSS.trim(),
+    css: styles(theme),
     form: { questions: [] },
-    body: [
-      {
-        t: 'header',
-        c: 'hero',
-        k: [
-          { t: 'nav', c: 'nav', k: [{ s: 'fact', f: 'title', c: 'brand' }, { t: 'a', c: 'pill', a: { href: '#register' }, k: [w.register] }] },
-          { t: 'span', c: 'kicker', k: [{ s: 'fact', f: 'date' }] },
-          { t: 'h1', c: 'title', k: [{ s: 'fact', f: 'title' }] },
-          { t: 'p', c: 'lead', k: [{ s: 'fact', f: 'tagline' }] },
-          { t: 'div', c: 'facts', k: [fact(w.when, 'date'), fact(' ', 'time'), fact(w.where, 'venue')] },
-          { t: 'div', c: 'actions', k: [{ t: 'a', c: 'pill', a: { href: '#register' }, k: [w.register] }, { s: 'map', c: 'pill ghost' }] },
-          { s: 'countdown' },
-        ],
-      },
-      { t: 'section', c: 'band', k: [{ t: 'div', c: 'inner', k: [{ t: 'h2', k: [w.about] }, { t: 'p', c: 'muted', k: [{ s: 'fact', f: 'summary' }] }] }] },
-      {
-        t: 'section',
-        id: 'register',
-        c: 'band surface',
-        k: [
-          {
-            t: 'div',
-            c: 'inner split',
-            k: [
-              { t: 'div', k: [{ t: 'h2', k: [w.seat] }, { t: 'p', c: 'muted', k: [w.seatText] }, { s: 'tickets' }] },
-              { t: 'div', c: 'card', k: [{ s: 'registration' }] },
-            ],
-          },
-        ],
-      },
-      {
-        t: 'footer',
-        c: 'footer',
-        k: [
-          {
-            t: 'div',
-            c: 'inner',
-            k: [
-              { t: 'div', k: [{ t: 'small', k: [w.by] }, { t: 'div', k: [{ s: 'fact', f: 'organizer' }] }] },
-              { t: 'div', k: [{ t: 'strong', k: [w.lost] }, { s: 'resend' }] },
-            ],
-          },
-        ],
-      },
-    ],
+    body: [{
+      t: 'main', c: `invitation ${theme}`, k: [
+        { t: 'aside', c: 'poster', k: [
+          { s: 'cover', c: theme },
+          { t: 'div', c: 'host', k: [{ t: 'small', k: [w.by] }, { s: 'fact', f: 'organizer' }] },
+          reserve,
+        ] },
+        { t: 'article', c: 'intro', k: [
+          { t: 'h1', k: [{ s: 'fact', f: 'title' }] },
+          { t: 'p', c: 'tagline', k: [{ s: 'fact', f: 'tagline' }] },
+          { t: 'div', c: 'info', k: [
+            { t: 'div', c: 'schedule', k: [{ s: 'fact', f: 'date' }, { s: 'fact', f: 'time' }] },
+            { t: 'div', c: 'venue', k: [{ s: 'fact', f: 'venue' }, { s: 'fact', f: 'address' }, { s: 'map' }] },
+          ] },
+          { t: 'section', c: 'booking', id: 'register', k: [{ t: 'h2', k: [w.seat] }, { s: 'registration' }] },
+          { t: 'details', c: 'recover', k: [{ t: 'summary', k: [w.lost] }, { s: 'resend' }] },
+          { t: 'section', c: 'about', k: [{ t: 'h2', k: [w.about] }, { t: 'p', k: [{ s: 'fact', f: 'summary' }] }, reserve] },
+        ] },
+      ],
+    }],
   }
 }

@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useAction, useCollection, useMe } from '@openbase/app-sdk/react'
-import { Banner, Button, Form, List, ListItem, Page, PeopleField, Section, Stack, TextField, notify } from '@openbase/app-sdk/ui'
+import { Banner, Button, Card, Form, List, ListItem, Page, PeopleField, Section, Stack, TextField, notify } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import { parseSenders } from '../../shared/settings'
+import { parseSenders, siteBase } from '../../shared/settings'
 import { useStrings } from '../i18n'
 
 /** Where guests' links point, which shared mailbox sends, and who hears about new reservations. */
@@ -19,7 +19,7 @@ export function SettingsPage() {
     if (current) setForm({ siteUrl: current.siteUrl ?? '', fromAddress: current.fromAddress ?? '', notify: current.notify ?? [] })
   }, [current?.version])
   const organizer = !!me.access && (me.access.isAdmin || me.access.roles.includes('organizer'))
-  const siteValid = !form.siteUrl.trim() || /^https:\/\/[^\s/]+/i.test(form.siteUrl.trim())
+  const siteValid = !form.siteUrl.trim() || !!siteBase(form.siteUrl)
 
   const save = async () => {
     if (!siteValid) return
@@ -39,25 +39,48 @@ export function SettingsPage() {
   return (
     <Page title={t.settings.title}>
       <Stack gap="xl">
-        <Form onSubmit={() => void save()}>
-          <Stack gap="md">
-            <TextField label={t.settings.siteUrl} description={t.settings.siteUrlHint} type="url" value={form.siteUrl} onChange={(v) => setForm((f) => ({ ...f, siteUrl: v }))} disabled={!organizer} error={siteValid ? undefined : 'https://…'} />
-            <TextField label={t.settings.fromAddress} description={t.settings.fromAddressHint} type="email" value={form.fromAddress} onChange={(v) => setForm((f) => ({ ...f, fromAddress: v }))} disabled={!organizer} />
-            <PeopleField label={t.settings.notify} value={form.notify} onChange={(v) => setForm((f) => ({ ...f, notify: v }))} disabled={!organizer} />
-            {organizer ? (
-              <Stack direction="horizontal">
-                <Button variant="primary" type="submit" loading={saving} disabled={!siteValid}>
-                  {t.settings.save}
-                </Button>
-              </Stack>
-            ) : null}
-          </Stack>
-        </Form>
+        <Card padding="lg">
+          <Form onSubmit={() => void save()}>
+            <Stack gap="md">
+              <TextField
+                label={t.settings.siteUrl}
+                description={t.settings.siteUrlHint}
+                type="url"
+                value={form.siteUrl}
+                onChange={(v) => setForm((f) => ({ ...f, siteUrl: v }))}
+                disabled={!organizer}
+                error={siteValid ? undefined : 'https://…'}
+              />
+              <TextField
+                label={t.settings.fromAddress}
+                description={t.settings.fromAddressHint}
+                type="email"
+                value={form.fromAddress}
+                onChange={(v) => setForm((f) => ({ ...f, fromAddress: v }))}
+                disabled={!organizer}
+              />
+              <PeopleField label={t.settings.notify} value={form.notify} onChange={(v) => setForm((f) => ({ ...f, notify: v }))} disabled={!organizer} />
+              {organizer ? (
+                <Stack direction="horizontal">
+                  <Button variant="primary" type="submit" loading={saving} disabled={!siteValid}>
+                    {t.settings.save}
+                  </Button>
+                </Stack>
+              ) : null}
+            </Stack>
+          </Form>
+        </Card>
         <Section
           title={t.settings.mailboxes}
           actions={
             organizer ? (
-              <Button size="sm" variant="secondary" icon="refresh" loading={check.loading || (!!current && !current.checkedAt)} onPress={() => void check.run({})}>
+              <Button
+                size="sm"
+                variant="secondary"
+                icon="refresh"
+                loading={check.loading || (!!current && !current.checkedAt)}
+                onPress={() => void check.run({}).catch(() => notify(t.common.error))}
+              >
                 {t.settings.check}
               </Button>
             ) : undefined

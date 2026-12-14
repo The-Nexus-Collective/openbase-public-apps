@@ -1,6 +1,18 @@
 export type Locale = 'en' | 'de' | 'pl' | 'nb'
 
 const en = {
+  openReservation: 'Open reservation',
+  missingName: 'Enter your name.',
+  invalidEmail: 'Enter a valid email address.',
+  chooseAnswer: 'Please choose an answer.',
+  missingValue: 'Please complete this field.',
+  missingConsent: 'Please confirm your consent.',
+  openLink: 'Open link',
+  proceed: 'Continue',
+  calendar: 'Add to Google Calendar',
+  copyCode: 'Copy code',
+  admissionCode: 'Check-in code',
+  choose: 'Choose an option',
   language: 'Language',
   name: 'Name',
   email: 'Email',
@@ -85,6 +97,18 @@ const en = {
 export type Strings = typeof en
 
 const de: Strings = {
+  openReservation: 'Reservierung öffnen',
+  missingName: 'Gib deinen Namen ein.',
+  invalidEmail: 'Gib eine gültige E-Mail-Adresse ein.',
+  chooseAnswer: 'Wähle eine Antwort aus.',
+  missingValue: 'Fülle dieses Feld aus.',
+  missingConsent: 'Bitte stimme der Speicherung zu.',
+  openLink: 'Link öffnen',
+  proceed: 'Weiter',
+  calendar: 'Zum Google Kalender hinzufügen',
+  copyCode: 'Code kopieren',
+  admissionCode: 'Einlasscode',
+  choose: 'Bitte auswählen',
   language: 'Sprache',
   name: 'Name',
   email: 'E-Mail',
@@ -167,6 +191,18 @@ const de: Strings = {
 }
 
 const pl: Strings = {
+  openReservation: 'Otwórz rezerwację',
+  missingName: 'Podaj imię i nazwisko.',
+  invalidEmail: 'Podaj prawidłowy adres e-mail.',
+  chooseAnswer: 'Wybierz odpowiedź.',
+  missingValue: 'Wypełnij to pole.',
+  missingConsent: 'Wyraź zgodę na zapisanie danych.',
+  openLink: 'Otwórz link',
+  proceed: 'Dalej',
+  calendar: 'Dodaj do Kalendarza Google',
+  copyCode: 'Kopiuj kod',
+  admissionCode: 'Kod wstępu',
+  choose: 'Wybierz opcję',
   language: 'Język',
   name: 'Imię i nazwisko',
   email: 'E-mail',
@@ -249,6 +285,18 @@ const pl: Strings = {
 }
 
 const nb: Strings = {
+  openReservation: 'Åpne reservasjon',
+  missingName: 'Skriv inn navnet ditt.',
+  invalidEmail: 'Skriv inn en gyldig e-postadresse.',
+  chooseAnswer: 'Velg et svar.',
+  missingValue: 'Fyll ut dette feltet.',
+  missingConsent: 'Bekreft samtykket ditt.',
+  openLink: 'Åpne lenke',
+  proceed: 'Fortsett',
+  calendar: 'Legg til i Google Kalender',
+  copyCode: 'Kopier kode',
+  admissionCode: 'Inngangskode',
+  choose: 'Velg et alternativ',
   language: 'Språk',
   name: 'Navn',
   email: 'E-post',
@@ -344,7 +392,7 @@ export function fill(template: string, values: Record<string, string | number>):
 export function validTimeZone(tz: string | null | undefined): string {
   if (!tz) return 'UTC'
   try {
-    new Intl.DateTimeFormat('en', { timeZone: tz })
+    new Intl.DateTimeFormat(undefined, { timeZone: tz })
     return tz
   } catch {
     return 'UTC'

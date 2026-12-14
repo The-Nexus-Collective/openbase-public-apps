@@ -1,0 +1,62 @@
+body:has(.directory,.theme-grid){margin:0}
+:is(.directory,.theme-grid){
+  --ink:#242523;--sub:#656966;--surface:#fff;--line:#e4e6e1;--well:#f1f2ef;--accent:#175840;--green:#def5e9;
+  color:var(--ink);font:500 15px/1.45 'DM Sans Variable',sans-serif;overflow-wrap:anywhere;
+}
+:is(.directory,.theme-grid)[data-mode=dark]{
+  color-scheme:dark;--ink:#f4f4f3;--sub:#b3b5b2;--surface:#212220;--line:#393b38;--well:#2a2b29;--accent:#a4ecc5;--green:#173e30
+}
+:is(.directory,.theme-grid) *{box-sizing:border-box}
+:is(.directory,.theme-grid) button{font:inherit;color:inherit;background:transparent;border:0;cursor:pointer;padding:0}
+:is(.directory,.theme-grid) i{width:18px;height:18px;background:currentColor;mask-position:center;mask-size:contain;mask-repeat:no-repeat;display:inline-block;flex:none}
+.theme-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:5px 3px}
+.theme-grid button{position:relative;font-size:clamp(11px,3vw,14px);border-radius:14px;font-weight:650}
+.theme-grid img{display:block;width:100%;height:clamp(64px,21vw,108px);object-fit:cover;border-radius:12px;margin-bottom:8px}
+.theme-grid [aria-pressed=true] img,.theme-grid button:hover img{outline:2px solid currentColor;outline-offset:2px}
+.theme-grid span{position:absolute;right:5px;top:5px;background:white;color:#131512;border-radius:50%;display:grid;padding:3px}
+.directory{min-height:100vh;background:color-mix(in srgb,var(--surface) 66%,var(--well))}
+.agenda{max-width:980px;margin:auto;padding:clamp(24px,5vw,68px) 36px 64px}
+.directory header,.directory .toolbar,.directory label,.directory .create,.directory .location,.directory .status,.directory .filters{display:flex;align-items:center;gap:8px}
+.directory header,.directory .toolbar{justify-content:space-between;flex-wrap:wrap;gap:16px;margin-bottom:24px}
+.directory h1{font:700 clamp(32px,5vw,48px)/1.08 'Bricolage Grotesque Variable',sans-serif;letter-spacing:-.045em;margin:0}
+.directory .create,.directory .blank button{background:var(--ink);color:var(--surface);padding:12px 18px;font-weight:650;border-radius:14px}
+.directory .create:hover{opacity:.83}
+.directory .filters{padding:4px;border-radius:14px;background:var(--well);color:var(--sub);gap:0}
+.directory .filters button{min-height:36px;font-size:14px;flex:auto;padding:6px 16px;border-radius:11px}
+.directory [aria-pressed=true]{color:var(--ink);background:var(--surface);box-shadow:0 2px 6px #0001;font-weight:650}
+.directory label{border:1px solid var(--line);border-radius:14px;padding:10px 14px;background:var(--surface);color:var(--sub)}
+.directory input{outline:none;border:none;background:none;font:inherit;font-size:14px;width:210px;color:var(--ink)}
+.directory label:focus-within{outline:2px solid var(--accent)}
+.directory ol{margin:36px 0 0;padding:0;list-style:none}
+.directory li{display:grid;grid-template-columns:150px minmax(0,1fr);gap:34px}
+.directory .day{display:flex;position:relative;flex-direction:column;padding:14px 12px 0 0;color:var(--sub);border-right:1px dashed var(--line)}
+.directory .day strong{color:var(--ink);font-size:17px;letter-spacing:-.02em}
+.directory .day:not(:empty)::after{content:'';position:absolute;right:-5px;top:22px;width:9px;height:9px;border-radius:50%;background:var(--sub);box-shadow:0 0 0 5px var(--surface)}
+.directory .listing{display:flex;align-items:center;gap:24px;justify-content:space-between;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:22px;padding:16px 16px 16px 26px;margin-bottom:18px;box-shadow:0 3px 6px #14151204}
+.directory .listing:hover{border-color:color-mix(in srgb,var(--sub) 50%,var(--line));box-shadow:0 8px 26px #1415120c}
+.directory .listing img{width:clamp(100px,17vw,160px);aspect-ratio:1;border-radius:14px;object-fit:cover;flex:none}
+.directory .body{display:grid;justify-items:start;gap:6px;min-width:0;color:var(--sub)}
+.directory .body strong{font:670 clamp(21px,3vw,28px)/1.15 'Bricolage Grotesque Variable',sans-serif;color:var(--ink);letter-spacing:-.035em}
+.directory .location i{width:16px;height:16px}
+.directory .status{margin-top:10px;font-size:13px;font-weight:650;border-radius:20px;padding:4px 10px;background:var(--well)}
+.directory .status[data-active=true]{background:var(--green);color:var(--accent)}
+.directory .status::before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor}
+.directory .blank{text-align:center;margin:10vh auto;max-width:390px;color:var(--sub)}
+.directory .blank img{width:28%;border-radius:14px;box-shadow:0 6px 28px #0002}
+.directory .blank img:first-child{transform:translate(15%,8%) rotate(-12deg)}
+.directory .blank img:last-child{transform:translate(-15%,8%) rotate(12deg)}
+.directory .blank img:nth-child(2){position:relative;z-index:1}
+.directory .blank h2{color:var(--ink);margin:32px 0 0;letter-spacing:-.03em}
+.directory .blank button{margin-top:20px}
+@media(min-width:701px) and (prefers-reduced-motion:no-preference){.directory .listing{transition:box-shadow .16s,transform .16s}.directory .listing:hover{transform:translateY(-2px)}}
+@media(max-width:700px){
+  .agenda{padding:28px 16px}
+  .directory .toolbar{gap:12px}.directory .filters,.directory label{width:100%}.directory .filters button{padding:7px 4px;font-size:13px}
+  .directory input{width:100%;min-width:0;font-size:16px}
+  .directory .create{padding:10px 12px;font-size:14px}
+  .directory li{display:block}.directory .day{border:none;gap:8px;align-items:baseline;flex-direction:row;padding:8px 0}
+  .directory .day:empty,.directory .day::after{display:none}
+  .directory .listing{width:100%;padding:14px;gap:12px;margin-bottom:12px;border-radius:18px}
+  .directory .listing img{width:28%;border-radius:10px}
+  .directory .body{font-size:14px}.directory .status{margin-top:4px}.directory ol{margin-top:16px}
+}

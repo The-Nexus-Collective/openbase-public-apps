@@ -29,10 +29,19 @@ describe('the visitor canvas', () => {
   })
 
   function render(props: LandingProps) {
-    act(() => root.render(createElement(Landing, {
-      props, emit, context: { theme: 'light', locale: props.model.event.language, tokens: {} },
-      files: [], document: null, readFile: vi.fn(), saveFile: vi.fn(),
-    })))
+    act(() =>
+      root.render(
+        createElement(Landing, {
+          props,
+          emit,
+          context: { theme: 'light', locale: props.model.event.language, tokens: {} },
+          files: [],
+          document: null,
+          readFile: vi.fn(),
+          saveFile: vi.fn(),
+        }),
+      ),
+    )
   }
 
   function click(target: Element) {
@@ -59,14 +68,37 @@ describe('the visitor canvas', () => {
     form.querySelector<HTMLInputElement>('[name="name"]')!.value = 'Test'
     form.querySelector<HTMLInputElement>('[name="email"]')!.value = 'test@example.org'
     form.querySelector<HTMLInputElement>('[name="consent"]')!.checked = true
-    expect(click(form.querySelector('button')!)).toBe(true)
+    expect(click(form.querySelector('button[type="submit"]')!)).toBe(true)
     expect(emit).toHaveBeenCalledTimes(1)
     expect(emit).toHaveBeenCalledWith(expect.objectContaining({ type: 'reserve' }))
     const outcome = { n: 1, value: { status: 'confirmed' as const, email: 'test@example.org', code: 'ABC123' } }
     render({ mode: 'live', model: page, outcome })
-    expect(document.activeElement?.className).toBe('ev-result')
+    expect(document.activeElement?.classList.contains('ev-result')).toBe(true)
+    expect(document.querySelector('.ev-qr')).not.toBeNull()
     render({ mode: 'live', model: { ...page, state: 'full', seatsLeft: 0 }, outcome })
     expect(document.querySelector('.ev-result-code')?.textContent).toBe('ABC123')
+  })
+
+  it('explains invalid fields inline and offers the private reservation only for a new booking', () => {
+    const page = model()
+    render({ mode: 'live', model: page })
+    click(document.querySelector('.ev-form button[type=submit]')!)
+    expect(emit).not.toHaveBeenCalled()
+    expect(document.querySelectorAll('.ev-invalid-text')).toHaveLength(3)
+    const name = document.querySelector<HTMLInputElement>('[name=name]')!
+    expect(document.activeElement).toBe(name)
+    name.value = 'Ada'
+    name.dispatchEvent(new Event('input', { bubbles: true }))
+    expect(document.querySelectorAll('.ev-invalid-text')).toHaveLength(2)
+    const value = { status: 'confirmed' as const, email: 'a@example.org', code: 'ABC123' }
+    render({ mode: 'live', model: page, canManage: true, outcome: { n: 1, value } })
+    click(document.querySelector('[data-ev=manage]')!)
+    expect(emit).toHaveBeenCalledWith({ type: 'manage' })
+    render({ mode: 'live', model: page, outcome: { n: 2, value: { ...value, again: true } } })
+    expect(document.querySelector('.ev-qr, [data-ev=manage], .ev-result-code')).toBeNull()
+    render({ mode: 'live', model: page, canManage: true, outcome: { n: 3, value: { ...value, status: 'waitlisted' } } })
+    expect(document.querySelector('.ev-qr')).toBeNull()
+    expect(document.querySelector('[data-ev=manage]')).not.toBeNull()
   })
 
   it('hides irrelevant answers, switches to a decline and never shows an admission code for it', () => {
@@ -89,13 +121,17 @@ describe('the visitor canvas', () => {
     set('name', 'A')
     set('email', 'a@example.org')
     input('consent').checked = true
-    set('q_teilnahme', 'Ja')
-    set('q_plus1', 'Ja')
+    const [attendance, companion] = form.querySelectorAll('.ev-choices')
+    click(attendance!.querySelector('button')!)
+    click(companion!.querySelector('button')!)
+    expect(input('q_plus1').value).toBe('Ja')
+    expect(companion!.querySelector('[aria-pressed=true]')?.textContent).toBe('Ja')
     expect(input('q_plus1_name').closest('label')!.hidden).toBe(false)
-    set('q_teilnahme', 'Nein')
+    click(attendance!.querySelectorAll('button')[1]!)
+    expect(companion!.hasAttribute('hidden')).toBe(true)
     expect(input('q_plus1').closest('label')!.hidden).toBe(true)
-    expect(form.querySelector('button')!.textContent).toBe('Absage senden')
-    click(form.querySelector('button')!)
+    expect(form.querySelector('button[type="submit"]')!.textContent).toBe('Absage senden')
+    click(form.querySelector('button[type="submit"]')!)
     expect(emit.mock.calls[0]![0].input.answers).toEqual({ teilnahme: 'Nein' })
     render({ mode: 'live', model: page, outcome: { n: 1, value: { status: 'declined', email: 'a@example.org', code: '' } } })
     expect(document.querySelector('.ev-result-title')?.textContent).toBe('Absage gespeichert')
@@ -105,7 +141,7 @@ describe('the visitor canvas', () => {
   it('switches languages without losing entered data or changing the meaning of the RSVP', () => {
     const page = model()
     page.doc.form.questions = [{ id: 'teilnahme', label: 'Attending?', type: 'select', options: ['Yes', 'No'] }]
-    page.translations = pageTexts(page).map(source => ({ source, de: source === 'No' ? 'Nein' : 'DE ' + source }))
+    page.translations = pageTexts(page).map((source) => ({ source, de: source === 'No' ? 'Nein' : 'DE ' + source }))
     render({ mode: 'live', model: page, accountLocale: 'de-AT' })
     expect(document.querySelector('.ev-page')?.getAttribute('lang')).toBe('de')
     const get = (name: string) => document.querySelector<HTMLInputElement>(`[name="${name}"]`)!
@@ -122,7 +158,7 @@ describe('the visitor canvas', () => {
     expect(document.querySelector('.ev-page')?.getAttribute('lang')).toBe('en')
     expect(get('name').value).toBe('Test')
     expect(get('consent').checked).toBe(true)
-    const button = document.querySelector('.ev-form button')!
+    const button = document.querySelector('.ev-form button[type="submit"]')!
     expect(button.textContent).toBe('Send decline')
     click(button)
     expect(emit.mock.calls[0]![0].input).toMatchObject({ locale: 'en', answers: { teilnahme: 'No' } })
@@ -137,14 +173,21 @@ describe('the visitor canvas', () => {
     email.dispatchEvent(enter)
     expect(enter.defaultPrevented).toBe(true)
     expect(emit).toHaveBeenCalledWith({ type: 'resend', email: email.value })
-    expect(click(form.querySelector('button')!)).toBe(true)
+    expect(click(form.querySelector('button[type="submit"]')!)).toBe(true)
     expect(emit).toHaveBeenCalledTimes(2)
   })
 
   it('preserves icons and unrelated links, supports a custom section and keeps the editor pickable', () => {
     const doc = starterDoc('en')
     doc.body = [
-      { t: 'a', a: { href: '#book', 'aria-label': 'Book' }, k: [{ t: 'span', k: ['Book'] }, { t: 'svg', k: [{ t: 'path' }] }] },
+      {
+        t: 'a',
+        a: { href: '#book', 'aria-label': 'Book' },
+        k: [
+          { t: 'span', k: ['Book'] },
+          { t: 'svg', k: [{ t: 'path' }] },
+        ],
+      },
       { t: 'a', a: { href: '#info' }, k: ['More'] },
       { t: 'section', id: 'info' },
       { t: 'section', id: 'book', k: [{ s: 'registration' }] },

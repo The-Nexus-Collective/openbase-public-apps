@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react'
 import type { FileRef } from '@openbase/app-sdk'
 import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react'
-import { Badge, Banner, Button, Canvas, SegmentedControl, Select, Stack, Text, notify, useNavigate } from '@openbase/app-sdk/ui'
+import { Badge, Banner, Button, Canvas, Dialog, SegmentedControl, Select, Stack, Text, notify, useNavigate } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { DESIGN_STALE_MS } from '../../shared/doc'
 import type { LandingModel } from '../../shared/render'
-import { publicEventUrl } from '../../shared/settings'
+import { themeOf, type Theme } from '../../shared/starter'
+import { ThemePicker } from './ThemePicker'
 import type { LandingMessage, LandingProps } from '../canvas/landing'
 import { fill, useStrings } from '../i18n'
 import { LanguagesDialog } from './LanguagesDialog'
@@ -24,7 +25,6 @@ export function DesignView({ event }: { event: EventRow }) {
   const t = useStrings()
   const navigate = useNavigate()
   const { items: designs } = useCollection(app, 'designs', { where: { event: event.id }, orderBy: { field: 'number', direction: 'asc' }, limit: 500 })
-  const { items: settings, loading: loadingSettings } = useCollection(app, 'settings', { where: { scope: 'site' }, limit: 1 })
   const { items: assets } = useCollection(app, 'assets', { where: { event: event.id }, limit: 200 })
   const { items: pointers } = useCollection(app, 'pointers', { where: { event: event.id }, limit: 1 })
   const restore = useAction<{ version: number }>(app, 'restore')
@@ -32,6 +32,8 @@ export function DesignView({ event }: { event: EventRow }) {
   const point = useAction(app, 'point')
   const [chosen, setChosen] = useState<number | null>(null)
   const [languages, setLanguages] = useState(false)
+  const apply = useAction<{ version: number }>(app, 'applyTheme')
+  const [theme, setTheme] = useState<Theme | null>(null)
   const [editingButtons, setEditingButtons] = useState(false)
   const [device, setDevice] = useState<'desktop' | 'mobile'>('desktop')
 
@@ -46,7 +48,7 @@ export function DesignView({ event }: { event: EventRow }) {
   const { data: preview } = useReadAction<{ model: LandingModel }>(app, 'preview', shown ? { event: event.id, version: shown } : null, {
     collections: ['designs', 'events', 'ticketTypes', 'assets', 'reservations'],
   })
-  const files: FileRef[] = useMemo(() => assets.map((a) => a.file), [assets])
+  const files: FileRef[] = useMemo(() => [...assets.map((a) => a.file), ...(event.socialImage ? [event.socialImage] : [])], [assets, event.socialImage])
 
   const onCanvas = (m: LandingMessage) => {
     if (m.type !== 'pick') return
@@ -56,8 +58,8 @@ export function DesignView({ event }: { event: EventRow }) {
   const stopPointing = () => void point.run({ event: event.id }).catch(() => void notify(t.common.error))
 
   const live = event.published ? (event.pageVersion ?? null) : null
-  const publicUrl = publicEventUrl(settings[0]?.siteUrl, document.baseURI, event.slug)
-  const versionLabel = (d: { number: number; instruction: string }) => fill(t.design.version, { n: d.number }) + (d.instruction === STARTER ? ` · ${t.design.starter}` : '')
+  const versionLabel = (d: { number: number; instruction: string }) =>
+    fill(t.design.version, { n: d.number }) + (d.instruction === STARTER ? ` · ${t.design.starter}` : '')
   const publish = async () => {
     await goLive.run({ event: event.id, published: true, ...(shown ? { version: shown } : {}) })
     void notify(t.design.published)
@@ -87,15 +89,22 @@ export function DesignView({ event }: { event: EventRow }) {
           {ready.length > 1 ? (
             <Select
               value={String(shown ?? '')}
-              options={[...ready].reverse().map((d) => ({ value: String(d.number), label: versionLabel(d) + (d.number === live ? ' · live' : '') }))}
+              options={[...ready].reverse().map((d) => ({ value: String(d.number), label: versionLabel(d) + (d.number === live ? ' · ' + t.home.live : '') }))}
               onChange={(v) => setChosen(Number(v) || null)}
             />
           ) : null}
           <Badge tone={live ? 'success' : 'neutral'}>{live ? fill(t.design.liveVersion, { n: live }) : t.design.notLive}</Badge>
         </Stack>
         <Stack direction="horizontal" gap="sm" align="center" wrap>
+          {selected?.doc && (
+            <Button size="sm" variant="secondary" icon="layout" disabled={!!working} onPress={() => setTheme(themeOf(selected.doc) ?? 'alpine')}>
+              {t.experience.themes}
+            </Button>
+          )}
           {event.published ? (
-            <Button size="sm" icon="globe" variant="secondary" onPress={() => setLanguages(true)}>{t.languages.button}</Button>
+            <Button size="sm" icon="globe" variant="secondary" onPress={() => setLanguages(true)}>
+              {t.languages.button}
+            </Button>
           ) : null}
           {selected?.doc ? (
             <Button size="sm" variant="secondary" onPress={() => setEditingButtons(true)} disabled={!!working}>
@@ -107,25 +116,24 @@ export function DesignView({ event }: { event: EventRow }) {
               {t.design.openPreview}
             </Button>
           ) : null}
-          {event.published && !loadingSettings ? (
-            <>
-              <Button size="sm" variant="secondary" icon="external" href={publicUrl}>
-                {t.design.openPage}
-              </Button>
-              <Button size="sm" variant="ghost" icon="copy" label={t.design.copyLink} copy={publicUrl} />
-            </>
-          ) : null}
           {shown && shown !== latest ? (
-            <Button size="sm" variant="secondary" icon="restore" loading={restore.loading} onPress={() => void back(shown)}>
+            <Button size="sm" variant="secondary" icon="restore" loading={restore.loading} onPress={() => void back(shown).catch(() => notify(t.common.error))}>
               {t.design.restore}
             </Button>
           ) : null}
           {event.published && shown === live ? (
-            <Button size="sm" variant="ghost" onPress={() => void unpublish()} loading={goLive.loading}>
+            <Button size="sm" variant="ghost" onPress={() => void unpublish().catch(() => notify(t.common.error))} loading={goLive.loading}>
               {t.design.offline}
             </Button>
           ) : (
-            <Button size="sm" variant="primary" icon="globe" onPress={() => void publish()} loading={goLive.loading} disabled={!shown}>
+            <Button
+              size="sm"
+              variant="primary"
+              icon="globe"
+              onPress={() => void publish().catch(() => notify(t.common.error))}
+              loading={goLive.loading}
+              disabled={!shown}
+            >
               {event.published ? t.design.update : t.design.goLive}
             </Button>
           )}
@@ -150,6 +158,38 @@ export function DesignView({ event }: { event: EventRow }) {
           {t.design.askAssistant}
         </Text>
       ) : null}
+      {theme && shown && (
+        <Dialog
+          open
+          title={t.experience.themes}
+          description={t.experience.hint}
+          onClose={() => setTheme(null)}
+          actions={
+            <>
+              <Button variant="secondary" onPress={() => setTheme(null)}>
+                {t.common.cancel}
+              </Button>
+              <Button
+                variant="primary"
+                loading={apply.loading}
+                onPress={() => {
+                  void apply
+                    .run({ event: event.id, version: shown, theme })
+                    .then(() => {
+                      setChosen(null)
+                      setTheme(null)
+                    })
+                    .catch(() => notify(t.common.error))
+                }}
+              >
+                {t.experience.apply}
+              </Button>
+            </>
+          }
+        >
+          <ThemePicker selected={theme} onChange={setTheme} />
+        </Dialog>
+      )}
       {languages && event.published ? <LanguagesDialog event={event} onClose={() => setLanguages(false)} /> : null}
       {editingButtons && selected?.doc ? (
         <ButtonDialog

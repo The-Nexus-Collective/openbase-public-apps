@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import type { RecordOf } from '@openbase/app-sdk'
 import { useCollection, useMe } from '@openbase/app-sdk/react'
-import { EmptyState, Page } from '@openbase/app-sdk/ui'
+import { Button, EmptyState, Page } from '@openbase/app-sdk/ui'
 import app, { events } from '../../openbase.app'
 import { useFormat, useStrings } from '../i18n'
+import { publicEventUrl } from '../../shared/settings'
 import { CheckInView } from './checkin'
 import { DesignView } from './design'
 import { DetailsView } from './details'
@@ -16,6 +17,23 @@ export type EventRow = RecordOf<typeof events>
 export const EVENTS_QUERY = { orderBy: { field: 'startsAt', direction: 'asc' as const }, limit: 500 }
 
 type View = 'team' | 'design' | 'details' | 'guests' | 'checkin'
+
+function Share({ event }: { event: EventRow }) {
+  const t = useStrings()
+  const { items, loading } = useCollection(app, 'settings', { where: { scope: 'site' }, limit: 1 })
+  if (loading) return null
+  const url = publicEventUrl(items[0]?.siteUrl, document.baseURI, event.slug)
+  return (
+    <>
+      <Button variant="secondary" icon="external" href={url}>
+        {t.design.openPage}
+      </Button>
+      <Button variant="secondary" icon="copy" copy={url}>
+        {t.design.copyLink}
+      </Button>
+    </>
+  )
+}
 
 export function EventPage({ params }: { params: Record<string, string> }) {
   const t = useStrings()
@@ -30,12 +48,26 @@ export function EventPage({ params }: { params: Record<string, string> }) {
   const view = organizer ? (selected ?? 'design') : manage && (selected === 'details' || selected === 'checkin') ? selected : 'guests'
   const { items: data, loading } = useCollection(app, 'events', EVENTS_QUERY)
   const event = data.find((e) => e.id === params.id)
-  if (!event || !allowed) return <Page title={t.titles.event}>{loading || teams.loading || !me.access ? null : <EmptyState title={t.team.denied} icon="calendar" />}</Page>
+  if (!event || !allowed)
+    return <Page title={t.titles.event}>{loading || teams.loading || !me.access ? null : <EmptyState title={t.team.denied} icon="calendar" />}</Page>
   return (
     <Page
       title={event.title}
       subtitle={[fmt.date(event.startsAt, event.timeZone), event.venue].filter(Boolean).join(' · ')}
-      width={view === 'details' ? 'default' : 'full'}
+      width={view === 'design' || view === 'guests' ? 'full' : 'default'}
+      breadcrumbs={[{ label: t.titles.events, path: '/' }, { label: event.title }]}
+      actions={
+        organizer && (
+          <>
+            {event.published && <Share event={event} />}
+            {view !== 'team' && (
+              <Button variant="secondary" icon="users" onPress={() => setView('team')}>
+                {t.team.title}
+              </Button>
+            )}
+          </>
+        )
+      }
       icon="calendar"
       views={[
         ...(organizer ? [{ value: 'design', label: t.views.design, icon: 'layout' as const }] : []),

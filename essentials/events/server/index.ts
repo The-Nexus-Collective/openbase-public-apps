@@ -1,12 +1,12 @@
 import { createWorker, defineAction, defineTrigger, OpenBaseError, widget } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app, { LOCALES } from '../openbase.app'
-import { withButtonLabels } from '../shared/buttons'
+import { linkLabels, withButtonLabels } from '../shared/buttons'
 import { DESIGN_STALE_MS } from '../shared/doc'
 import type { Answers } from '../shared/doc'
 import { translatedText } from '../shared/languages'
 import { parseSenders } from '../shared/settings'
-import { starterDoc } from '../shared/starter'
+import { starterDoc, THEMES, type Theme } from '../shared/starter'
 import { backfillLanguages, editTranslations, queueLanguages, translatePage, translationTicket } from './languages'
 import { runDesign } from './designer'
 import { sendReminder, syncMail } from './mail'
@@ -142,6 +142,7 @@ const createEvent = defineAction(
       capacity: f.number({ integer: true, min: 0, max: 100_000 }),
       organizer: f.string({ maxLength: 160 }),
       brief: f.text({ maxLength: 4_000 }),
+      theme: f.enum(THEMES),
     },
   },
   async (input, ctx) => {
@@ -166,7 +167,7 @@ const createEvent = defineAction(
           waitlist: true,
           maxSeats: 1,
           published: false,
-          page: starterDoc(input.language),
+          page: starterDoc(input.language, input.theme ?? undefined),
           pageVersion: 1,
         })
       } catch (err) {
@@ -175,7 +176,7 @@ const createEvent = defineAction(
     }
     if (!event) throw conflict('No free address for this title')
     await ctx.db.collection('ticketTypes').insert({ event: event.id, position: 0, name: { en: 'Admission', de: 'Eintritt', pl: 'Wstęp', nb: 'Inngang' }[input.language], capacity: input.capacity ?? 100 })
-    await insertDesign(ctx, { event: event.id, instruction: '—', status: 'ready', doc: starterDoc(input.language), reply: null })
+    await insertDesign(ctx, { event: event.id, instruction: '—', status: 'ready', doc: starterDoc(input.language, input.theme ?? undefined), reply: null })
     const brief = input.brief?.trim()
     if (brief) await insertDesign(ctx, { event: event.id, instruction: brief, status: 'working' })
     return { id: event.id, slug: event.slug }
@@ -311,17 +312,29 @@ const point = defineAction(
 
 const versionInput = { event: f.string({ required: true, maxLength: 40 }), version: f.number({ required: true, integer: true, min: 1 }) }
 
-async function copyVersion(ctx: Ctx, input: { event: string; version: number }, labels?: { link?: string; submit?: string }) {
+async function copyVersion(ctx: Ctx, input: { event: string; version: number }, labels?: { link?: string; submit?: string }, theme?: Theme) {
   await requireOrganizer(ctx)
   const [old] = await ctx.db.collection('designs').list({ where: { event: input.event, number: input.version }, limit: 1 })
   if (!old?.doc || old.status !== 'ready') throw notFound('Version')
   const event = await requireEvent(ctx, input.event)
-  const doc = labels ? withButtonLabels(old.doc, labels.link, labels.submit) : old.doc
-  const instruction = labels ? `✎ ${input.version}` : `↺ ${input.version}`
+  const themed = theme && { ...starterDoc(event.language, theme), form: old.doc.form }
+  const doc = themed ? withButtonLabels(themed, linkLabels(old.doc)[0]) : labels ? withButtonLabels(old.doc, labels.link, labels.submit) : old.doc
+  const instruction = theme ? `✦ ${input.version}` : labels ? `✎ ${input.version}` : `↺ ${input.version}`
   const design = await insertDesign(ctx, { event: event.id, instruction, status: 'ready', doc, reply: null })
   if (!event.published) await ctx.db.collection('events').update(event.id, { page: doc, pageVersion: design.number })
   return { design: design.id, version: design.number }
 }
+
+const applyTheme = defineAction(
+  app,
+  {
+    description: 'Creates a themed page draft preserving the registration form and button text',
+    effect: 'write',
+    reversible: true,
+    input: { ...versionInput, theme: f.enum(THEMES, { required: true }) },
+  },
+  (input, ctx) => copyVersion(ctx, input, undefined, input.theme),
+)
 
 const restore = defineAction(
   app,
@@ -645,6 +658,7 @@ export default createWorker(app, {
     addPicture,
     point,
     restore,
+    applyTheme,
     editButtons,
     editTranslations,
     goLive,

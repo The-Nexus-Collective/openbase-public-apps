@@ -155,6 +155,7 @@ export async function landingModel(ctx: Pick<Ctx, 'db'>, event: EventRecord, now
   const model: LandingModel = {
     event: {
       id: event.id,
+      cover: event.socialImage?.id ?? null,
       title: event.title,
       slug: event.slug,
       tagline: event.tagline ?? null,

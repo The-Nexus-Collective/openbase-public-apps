@@ -136,7 +136,7 @@ export const editTranslations = defineAction(app, {
   input: {
     event: f.string({ required: true, maxLength: 40 }),
     version: f.number({ required: true, integer: true, min: 1 }),
-    changes: f.json<Translation[]>(),
+    changes: f.json<Translation[]>({ description: 'List of source strings with translations by language, e.g. [{"source":"Welcome","de":"Willkommen"}]. Omit to retry missing translations.' }),
   },
 }, async (input, ctx) => {
   await requireOrganizer(ctx)

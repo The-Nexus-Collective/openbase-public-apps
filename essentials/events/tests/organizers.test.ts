@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { themeOf } from '../shared/starter'
+import { linkLabels } from '../shared/buttons'
 import { renderPage } from '../shared/render'
 import type { LandingModel } from '../shared/render'
 import { as, client, people, designerAnswer, designsOf, email, makeEvent, pageOf, reservationsOf, reserve, samplePage, script, settle, visitor } from './helpers'
@@ -285,6 +287,14 @@ describe('the designer agent', () => {
     await client.action('goLive', { event: event.id, version, published: true })
     expect((await pageOf(event.slug)).doc).toEqual(draft.model.doc)
     expect((await designsOf(event.id))[0]!.doc!.form.submit).toBeUndefined()
+    const change = { event: event.id, version, theme: 'midnight' }
+    await expect(as('employee').action('applyTheme', change)).rejects.toMatchObject({ status: 403 })
+    const themed = await client.action<{ version: number }>('applyTheme', change)
+    const next = await client.action<{ model: LandingModel }>('preview', { event: event.id, version: themed.version })
+    expect(themeOf(next.model.doc)).toBe('midnight')
+    expect(next.model.doc.form).toEqual(draft.model.doc.form)
+    expect(linkLabels(next.model.doc)).toEqual(['Get tickets'])
+    expect((await pageOf(event.slug)).doc).toEqual(draft.model.doc)
   })
 
   it('[S21] shows visitors the version put live until another is put live, and hides the event when offline', async () => {

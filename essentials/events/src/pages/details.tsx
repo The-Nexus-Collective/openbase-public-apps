@@ -71,7 +71,7 @@ function TicketsSection({ event }: { event: EventRow }) {
     <Section
       title={t.details.tickets}
       actions={
-        <Button size="sm" variant="secondary" icon="add" onPress={() => void add()}>
+        <Button size="sm" variant="secondary" icon="add" onPress={() => void add().catch(() => notify(t.common.error))}>
           {t.details.addTicket}
         </Button>
       }
@@ -119,8 +119,9 @@ export function DetailsView({ event }: { event: EventRow }) {
   const startsAt = instant(form.date, form.from)
   const endsAt = form.endDate && form.until ? instant(form.endDate, form.until) : null
 
+  const endError = !!form.endDate !== !!form.until || (!!startsAt && !!endsAt && endsAt <= startsAt)
   const save = async () => {
-    if (!form.title.trim() || !startsAt) return
+    if (!form.title.trim() || !startsAt || endError) return
     setSaving(true)
     try {
       await events.update(event.id, {
@@ -149,7 +150,7 @@ export function DetailsView({ event }: { event: EventRow }) {
   }
 
   const hasCompanion = response(event.page?.form.questions ?? [], {}).hasCompanion
-  const flag = (patch: Parameters<typeof events.update>[1]) => void events.update(event.id, patch)
+  const flag = (patch: Parameters<typeof events.update>[1]) => void events.update(event.id, patch).catch(() => notify(t.common.error))
 
   return (
     <Stack gap="xl">
@@ -163,13 +164,21 @@ export function DetailsView({ event }: { event: EventRow }) {
               <TextField label={t.details.organizer} value={form.organizer} onChange={set('organizer')} />
             </Grid>
             <TextField label={t.details.summary} multiline value={form.summary} onChange={set('summary')} />
+            <FileField
+              label={t.details.socialImage}
+              collection="events"
+              field="socialImage"
+              accept={['image/jpeg', 'image/png', 'image/webp']}
+              value={event.socialImage ?? undefined}
+              onChange={(file) => flag({ socialImage: file })}
+            />
           </Section>
           <Section title={t.details.schedule}>
             <Grid columns={4} gap="md">
               <TextField label={t.details.startDate} type="date" value={form.date} onChange={set('date')} required />
               <TextField label={t.details.startTime} type="time" value={form.from} onChange={set('from')} required />
               <TextField label={t.details.endDate} type="date" value={form.endDate} onChange={set('endDate')} />
-              <TextField label={t.details.endTime} type="time" value={form.until} onChange={set('until')} />
+              <TextField label={t.details.endTime} error={endError ? t.experience.endError : undefined} type="time" value={form.until} onChange={set('until')} />
             </Grid>
             <TextField label={t.details.timeZone} value={form.timeZone} onChange={set('timeZone')} placeholder="Europe/Berlin" />
           </Section>
@@ -187,17 +196,9 @@ export function DetailsView({ event }: { event: EventRow }) {
             </Grid>
             <TextField label={t.details.seoDescription} multiline value={form.seoDescription} onChange={set('seoDescription')} />
             <TextField label={t.details.privacyUrl} type="url" value={form.privacyUrl} onChange={set('privacyUrl')} />
-            <FileField
-              label={t.details.socialImage}
-              collection="events"
-              field="socialImage"
-              accept={['image/jpeg', 'image/png', 'image/webp']}
-              value={event.socialImage ?? undefined}
-              onChange={(file) => flag({ socialImage: file })}
-            />
           </Section>
           <Stack direction="horizontal">
-            <Button variant="primary" type="submit" loading={saving} disabled={!form.title.trim() || !startsAt}>
+            <Button variant="primary" type="submit" loading={saving} disabled={endError || !form.title.trim() || !startsAt}>
               {t.details.save}
             </Button>
           </Stack>

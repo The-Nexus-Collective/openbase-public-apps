@@ -131,6 +131,7 @@ A node is one of:
 - a slot, a working part the app fills in: {"s": name, "c": "class names"}. Slots: ${SLOTS.join(', ')}.
   registration: the reservation form (ticket choice, name, email, seats, the form's questions, consent, submit button, the answer after sending). Exactly one per page, inside an element with id "register"; link buttons to "#register".
   tickets: the tickets with live availability. countdown: days/hours/minutes/seconds until the start, ticking.
+  cover: the event cover, including the organizer’s own uploaded image when present. Keep the existing cover unless a new image or design is requested.
   fact: {"s":"fact","f": one of ${FACTS.join(', ')}}: a detail of the event, always current. Use facts for dates, times, venue, address and seats left instead of writing them yourself.
   map: a link that opens the venue in maps ("label" sets its text). resend: a small form where a guest gets their link again.
 Slots draw with classes you may style: .ev-form .ev-form-title .ev-row .ev-field .ev-label .ev-help .ev-input .ev-check .ev-tickets .ev-ticket .ev-ticket-name .ev-ticket-desc .ev-ticket-avail .ev-ticket-price .ev-button .ev-status .ev-notice .ev-result .ev-result-title .ev-result-code .ev-countdown .ev-cd-part .ev-cd-num .ev-cd-label .ev-fact .ev-fact-<name> .ev-map .ev-resend. The page sits in .ev-page.

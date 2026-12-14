@@ -9,18 +9,20 @@ export function parseSenders(text: string | null | undefined): Array<{ name: str
     .filter((m): m is { name: string; addresses: string[] } => !!m && m.addresses.length > 0)
 }
 
+export function siteBase(value: string) {
+  try {
+    const url = new URL(value.trim())
+    if (url.protocol === 'https:' && !url.username && !url.password && !url.search && !url.hash) return url
+  } catch {
+    // A malformed setting must not prevent the editor from opening.
+  }
+  return null
+}
+
 export function publicEventUrl(siteUrl: string | null | undefined, base: string, slug: string): string {
   const path = `e/${encodeURIComponent(slug)}`
-  if (siteUrl) {
-    try {
-      const url = new URL(siteUrl.trim())
-      if (url.protocol === 'https:' && !url.username && !url.password && !url.search && !url.hash) {
-        url.pathname = `${url.pathname.replace(/\/+$/, '')}/${path}`
-        return url.href
-      }
-    } catch {
-      // A malformed setting must not prevent the editor from opening.
-    }
-  }
-  return new URL(path, base).href
+  const url = siteUrl && siteBase(siteUrl)
+  if (!url) return new URL(path, base).href
+  url.pathname = `${url.pathname.replace(/\/+$/, '')}/${path}`
+  return url.href
 }

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { RecordOf } from '@openbase/app-sdk'
 import { useAction, usePeople } from '@openbase/app-sdk/react'
-import { Banner, Button, Card, Form, List, ListItem, PersonSelect, Section, Select, Stack, Text, TextField, notify } from '@openbase/app-sdk/ui'
+import { Banner, Button, Card, Form, List, ListItem, PersonSelect, Section, SegmentedControl, Select, Stack, Text, TextField, notify } from '@openbase/app-sdk/ui'
 import app, { type eventTeams } from '../../openbase.app'
 import { useStrings } from '../i18n'
 
@@ -49,7 +49,7 @@ export function TeamView({ event, team }: { event: string; team?: Team }) {
           >
             <Stack gap="md">
               <Text tone="muted">{t.team.hint}</Text>
-              <Select
+              <SegmentedControl
                 label={t.team.add}
                 value={external ? 'email' : 'member'}
                 options={[

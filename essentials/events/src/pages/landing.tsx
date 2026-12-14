@@ -1,13 +1,15 @@
 import { useState } from 'react'
 import { OpenBaseError } from '@openbase/app-sdk'
 import { useAction, useReadAction } from '@openbase/app-sdk/react'
-import { Button, Canvas, EmptyState, Page, useNavigate, useShellContext } from '@openbase/app-sdk/ui'
+import { Button, Canvas, Dialog, EmptyState, Page, useNavigate, useShellContext } from '@openbase/app-sdk/ui'
+import { safeHref } from '../../shared/doc'
+import { publicStrings } from '../../shared/strings'
 import app from '../../openbase.app'
 import type { LandingModel, ReserveOutcome } from '../../shared/render'
 import type { LandingMessage, LandingProps } from '../canvas/landing'
 import { fill, useStrings } from '../i18n'
 
-type ReserveAnswer = { status: 'confirmed' | 'waitlisted' | 'declined'; code: string | null; again: boolean }
+type ReserveAnswer = { status: 'confirmed' | 'waitlisted' | 'declined'; code: string | null; again: boolean; token: string | null }
 
 export function outcomeOf(err: unknown): ReserveOutcome {
   if (err instanceof OpenBaseError) {
@@ -24,10 +26,20 @@ export function outcomeOf(err: unknown): ReserveOutcome {
 /** The public page of an event: what the designer made, with a working reservation form. */
 export function LandingPage({ params }: { params: Record<string, string> }) {
   const t = useStrings()
-  const { data, error, refresh } = useReadAction<{ model: LandingModel }>(app, 'page', { slug: params.slug }, { collections: ['events', 'ticketTypes', 'assets'] })
+  const { data, error, refresh } = useReadAction<{ model: LandingModel }>(
+    app,
+    'page',
+    { slug: params.slug },
+    { collections: ['events', 'ticketTypes', 'assets'] },
+  )
   const model = data?.model
 
-  if (error) return <Page title={t.titles.page}><EmptyState title={t.common.error} icon="calendar" /></Page>
+  if (error)
+    return (
+      <Page title={t.titles.page}>
+        <EmptyState title={t.common.error} icon="calendar" />
+      </Page>
+    )
   if (!model) return <Page width="full" />
   return (
     <Page documentTitle={model.event.title} width="full">
@@ -44,11 +56,25 @@ export function PreviewPage({ params }: { params: Record<string, string> }) {
   const t = useStrings()
   const navigate = useNavigate()
   const version = Number(params.version) || undefined
-  const { data, error, refresh } = useReadAction<{ model: LandingModel }>(app, 'preview', { event: params.id, ...(version ? { version } : {}) }, { collections: ['events', 'designs', 'ticketTypes', 'assets'] })
+  const { data, error, refresh } = useReadAction<{ model: LandingModel }>(
+    app,
+    'preview',
+    { event: params.id, ...(version ? { version } : {}) },
+    { collections: ['events', 'designs', 'ticketTypes', 'assets'] },
+  )
   const model = data?.model
-  const back = <Button variant="secondary" icon="arrow-left" onPress={() => navigate(`/events/${params.id}`)}>{t.design.backToEditor}</Button>
+  const back = (
+    <Button variant="secondary" icon="arrow-left" onPress={() => navigate(`/events/${params.id}`)}>
+      {t.design.backToEditor}
+    </Button>
+  )
 
-  if (error) return <Page title={t.design.previewTitle} actions={back}><EmptyState title={t.common.error} icon="calendar" /></Page>
+  if (error)
+    return (
+      <Page title={t.design.previewTitle} actions={back}>
+        <EmptyState title={t.common.error} icon="calendar" />
+      </Page>
+    )
   if (!model) return <Page title={t.design.previewTitle} width="full" actions={back} />
   return (
     <Page title={model.event.title} subtitle={version ? fill(t.design.previewOf, { n: version }) : t.design.previewTitle} width="full" actions={back}>
@@ -59,6 +85,10 @@ export function PreviewPage({ params }: { params: Record<string, string> }) {
 
 function LiveLanding({ model, refresh }: { model: LandingModel; refresh: () => Promise<unknown> | void }) {
   const { user, language, locale } = useShellContext()
+  const navigate = useNavigate()
+  const [token, setToken] = useState<string | null>(null)
+  const [link, setLink] = useState<{ href: string; locale: string } | null>(null)
+  const strings = publicStrings(link?.locale ?? model.event.language)
   const reserve = useAction<ReserveAnswer>(app, 'reserve')
   const resendLink = useAction(app, 'resendLink')
   const [outcome, setOutcome] = useState<LandingProps['outcome']>(null)
@@ -66,11 +96,20 @@ function LiveLanding({ model, refresh }: { model: LandingModel; refresh: () => P
 
   const onMessage = async (m: LandingMessage) => {
     const n = (outcome?.n ?? 0) + 1
+    if (m.type === 'manage' && token) navigate('/r/' + encodeURIComponent(token))
+    if (m.type === 'external' && typeof m.href === 'string') {
+      const href = safeHref(m.href)
+      if (href && !href.startsWith('#') && typeof m.locale === 'string') setLink({ href, locale: m.locale })
+    }
     if (m.type === 'reserve') {
       try {
         const r = await reserve.run({ event: model.event.id, ...m.input })
-        setOutcome({ n, value: r.again ? { status: r.status, code: '', email: m.input.email, again: true } : { status: r.status, code: r.code ?? '', email: m.input.email } })
-        void refresh()
+        setToken(!r.again && r.status !== 'declined' ? r.token : null)
+        setOutcome({
+          n,
+          value: r.again ? { status: r.status, code: '', email: m.input.email, again: true } : { status: r.status, code: r.code ?? '', email: m.input.email },
+        })
+        void Promise.resolve(refresh()).catch(() => undefined)
       } catch (err) {
         setOutcome({ n, value: outcomeOf(err) })
       }
@@ -85,5 +124,29 @@ function LiveLanding({ model, refresh }: { model: LandingModel; refresh: () => P
     }
   }
 
-  return <Canvas<LandingProps, LandingMessage> entry="landing" fill bare label={model.event.title} props={{ model, mode: 'live', accountLocale: user && user.role !== 'visitor' ? language ?? locale : undefined, outcome, resend }} onMessage={onMessage} />
+  return (
+    <>
+      <Canvas<LandingProps, LandingMessage>
+        entry="landing"
+        fill
+        bare
+        label={model.event.title}
+        props={{ model, canManage: !!token, mode: 'live', accountLocale: user && user.role !== 'visitor' ? (language ?? locale) : undefined, outcome, resend }}
+        onMessage={onMessage}
+      />
+      {link && (
+        <Dialog
+          open
+          title={strings.openLink}
+          description={link.href}
+          onClose={() => setLink(null)}
+          actions={
+            <Button variant="primary" icon="external" href={link.href} onPress={() => setLink(null)}>
+              {strings.proceed}
+            </Button>
+          }
+        />
+      )}
+    </>
+  )
 }

@@ -1,12 +1,47 @@
 import { useState } from 'react'
 import { useAction, useReadAction } from '@openbase/app-sdk/react'
-import { Badge, Banner, Button, Card, Dialog, EmptyState, Heading, Link, Page, Properties, Property, Stack, Text } from '@openbase/app-sdk/ui'
+import { Badge, Banner, Button, Canvas, Card, Dialog, EmptyState, Heading, Link, Page, Properties, Property, Stack, Text, notify } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { formatRange, publicStrings } from '../../shared/strings'
 
 type Lookup = {
-  reservation: { name: string; seats: number; status: 'confirmed' | 'waitlisted' | 'declined' | 'cancelled'; code: string | null; ticket: string | null; checkedIn: boolean; locale: string }
-  event: { title: string; slug: string; startsAt: string; endsAt: string | null; timeZone: string | null; venue: string | null; address: string | null; language: string; past: boolean }
+  reservation: {
+    name: string
+    seats: number
+    status: 'confirmed' | 'waitlisted' | 'declined' | 'cancelled'
+    code: string | null
+    ticket: string | null
+    checkedIn: boolean
+    locale: string
+  }
+  event: {
+    title: string
+    slug: string
+    startsAt: string
+    endsAt: string | null
+    timeZone: string | null
+    venue: string | null
+    address: string | null
+    language: string
+    past: boolean
+  }
+}
+
+export function calendarLink(event: Lookup['event']) {
+  const utc = (ms: number) =>
+    new Date(ms)
+      .toISOString()
+      .replace(/[-:]/g, '')
+      .replace(/\.\d{3}Z$/, 'Z')
+  const start = Date.parse(event.startsAt)
+  const end = event.endsAt ? Date.parse(event.endsAt) : start + 3600000
+  const query = new URLSearchParams({
+    action: 'TEMPLATE',
+    text: event.title,
+    dates: utc(start) + '/' + utc(end),
+    location: [event.venue, event.address].filter(Boolean).join(', '),
+  })
+  return 'https://calendar.google.com/calendar/render?' + query.toString()
 }
 
 /** A guest's own reservation, opened from the link in their mail: see it, or cancel it. */
@@ -17,7 +52,12 @@ export function ManagePage({ params }: { params: Record<string, string> }) {
   const [done, setDone] = useState(false)
   const s = publicStrings(data?.reservation.locale ?? data?.event.language)
 
-  if (error) return <Page title={s.manageTitle}><EmptyState title={s.notFound} icon="ticket" /></Page>
+  if (error)
+    return (
+      <Page title={s.manageTitle}>
+        <EmptyState title={s.notFound} icon="ticket" />
+      </Page>
+    )
   if (!data) return <Page title={s.manageTitle} />
   const { reservation: r, event: e } = data
   const status = { declined: s.declinedTitle, confirmed: s.statusConfirmed, waitlisted: s.statusWaitlisted, cancelled: s.statusCancelled }[r.status]
@@ -28,7 +68,7 @@ export function ManagePage({ params }: { params: Record<string, string> }) {
     setAsking(false)
     await cancel.run({ token: params.token })
     setDone(true)
-    void refresh()
+    void Promise.resolve(refresh()).catch(() => notify(s.errorGeneric))
   }
 
   return (
@@ -48,13 +88,26 @@ export function ManagePage({ params }: { params: Record<string, string> }) {
               <Property label={s.seats} value={String(r.seats)} />
               {r.code ? <Property label={s.code} value={r.code} /> : null}
             </Properties>
-            {r.code && r.status === 'confirmed' ? <Text tone="muted">{s.showCode}</Text> : null}
+            {!done && !e.past && r.code && r.status === 'confirmed' ? (
+              <>
+                <Canvas entry="pass" label={s.admissionCode} bare height={192} props={{ code: r.code, label: s.admissionCode }} />
+                <Text tone="muted">{s.showCode}</Text>
+                <Stack direction="horizontal" wrap gap="sm">
+                  <Button variant="secondary" icon="copy" copy={r.code}>
+                    {s.copyCode}
+                  </Button>
+                  <Button variant="secondary" icon="calendar" href={calendarLink(e)}>
+                    {s.calendar}
+                  </Button>
+                </Stack>
+              </>
+            ) : null}
           </Stack>
         </Card>
         <Stack direction="horizontal" gap="sm" wrap>
           <Link to={`/e/${e.slug}`}>{e.title}</Link>
         </Stack>
-        {r.status !== 'cancelled' && r.status !== 'declined' && !r.checkedIn && !e.past ? (
+        {!done && r.status !== 'cancelled' && r.status !== 'declined' && !r.checkedIn && !e.past ? (
           <Stack direction="horizontal">
             <Button variant="danger" loading={cancel.loading} onPress={() => setAsking(true)}>
               {s.cancel}
@@ -73,7 +126,7 @@ export function ManagePage({ params }: { params: Record<string, string> }) {
             <Button variant="secondary" onPress={() => setAsking(false)}>
               {s.keep}
             </Button>
-            <Button variant="danger" onPress={() => void confirmCancel()}>
+            <Button variant="danger" onPress={() => void confirmCancel().catch(() => notify(s.errorGeneric))}>
               {s.cancel}
             </Button>
           </>

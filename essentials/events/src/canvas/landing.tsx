@@ -1,4 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { drawPass } from './Pass'
+import { covers, iconVars } from './art'
+import { themeOf } from '../../shared/starter'
 import type { CanvasComponentProps } from '@openbase/app-sdk/canvas'
 import type { FileRef } from '@openbase/app-sdk'
 import { errorText, renderPage } from '../../shared/render'
@@ -10,6 +13,7 @@ import { LANGUAGE_NAMES, localizedPage, preferredLanguage } from '../../shared/l
 export type LandingProps = {
   model: LandingModel
   accountLocale?: string
+  canManage?: boolean
   mode: Exclude<RenderMode, 'static'>
   /** Path of the element the organizer points at, in the editor. */
   picked?: string | null
@@ -21,12 +25,22 @@ export type LandingProps = {
 }
 
 export type LandingMessage =
-  | { type: 'reserve'; input: { locale: string; ticket: string; name: string; email: string; seats: number; answers: Record<string, string | boolean>; consent: boolean } }
+  | {
+      type: 'reserve'
+      input: { locale: string; ticket: string; name: string; email: string; seats: number; answers: Record<string, string | boolean>; consent: boolean }
+    }
   | { type: 'resend'; email: string }
+  | { type: 'manage' }
+  | { type: 'external'; href: string; locale: string }
   | { type: 'pick'; ref: string; text: string }
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 const PHONE = 390
+const artStyles =
+  `:root{${iconVars}}` +
+  Object.entries(covers)
+    .map(([name, url]) => `.ev-cover.${name}{background-image:url("${url}")}`)
+    .join('')
 
 /**
  * The page's CSS as a viewport of `width` pixels sees it: width conditions of
@@ -60,7 +74,9 @@ function useBlobUrls(files: FileRef[], readFile: (f: FileRef) => Promise<Blob>, 
     Promise.all(
       files.map(async (f) => {
         try {
-          const url = URL.createObjectURL(await readFile(f))
+          const blob = await readFile(f)
+          if (!alive) return null
+          const url = URL.createObjectURL(blob)
           made.push(url)
           return [f.id, url] as const
         } catch {
@@ -97,14 +113,25 @@ function syncReply(form: HTMLFormElement, model: LandingModel) {
   for (const q of questions) {
     const field = form.elements.namedItem(`q_${q.id}`) as HTMLInputElement | null
     const label = field?.closest('label')
-    if (label) label.hidden = !reply.visible(q)
+    if (!label) continue
+    label.hidden = !reply.visible(q)
+    const group = label.nextElementSibling
+    if (group instanceof HTMLElement && group.classList.contains('ev-choices') && field instanceof HTMLSelectElement) {
+      group.hidden = label.hidden
+      for (const option of group.querySelectorAll('button')) option.setAttribute('aria-pressed', String(Number(option.dataset.choice) === field.selectedIndex))
+    }
   }
   const seats = form.querySelector('[name="seats"]')?.closest('label')
   if (seats) seats.hidden = reply.declined
   const tickets = form.querySelector<HTMLElement>('.ev-tickets')
   if (tickets) tickets.hidden = reply.declined
-  const button = form.querySelector('button')
-  if (button && !button.disabled) button.textContent = reply.declined ? publicStrings(model.event.language).decline : button.dataset.label ?? ''
+  const button = form.querySelector<HTMLButtonElement>('button[type="submit"]')
+  if (button && !button.disabled) {
+    const s = publicStrings(model.event.language)
+    const ticket = form.querySelector<HTMLInputElement>('[name=ticket]:checked, input[type=hidden][name=ticket]')
+    const wait = model.tickets.some((t) => t.id === ticket?.value && t.state === 'waitlist')
+    button.textContent = reply.declined ? s.decline : wait ? s.submitWaitlist : (button.dataset.label ?? '')
+  }
   return reply
 }
 
@@ -141,7 +168,7 @@ function collect(form: HTMLFormElement, model: LandingModel): { input: Extract<L
     if (v) answers[q.id] = v
     else if (q.required || purpose(q) === 'attendance') mark(field)
   }
-  const ticket = value('ticket') || (reply.declined ? model.tickets.find((t) => t.state !== 'ended')?.id ?? '' : '')
+  const ticket = value('ticket') || (reply.declined ? (model.tickets.find((t) => t.state !== 'ended')?.id ?? '') : '')
   if (!ticket) {
     const first = form.querySelector<HTMLElement>('input[name="ticket"]')
     if (first) invalid.push(first)
@@ -158,16 +185,17 @@ export function Landing({ props, emit, files, readFile }: CanvasComponentProps<L
   const urls = useBlobUrls(files, readFile, mode === 'edit' && files.length > 0)
   const original = props?.model
   const [chosen, setChosen] = useState<string>()
-  const available = (Object.keys(LANGUAGE_NAMES) as Locale[]).filter(lang =>
-    lang === original?.event.language || (original?.translations?.length && original.translations.every(row => row[lang])))
+  const available = (Object.keys(LANGUAGE_NAMES) as Locale[]).filter(
+    (lang) => lang === original?.event.language || (original?.translations?.length && original.translations.every((row) => row[lang])),
+  )
   const preferred = props?.accountLocale ? [props.accountLocale] : navigator.languages
   const language = mode === 'edit' ? original?.event.language : preferredLanguage(chosen ? [chosen] : preferred, available, original?.event.language ?? '')
-  const model = useMemo(() => original && language ? localizedPage(original, language) : original, [original, language])
+  const model = useMemo(() => (original && language ? localizedPage(original, language) : original), [original, language])
 
   const draft = useRef<FormData[] | null>(null)
   function changeLanguage(value: string) {
     if (!root.current || root.current.querySelector('.ev-form button:disabled')) return
-    draft.current = Array.from(root.current.querySelectorAll('form'), form => new FormData(form))
+    draft.current = Array.from(root.current.querySelectorAll('form'), (form) => new FormData(form))
     setChosen(value)
   }
 
@@ -176,20 +204,25 @@ export function Landing({ props, emit, files, readFile }: CanvasComponentProps<L
   const confirmation = answer && 'status' in answer ? answer : undefined
   const rendered = useMemo(() => {
     if (!model || !urls) return null
-    const page = renderPage(model, { mode, confirmation, fileUrl: (id) => urls[id] ?? `api/_files/${id}` })
+    const page = renderPage(model, { mode, confirmation, canManage: props?.canManage, fileUrl: (id) => urls[id] ?? `api/_files/${id}` })
     if (!phone) return page
     return {
       html: page.html,
       css: `${atWidth(page.css, PHONE)}\nhtml,body{background:#e7e5e4}.ev-frame{width:${PHONE}px;margin:24px auto;border-radius:36px;overflow:hidden;box-shadow:0 0 0 10px #18181b,0 30px 60px -20px rgba(0,0,0,.45)}.ev-frame .ev-page{min-height:780px}`,
     }
-  }, [model, mode, urls, phone, confirmation])
+  }, [model, mode, urls, phone, confirmation, props?.canManage])
+
+  useLayoutEffect(() => {
+    const canvas = root.current?.querySelector<HTMLCanvasElement>('.ev-qr')
+    if (canvas && confirmation?.code) drawPass(canvas, confirmation.code)
+  }, [rendered, confirmation])
 
   // Some designs clip a long, unbreakable event name at the edge of the hero.
   // Prefer a slightly smaller heading to splitting a word across two lines.
   useLayoutEffect(() => {
     const el = root.current
     if (!el || !rendered || typeof ResizeObserver === 'undefined') return
-    const headings = [...el.querySelectorAll('h1')].map(node => ({ node, size: node.style.fontSize, wrap: node.style.overflowWrap }))
+    const headings = [...el.querySelectorAll('h1')].map((node) => ({ node, size: node.style.fontSize, wrap: node.style.overflowWrap }))
     if (!headings.length) return
     let width = 0
     const fit = () => {
@@ -199,12 +232,14 @@ export function Landing({ props, emit, files, readFile }: CanvasComponentProps<L
         node.style.overflowWrap = 'normal'
         const font = parseFloat(getComputedStyle(node).fontSize)
         if (font > 24 && node.clientWidth && node.scrollWidth > node.clientWidth) {
-          node.style.fontSize = Math.max(24, Math.floor(font * node.clientWidth / node.scrollWidth)) + 'px'
+          node.style.fontSize = Math.max(24, Math.floor((font * node.clientWidth) / node.scrollWidth)) + 'px'
         }
         node.style.overflowWrap = wrap
       }
     }
-    const observer = new ResizeObserver(() => { if (width !== el.clientWidth) fit() })
+    const observer = new ResizeObserver(() => {
+      if (width !== el.clientWidth) fit()
+    })
     observer.observe(el)
     fit()
     document.fonts?.addEventListener('loadingdone', fit)
@@ -234,6 +269,24 @@ export function Landing({ props, emit, files, readFile }: CanvasComponentProps<L
     const el = root.current
     if (!el || !model) return
     const s = publicStrings(model.event.language)
+    const clear = (field: Element) => {
+      field.classList.remove('ev-invalid')
+      field.removeAttribute('aria-invalid')
+      field.removeAttribute('aria-describedby')
+      field.closest('label')?.querySelector('.ev-invalid-text')?.remove()
+    }
+    const editing = (e: Event) => {
+      if (!(e.target instanceof Element) || !e.target.matches('.ev-invalid')) return
+      clear(e.target)
+      const form = e.target.closest('form')
+      if (form && !form.querySelector('.ev-invalid')) setStatus(form, '', 'info')
+    }
+    const cover = el.querySelector<HTMLImageElement>('.ev-cover img')
+    const hideBroken = () => {
+      if (cover) cover.style.display = 'none'
+    }
+    cover?.addEventListener('error', hideBroken)
+    if (cover?.complete && !cover.naturalWidth) hideBroken()
     const send = (form: HTMLFormElement) => {
       if (form.querySelector('button:disabled')) return
       if (mode === 'edit') {
@@ -242,16 +295,34 @@ export function Landing({ props, emit, files, readFile }: CanvasComponentProps<L
       }
       if (form.dataset.ev === 'register') {
         for (const x of form.querySelectorAll('.ev-invalid')) {
-          x.classList.remove('ev-invalid')
-          x.removeAttribute('aria-invalid')
+          clear(x)
         }
         const { input, invalid } = collect(form, model)
         if (!input) {
-          for (const x of invalid) {
-            x.classList.add('ev-invalid')
-            x.setAttribute('aria-invalid', 'true')
+          const fields = [...form.querySelectorAll<HTMLElement>('[name]')].filter((field) => invalid.includes(field))
+          for (const field of fields) {
+            field.classList.add('ev-invalid')
+            field.setAttribute('aria-invalid', 'true')
+            const name = field.getAttribute('name')
+            const message = document.createElement('span')
+            message.className = 'ev-invalid-text'
+            message.id = 'ev-error-' + name
+            message.textContent =
+              name === 'name'
+                ? s.missingName
+                : name === 'email'
+                  ? s.invalidEmail
+                  : name === 'consent'
+                    ? s.missingConsent
+                    : field instanceof HTMLSelectElement
+                      ? s.chooseAnswer
+                      : s.missingValue
+            field.setAttribute('aria-describedby', message.id)
+            field.closest('label')?.append(message)
           }
-          invalid[0]?.focus()
+          const first = fields[0]
+          if (first?.hidden) first.closest('label')?.nextElementSibling?.querySelector('button')?.focus()
+          else first?.focus()
           setStatus(form, s.errorInvalid, 'error')
           return
         }
@@ -289,6 +360,19 @@ export function Landing({ props, emit, files, readFile }: CanvasComponentProps<L
     const onClick = (e: MouseEvent) => {
       if (!(e.target instanceof Element)) return
       if (mode === 'live') {
+        const option = e.target.closest<HTMLButtonElement>('button[data-choice]')
+        if (option) {
+          const select = option.parentElement?.previousElementSibling?.querySelector('select')
+          if (select) {
+            select.selectedIndex = select.selectedIndex === Number(option.dataset.choice) && !select.required ? 0 : Number(option.dataset.choice)
+            select.dispatchEvent(new Event('change', { bubbles: true }))
+          }
+          return
+        }
+        if (e.target.closest('[data-ev="manage"]')) {
+          emit({ type: 'manage' })
+          return
+        }
         const button = e.target.closest<HTMLButtonElement>('button[type="submit"]')
         if (button?.form) {
           e.preventDefault()
@@ -298,10 +382,14 @@ export function Landing({ props, emit, files, readFile }: CanvasComponentProps<L
         // The runtime's <base> points at the app root. Following a fragment
         // normally would unload canvas.html and its entry instead of scrolling.
         const href = e.target.closest('a')?.getAttribute('href')
-        if (!href?.startsWith('#')) return
+        if (!href) return
         e.preventDefault()
+        if (!href.startsWith('#')) {
+          emit({ type: 'external', href, locale: model.event.language })
+          return
+        }
         const section = href === '#' ? el : document.getElementById(href.slice(1))
-        const target = href === '#register' ? el.querySelector<HTMLElement>('[data-ev="register"], .ev-registration, .ev-result') ?? section : section
+        const target = href === '#register' ? (el.querySelector<HTMLElement>('[data-ev="register"], .ev-registration, .ev-result') ?? section) : section
         if (!target || !el.contains(target)) return
         if (!target.hasAttribute('tabindex')) target.tabIndex = -1
         target.focus({ preventScroll: true })
@@ -315,14 +403,23 @@ export function Landing({ props, emit, files, readFile }: CanvasComponentProps<L
       emit({ type: 'pick', ref: target.dataset.ref!, text: (target.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 80) })
     }
     const form = el.querySelector<HTMLFormElement>('form[data-ev="register"]')
-    const update = () => { if (form && mode === 'live') syncReply(form, model) }
+    const update = () => {
+      if (!form || mode !== 'live') return
+      syncReply(form, model)
+      for (const hidden of form.querySelectorAll('label[hidden] .ev-invalid')) clear(hidden)
+    }
     update()
     form?.addEventListener('change', update)
+    form?.addEventListener('input', editing)
+    form?.addEventListener('change', editing)
     el.addEventListener('keydown', onKeyDown)
     el.addEventListener('submit', onSubmit)
     el.addEventListener('click', onClick, true)
     return () => {
+      cover?.removeEventListener('error', hideBroken)
       form?.removeEventListener('change', update)
+      form?.removeEventListener('input', editing)
+      form?.removeEventListener('change', editing)
       el.removeEventListener('keydown', onKeyDown)
       el.removeEventListener('submit', onSubmit)
       el.removeEventListener('click', onClick, true)
@@ -387,29 +484,56 @@ export function Landing({ props, emit, files, readFile }: CanvasComponentProps<L
         }
       }
     }
+    if (!el.querySelector('[data-ev=countdown]')) return
     const id = window.setInterval(tick, 1000)
     return () => window.clearInterval(id)
   }, [rendered])
 
   if (!rendered) return <div style={{ minHeight: '100vh' }} />
+  const branded = themeOf(model?.doc)
   return (
     <>
-      <style>{rendered.css}</style>
-      {mode === 'live' && available.length > 1 ? (
-        <div style={{ display: 'flex', justifyContent: 'flex-end', background: 'var(--ev-bg)', color: 'var(--ev-text)', padding: '4px clamp(16px, 6vw, 80px)' }}>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
-              <circle cx="12" cy="12" r="10" /><ellipse cx="12" cy="12" rx="4" ry="10" /><path d="M2 12h20" />
-            </svg>
-            <select
-              aria-label={publicStrings(language).language}
-              style={{ background: 'var(--ev-bg)', color: 'inherit', border: 0, minHeight: 40, font: '500 14px var(--ev-font-body)', cursor: 'pointer' }}
-              value={language}
-              onChange={e => changeLanguage(e.target.value)}
+      <style>{artStyles + rendered.css}</style>
+      {mode === 'live' && (branded || available.length > 1) ? (
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'flex-end',
+            background: 'var(--ev-bg)',
+            color: 'var(--ev-text)',
+            alignItems: 'center',
+            padding: '10px clamp(20px, 5vw, 72px)',
+          }}
+        >
+          {branded && (
+            <strong
+              style={{ display: 'flex', alignItems: 'center', gap: 7, marginRight: 'auto', font: '800 17px var(--ev-font-body)', letterSpacing: '-.04em' }}
             >
-              {available.map(lang => <option key={lang} value={lang} lang={lang}>{LANGUAGE_NAMES[lang]}</option>)}
-            </select>
-          </label>
+              <span style={{ background: 'currentColor', mask: 'var(--icon-ticket) center/23px no-repeat', width: 24, height: 28 }} />
+              OpenEvents
+            </strong>
+          )}
+          {available.length > 1 && (
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
+                <circle cx="12" cy="12" r="10" />
+                <ellipse cx="12" cy="12" rx="4" ry="10" />
+                <path d="M2 12h20" />
+              </svg>
+              <select
+                aria-label={publicStrings(language).language}
+                style={{ background: 'var(--ev-bg)', color: 'inherit', border: 0, minHeight: 40, font: '500 14px var(--ev-font-body)', cursor: 'pointer' }}
+                value={language}
+                onChange={(e) => changeLanguage(e.target.value)}
+              >
+                {available.map((lang) => (
+                  <option key={lang} value={lang} lang={lang}>
+                    {LANGUAGE_NAMES[lang]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </div>
       ) : null}
       <div ref={root} className={phone ? 'ev-frame' : undefined} dangerouslySetInnerHTML={{ __html: rendered.html }} />

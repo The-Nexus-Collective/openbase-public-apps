@@ -1,7 +1,23 @@
 import { useMemo, useState } from 'react'
 import type { FileRef } from '@openbase/app-sdk'
 import { useAction, useReadAction } from '@openbase/app-sdk/react'
-import { Banner, Button, Dialog, EmptyState, FileLink, Grid, Select, Properties, Property, Stack, Stat, Table, TextField, notify } from '@openbase/app-sdk/ui'
+import {
+  Banner,
+  Button,
+  Dialog,
+  EmptyState,
+  FileLink,
+  Grid,
+  SegmentedControl,
+  Select,
+  Properties,
+  Property,
+  Stack,
+  Stat,
+  Table,
+  TextField,
+  notify,
+} from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { response, purpose } from '../../shared/rsvp'
 import { fill, useFormat, useStrings } from '../i18n'
@@ -23,6 +39,7 @@ type Guest = {
 
 type GuestsResult = {
   guests: Guest[]
+  tickets: Array<{ available: number | null }>
   totals: { declined: number; confirmed: number; waitlisted: number; cancelled: number; checkedIn: number; capacity: number; notMailed: number }
   questions: Array<{ id: string; label: string }>
 }
@@ -36,12 +53,14 @@ export function GuestsView({ event, manage, organizer }: { event: EventRow; mana
   const t = useStrings()
   const fmt = useFormat()
   const { data, error } = useGuests(event.id)
+  const [answers, setAnswers] = useState(false)
   const [filter, setFilter] = useState('all')
   const cancel = useAction(app, 'organizerCancel')
   const resend = useAction(app, 'resendConfirmation')
   const exporter = useAction<{ file: FileRef }>(app, 'exportGuests')
   const [query, setQuery] = useState('')
-  const [open, setOpen] = useState<Guest | null>(null)
+  const [guestId, setGuestId] = useState<string | null>(null)
+  const open = data?.guests.find((g) => g.id === guestId)
   const [confirming, setConfirming] = useState<Guest | null>(null)
   const [exported, setExported] = useState<FileRef | null>(null)
 
@@ -49,7 +68,9 @@ export function GuestsView({ event, manage, organizer }: { event: EventRow; mana
     const q = query.trim().toLowerCase()
     return (data?.guests ?? [])
       .filter((g) => {
-        if (filter === 'hotel' || filter === 'travel' || filter === 'companion') {
+        if (filter === 'arrived') {
+          if (g.status !== 'confirmed' || !g.checkedInAt) return false
+        } else if (filter === 'hotel' || filter === 'travel' || filter === 'companion') {
           if (g.status !== 'confirmed' || !response(event.page?.form.questions ?? [], g.answers)[filter]) return false
         } else if (filter !== 'all' && g.status !== filter) return false
         return !q || [g.name, g.email, g.code, ...Object.values(g.answers)].some((v) => String(v).toLowerCase().includes(q))
@@ -80,7 +101,11 @@ export function GuestsView({ event, manage, organizer }: { event: EventRow; mana
   ] as const
   const shown = metrics.filter((m) => questions.some((q) => purpose(q) === m.value))
   const { totals } = data
-  const statusTones = { [t.guests.statuses.confirmed!]: 'success', [t.guests.statuses.waitlisted!]: 'warning', [t.guests.statuses.cancelled!]: 'neutral' } as const
+  const statusTones = {
+    [t.guests.statuses.confirmed!]: 'success',
+    [t.guests.statuses.waitlisted!]: 'warning',
+    [t.guests.statuses.cancelled!]: 'neutral',
+  } as const
 
   const doExport = async () => {
     const r = await exporter.run({ event: event.id })
@@ -107,7 +132,7 @@ export function GuestsView({ event, manage, organizer }: { event: EventRow; mana
         <Stat label={t.guests.confirmed} value={`${totals.confirmed} / ${totals.capacity}`} />
         <Stat label={t.guests.waiting} value={String(totals.waitlisted)} />
         <Stat label={t.guests.arrived} value={String(totals.checkedIn)} />
-        <Stat label={t.guests.capacity} value={String(Math.max(0, totals.capacity - totals.confirmed))} />
+        <Stat label={t.experience.remaining} value={String(data.tickets.reduce((n, ticket) => n + (ticket.available ?? 0), 0))} />
       </Grid>
       <Grid columns={4} gap="md">
         <Stat label={t.team.declined} value={String(totals.declined)} />
@@ -125,7 +150,12 @@ export function GuestsView({ event, manage, organizer }: { event: EventRow; mana
           label={t.team.replies}
           value={filter}
           onChange={setFilter}
-          options={[{ value: 'all', label: t.team.all }, ...Object.entries(t.guests.statuses).map(([value, label]) => ({ value, label })), ...shown]}
+          options={[
+            { value: 'all', label: t.team.all },
+            ...Object.entries(t.guests.statuses).map(([value, label]) => ({ value, label })),
+            ...shown,
+            { value: 'arrived', label: t.guests.arrived },
+          ]}
         />
         <TextField label={t.guests.search} value={query} onChange={setQuery} size="sm" />
         {organizer ? (
@@ -143,19 +173,32 @@ export function GuestsView({ event, manage, organizer }: { event: EventRow; mana
           </Stack>
         ) : null}
       </Stack>
-      {data.guests.length ? (
+      {data.questions.length > 0 && (
+        <SegmentedControl
+          label={t.team.replies}
+          options={[
+            { value: 'overview', label: t.experience.overview },
+            { value: 'answers', label: t.experience.answers },
+          ]}
+          value={answers ? 'answers' : 'overview'}
+          onChange={(v) => setAnswers(v === 'answers')}
+        />
+      )}
+      {rows.length ? (
         <Table
           columns={[
             { key: 'name', label: t.guests.name },
             { key: 'email', label: t.guests.email, type: 'subtitle' },
-            { key: 'ticket', label: t.guests.ticket },
-            { key: 'seats', label: t.guests.seats, type: 'number' },
             { key: 'status', label: t.guests.status, type: 'badge', tones: statusTones },
-            ...data.questions.map((q) => ({ key: `answer_${q.id}`, label: q.label })),
-            { key: 'code', label: t.guests.code },
-            { key: 'checkedIn', label: t.guests.checkedIn },
-            { key: 'mail', label: t.guests.mail },
-            { key: 'reserved', label: t.guests.reserved, type: 'relative' },
+            ...(answers && data.questions.length
+              ? data.questions.map((q) => ({ key: `answer_${q.id}`, label: q.label }))
+              : [
+                  { key: 'ticket', label: t.guests.ticket },
+                  { key: 'seats', label: t.guests.seats, type: 'number' as const },
+                  { key: 'checkedIn', label: t.guests.checkedIn },
+                  { key: 'mail', label: t.guests.mail },
+                  { key: 'reserved', label: t.guests.reserved, type: 'relative' as const },
+                ]),
           ]}
           rows={rows}
           rowMenu={
@@ -167,13 +210,25 @@ export function GuestsView({ event, manage, organizer }: { event: EventRow; mana
               : []
           }
           onRowAction={(d) => void onRowAction(d)}
-          onRowPress={(id) => setOpen(data.guests.find((g) => g.id === id) ?? null)}
+          onRowPress={(id) => setGuestId(id)}
           caption={fill(t.home.guests, { n: rows.length })}
         />
+      ) : data.guests.length ? (
+        <Stack align="center">
+          <EmptyState title={t.experience.noResults} icon="users" />
+          <Button
+            onPress={() => {
+              setQuery('')
+              setFilter('all')
+            }}
+          >
+            {t.experience.reset}
+          </Button>
+        </Stack>
       ) : (
         <EmptyState title={t.guests.empty} description={t.guests.emptyText} icon="users" />
       )}
-      <Dialog open={!!open} title={open?.name ?? ''} side="right" onClose={() => setOpen(null)}>
+      <Dialog open={!!open} title={open?.name ?? ''} side="right" onClose={() => setGuestId(null)}>
         {open ? (
           <Properties>
             <Property label={t.guests.email} value={open.email} />

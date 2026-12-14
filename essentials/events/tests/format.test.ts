@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { csvCell } from '../server/csv'
 import { cleanCss, cleanDoc, safeHref } from '../shared/doc'
 import { renderPage } from '../shared/render'
+import { starterDoc, THEMES, themeOf } from '../shared/starter'
 import { publicEventUrl } from '../shared/settings'
 import { model } from './landing-model'
 
@@ -82,4 +83,17 @@ describe('the public event link', () => {
       expect(publicEventUrl(setting, base, 'night')).toBe('https://app.example.org/events/e/night')
     }
   })
+})
+
+it('keeps every theme editable and gives an uploaded cover precedence', () => {
+  for (const theme of THEMES) {
+    const {doc,issues} = cleanDoc(starterDoc('pl',theme))
+    expect(issues).toEqual([])
+    expect(themeOf(doc)).toBe(theme)
+    const page = model(doc)
+    page.event.cover = 'photo'
+    const {html} = renderPage(page,{mode:'live',fileUrl:id => '/files/'+id})
+    expect(html).toContain('src="/files/photo"')
+    expect(html.match(/>Admission</g)).toHaveLength(1)
+  }
 })
