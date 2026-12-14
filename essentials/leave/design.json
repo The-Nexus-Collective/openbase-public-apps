@@ -2026,6 +2026,154 @@
           "description": "When HR marked the setup done; empty while Settings shows the setup checklist."
         }
       }
+    },
+    "importWaits": {
+      "label": "Waiting import rows",
+      "access": {
+        "read": [
+          "field:startedBy",
+          "app"
+        ],
+        "write": [
+          "field:startedBy",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "unique": [
+        [
+          "run",
+          "line"
+        ]
+      ],
+      "fields": {
+        "run": {
+          "type": "string",
+          "required": true,
+          "maxLength": 60,
+          "label": "Import"
+        },
+        "startedBy": {
+          "type": "person",
+          "required": true,
+          "label": "Started by"
+        },
+        "target": {
+          "type": "enum",
+          "values": [
+            "absences",
+            "balances"
+          ],
+          "required": true,
+          "label": "Kind"
+        },
+        "line": {
+          "type": "number",
+          "required": true,
+          "integer": true,
+          "min": 2,
+          "label": "Row"
+        },
+        "employee": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Person at HR Core"
+        },
+        "employment": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Employment"
+        },
+        "named": {
+          "type": "string",
+          "maxLength": 320,
+          "label": "Person in the file",
+          "description": "What the file named the person by: a work email or a personnel number."
+        },
+        "values": {
+          "type": "json",
+          "label": "Values",
+          "description": "Only the row’s values the import books, nothing else of the file."
+        },
+        "language": {
+          "type": "string",
+          "maxLength": 20,
+          "label": "Language"
+        },
+        "state": {
+          "type": "enum",
+          "values": [
+            "waiting",
+            "booked",
+            "skipped",
+            "failed"
+          ],
+          "required": true,
+          "label": "State"
+        },
+        "reason": {
+          "type": "text",
+          "maxLength": 2000,
+          "label": "Reason"
+        }
+      }
+    },
+    "importBooked": {
+      "label": "Records booked for waiting import rows",
+      "access": {
+        "read": [
+          "field:startedBy",
+          "app"
+        ],
+        "write": [
+          "field:startedBy",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "unique": [
+        [
+          "wait",
+          "record"
+        ]
+      ],
+      "fields": {
+        "wait": {
+          "type": "ref",
+          "collection": "importWaits",
+          "required": true,
+          "label": "Waiting import row"
+        },
+        "startedBy": {
+          "type": "person",
+          "required": true,
+          "label": "Started by"
+        },
+        "collection": {
+          "type": "string",
+          "required": true,
+          "maxLength": 60,
+          "label": "Collection"
+        },
+        "record": {
+          "type": "string",
+          "required": true,
+          "maxLength": 60,
+          "label": "Record"
+        },
+        "recordVersion": {
+          "type": "number",
+          "required": true,
+          "integer": true,
+          "min": 1,
+          "label": "Record version",
+          "description": "The version the app wrote; a later change by someone else keeps the record at the undo."
+        }
+      }
     }
   },
   "roles": {
@@ -2291,6 +2439,10 @@
     "finishSetup": {
       "effect": "write",
       "description": "HR for leave marks the setup of HR Leave done (done: true), so the setup checklist on Settings no longer shows for anyone, or shows it again (false)."
+    },
+    "waitingRows": {
+      "effect": "read",
+      "description": "The absences and balances of the caller’s imports that wait for the person’s Openbase account, or were booked or refused when it came: of one import, else every one still waiting or refused."
     }
   },
   "contracts": {
@@ -2506,14 +2658,16 @@
     },
     {
       "id": "R19",
-      "text": "At go-live HR for leave imports absences and the balances the earlier tool shows: absences pass the same rules as a request and are booked by HR, a balance is reached by an adjustment of the difference; a dry run comes first, a row already imported is skipped, a run can be stopped, continued and undone within 7 days.",
+      "text": "At go-live HR for leave imports absences and the balances the earlier tool shows: absences pass the same rules as a request and are booked by HR, a balance is reached by an adjustment of the difference; a dry run comes first, a row already imported is skipped, a run can be stopped, continued and undone within 7 days. A row of someone HR Core knows without an Openbase account waits, keeping only what it books, and is booked by the app with the same rules once HR Core links the account; the undo and HR Core’s erasure remove it.",
       "enforcedBy": [
         "importStart",
         "importCheck",
         "importRun",
         "importUndo",
         "importRuns.access",
-        "importChunks.access"
+        "importChunks.access",
+        "importWaits.access",
+        "waitingRows"
       ]
     },
     {
@@ -4260,7 +4414,7 @@
       "expect": "allowed",
       "given": "A synthetic Personio absence export in German: types by Personio’s names (Urlaub, Krankheit, Elternzeit, Home Office, Sonderurlaub), half days as two yes/no columns, a status per row, someone without an Openbase account and a type of the customer’s own (Bildungsurlaub)",
       "when": "HR for leave checks it without changing the mapping and runs it",
-      "then": "Every known column maps on its own and the name columns are listed as not imported; approved absences come over with their HR Leave types and half days, pending and rejected ones are skipped with the reason, and the row of someone without an account and the unknown type fail with theirs"
+      "then": "Every known column maps on its own and the name columns are listed as not imported; approved absences come over with their HR Leave types and half days, pending and rejected ones are skipped with the reason, the rows of people without an account wait for them, and the unknown type fails with its reason"
     },
     {
       "id": "S124",
@@ -4311,6 +4465,64 @@
       "given": "the returns of Erik and Carla kept",
       "when": "HR Core erases Carla",
       "then": "Carla's return is gone, Erik's stays"
+    },
+    {
+      "id": "S129",
+      "rule": "R19",
+      "covers": [
+        "importCheck",
+        "importRun",
+        "importStatus",
+        "waitingRows"
+      ],
+      "expect": "allowed",
+      "given": "Absences and a balance of people HR Core knows who have not signed in yet",
+      "when": "HR for leave imports them, and one of them signs in for the first time",
+      "then": "The dry run and the run say on each row that it waits for the person’s account, keeping only what it books; the sign-in books the absence (approved, booked by HR) and then the balance"
+    },
+    {
+      "id": "S130",
+      "rule": "R19",
+      "covers": [
+        "importUndo",
+        "waitingRows"
+      ],
+      "expect": "allowed",
+      "given": "An absence that waits for a person’s account",
+      "when": "HR undoes the import before the person signs in, and the person signs in",
+      "then": "The waiting row is gone and nothing is booked"
+    },
+    {
+      "id": "S131",
+      "rule": "R19",
+      "covers": [],
+      "expect": "allowed",
+      "given": "An absence that waits for a person’s account",
+      "when": "HR Core erases the person before they ever signed in",
+      "then": "The waiting row is purged"
+    },
+    {
+      "id": "S132",
+      "rule": "R19",
+      "covers": [
+        "requestAbsence",
+        "waitingRows"
+      ],
+      "expect": "refused",
+      "given": "An absence that waits for a person’s account, and HR books the person another absence over the same days once the account exists",
+      "when": "the waiting absence is booked",
+      "then": "It is not booked; the row shows why on the run and among what still needs HR"
+    },
+    {
+      "id": "S133",
+      "rule": "R19",
+      "covers": [
+        "importUndo"
+      ],
+      "expect": "allowed",
+      "given": "An absence the app booked after the person’s first sign-in, unchanged since",
+      "when": "HR undoes the import",
+      "then": "The absence and the waiting rows are removed"
     }
   ],
   "confirmed": true

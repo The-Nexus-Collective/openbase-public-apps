@@ -75,7 +75,7 @@ describe('recalculation', () => {
     await hr.triggers.fire('recompute')
     await settle()
     expect(await dayOf()).toMatchObject({ plannedHours: 6 })
-    const runs = await hr.triggers.runs({ trigger: 'recomputeOne', limit: 50 })
+    const runs = await hr.triggers.runs({ trigger: 'continueRun', limit: 50 })
     expect(runs.some((r) => r.status === 'done')).toBe(true)
   })
 

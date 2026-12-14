@@ -24,7 +24,7 @@ import { sendCertificate } from './certificates'
 import { saveBirth } from './births'
 import { bookCompanyLeave } from './company-leave'
 import { ezlaApply, ezlaCheck } from './ezla'
-import { leaveImport } from './import'
+import { bookWaiting, leaveImport, onEmployeeChanged, waitingRows } from './import'
 import { allowPayrollApp, payrollApps, payrollBalance, payrollExit, payrollMonth, payrollProtection, savePreviousEmployer } from './payroll'
 import { countryRules } from './rules'
 import { onEmployeeErased, onEmployeeReduced } from './forget'
@@ -91,6 +91,7 @@ export default createWorker(app, {
     ezlaCheck,
     ezlaApply,
     ...leaveImport.actions,
+    waitingRows,
   },
-  triggers: { onAbsenceCreated, onAbsenceMoved, onApproved, onRejected, onApprovalWithdrawn, syncTimer, onEmploymentChanged, onEmploymentStarted, daily, nightStep, onEmployeeReduced, onEmployeeErased, ...leaveImport.triggers },
+  triggers: { onAbsenceCreated, onAbsenceMoved, onApproved, onRejected, onApprovalWithdrawn, syncTimer, onEmploymentChanged, onEmploymentStarted, daily, nightStep, onEmployeeReduced, onEmployeeErased, onEmployeeChanged, bookWaiting, ...leaveImport.triggers },
 })

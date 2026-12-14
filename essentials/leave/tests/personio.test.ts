@@ -78,16 +78,17 @@ describe('Personio migration: absences', () => {
     expect(left(checked)).toEqual(['Vorname', 'Nachname'])
   })
 
-  it('[S123] only approved absences come over; someone without an account and a type of the customer’s own wait, with the reason', () => {
+  it('[S123] only approved absences come over; someone without an account waits for it, a type of the customer’s own fails, with the reason', () => {
     const rows = byLine(checked)
     expect(rows[9]).toBe('skip')
     expect(rows[10]).toBe('skip')
-    expect(rows[12]).toMatch(/failed: This person has no Openbase account yet/)
+    expect(rows[12]).toBe('create')
     expect(rows[13]).toMatch(/failed: Unknown absence type/)
     expect(done.state).toBe('done')
     const after = byLine(done)
     expect(after[9]).toMatch(/skipped: Not approved in the earlier tool \(beantragt\)/)
     expect(after[10]).toMatch(/skipped: Not approved in the earlier tool \(abgelehnt\)/)
+    expect(after[12]).toMatch(/created: Waits for the person’s Openbase account/)
   })
 
   it('[S123] types by their Personio names and half days from two columns, approved and booked by HR', async () => {

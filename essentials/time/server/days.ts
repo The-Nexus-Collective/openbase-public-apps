@@ -245,11 +245,11 @@ async function laterSundays(ctx: Ctx, entry: Rec<'entries'>): Promise<void> {
   if (from > to) return
   const later = await ctx.db.collection('days').list({ where: { person: entry.person, employment, date: { gte: from, lte: to }, workedMinutes: { gt: 0 } }, orderBy: { field: 'date', direction: 'asc' }, limit: 500 })
   const sundays = later.filter((d) => weekday(d.date) === 7).map((d) => d.date)
-  // Each is counted in a run of its own (recomputeOne): the entry's run stays small, and several entries saved in a
+  // Each is counted in a run of its own (continueRun, `run: 'recompute'`): the entry's run stays small, and several entries saved in a
   // row count a Sunday once, as their timers share its key. A timer key takes no `@`: the record id stands for the ref.
   const at = new Date()
   for (const day of sundays) {
-    await ctx.timers.set({ trigger: 'recomputeOne', key: `sunday:${entry.person}:${employment?.split(':').pop() ?? '-'}:${day}`, at, data: { person: entry.person, employment, legalEntity: entry.legalEntity ?? null, day } })
+    await ctx.timers.set({ trigger: 'continueRun', key: `sunday:${entry.person}:${employment?.split(':').pop() ?? '-'}:${day}`, at, data: { run: 'recompute', person: entry.person, employment, legalEntity: entry.legalEntity ?? null, day } })
   }
 }
 

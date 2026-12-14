@@ -4,6 +4,7 @@ import { EmptyState, Page, Section, Stack, Text, useNavigate } from '@openbase/a
 import app from '../../openbase.app'
 import { Help } from '../help'
 import { useAccess, useT } from '../i18n'
+import { ImportWaiting } from './import-waiting'
 
 type Status = { state: string; columns: string[]; mapping: Record<string, number> }
 
@@ -33,6 +34,7 @@ export function ImportPage({ params }: { params: Record<string, string> }) {
     <Page title={t('import')} subtitle={t('importPageHint')} icon="upload" width="wide" actions={<Help label="importWhen" texts={['importWhenText', 'importWhenSkip']} />}>
       <Stack gap="lg">
         {run ? <LeftColumns run={run} /> : <Text tone="muted">{t('importBalancesHint')}</Text>}
+        <ImportWaiting run={run} />
         <ImportFlow key={run ?? ''} app={app} target="balances" run={run} onRunChange={(id) => navigate(id ? `/import/${id}` : '/import')} />
       </Stack>
     </Page>

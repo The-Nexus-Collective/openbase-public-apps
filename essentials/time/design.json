@@ -1875,6 +1875,145 @@
       "trash": {
         "purgeAfterDays": 30
       }
+    },
+    "importWaits": {
+      "label": "Waiting import rows",
+      "access": {
+        "read": [
+          "field:startedBy",
+          "app"
+        ],
+        "write": [
+          "field:startedBy",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "unique": [
+        [
+          "run",
+          "line"
+        ]
+      ],
+      "fields": {
+        "run": {
+          "type": "string",
+          "required": true,
+          "maxLength": 60,
+          "label": "Import"
+        },
+        "startedBy": {
+          "type": "person",
+          "required": true,
+          "label": "Started by"
+        },
+        "line": {
+          "type": "number",
+          "required": true,
+          "integer": true,
+          "min": 2,
+          "label": "Row"
+        },
+        "employee": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "label": "Person in HR Core"
+        },
+        "employment": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "label": "Employment"
+        },
+        "named": {
+          "type": "string",
+          "maxLength": 320,
+          "label": "Person in the file",
+          "description": "What the file named the person by: a work email or a personnel number."
+        },
+        "values": {
+          "type": "json",
+          "label": "Values",
+          "description": "Only the row’s values the import books, nothing else of the file."
+        },
+        "language": {
+          "type": "string",
+          "maxLength": 20,
+          "label": "Language"
+        },
+        "state": {
+          "type": "enum",
+          "values": [
+            "waiting",
+            "booked",
+            "skipped",
+            "failed"
+          ],
+          "required": true,
+          "label": "State"
+        },
+        "reason": {
+          "type": "text",
+          "maxLength": 2000,
+          "label": "Reason"
+        }
+      }
+    },
+    "importBooked": {
+      "label": "Records booked for waiting import rows",
+      "access": {
+        "read": [
+          "field:startedBy",
+          "app"
+        ],
+        "write": [
+          "field:startedBy",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "unique": [
+        [
+          "wait",
+          "record"
+        ]
+      ],
+      "fields": {
+        "wait": {
+          "type": "ref",
+          "collection": "importWaits",
+          "required": true,
+          "label": "Waiting import row"
+        },
+        "startedBy": {
+          "type": "person",
+          "required": true,
+          "label": "Started by"
+        },
+        "collection": {
+          "type": "string",
+          "required": true,
+          "maxLength": 60,
+          "label": "Collection"
+        },
+        "record": {
+          "type": "string",
+          "required": true,
+          "maxLength": 60,
+          "label": "Record"
+        },
+        "recordVersion": {
+          "type": "number",
+          "required": true,
+          "integer": true,
+          "min": 1,
+          "label": "Record version",
+          "description": "The version the app wrote; a later change by someone else keeps the record at the undo."
+        }
+      }
     }
   },
   "roles": {
@@ -2084,6 +2223,10 @@
     "importStatus": {
       "effect": "read",
       "description": "An import’s state, progress, counts, the values its dry run found missing, its report file, and its rows of the latest step with their status and reason (failed ones first with only: problems)."
+    },
+    "waitingRows": {
+      "effect": "read",
+      "description": "The opening balances of the caller’s imports that wait for the person’s Openbase account, or were booked or refused when it came: of one import, else every one still waiting or refused."
     }
   },
   "contracts": {
@@ -2595,14 +2738,16 @@
     },
     {
       "id": "R56",
-      "text": "At go-live HR Time payroll imports the overtime balances the earlier tool shows (T11, ADR 0014): one row per person with the balance in hours (decimal or hours and minutes) and the day it stands at, today when the file gives none; each becomes the account’s opening balance with its note. A dry run comes first; someone without an Openbase account waits with the reason, a balance already booked is skipped, another one is refused until HR reverses the first; a run can be stopped, continued and undone within 7 days by reversing the bookings. The time records themselves stay in the earlier tool (T1).",
+      "text": "At go-live HR Time payroll imports the overtime balances the earlier tool shows (T11, ADR 0014): one row per person with the balance in hours (decimal or hours and minutes) and the day it stands at, today when the file gives none; each becomes the account’s opening balance with its note. A dry run comes first; someone HR Core knows without an Openbase account waits, keeping only what it books, and is booked by the app with the same rules once HR Core links the account (the undo and HR Core’s reduction or erasure remove it), a balance already booked is skipped, another one is refused until HR reverses the first; a run can be stopped, continued and undone within 7 days by reversing the bookings. The time records themselves stay in the earlier tool (T1).",
       "enforcedBy": [
         "importStart",
         "importCheck",
         "importRun",
         "importUndo",
         "importRuns.access",
-        "importChunks.access"
+        "importChunks.access",
+        "importWaits.access",
+        "waitingRows"
       ]
     }
   ],
@@ -4316,7 +4461,7 @@
       "expect": "allowed",
       "given": "A synthetic Personio report of confirmed overtime in German, without a date column: 12,5 hours, -3,25 hours and a person who has no Openbase account yet",
       "when": "HR Time payroll checks it without changing the mapping, runs it and undoes it",
-      "then": "The person and hours columns map on their own; the dry run books nothing and fails the person without an account with the reason; the run books two opening balances for today, and the undo reverses them"
+      "then": "The person and hours columns map on their own; the dry run books nothing and says the balance of the person without an account waits for it; the run books two opening balances for today and keeps the third until the account comes, and the undo reverses the bookings and removes the waiting row"
     },
     {
       "id": "S153",
@@ -4345,6 +4490,64 @@
       "given": "an import HR Time payroll started",
       "when": "a colleague asks for its state or lists the imports",
       "then": "it is not found for them: only the person who started a run reads it"
+    },
+    {
+      "id": "S159",
+      "rule": "R56",
+      "covers": [
+        "importCheck",
+        "importRun",
+        "importStatus",
+        "waitingRows"
+      ],
+      "expect": "allowed",
+      "given": "Opening balances of people HR Core knows who have not signed in yet",
+      "when": "HR Time payroll imports them twice, and one of them signs in for the first time",
+      "then": "The dry run and the run say each balance waits for the person’s account; the second dry run skips them; the sign-in books the opening balance on the file’s day"
+    },
+    {
+      "id": "S160",
+      "rule": "R56",
+      "covers": [
+        "importUndo",
+        "waitingRows"
+      ],
+      "expect": "allowed",
+      "given": "A balance that waits for a person’s account",
+      "when": "HR undoes the import before the person signs in, and the person signs in",
+      "then": "The waiting row is gone and nothing is booked"
+    },
+    {
+      "id": "S161",
+      "rule": "R56",
+      "covers": [],
+      "expect": "allowed",
+      "given": "A balance that waits for a person’s account",
+      "when": "HR Core erases the person before they ever signed in",
+      "then": "The waiting row is purged"
+    },
+    {
+      "id": "S162",
+      "rule": "R56",
+      "covers": [
+        "bookAccount",
+        "waitingRows"
+      ],
+      "expect": "refused",
+      "given": "A balance that waits for a person’s account, and HR types another opening balance once the account exists",
+      "when": "the waiting balance is booked",
+      "then": "It is not booked; the row shows why on the run and among what still needs HR"
+    },
+    {
+      "id": "S163",
+      "rule": "R56",
+      "covers": [
+        "importUndo"
+      ],
+      "expect": "allowed",
+      "given": "An opening balance the app booked after the person’s first sign-in",
+      "when": "HR undoes the import",
+      "then": "The booking is reversed and the waiting rows are removed"
     }
   ],
   "answers": {},

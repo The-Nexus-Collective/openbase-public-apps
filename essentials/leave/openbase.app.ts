@@ -3,7 +3,7 @@ import { importCollections } from '@openbase/app-sdk/import'
 import { CONTRACTS, AWAY, HALF, SICK_DETAILS } from './contract'
 import { SETTING_BASES } from './rules/core/rooms'
 import { CATEGORIES } from './rules/leave'
-import { ABSENCE_STATES, APPROVAL_MODES, COLOURS, COUNTS, DRAW_ORDERS, ENTRY_KINDS, PARTS, ROUNDINGS, UNITS } from './shared/catalog'
+import { ABSENCE_STATES, APPROVAL_MODES, WAIT_STATES, COLOURS, COUNTS, DRAW_ORDERS, ENTRY_KINDS, PARTS, ROUNDINGS, UNITS } from './shared/catalog'
 import { strings } from './shared/strings'
 import { withFieldTitles } from './shared/field-titles'
 
@@ -494,6 +494,52 @@ const setup = defineCollection({
   },
 })
 
+/**
+ * Rows of an import that wait for the person's Openbase account (personio-migration.md, F3): HR imported absences or
+ * balances of someone HR Core knows who has not signed in yet. A row keeps only the values the import needs to book it
+ * and the file's own name for the person; the app books it with the import's rules once HR Core links the account.
+ * The run's undo removes it, and so does HR Core's erasure of the person. Only the person who imported reads it.
+ */
+const importWaits = defineCollection({
+  label: 'Waiting import rows', titles: strings.byLanguage('collection_importWaits'),
+  classification: 'personal',
+  writes: 'actions',
+  access: { read: ['field:startedBy', 'app'], write: ['field:startedBy', 'app'] },
+  unique: [['run', 'line']],
+  fields: {
+    run: f.string({ required: true, maxLength: 60, label: 'Import' }),
+    startedBy: f.person({ required: true, label: 'Started by' }),
+    target: f.enum(['absences', 'balances'] as const, { required: true, label: 'Kind' }),
+    line: f.number({ required: true, integer: true, min: 2, label: 'Row' }),
+    employee: f.string({ required: true, maxLength: 300, label: 'Person at HR Core' }),
+    employment: f.string({ required: true, maxLength: 300, label: 'Employment' }),
+    named: f.string({ maxLength: 320, label: 'Person in the file', description: 'What the file named the person by: a work email or a personnel number.' }),
+    values: f.json<Record<string, unknown>>({ label: 'Values', description: 'The row’s values the import books, nothing else of the file.' }),
+    language: f.string({ maxLength: 20, label: 'Language' }),
+    state: f.enum(WAIT_STATES, { required: true, label: 'State' }),
+    reason: f.text({ maxLength: 2000, label: 'Reason' }),
+  },
+})
+
+/**
+ * What the app booked for a waiting row once the account came (F3), one record each: an absence or a balance's
+ * entries, at the version it wrote them, so the run's undo reverses them. Goes with its waiting row.
+ */
+const importBooked = defineCollection({
+  label: 'Records booked for waiting import rows', titles: strings.byLanguage('collection_importBooked'),
+  classification: 'personal',
+  writes: 'actions',
+  access: { read: ['field:startedBy', 'app'], write: ['field:startedBy', 'app'] },
+  unique: [['wait', 'record']],
+  fields: {
+    wait: f.ref('importWaits', { required: true, label: 'Waiting import row' }),
+    startedBy: f.person({ required: true, label: 'Started by' }),
+    collection: f.string({ required: true, maxLength: 60, label: 'Collection' }),
+    record: f.string({ required: true, maxLength: 60, label: 'Record' }),
+    recordVersion: f.number({ required: true, integer: true, min: 1, label: 'Record version', description: 'The version the app wrote; a later change by someone else keeps the record at the undo.' }),
+  },
+})
+
 export default defineApp({
   name: 'HR Leave',
   description:
@@ -506,7 +552,7 @@ export default defineApp({
     leaveAdmin: { label: 'HR (leave)', titles: strings.byLanguage('role_leaveAdmin'), description: 'Keeps the company settings, types and policies, books absences for others and sees every absence; sickness only as sick, never sick notes or the kind of sickness.', descriptions: strings.byLanguage('role_leaveAdmin_description'), default: 'admin' },
     leaveHealth: { label: 'HR (leave, health)', titles: strings.byLanguage('role_leaveHealth'), description: 'Sees and marks sick notes, the kind of sickness and births, and hears of the duties around sickness (BEM). HR (leave) does not include it; workspace admins assign it to the people who may see health data.', descriptions: strings.byLanguage('role_leaveHealth_description') },
   },
-  collections: withFieldTitles({ settings, types, policies, facts, absences, ledger, accountSyncs, notices, certificates, reductions, births, ezlaImports, holidaysAhead, hrScopes, connections, payrollReaders, leaveReturns, setup, ...importCollections() }, strings),
+  collections: withFieldTitles({ settings, types, policies, facts, absences, ledger, accountSyncs, notices, certificates, reductions, births, ezlaImports, holidaysAhead, hrScopes, connections, payrollReaders, leaveReturns, setup, importWaits, importBooked, ...importCollections() }, strings),
   // Each HR person's own "checklist hidden"; HR now marks the setup done for everyone (`setup`).
   removedCollections: ['prefs'],
   contracts: {

@@ -514,6 +514,51 @@ const erasures = defineCollection({
   guarantees: { revision: true },
 })
 
+/**
+ * Opening balances of an import that wait for the person's Openbase account (personio-migration.md, F3): HR imported
+ * them before the person signed in. A row keeps only what the import books and the file's own name for the person;
+ * the app books it with the import's rules once HR Core links the account. The run's undo removes it, and so does
+ * HR Core's reduction or erasure of the person. Only the person who imported reads it.
+ */
+const importWaits = defineCollection({
+  label: 'Waiting import rows', titles: strings.byLanguage('collection_importWaits'),
+  classification: 'personal',
+  writes: 'actions',
+  access: { read: ['field:startedBy', 'app'], write: ['field:startedBy', 'app'] },
+  unique: [['run', 'line']],
+  fields: {
+    run: f.string({ required: true, maxLength: 60, label: 'Import' }),
+    startedBy: f.person({ required: true, label: 'Started by' }),
+    line: f.number({ required: true, integer: true, min: 2, label: 'Row' }),
+    employee: f.string({ required: true, maxLength: 200, label: 'Person in HR Core' }),
+    employment: f.string({ required: true, maxLength: 200, label: 'Employment' }),
+    named: f.string({ maxLength: 320, label: 'Person in the file', description: 'What the file named the person by: a work email or a personnel number.' }),
+    values: f.json<Record<string, unknown>>({ label: 'Values', description: 'The row’s hours, day and note, nothing else of the file.' }),
+    language: f.string({ maxLength: 20, label: 'Language' }),
+    state: f.enum(['waiting', 'booked', 'skipped', 'failed'] as const, { required: true, label: 'State' }),
+    reason: f.text({ maxLength: 2000, label: 'Reason' }),
+  },
+})
+
+/**
+ * What the app booked for a waiting row once the account came (F3), one record each: an absence or a balance's
+ * entries, at the version it wrote them, so the run's undo reverses them. Goes with its waiting row.
+ */
+const importBooked = defineCollection({
+  label: 'Records booked for waiting import rows', titles: strings.byLanguage('collection_importBooked'),
+  classification: 'personal',
+  writes: 'actions',
+  access: { read: ['field:startedBy', 'app'], write: ['field:startedBy', 'app'] },
+  unique: [['wait', 'record']],
+  fields: {
+    wait: f.ref('importWaits', { required: true, label: 'Waiting import row' }),
+    startedBy: f.person({ required: true, label: 'Started by' }),
+    collection: f.string({ required: true, maxLength: 60, label: 'Collection' }),
+    record: f.string({ required: true, maxLength: 60, label: 'Record' }),
+    recordVersion: f.number({ required: true, integer: true, min: 1, label: 'Record version', description: 'The version the app wrote; a later change by someone else keeps the record at the undo.' }),
+  },
+})
+
 export default defineApp({
   name: 'HR Time',
   description: 'Working time for every employment: clock in and out or a timesheet with start and end, breaks and limits per country, approvals of exceptions, the overtime account against HR Core’s target hours and the month export for payroll.',
@@ -526,7 +571,7 @@ export default defineApp({
     timeSetup: { label: 'HR Time setup', titles: strings.byLanguage('role_timeSetup'), description: 'Keeps the settings per legal entity and the policies and who they apply to; reads no one’s time.', descriptions: strings.byLanguage('role_timeSetup_description') },
     timePayroll: { label: 'HR Time payroll', titles: strings.byLanguage('role_timePayroll'), description: 'Closes and reopens months, books on overtime accounts and runs the exports for payroll.', descriptions: strings.byLanguage('role_timePayroll_description') },
   },
-  collections: withFieldTitles({ settings, entries, clocks, flags, days, weeks, account, connections, setup, months, payrollMonths, exports, holds, policies, assignments, hrScopes, leavers, erasures, ...importCollections() }, strings),
+  collections: withFieldTitles({ settings, entries, clocks, flags, days, weeks, account, connections, setup, months, payrollMonths, exports, holds, policies, assignments, hrScopes, leavers, erasures, importWaits, importBooked, ...importCollections() }, strings),
   contracts: {
     defines: CONTRACTS,
     asks: [...ASKED_CONTRACTS, 'approval@1', 'absence@1', 'payroll-facts@1'],

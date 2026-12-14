@@ -4,8 +4,10 @@ import { addDays, lastOfMonth } from '../rules/core'
 import { quietly, text } from '../shared/hr'
 import { today } from '../shared/day'
 import { polishRetentionOf } from './facts'
+import { dropWaits } from './import'
 import { dropRecord, reader, stable, type Ctx, type Rec } from './model'
 import { dueCheck, SWEPT, sweep } from './months'
+import { recomputeOne } from './recalc'
 import { restamp } from './scopes'
 import { zonesOf } from './zones'
 
@@ -155,6 +157,11 @@ async function leaversOf(ctx: Ctx, employee: string): Promise<Leaver[]> {
  * Runs in pages; while there is more, the next page runs right after as a run of its own.
  */
 async function erase(ctx: Ctx, job: Job): Promise<void> {
+  if (job.step === 0 && !job.after) {
+    // Balances an import kept until the person's account came (F3) hold what the file said of them: they go now.
+    const gone = await dropWaits(ctx, await ctx.db.collection('importWaits').list({ where: { employee: job.employee }, limit: 500 }))
+    if (gone) job.removed.importWaits = gone
+  }
   const rows = await leaversOf(ctx, job.employee)
   const persons = [...new Set(rows.map((r) => r.person).filter((p): p is string => Boolean(p)))]
   const steps = stepsOf(rows, persons)
@@ -314,12 +321,16 @@ export const employeeErased = defineTrigger(app, { on: { contract: 'employee@1',
   if (event.kind === 'contract' && event.ref) await erase(ctx, fresh(event.ref, 'erased'))
 })
 
-/** A long run goes on from where its last page stopped, as a run of its own: the nightly retention (OPEN-236) or an erasure (OPEN-263). */
-export const continueRun = defineTrigger(app, { on: { timer: true }, as: 'app', description: 'Goes on with the night’s retention or an erasure from where the last page stopped (T17, PQ8, OPEN-263), and stamps the records again after an HR scope changed (§17).' }, async (event, ctx) => {
+/** A long run goes on from where its last page stopped, as a run of its own: the nightly retention (OPEN-236), an erasure (OPEN-263), or one employment's days of the nightly recount (T14). */
+export const continueRun = defineTrigger(app, { on: { timer: true }, as: 'app', description: 'Goes on with the night’s retention or an erasure from where the last page stopped (T17, PQ8, OPEN-263), stamps the records again after an HR scope changed (§17), and computes one employment’s open days again (T14).' }, async (event, ctx) => {
   if (event.kind !== 'timer') return
   const d = (event.data ?? {}) as Record<string, unknown>
   if (d.run === 'restamp') {
     await restamp(ctx)
+    return
+  }
+  if (d.run === 'recompute') {
+    await recomputeOne(ctx, d)
     return
   }
   if (d.run === 'sweep') {

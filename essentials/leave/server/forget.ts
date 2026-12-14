@@ -1,6 +1,7 @@
 import { defineTrigger, OpenBaseError } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
 import { employmentsOfEmployee } from './hr'
+import { dropWaits } from './import'
 import { listAll, type Ctx } from './model'
 
 /**
@@ -62,6 +63,8 @@ async function employmentsOf(ctx: Ctx, employee: string): Promise<string[]> {
 
 export async function forgetEmployee(ctx: Ctx, employee: string, erased = false): Promise<number> {
   let purged = 0
+  // Rows an import kept until the person's account came (F3) hold what the file said of them: they go with the rest.
+  purged += await dropWaits(ctx, await listAll(ctx, 'importWaits', { employee }))
   for (const employment of await employmentsOf(ctx, employee)) purged += await forgetEmployment(ctx, employment, erased)
   return purged
 }

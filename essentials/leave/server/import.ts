@@ -1,15 +1,15 @@
-import { f } from '@openbase/app-sdk'
-import { OpenBaseError } from '@openbase/app-sdk/server'
-import { defineImport, type ImportLookup, type ImportRow, type ImportTarget } from '@openbase/app-sdk/import'
+import { APP_ACTOR_ID, f } from '@openbase/app-sdk'
+import { defineAction, defineTrigger, OpenBaseError } from '@openbase/app-sdk/server'
+import { defineImport, type ImportLookup, type ImportRow, type ImportTarget, type ImportWritten, type WrittenRecord } from '@openbase/app-sdk/import'
 import app from '../openbase.app'
 import { round } from '../rules/core'
 import { ANNUAL, PARTS, type Part } from '../shared/catalog'
 import { PERSONIO_COLUMNS as P, PERSONIO_TYPES, folded, personioStatus } from '../shared/personio'
-import { strings, type Key } from '../shared/strings'
+import { inDate, strings, type Key } from '../shared/strings'
 import { prepareAbsence, queueSync, typesOf } from './absences'
 import { accountLines, stateOf } from './account'
-import { accountOf, countryOf, formats, getEmployment } from './hr'
-import { conflict, forbidden, invalid, isHr, listAll, notFound, type Collections, type Ctx } from './model'
+import { accountOf, countryOf, formats, getEmployment, type Employment } from './hr'
+import { conflict, forbidden, invalid, isHr, isPerson, listAll, notFound, type Collections, type Ctx, type Rec } from './model'
 import { dayOf } from './zones'
 
 type Target = ImportTarget<Collections>
@@ -32,6 +32,31 @@ async function languageOfRun(ctx: Ctx, run: string): Promise<string> {
     runLanguages.set(run, lang)
   }
   return lang
+}
+
+/** The language of a run the app books rows of: the app does not read the person's runs. */
+const remember = (run: string, language: string) => {
+  if (runLanguages.size > 100) runLanguages.clear()
+  runLanguages.set(run, language)
+}
+
+/**
+ * What `check` worked out for a row of a run, which the `write` right after it in the same step uses instead of reading
+ * it all again (the run checks each row once more before it writes it). Only for a run, never a dry run.
+ */
+const worked = new Map<string, unknown>()
+function keep<T>(row: ImportRow, what: string, value: T): T {
+  if (row.dryRun) return value
+  if (worked.size > 200) worked.clear()
+  worked.set(`${row.run}:${row.line}:${what}`, value)
+  return value
+}
+async function reuse<T>(row: ImportRow, what: string, work: () => Promise<T>): Promise<T> {
+  const key = `${row.run}:${row.line}:${what}`
+  if (!worked.has(key)) return work()
+  const value = worked.get(key) as T
+  worked.delete(key)
+  return value
 }
 
 /** A row's message in the language of the run. */
@@ -64,14 +89,22 @@ const findEmployment: Lookup['find'] = async (values, ctx) => {
 
 const person: Lookup = { labels: L('person'), find: findEmployment }
 
-/** The Openbase account of the row's employment, or the row is refused. */
-async function rowAccount(ctx: Ctx, row: ImportRow): Promise<{ ref: string; person: string }> {
-  const employment = row.refs.person
-  const e = employment ? await getEmployment(ctx, employment) : null
+/** A row as the import gives it, or as the app books a waiting one: then `bookedBy` is the HR person who imported it. */
+type Row = ImportRow & { bookedBy?: string }
+
+/** The row's employment and its person at HR Core, with their Openbase account once they have one. */
+async function rowPerson(ctx: Ctx, row: Row): Promise<{ employment: Employment; account: string | null }> {
+  const ref = row.refs.person
+  const e = ref ? await getEmployment(ctx, ref) : null
   if (!e) throw notFound('Employment')
-  const account = await accountOf(ctx, e)
+  return { employment: e, account: await accountOf(ctx, e) }
+}
+
+/** The Openbase account of the row's employment, or the row is refused. */
+async function rowAccount(ctx: Ctx, row: Row): Promise<{ ref: string; person: string }> {
+  const { employment, account } = await rowPerson(ctx, row)
   if (!account) throw conflict(await say(ctx, row, 'importNoAccount'))
-  return { ref: e.ref, person: account }
+  return { ref: employment.ref, person: account }
 }
 
 /** A type cell: the type's key, or its name in any language, or a company type's own name. */
@@ -114,13 +147,17 @@ const absencesTarget: Target = {
   allowed,
   check: async (row, ctx) => {
     if (await notApproved(row, ctx as Ctx)) return 'skip'
-    const p = await plan(row, ctx)
+    const w = keep(row, 'waits', await waitsFor(ctx as Ctx, row, 'absences'))
+    if (w) return w.already ? 'skip' : 'create'
+    const p = keep(row, 'plan', await plan(row, ctx))
     return p.existing ? 'skip' : 'create'
   },
   write: async (row, ctx) => {
     const status = await notApproved(row, ctx as Ctx)
     if (status) return { status: 'skipped', message: await say(ctx as Ctx, row, 'importNotApproved', { status }) }
-    const p = await plan(row, ctx)
+    const w = await reuse(row, 'waits', () => waitsFor(ctx as Ctx, row, 'absences'))
+    if (w) return wait(ctx as Ctx, row, 'absences', w)
+    const p = await reuse(row, 'plan', () => plan(row, ctx))
     if (p.existing) return { status: 'skipped', message: await say(ctx as Ctx, row, 'importAlreadyThere') }
     const made = await ctx.db.collection('absences').insert(p.data)
     const given = typeof row.values.days === 'number' ? row.values.days : null
@@ -129,14 +166,7 @@ const absencesTarget: Target = {
     const message = given !== null && counted !== null && Math.abs(given - counted) > 1e-6 ? await say(ctx as Ctx, row, 'importCountsDiffer', { counted, given }) : undefined
     return { status: 'created', records: [{ collection: 'absences', id: made.id, version: made.version }], ...(message ? { message } : {}) }
   },
-  reverse: async (records, ctx) => {
-    for (const r of records) {
-      const a = await ctx.db.collection('absences').get(r.id)
-      if (!a) continue
-      await ctx.db.collection('absences').delete(a.id)
-      await queueSync(ctx, a.employment)
-    }
-  },
+  reverse: async (records, ctx) => undo(ctx as Ctx, records),
 }
 
 /** The status a row the earlier tool did not approve has in the file (pending, rejected, cancelled); null for an approved row or one without a status. */
@@ -160,7 +190,7 @@ function halfOf(row: ImportRow): (typeof HALVES)[number] {
 }
 
 /** An imported absence, booked by HR: checked by the same rules as a request, approved at once by the app. */
-async function plan(row: ImportRow, ctx: Ctx) {
+async function plan(row: Row, ctx: Ctx) {
   const { ref, person: account } = await rowAccount(ctx, row)
   const startDate = String(row.values.startDate ?? '')
   const endDate = String(row.values.endDate ?? startDate)
@@ -171,7 +201,8 @@ async function plan(row: ImportRow, ctx: Ctx) {
     { type, startDate, endDate, half: halfOf(row), comment: (row.values.comment as string | undefined) ?? null, person: account, employment: ref },
     ctx,
   )
-  return { existing: false as const, data }
+  // A waiting row the app books later is booked for the HR person who imported it, as if they ran the import then.
+  return { existing: false as const, data: row.bookedBy && !isPerson(ctx) ? { ...data, bookedBy: row.bookedBy } : data }
 }
 
 /**
@@ -196,13 +227,17 @@ const balancesTarget: Target = {
   allowed,
   check: async (row, ctx) => {
     if (await otherType(row, ctx)) return 'skip'
-    const b = await balance(row, ctx)
+    const w = keep(row, 'waits', await waitsFor(ctx as Ctx, row, 'balances'))
+    if (w) return w.already ? 'skip' : 'create'
+    const b = keep(row, 'balance', await balance(row, ctx))
     return Math.abs(b.diff) < 1e-6 ? 'skip' : b.opened ? 'update' : 'create'
   },
   write: async (row, ctx) => {
     const other = await otherType(row, ctx)
     if (other) return { status: 'skipped', message: await say(ctx as Ctx, row, 'importOtherBalance', { type: other }) }
-    const b = await balance(row, ctx)
+    const w = await reuse(row, 'waits', () => waitsFor(ctx as Ctx, row, 'balances'))
+    if (w) return wait(ctx as Ctx, row, 'balances', w)
+    const b = await reuse(row, 'balance', () => balance(row, ctx))
     if (Math.abs(b.diff) < 1e-6) return { status: 'skipped', message: await say(ctx as Ctx, row, 'importBalanceShown') }
     const note = (row.values.note as string | undefined)?.trim() || 'Balance at go-live, imported'
     const made = await ctx.db.collection('ledger').post(
@@ -210,9 +245,7 @@ const balancesTarget: Target = {
     )
     return { status: b.opened ? 'updated' : 'created', records: made.map((m) => ({ collection: 'ledger', id: m.id, version: m.version })) }
   },
-  reverse: async (records, ctx) => {
-    for (const r of records) await ctx.db.collection('ledger').reverse(r.id, { note: 'Import undone' })
-  },
+  reverse: async (records, ctx) => undo(ctx as Ctx, records),
 }
 
 /** A balance row of another type than vacation (an export of every account lists them all): its type, else null. */
@@ -260,5 +293,208 @@ async function balance(row: ImportRow, ctx: Ctx) {
   }
   return { ...base, diff, posts }
 }
+
+type WaitTarget = 'absences' | 'balances'
+type Waiting = Rec<'importWaits'>
+type Waits = { employment: Employment; already: Waiting | null; values: Record<string, unknown> }
+
+/** The values a waiting row keeps (F3): those its target books, nothing else of the file. */
+const BOOKS: Record<WaitTarget, readonly string[]> = {
+  absences: ['type', 'startDate', 'endDate', 'half', 'halfStart', 'halfEnd', 'days', 'comment'],
+  balances: ['year', 'asOf', 'type', 'part', 'left', 'note'],
+}
+const kept = (target: WaitTarget, values: Record<string, unknown>) => Object.fromEntries(BOOKS[target].filter((k) => values[k] !== undefined).map((k) => [k, values[k]]))
+
+/** Whether two rows book the same: an absence of the same type and days, or a balance of the same year, type and part. */
+function sameRow(target: WaitTarget, a: Record<string, unknown>, b: Record<string, unknown>): boolean {
+  const s = (v: unknown) => (v === undefined || v === null ? '' : String(v))
+  if (target === 'absences') return s(a.type) === s(b.type) && s(a.startDate) === s(b.startDate) && s(a.endDate ?? a.startDate) === s(b.endDate ?? b.startDate)
+  // Every balance that waits is a vacation balance (others are skipped), whatever the file called its type.
+  return s(a.year ?? s(a.asOf).slice(0, 4)) === s(b.year ?? s(b.asOf).slice(0, 4)) && s(a.part) === s(b.part)
+}
+
+/** A message in a language, for a waiting row the app books after the run. */
+const sayIn = (language: string | null | undefined, key: Key, vars?: Record<string, string | number>) => strings.for(language ?? 'en')(key, vars)
+
+/**
+ * Whether a row waits for the person's Openbase account (F3): HR Core knows them, but they have not signed in yet.
+ * Checked as far as it goes without the account (the employment, the type, the days), so what fails now fails in the
+ * dry run; the rest of the rules run when the app books it. Null when the person has an account: the row is booked
+ * now. `already`: a row waiting from this or an earlier import books the same.
+ */
+async function waitsFor(ctx: Ctx, row: Row, target: WaitTarget): Promise<Waits | null> {
+  if (row.bookedBy) return null
+  const { employment, account } = await rowPerson(ctx, row)
+  if (account) return null
+  const lang = await languageOfRun(ctx, row.run)
+  const values = kept(target, row.values)
+  if (target === 'absences') {
+    // The type as HR Leave's key, so the same absence in another language's export is found as the same.
+    values.type = await typeOfCell(ctx, employment.ref, String(row.values.type ?? ''), row)
+    const start = String(row.values.startDate ?? '')
+    const end = String(row.values.endDate ?? start)
+    if (end < start) throw invalid(sayIn(lang, 'importEndBeforeStart'))
+    if (start < employment.start || (employment.exit && end > employment.exit)) {
+      throw invalid(employment.exit ? sayIn(lang, 'importOutsideEnded', { start: inDate(employment.start)(lang), exit: inDate(employment.exit)(lang) }) : sayIn(lang, 'importOutsideEmployment', { start: inDate(employment.start)(lang) }))
+    }
+  }
+  const waiting = await ctx.db.collection('importWaits').list({ where: { employment: employment.ref, target, state: 'waiting' }, limit: 500 })
+  const already = waiting.find((w) => sameRow(target, (w.values ?? {}) as Record<string, unknown>, values)) ?? null
+  if (target === 'balances' && already && Number((already.values as Record<string, unknown> | null)?.left) !== Number(values.left)) throw conflict(sayIn(lang, 'importBalanceWaitsOther'))
+  return { employment, already, values }
+}
+
+/** Keeps a row that waits for the person's account, with what it books and the file's name for the person. */
+async function wait(ctx: Ctx, row: Row, target: WaitTarget, w: Waits): Promise<ImportWritten> {
+  const language = await languageOfRun(ctx, row.run)
+  if (w.already) return { status: 'skipped', message: sayIn(language, 'importAlreadyWaits') }
+  const made = await ctx.db.collection('importWaits').insert({
+    run: row.run,
+    startedBy: ctx.user.id,
+    target,
+    line: row.line,
+    employee: w.employment.employee,
+    employment: w.employment.ref,
+    named: row.texts.person?.slice(0, 320) ?? null,
+    values: w.values,
+    language,
+    state: 'waiting',
+  })
+  return { status: 'created', records: [{ collection: 'importWaits', id: made.id, version: made.version }], message: sayIn(language, 'importWaitsForAccount') }
+}
+
+/** Whether someone changed a record the app booked for a waiting row since: then the undo keeps it. */
+async function changedSince(ctx: Ctx, booked: readonly WrittenRecord[]): Promise<boolean> {
+  for (const r of booked) {
+    if (r.collection !== 'absences') continue
+    const now = await ctx.db.collection('absences').get(r.id)
+    if (!now) return true
+    if (now.version === r.version) continue
+    const history = (await ctx.db.collection('absences').history(r.id, { limit: 200 })) as { version: number; actor: string | null }[]
+    if (history.some((h) => h.version > r.version && h.actor !== APP_ACTOR_ID)) return true
+  }
+  return false
+}
+
+/** What the app booked for waiting rows once the accounts came, by row, as the records the undo reverses. */
+async function bookedFor(ctx: Ctx, waits: readonly string[]): Promise<Map<string, Rec<'importBooked'>[]>> {
+  const out = new Map<string, Rec<'importBooked'>[]>()
+  if (!waits.length) return out
+  for (const b of await ctx.db.collection('importBooked').list({ where: { wait: { in: [...waits] } }, limit: 500 })) out.set(b.wait, [...(out.get(b.wait) ?? []), b])
+  return out
+}
+const written = (b: Rec<'importBooked'>): WrittenRecord => ({ collection: b.collection, id: b.record, version: b.recordVersion })
+
+/**
+ * Removes waiting rows for good, with what the app noted it booked for them: a row holds what a person's file said,
+ * so nothing of it stays in the trash. Answers how many rows went.
+ */
+export async function dropWaits(ctx: Ctx, waits: readonly Rec<'importWaits'>[], known?: Map<string, Rec<'importBooked'>[]>): Promise<number> {
+  if (!waits.length) return 0
+  const booked = [...(known ?? (await bookedFor(ctx, waits.map((w) => w.id)))).values()].flat()
+  const ops = [...booked.map((b) => ({ op: 'delete' as const, collection: 'importBooked' as const, id: b.id, expectedVersion: b.version })), ...waits.map((w) => ({ op: 'delete' as const, collection: 'importWaits' as const, id: w.id, expectedVersion: w.version }))]
+  for (let i = 0; i < ops.length; i += 100) await ctx.db.atomic({ operations: ops.slice(i, i + 100) })
+  for (const w of waits) await ctx.db.collection('importWaits').purge(w.id)
+  return waits.length
+}
+
+/** A waiting row's new state, with the records the app booked for it, in one transaction. */
+async function settleWaiting(ctx: Ctx, w: Rec<'importWaits'>, patch: { state: 'booked' | 'skipped' | 'failed'; reason: string | null }, records: readonly WrittenRecord[] = []): Promise<void> {
+  await ctx.db.atomic({
+    operations: [
+      { op: 'update', collection: 'importWaits', id: w.id, expectedVersion: w.version, patch },
+      ...records.map((r) => ({ op: 'insert' as const, collection: 'importBooked' as const, data: { wait: w.id, startedBy: w.startedBy, collection: r.collection, record: r.id, recordVersion: r.version } })),
+    ],
+  })
+}
+
+/** Undoes what an imported row wrote: an absence, a balance's adjustments, or a waiting row with what the app booked for it. */
+async function undo(ctx: Ctx, records: readonly WrittenRecord[]): Promise<void> {
+  for (const r of records) {
+    if (r.collection === 'importWaits') {
+      const w = await ctx.db.collection('importWaits').get(r.id)
+      if (!w) continue
+      const known = await bookedFor(ctx, [w.id])
+      const booked = (known.get(w.id) ?? []).map(written)
+      if (booked.length) {
+        if (await changedSince(ctx, booked)) throw conflict(sayIn(w.language, 'importChangedSinceBooked'))
+        await undo(ctx, booked)
+      }
+      await dropWaits(ctx, [w], known)
+    } else if (r.collection === 'absences') {
+      const a = await ctx.db.collection('absences').get(r.id)
+      if (!a) continue
+      await ctx.db.collection('absences').delete(a.id)
+      await queueSync(ctx, a.employment)
+    } else if (r.collection === 'ledger') await ctx.db.collection('ledger').reverse(r.id, { note: 'Import undone' })
+  }
+}
+
+/** Absences before balances, as HR imports them (a balance counts the absences), then in the order they were imported. */
+const bookingOrder = (a: Waiting, b: Waiting) => (a.target === b.target ? 0 : a.target === 'absences' ? -1 : 1) || a.createdAt.localeCompare(b.createdAt) || a.line - b.line
+
+/**
+ * Books one row that waited for the person's account, as the app for the HR person who imported it, with the
+ * import's rules as they stand now; what fails keeps its reason on the row (F3).
+ */
+async function book(ctx: Ctx, w: Waiting): Promise<void> {
+  if (w.language) remember(w.run, w.language)
+  const row: Row = { line: w.line, values: { ...((w.values ?? {}) as Record<string, unknown>) }, refs: { person: w.employment }, planned: [], texts: w.named ? { person: w.named } : {}, dryRun: false, existing: 'update', run: w.run, bookedBy: w.startedBy }
+  const target = w.target === 'absences' ? absencesTarget : balancesTarget
+  try {
+    // `write` runs every rule `check` does, so the booking checks once.
+    const done = await target.write(row, ctx)
+    await settleWaiting(ctx, w, { state: done.status === 'skipped' ? 'skipped' : 'booked', reason: done.message ?? null }, done.records)
+  } catch (e) {
+    const reason = e instanceof OpenBaseError ? [e.message, ...(e.issues ?? [])].join(' · ') : sayIn(w.language, 'importBookFailed')
+    await settleWaiting(ctx, w, { state: 'failed', reason: reason.slice(0, 2000) })
+  }
+}
+
+/** The next waiting row of a person HR Core gave an account, then a timer for the one after: one row a run, as each costs a request's calls. */
+async function bookNext(ctx: Ctx, employee: string): Promise<void> {
+  const rows = await ctx.db.collection('importWaits').list({ where: { employee, state: 'waiting' }, limit: 500 })
+  if (!rows.length) return
+  const person = await formats(ctx).get(employee)
+  if (typeof person?.account !== 'string' || !person.account) return
+  const [next] = [...rows].sort(bookingOrder)
+  await book(ctx, next!)
+  if (rows.length > 1) await later(ctx, employee)
+}
+
+const later = (ctx: Ctx, employee: string) => ctx.timers.set({ trigger: 'bookWaiting', key: `book:${employee.split(':').pop() ?? employee}`.slice(0, 160), at: new Date(), data: { employee } })
+
+/** HR Core linked an account to a person (first sign-in, or an account without mail HR made): rows waiting for it are booked. */
+export const onEmployeeChanged = defineTrigger(app, { on: { contract: 'employee@1', event: 'changed' }, as: 'app', description: 'Books the imported absences and balances that waited for the person’s Openbase account' }, async (event, ctx) => {
+  if (event.kind !== 'contract' || !event.ref) return
+  // Most changes are not the account: one read, and the booking runs as a timer of its own.
+  const [any] = await ctx.db.collection('importWaits').list({ where: { employee: event.ref, state: 'waiting' }, limit: 1 })
+  if (any) await later(ctx, event.ref)
+})
+
+export const bookWaiting = defineTrigger(app, { on: { timer: true }, as: 'app', description: 'Books the next imported row that waited for the person’s Openbase account' }, async (event, ctx) => {
+  if (event.kind !== 'timer') return
+  const employee = (event.data as { employee?: unknown } | null)?.employee
+  if (typeof employee === 'string') await bookNext(ctx, employee)
+})
+
+/** The rows of the caller's imports that wait for people's accounts, or that the app could not book: of one run, or of every run. */
+export const waitingRows = defineAction(
+  app,
+  {
+    title: 'Imported rows waiting for sign-in',
+    description: 'The absences and balances of the caller’s imports that wait for the person’s Openbase account, or were booked or refused when it came: of one import (run), else every one still waiting or refused. Each with its row in the file, the person as the file named them, its values, state and reason.',
+    effect: 'read',
+    input: { run: f.string({ maxLength: 60, label: 'Import' }) },
+  },
+  async (input, ctx) => {
+    await allowed(ctx)
+    const where = input.run ? { run: input.run } : { state: { in: ['waiting', 'failed'] } }
+    const rows = await ctx.db.collection('importWaits').list({ where: where as never, limit: 500 })
+    return {
+      rows: [...rows].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.line - b.line).map((w) => ({ id: w.id, run: w.run, line: w.line, target: w.target, named: w.named ?? null, values: w.values ?? {}, state: w.state, reason: w.reason ?? null })),
+    }
+  },
+)
 
 export const leaveImport = defineImport(app, { targets: { absences: absencesTarget, balances: balancesTarget } })

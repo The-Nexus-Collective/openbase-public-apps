@@ -1,6 +1,8 @@
 import type { StatutoryType } from '../rules/leave'
 
 export const ABSENCE_STATES = ['requested', 'approved', 'rejected', 'withdrawn', 'cancelled'] as const
+/** A row of an import that waits for the person's account (F3): waiting, then booked, skipped (already there) or failed with the reason. */
+export const WAIT_STATES = ['waiting', 'booked', 'skipped', 'failed'] as const
 export type AbsenceState = (typeof ABSENCE_STATES)[number]
 export const APPROVAL_MODES = ['request', 'grant', 'none'] as const
 export const COUNTS = ['annual', 'own', 'none'] as const

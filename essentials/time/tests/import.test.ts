@@ -64,18 +64,19 @@ describe('import of opening overtime balances (T11, ADR 0014)', () => {
   })
 
   let checked: Run
-  it('[S152] HR imports the overtime balances of a synthetic Personio export in German: the columns map on their own, a person without an account waits', async () => {
+  it('[S152] HR imports the overtime balances of a synthetic Personio export in German: the columns map on their own, a person without an account waits for it', async () => {
     checked = await dryRun(hr, 'ueberstunden-de.csv')
     expect(checked.state).toBe('checked')
     expect(Object.keys(checked.mapping).sort()).toEqual(['hours', 'person'])
-    expect(checked.counts).toMatchObject({ create: 2, failed: 1 })
-    expect(checked.rows.find((r) => r.status === 'failed')?.reason).toMatch(/no Openbase account yet/)
+    expect(checked.counts).toMatchObject({ create: 3 })
+    expect(checked.counts.failed ?? 0).toBe(0)
     expect(await hr.collection('account').list({ where: { employment: jobs[0]!, kind: 'opening' }, limit: 5 })).toEqual([])
   })
 
-  it('[S152] the run books the opening balances', async () => {
+  it('[S152] the run books the opening balances; the one of someone without an account waits', async () => {
     const done = await runIt(hr, checked.id)
-    expect(done.counts).toMatchObject({ created: 2, failed: 1 })
+    expect(done.counts).toMatchObject({ created: 3 })
+    expect(done.rows.find((r) => r.line === 4)?.reason).toMatch(/Waits for the person’s Openbase account/)
     const [[juergen], [malgorzata]] = await Promise.all([
       hr.collection('account').list({ where: { employment: jobs[0]!, kind: 'opening' }, limit: 5 }),
       hr.collection('account').list({ where: { employment: jobs[1]!, kind: 'opening' }, limit: 5 }),
@@ -89,6 +90,7 @@ describe('import of opening overtime balances (T11, ADR 0014)', () => {
     await settle()
     const after = (await hr.collection('account').list({ where: { employment: jobs[0]!, kind: 'opening' }, limit: 5 })) as { reverses?: string | null }[]
     expect(after.some((b) => b.reverses)).toBe(true)
+    expect(await hr.collection('importWaits').list({ where: { run: checked.id }, limit: 5 })).toEqual([])
   })
 
 })
@@ -113,9 +115,9 @@ describe('import of opening overtime balances again, in English', () => {
   }, 60_000)
 
   it('[S153] the English export maps the same; a second import of the same balances books nothing twice, and only HR Time payroll imports', async () => {
-    expect(seen.first).toMatchObject({ created: 2, failed: 1 })
+    expect(seen.first).toMatchObject({ created: 3 })
     expect(seen.booked).toBe(true)
-    expect(seen.again).toMatchObject({ skip: 2, failed: 1 })
+    expect(seen.again).toMatchObject({ skip: 3 })
     expect(seen.fields).toEqual(['person', 'hours', 'date', 'note'])
     expect(seen.stopped).toBe('stopped')
     expect(seen.continued).toBe('checked')

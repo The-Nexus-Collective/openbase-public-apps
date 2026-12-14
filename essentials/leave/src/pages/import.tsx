@@ -4,6 +4,7 @@ import app from '../../openbase.app'
 import { useAccess, useT } from '../i18n'
 import { EzlaImport } from './ezla'
 import { ImportLeft } from './import-left'
+import { ImportWaiting } from './import-waiting'
 
 const TARGETS = ['absences', 'balances', 'ezla'] as const
 type Target = (typeof TARGETS)[number]
@@ -30,6 +31,7 @@ export function ImportPage({ params }: { params: Record<string, string> }) {
             onChange={(v) => navigate(`/import/${v}`)}
           />
           {target !== 'ezla' ? <Text tone="muted">{t('importHint')}</Text> : null}
+          {target !== 'ezla' ? <ImportWaiting /> : null}
         </Stack>
       ) : null}
       {target === 'ezla' ? (
@@ -37,6 +39,7 @@ export function ImportPage({ params }: { params: Record<string, string> }) {
       ) : (
         <>
           {run ? <ImportLeft run={run} /> : null}
+          {run ? <ImportWaiting run={run} /> : null}
           <ImportFlow key={`${target}:${run ?? ''}`} app={app} target={target} run={run} onRunChange={(id) => navigate(id ? `/import/${target}/${id}` : `/import/${target}`)} />
         </>
       )}

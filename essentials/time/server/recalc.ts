@@ -104,7 +104,7 @@ export function driftOf(closed: Pick<Totals, 'target' | 'worked' | 'overtime'>, 
  * changes of working time, holidays and company days in HR Core reach them
  * (HR Core raises no event for these); for months closed in the last three
  * months HR sees what a change would alter, and reopens them if needed.
- * Each employment's days are a run of their own (`recomputeOne`): one run
+ * Each employment's days are a run of their own (`continueRun`, `run: 'recompute'`): one run
  * for everyone would outgrow a run's time in a workspace of any size.
  */
 export const recompute = defineTrigger(app, { on: { schedule: 'daily', at: '04:30' }, as: 'app', description: 'Computes open days again for changes of working time, holidays and company days, lists what a change would alter in closed months (T14), and marks days off owed as given or overdue (G5, PL38).' }, async (_event, ctx) => {
@@ -115,7 +115,7 @@ export const recompute = defineTrigger(app, { on: { schedule: 'daily', at: '04:3
   for (const d of recent) jobs.set(`${d.person}:${d.employment ?? '-'}`, { person: d.person, employment: d.employment ?? null, legalEntity: d.legalEntity ?? null })
   const at = new Date()
   // A timer key takes no `@`: the employment's record id stands for its ref.
-  for (const job of jobs.values()) await ctx.timers.set({ trigger: 'recomputeOne', key: `recompute:${job.person}:${job.employment?.split(':').pop() ?? '-'}`, at, data: job })
+  for (const job of jobs.values()) await ctx.timers.set({ trigger: 'continueRun', key: `recompute:${job.person}:${job.employment?.split(':').pop() ?? '-'}`, at, data: { run: 'recompute', ...job } })
   const closed = await ctx.db.collection('months').list({ where: { state: 'closed', month: { gte: addMonths(`${now.slice(0, 7)}-01`, -3).slice(0, 7) } }, limit: 200 })
   for (const m of closed) {
     const totals = (m.totals as Totals | null) ?? null
@@ -133,16 +133,20 @@ const jobOf = (data: unknown): Job | null => {
   return typeof d.person === 'string' ? { person: d.person, employment: text(d.employment), legalEntity: text(d.legalEntity) } : null
 }
 
-/** One employment's open days of the last weeks, computed again for the nightly run; or one day, a Sunday after an entered one (laterSundays). */
-export const recomputeOne = defineTrigger(app, { on: { timer: true }, as: 'app', description: 'Computes one employment’s open days again for the nightly run (T14), or one Sunday again after an earlier Sunday was entered, changed or withdrawn.' }, async (event, ctx) => {
-  if (event.kind !== 'timer') return
-  const job = jobOf(event.data)
+/**
+ * One employment's open days of the last weeks, computed again for the nightly run; or one day, a Sunday after an
+ * entered one (laterSundays). A branch of the timer `continueRun` (`run: 'recompute'`), as HR Time has the 30 triggers
+ * an app may have; a timer set for the earlier trigger `recomputeOne` while it was replaced is lost, and the next
+ * night's run computes those days again.
+ */
+export async function recomputeOne(ctx: Ctx, data: unknown): Promise<void> {
+  const job = jobOf(data)
   if (!job) return
-  const day = text((event.data as Record<string, unknown> | null)?.day)
+  const day = text((data as Record<string, unknown> | null)?.day)
   if (day && /^\d{4}-\d{2}-\d{2}$/.test(day)) {
     await computeDays(ctx, job.person, job.employment, job.legalEntity, day, day)
     return
   }
   const theirs = today(await zoneOfEmployment(ctx, job.employment, job.legalEntity))
   await computeDays(ctx, job.person, job.employment, job.legalEntity, addDays(theirs, -OPEN_DAYS), addDays(theirs, -1))
-})
+}
