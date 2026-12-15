@@ -1,7 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { as, client, email, fetchPage, makeEvent, pageOf, reservationsOf, reserve, settle, visitor } from './helpers'
 
 describe('what visitors see and do', () => {
+  // Each test runs the triggers it started, so none waits for an earlier test's.
+  afterEach(settle)
+
   it('[S1] shows a published event, its tickets and its form to a visitor, and renders it for search engines', async () => {
     const event = await makeEvent({ title: 'Lantern Walk' })
     const model = await pageOf(event.slug)
