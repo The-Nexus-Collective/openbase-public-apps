@@ -17,7 +17,7 @@
 #
 # Needs: bun at the version OpenCode's package.json names, cargo, node, python3, curl. On macOS
 # Xcode (clang, lipo, iconutil, hdiutil) and both Rust targets (aarch64-apple-darwin,
-# x86_64-apple-darwin). On Windows Git Bash and Python 3 (${PYTHON:-python3}); the package is the portable zip.
+# x86_64-apple-darwin). On Windows Git Bash, PowerShell and Python 3 (${PYTHON:-python3}); the package is the portable zip.
 #
 # Signing, when the machine is set up for it:
 #   OPENBASE_SIGN_MAC_IDENTITY        Developer ID Application identity for codesign
@@ -229,9 +229,15 @@ case "$target" in
       signtool sign /sha1 "$OPENBASE_SIGN_WIN_CERT" /fd sha256 /td sha256 /tr "${OPENBASE_SIGN_WIN_TIMESTAMP:-http://timestamp.digicert.com}" /d "$name" "$1"
       signtool verify /pa "$1"
     }
+    node "$here/windows-version.mjs" "$electron" "$unpacked/$stem.exe" "$version"
     sign "$unpacked/$stem.exe"
     sign "$unpacked/resources/opencode-cli.exe"
     sign "$unpacked/resources/openbuild/openbuild-bridge.exe"
+    # Check what the launcher will read on Windows, including after signing.
+    OPENBUILD_EXE="$(cygpath -w "$unpacked/$stem.exe")" powershell -NoProfile -Command '
+      $actual = [Diagnostics.FileVersionInfo]::GetVersionInfo($env:OPENBUILD_EXE).ProductVersion
+      if ($actual -cne $env:OPENBASE_DESKTOP_VERSION) { throw "Windows ProductVersion $actual does not match $env:OPENBASE_DESKTOP_VERSION" }
+    '
     "${PYTHON:-python3}" "$here/portable-zip.py" "$unpacked" "$out/$base-portable.zip"
     ;;
   *)
