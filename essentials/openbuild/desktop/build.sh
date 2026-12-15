@@ -17,7 +17,7 @@
 #
 # Needs: bun at the version OpenCode's package.json names, cargo, node, python3, curl. On macOS
 # Xcode (clang, lipo, iconutil, hdiutil) and both Rust targets (aarch64-apple-darwin,
-# x86_64-apple-darwin). On Windows Git Bash and PowerShell; the package is the portable zip.
+# x86_64-apple-darwin). On Windows Git Bash and Python 3 (${PYTHON:-python3}); the package is the portable zip.
 #
 # Signing, when the machine is set up for it:
 #   OPENBASE_SIGN_MAC_IDENTITY        Developer ID Application identity for codesign
@@ -232,7 +232,7 @@ case "$target" in
     sign "$unpacked/$stem.exe"
     sign "$unpacked/resources/opencode-cli.exe"
     sign "$unpacked/resources/openbuild/openbuild-bridge.exe"
-    powershell -NoProfile -Command "Compress-Archive -Path '$(cygpath -w "$unpacked")\\*' -DestinationPath '$(cygpath -w "$out")\\$base-portable.zip'"
+    "${PYTHON:-python3}" "$here/portable-zip.py" "$unpacked" "$out/$base-portable.zip"
     ;;
   *)
     echo "unknown target $target" >&2
