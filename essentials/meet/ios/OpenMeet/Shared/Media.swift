@@ -2,8 +2,9 @@ import AVFoundation
 import SwiftUI
 
 #if os(iOS)
-/// The phone's sound while a call runs: speech in and out, Bluetooth and the loudspeaker allowed,
-/// and kept going when the screen locks (background audio). Off again once it ended.
+/// The phone while a call runs: speech in and out, Bluetooth and the loudspeaker allowed, kept
+/// going when the screen locks (background audio), and the screen kept on while nobody touches it.
+/// Off again once it ended.
 @MainActor
 final class CallAudio {
     static let shared = CallAudio()
@@ -13,6 +14,7 @@ final class CallAudio {
         let wanted = meeting.map { $0.phase != .ended && $0.phase != .declined } ?? false
         guard wanted != on else { return }
         on = wanted
+        UIApplication.shared.isIdleTimerDisabled = wanted
         let session = AVAudioSession.sharedInstance()
         do {
             if wanted {
