@@ -84,7 +84,7 @@ import { NewDatabaseDialog } from './new-database'
 import { PageReader } from './page-reader'
 import type { ExportComment, ExportFormat } from '../exporting'
 import { renderDiagram } from '../canvas/mermaid'
-import { useNotionImport } from '../import-notion'
+import { useNotionImport, type ImportProgress } from '../import-notion'
 import type { Exported } from '../../server/exporting'
 import type { PdfExport, PdfSize } from '../../server/pdf'
 import { isNoAccess, NoAccess } from './no-access'
@@ -129,6 +129,12 @@ export function PageView({ params }: { params: Record<string, string> }) {
   if (!me.user) return <Page title={t.page} />
   if (me.user.role === 'visitor') return <PageReader id={params.id ?? ''} block={params.block ?? null} />
   return <MemberPageView params={params} />
+}
+
+function importProgressText(t: Strings, progress: ImportProgress): string {
+  if (progress.phase === 'uploading') return progress.parts ? fill(t.notionUploading, { part: String(progress.uploaded! + 1), parts: String(progress.parts) }) : t.notionPreparing
+  if (progress.phase === 'planning' || progress.total === 0) return t.notionReading
+  return fill(t.notionProgress, { made: String(progress.made), filled: String(progress.filled), total: String(progress.total) })
 }
 
 function headerTrail(path: { id: string; title: string }[]): { label: string; path?: string }[] {
@@ -1848,7 +1854,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       </Dialog>
 
       <Dialog open={notion.progress !== null && notion.progress.phase !== 'done' && notion.progress.phase !== 'failed'} title={t.importNotion} onClose={() => {}}>
-        {notion.progress ? <Text>{fill(t.notionProgress, { made: String(notion.progress.made), filled: String(notion.progress.filled), total: String(notion.progress.total) })}</Text> : null}
+        {notion.progress ? <Text>{importProgressText(t, notion.progress)}</Text> : null}
       </Dialog>
 
       <Dialog

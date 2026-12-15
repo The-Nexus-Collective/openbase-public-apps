@@ -5,7 +5,7 @@ import app from '../openbase.app'
 import { PART_LIMITS, zipParts } from '../shared/zip-parts'
 import { useCall } from './call'
 
-export type ImportProgress = { id: string | null; phase: 'uploading' | 'planning' | 'creating' | 'filling' | 'done' | 'failed' | 'discarded'; total: number; made: number; filled: number; error: string | null; resumable: boolean; skipped?: string[] }
+export type ImportProgress = { id: string | null; phase: 'uploading' | 'planning' | 'creating' | 'filling' | 'done' | 'failed' | 'discarded'; total: number; made: number; filled: number; error: string | null; resumable: boolean; skipped?: string[]; uploaded?: number; parts?: number }
 type ImportState = ImportProgress & { id: string }
 
 const LOCAL_BYTES = 512 * 1024 * 1024
@@ -49,15 +49,20 @@ export function useNotionImport() {
       const packed = await asArchive(local.name, local.bytes)
       const split = packed.byteLength > PART_LIMITS.partBytes ? zipParts(packed, PART_LIMITS) : null
       const [first, ...rest] = split?.parts.length ? split.parts : [packed]
+      const uploading = (uploaded: number) => setProgress({ id: null, phase: 'uploading', total: 0, made: 0, filled: 0, error: null, resumable: false, uploaded, parts: rest.length + 1 })
       const name = /\.zip$/i.test(local.name) ? local.name : `${local.name}.zip`
       const upload = (bytes: Uint8Array, collection: 'imports' | 'importItems', n: number) => {
         const copy = new Uint8Array(bytes.byteLength)
         copy.set(bytes)
         return client.files.upload(new Blob([copy.buffer], { type: 'application/zip' }), { collection, field: 'archive', name: n ? name.replace(/\.zip$/i, `.part${n + 1}.zip`) : name })
       }
+      uploading(0)
       const archive = await upload(first!, 'imports', 0)
       const parts = []
-      for (const [i, bytes] of rest.entries()) parts.push((await upload(bytes, 'importItems', i + 1)).id)
+      for (const [i, bytes] of rest.entries()) {
+        uploading(i + 1)
+        parts.push((await upload(bytes, 'importItems', i + 1)).id)
+      }
       return startImport.run({ parent, archive: archive.id, ...(split ? { parts, left: split.left } : {}) })
     })
   }
