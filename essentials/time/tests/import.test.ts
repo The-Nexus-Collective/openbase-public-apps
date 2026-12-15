@@ -1,4 +1,4 @@
-import { fakeHolder } from '@openbase/app-sdk/testing'
+import { fakeHolder, TEST_PAGE_SIZE } from '@openbase/app-sdk/testing'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { FileRef } from '@openbase/app-sdk'
 import { parseHours } from '../shared/hours'
@@ -105,7 +105,10 @@ describe('import of opening overtime balances again, in English', () => {
     seen.booked = booked.some((b) => b.date === '2026-12-31' && b.hours === -3.25)
     seen.again = (await dryRun(hr, 'overtime-en.csv')).counts
     seen.fields = (await hr.action<{ fields: { key: string }[] }>('importDescribe', { target: 'balances' })).fields.map((f) => f.key)
-    const run = await hr.action<Run>('importStart', { target: 'balances', file: await upload(hr, 'overtime-en.csv', fixture('overtime-en.csv')) })
+    // More rows than a step takes: a stop counts only while rows are left, and the background dispatcher may take the first step before it.
+    const [header, ...lines] = FIXTURES['overtime-en.csv']!.trim().split('\n')
+    const long = [header, ...Array.from({ length: 2 * TEST_PAGE_SIZE + 1 }, (_, i) => lines[i % lines.length])].join('\n')
+    const run = await hr.action<Run>('importStart', { target: 'balances', file: await upload(hr, 'overtime-en.csv', new TextEncoder().encode(long)) })
     await hr.action('importCheck', { run: run.id })
     await hr.action('importStop', { run: run.id })
     await settle()

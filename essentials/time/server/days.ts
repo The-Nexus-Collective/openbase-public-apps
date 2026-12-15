@@ -186,8 +186,10 @@ async function computeDaysOnce(ctx: Ctx, person: string, employment: string | nu
     if (fresh.length) await tellProtected(ctx, person, saved.id, day.date, fresh, team)
   }
   for (const d of mine) if (!seen.has(d.key) && !d.missing) await store.delete(d.id)
-  await reviewOwed(ctx, person, employment, addDays(from, -56), to, today(c.zone))
-  await noteWeeks(ctx, c, person, employment, c.facts.legalEntity || legalEntity, from, to)
+  // The days are written by now; both steps read them afresh, so a write another run beat repeats only that step,
+  // not the whole count with its reads from HR Core.
+  await untilSettled(() => reviewOwed(ctx, person, employment, addDays(from, -56), to, today(c.zone)))
+  await untilSettled(() => noteWeeks(ctx, c, person, employment, c.facts.legalEntity || legalEntity, from, to))
 }
 
 /**
