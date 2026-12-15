@@ -11,13 +11,22 @@ const h = vi.hoisted(() => ({
   arranged: [] as unknown[],
   shortcuts: ['page', 'database'] as string[],
   told: [] as unknown[],
+  open: [] as string[],
+  path: '/',
+}))
+
+vi.mock('react', async (actual) => ({
+  ...(await actual<typeof import('react')>()),
+  useState: <T,>(start: T) => [h.open.length ? h.open : start, (next: (now: string[]) => string[]) => {
+    h.open = next(h.open)
+  }],
 }))
 
 vi.mock('@openbase/app-sdk/react', () => ({
   useMe: () => ({ user: { id: 'me', role: 'member' } }),
   useReadAction: (_app: unknown, name: string, input: unknown) => {
     h.reads.push({ name, input })
-    return { data: name === 'tree' ? h.tree : name === 'shortcuts' ? { keys: h.shortcuts } : name === 'sidebarViews' ? (input ? { views: h.views } : undefined) : { pages: h.favorites } }
+    return { data: name === 'sidebarTree' ? h.tree : name === 'shortcuts' ? { keys: h.shortcuts } : name === 'sidebarViews' ? (input ? { views: h.views } : undefined) : { pages: h.favorites } }
   },
 }))
 
@@ -39,6 +48,7 @@ vi.mock('@openbase/app-sdk/ui', () => ({
   },
   useShellContext: () => ({ locale: 'en' }),
   useNavigationLayout: () => h.layout,
+  usePath: () => h.path,
   arrangeNavigation: async (change: unknown) => {
     h.arranged.push(change)
     return true
@@ -59,6 +69,8 @@ describe('the sidebar', () => {
     h.arranged = []
     h.shortcuts = ['page', 'database']
     h.told = []
+    h.open = []
+    h.path = '/'
     h.views = []
     h.layout = { order: [], hidden: {}, limits: {}, sorts: {}, added: [] }
     h.favorites = [{ id: 'b', title: 'Menu', icon: '🍽️' }]
@@ -86,6 +98,30 @@ describe('the sidebar', () => {
     expect(nav.sections!.every((s) => s.arrange)).toBe(true)
     expect(nav.sections![3]!.items[0]!.changed).toBeUndefined()
     expect(h.reads.find((r) => r.name === 'sidebarViews')!.input).toBeNull()
+  })
+
+  it('asks for the pages inside what the person opens and on the way to the page they are on', async () => {
+    h.path = '/pages/b/view-1'
+    const { onNavigation, useNavigation } = await import('../src/navigation')
+    useNavigation()
+    expect(h.reads.find((r) => r.name === 'sidebarTree')!.input).toEqual({ open: [], at: 'b' })
+    onNavigation({ type: 'expand', path: '/pages/a', expanded: true })
+    onNavigation({ type: 'expand', path: '/pages/c', expanded: false })
+    onNavigation({ type: 'expand', path: '/pages/a', expanded: true })
+    expect(h.open).toEqual(['a'])
+    h.reads = []
+    useNavigation()
+    expect(h.reads.find((r) => r.name === 'sidebarTree')!.input).toEqual({ open: ['a'], at: 'b' })
+  })
+
+  it('reads the sidebar again for a page in a place it shows or shared with the person, not for one deep in a closed branch', async () => {
+    const { sidebarTouches } = await import('../src/live-touches')
+    const touches = sidebarTouches([node('co', null, 'space'), node('a', 'co')], 'me')
+    const page = (id: string, record: Record<string, unknown>) => ({ collection: 'pages', id, record: { status: 'active', kind: 'page', title: id, ...record } }) as unknown as Parameters<typeof touches>[0]
+    expect(touches(page('n1', { parent: 'a' }))).toBe(true)
+    expect(touches(page('n2', { parent: 'far' }))).toBe(false)
+    expect(touches(page('n3', { parent: 'far', viewers: ['me'] }))).toBe(true)
+    expect(touches(page('n4', { parent: 'far', viewers: ['someone'] }))).toBe(false)
   })
 
   it('tells the shell when pages changed only to someone who sorts a section by it', async () => {

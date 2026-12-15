@@ -76,7 +76,7 @@ import { checkSiteDomain, searchSite, setSite, setSiteDomain, setSiteIcon, siteO
 import { continueExport, startWorkspaceExport, workspaceExportOf, type Exporting } from './workspace-export'
 import { fillAuto, fillLater, fillWithAi } from './autofill'
 import { pages } from './pages'
-import { enter, importFile, movePage, newPage, requireShare, restoreInto, INVITE_LEVELS, inviteToPage, setInherit, sharePage, sharing, tree, writableParent } from './tree'
+import { enter, importFile, movePage, newPage, requireShare, restoreInto, INVITE_LEVELS, inviteToPage, setInherit, sharePage, sharing, sidebar, tree, writableParent } from './tree'
 import { createSpace, setSpaceAccess, syncCard } from './spaces'
 import { spaceActions } from './space-actions'
 import { accessActions, requireDesign, tellAccessRequested } from './access'
@@ -507,6 +507,26 @@ const treeAction = defineAction(
   },
   async (_input, ctx) => {
     const [found, web] = await Promise.all([tree(ctx), webPlaces(ctx)])
+    return { ...found, web }
+  },
+)
+
+const sidebarTreeAction = defineAction(
+  app,
+  {
+    description:
+      'The pages of the sidebar, without reading the whole workspace: the spaces, the pages shared with the person or their teams by name whose place they may not read, the pages inside every page in `open`, inside `at` and inside each page above it, and one level more so each entry knows whether it holds pages. `views` are the views of the databases among them. `web` lists the pages on the web with the pages inside them.',
+    effect: 'read',
+    input: {
+      open: f.json<string[]>({ description: 'Ids of the pages the person has opened in the sidebar, at most 200' }),
+      at: f.string({ maxLength: 64, description: 'The id of the page the person is on' }),
+    },
+  },
+  async (input, ctx) => {
+    const open = Array.isArray(input.open) ? input.open : []
+    if (open.length > 200 || !open.every((id): id is string => typeof id === 'string' && PAGE_ID.test(id))) throw new OpenBaseError(422, 'invalid', 'Give up to 200 page ids', ['open'])
+    const at = input.at && PAGE_ID.test(input.at) ? input.at : null
+    const [found, web] = await Promise.all([sidebar(ctx, open, at), webPlaces(ctx)])
     return { ...found, web }
   },
 )
@@ -2833,6 +2853,7 @@ export type PageViewResult = Awaited<ReturnType<typeof pageView>>
 export type PageBasicsResult = Awaited<ReturnType<typeof pageBasicsAction>>
 export type RevisionResult = Awaited<ReturnType<typeof revision>>
 export type TreeResult = Awaited<ReturnType<typeof treeAction>>
+export type SidebarTreeResult = Awaited<ReturnType<typeof sidebarTreeAction>>
 export type DeletedResult = Awaited<ReturnType<typeof deletedPagesAction>>
 export type EnterResult = Awaited<ReturnType<typeof enterAction>>
 export type CommentsResult = Awaited<ReturnType<typeof commentsAction>>
@@ -2872,6 +2893,7 @@ export default createWorker(app, {
     renamePage: renamePageAction,
     enter: enterAction,
     tree: treeAction,
+    sidebarTree: sidebarTreeAction,
     createPage: createPageAction,
     placePages: placePagesAction,
     moveBlocks: moveBlocksAction,

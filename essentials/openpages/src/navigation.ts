@@ -1,23 +1,26 @@
+import { useState } from 'react'
 import { useMe, useReadAction } from '@openbase/app-sdk/react'
-import { arrangeNavigation, notify, useNavigate, useNavigationLayout, type AppNavigation, type MenuEntry, type NavigationEvent, type NavigationLayout, type NavItem, type NavSection } from '@openbase/app-sdk/ui'
+import { arrangeNavigation, notify, useNavigate, useNavigationLayout, usePath, type AppNavigation, type MenuEntry, type NavigationEvent, type NavigationLayout, type NavItem, type NavSection } from '@openbase/app-sdk/ui'
 import app from '../openbase.app'
 import { useCall } from './call'
-import type { PagesResult, SidebarViewsResult, TreeResult } from '../server/index'
+import type { PagesResult, SidebarTreeResult, SidebarViewsResult } from '../server/index'
 import { fill, useStrings, type Strings } from './i18n'
 import { MOST_PINNED_VIEWS, MOST_SHORTCUTS, SHORTCUT_KINDS } from '../shared/shortcuts'
 import { moveQuick, placeQuick, quickPage, toggleQuick } from './quick-entries'
-import { aboutDatabases, aboutPages, treeTouches, useLiveRead } from './live-touches'
+import { aboutDatabases, aboutPages, sidebarTouches, useLiveRead } from './live-touches'
 import { errorText } from './shared'
 
-type Node = TreeResult['nodes'][number]
+type Node = SidebarTreeResult['nodes'][number]
 type SidebarView = SidebarViewsResult['views'][number]
-type TreeView = TreeResult['views'][number]
+type TreeView = SidebarTreeResult['views'][number]
 type Run = (input: Record<string, unknown>) => Promise<unknown>
 type Request = 'move' | 'rename'
 
 const SHOWN = 450
 const CHILDREN = 200
 const PATH = /^\/pages\/([^/]+)$/
+const AT = /^\/pages\/([^/]+)/
+const MOST_OPEN = 200
 const VIEW = 'view:'
 const QUICK = 'quick'
 const QUICK_ICONS: Record<string, string> = { page: 'add', database: 'sheet', library: 'list' }
@@ -36,7 +39,8 @@ const nav: {
   views: Map<string, SidebarView>
   quick: Map<string, string>
   quickKeys: string[]
-} = { quick: new Map(), quickKeys: [], t: null, navigate: null, nodes: new Map(), own: null, favorites: new Set(), web: new Set(), calls: null, request: { id: '', kind: 'move', listener: null }, layout: null, views: new Map() }
+  open: ((id: string) => void) | null
+} = { open: null, quick: new Map(), quickKeys: [], t: null, navigate: null, nodes: new Map(), own: null, favorites: new Set(), web: new Set(), calls: null, request: { id: '', kind: 'move', listener: null }, layout: null, views: new Map() }
 
 export function viewInSidebar(layout: NavigationLayout, view: string): boolean {
   return layout.added.some((a) => a.id === VIEW + view)
@@ -108,7 +112,10 @@ export function useNavigation(): AppNavigation | null {
   const layout = useNavigationLayout()
   const viewIds = layout.added.filter((a) => a.id.startsWith(VIEW)).map((a) => a.id.slice(VIEW.length))
   const byChange = Object.values(layout.sorts).includes('changed')
-  const tree = useLiveRead<TreeResult>('tree', member ? {} : null, ['pages', 'views'], (data, c) => treeTouches(data.nodes, { edits: byChange })(c)).data
+  const [open, setOpen] = useState<string[]>([])
+  const at = AT.exec(usePath())?.[1] ?? null
+  nav.open = (id) => setOpen((list) => (list.includes(id) ? list : [...list, id].slice(-MOST_OPEN)))
+  const tree = useLiveRead<SidebarTreeResult>('sidebarTree', member ? { open, ...(at ? { at } : {}) } : null, ['pages', 'views'], (data, c) => sidebarTouches(data.nodes, me?.id ?? null, { edits: byChange })(c)).data
   const favorites = useLiveRead<PagesResult>('favorites', member ? {} : null, ['favorites', 'pages'], (data, c) => c.collection === 'favorites' || aboutPages(data.pages.map((p) => p.id))(c)).data?.pages ?? []
   const viewsRead = useLiveRead<SidebarViewsResult>('sidebarViews', member && viewIds.length ? { views: viewIds } : null, ['pages', 'cells', 'views'], (data, c) => (c.collection === 'views' && viewIds.includes(c.id)) || aboutDatabases(data.views.map((v) => v.database.id))(c))
   const views = viewsRead.data?.views ?? []
@@ -318,6 +325,9 @@ export function onNavigation(e: NavigationEvent): void {
   if (e.type === 'add') {
     const id = pageOf(e.path)
     if (id) void addInside(id)
+  } else if (e.type === 'expand') {
+    const id = pageOf(e.path)
+    if (id && e.expanded) nav.open?.(id)
   } else if (e.type === 'move') moved(e)
   else if (e.type === 'drop' && e.target === '/deleted') {
     const id = pageOf(e.path)

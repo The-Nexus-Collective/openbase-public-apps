@@ -1944,6 +1944,10 @@
       "effect": "read",
       "description": "The pages the person may read as a tree: every space and page with the page it sits in. Pages shared from a place the person may not read have a parent that is not in the list."
     },
+    "sidebarTree": {
+      "effect": "read",
+      "description": "The pages the sidebar shows without reading the whole workspace: the spaces, pages shared with the person or their teams by name from a place they may not read, the pages inside the opened pages, the open page and each page above it, and one level more."
+    },
     "createPage": {
       "effect": "write",
       "description": "Creates an empty page inside a space or another page. Whoever may read or change that one may read or change the new page; the person needs to be allowed to change it."
@@ -2553,6 +2557,14 @@
       "text": "The tree lists the spaces and pages a person may read, each with the place it sits in, and nothing of a place they may not read.",
       "enforcedBy": [
         "tree",
+        "pages.access"
+      ]
+    },
+    {
+      "id": "R851",
+      "text": "The sidebar reads only the spaces, pages shared with the person by name, and the pages inside what is open or on the way to the open page, one level ahead; nothing of a place the person may not read.",
+      "enforcedBy": [
+        "sidebarTree",
         "pages.access"
       ]
     },
@@ -3603,6 +3615,17 @@
       "given": "shared spaces, a closed space and private spaces with pages",
       "when": "an employee, a colleague and an admin read the tree",
       "then": "each sees the spaces and pages they may read with where they sit, only their own private space, and nothing of the closed space unless they are an admin"
+    },
+    {
+      "id": "S910",
+      "rule": "R851",
+      "covers": [
+        "sidebarTree"
+      ],
+      "expect": "allowed",
+      "given": "a branch four pages deep in the company space and a closed space with one page shared with a colleague by name",
+      "when": "an employee reads the sidebar with nothing open, with a page opened and on the deepest page, and the colleague reads theirs",
+      "then": "each read holds one level below what is open and the way down to the open page; the colleague sees the shared page without its space or the pages beside it"
     },
     {
       "id": "S60",

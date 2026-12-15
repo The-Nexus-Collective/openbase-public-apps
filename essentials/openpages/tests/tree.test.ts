@@ -160,4 +160,32 @@ describe('spaces and the page tree', () => {
     expect(theirs.nodes.map((n) => n.title)).not.toContain('Review Notes')
     expect(admins.admin).toBe(true)
   })
+
+  it('[S910] gives the sidebar the spaces, one level below what is open and the way to the open page, and pages shared by name from a closed place', async () => {
+    const { company } = entered
+    const make = (parent: string | null, title: string) => employee.action<Made>('createPage', { parent, title })
+    const lane = await make(company, 'Sidebar Lane')
+    const step = await make(lane.id, 'Sidebar Step')
+    const deeper = await make(step.id, 'Sidebar Deeper')
+    const deepest = await make(deeper.id, 'Sidebar Deepest')
+    const closed = await client.action<Made>('createSpace', { title: 'Sidebar Closed', access: 'none' })
+    const [lent, kept] = await Promise.all([client.action<Made>('createPage', { parent: closed.id, title: 'Sidebar Lent' }), client.action<Made>('createPage', { parent: closed.id, title: 'Sidebar Kept' })])
+    await client.action('sharePage', { id: lent.id, viewers: [people.colleague.id] })
+    const ids = (t: Tree) => t.nodes.map((n) => n.id)
+    const [first, opened, at, theirs] = await Promise.all([
+      employee.action<Tree>('sidebarTree', {}),
+      employee.action<Tree>('sidebarTree', { open: [step.id] }),
+      employee.action<Tree>('sidebarTree', { at: deepest.id }),
+      colleague.action<Tree>('sidebarTree', {}),
+    ])
+    expect(ids(first)).toEqual(expect.arrayContaining([company, first.own, lane.id, step.id]))
+    expect(ids(first)).not.toContain(deeper.id)
+    expect(ids(opened)).toEqual(expect.arrayContaining([deeper.id, deepest.id]))
+    expect(ids(at)).toEqual(expect.arrayContaining([lane.id, step.id, deeper.id, deepest.id]))
+    expect(ids(first)).not.toContain(lent.id)
+    expect(theirs.nodes.find((n) => n.id === lent.id)).toMatchObject({ parent: closed.id })
+    expect(ids(theirs)).not.toContain(closed.id)
+    expect(ids(theirs)).not.toContain(kept.id)
+    await expect(employee.action('sidebarTree', { open: ['not an id'] })).rejects.toMatchObject({ status: 422 })
+  })
 })

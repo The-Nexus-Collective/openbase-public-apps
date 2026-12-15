@@ -62,6 +62,22 @@ export function treeTouches(nodes: readonly TreeNode[] | null | undefined, optio
   })
 }
 
+const SHARE_FIELDS = ['viewers', 'commenters', 'contributors', 'editors', 'adders']
+const TEAM_FIELDS = ['viewerTeams', 'commenterTeams', 'contributorTeams', 'editorTeams', 'adderTeams']
+const listed = (record: Fields, field: string): unknown[] => (Array.isArray(record[field]) ? (record[field] as unknown[]) : [])
+
+export function sidebarTouches(nodes: readonly TreeNode[] | null | undefined, me: string | null, options: { edits?: boolean } = {}): Touches {
+  if (!nodes) return () => true
+  const known = new Set(nodes.map((n) => n.id))
+  const tree = treeTouches(nodes, options)
+  return touching((c) => {
+    if (!tree(c)) return false
+    if (c.collection !== 'pages' || known.has(c.id)) return true
+    const parent = text(c.record, 'parent')
+    return parent === null || known.has(parent) || SHARE_FIELDS.some((f) => listed(c.record, f).includes(me)) || TEAM_FIELDS.some((f) => listed(c.record, f).length > 0)
+  })
+}
+
 export function useLiveRead<O, I = unknown>(name: string, input: I | null, collections: readonly string[], touches: (data: O, change: LiveChange) => boolean) {
   const seen: { data: O | null } = { data: null }
   const read = useReadAction<O, I>(app, name, input, { collections, touches: (change) => seen.data === null || touches(seen.data, change) })

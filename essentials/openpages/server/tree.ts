@@ -545,12 +545,76 @@ export async function tree(ctx: Ctx): Promise<{ nodes: TreeNode[]; views: TreeVi
   const views = shownDatabases.length === databases(rows).length ? allViews : allViews.length < VIEWS_MAX ? allViews.filter((v) => kept.has(v.database)) : await viewsOf(ctx, shownDatabases)
   return {
     views,
-    nodes: shown.map((r) => ({ id: r.id, slug: r.slug, title: r.title, parent: r.kind ? (r.parent ?? null) : company, kind: r.kind === 'row' ? 'page' : (r.kind ?? 'page'), private: (r.privateOf ?? []).length > 0, icon: r.icon ?? null, position: r.position ?? null, edited: r.updatedAt })),
+    nodes: shown.map((r) => nodeOf(r, company)),
     truncated: rows.length >= TREE_MAX,
     company,
     own,
     admin: me.isAdmin,
   }
+}
+
+const nodeOf = (r: TreeRow, company: string | null): TreeNode => ({ id: r.id, slug: r.slug, title: r.title, parent: r.kind ? (r.parent ?? null) : company, kind: r.kind === 'row' ? 'page' : (r.kind ?? 'page'), private: (r.privateOf ?? []).length > 0, icon: r.icon ?? null, position: r.position ?? null, edited: r.updatedAt })
+
+const SIDEBAR_IN = 50
+const SIDEBAR_PAGE = 500
+const SIDEBAR_PAGES = 4
+const SIDEBAR_OPEN = 200
+const SHARED_TO_PEOPLE = ['viewers', 'commenters', 'contributors', 'editors', 'adders'] as const
+const SHARED_TO_TEAMS = ['viewerTeams', 'commenterTeams', 'contributorTeams', 'editorTeams', 'adderTeams'] as const
+const IN_SIDEBAR = ['page', 'space', 'database', null]
+
+const chunks = <T,>(list: T[], size: number): T[][] => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size))
+
+async function sidebarRows(ctx: Ctx, where: Record<string, unknown>): Promise<TreeRow[]> {
+  const col = ctx.db.collection('pages')
+  const rows: TreeRow[] = []
+  for (let page = 0; page < SIDEBAR_PAGES; page++) {
+    const batch = await col.select(TREE_FIELDS).list({ where: { status: 'active', ...where }, orderBy: { field: 'position', direction: 'asc' }, limit: SIDEBAR_PAGE, offset: page * SIDEBAR_PAGE })
+    rows.push(...batch)
+    if (batch.length < SIDEBAR_PAGE) break
+  }
+  return rows
+}
+
+async function childrenOf(ctx: Ctx, parents: string[]): Promise<TreeRow[]> {
+  return (await Promise.all(chunks(parents, SIDEBAR_IN).map((part) => sidebarRows(ctx, { parent: { in: part }, kind: { in: IN_SIDEBAR } })))).flat()
+}
+
+async function sharedTops(ctx: Ctx, me: AccessInfo, known: Set<string>): Promise<TreeRow[]> {
+  const teams = me.teams.slice(0, SIDEBAR_IN)
+  const found = await Promise.all([
+    ...SHARED_TO_PEOPLE.map((field) => sidebarRows(ctx, { [field]: ctx.user.id })),
+    ...(teams.length ? SHARED_TO_TEAMS.map((field) => sidebarRows(ctx, { [field]: { in: teams } })) : []),
+  ])
+  const candidates = new Map<string, TreeRow>()
+  for (const r of found.flat()) if (!known.has(r.id) && r.kind !== 'space' && r.kind !== 'row') candidates.set(r.id, r)
+  const parents = [...new Set([...candidates.values()].flatMap((r) => (r.parent ? [r.parent] : [])))]
+  const readable = new Set(parents.length ? (await ctx.db.collection('pages').select(['status']).list({ where: { id: { in: parents.slice(0, SIDEBAR_IN) } }, limit: SIDEBAR_IN })).map((p) => p.id) : [])
+  return [...candidates.values()].filter((r) => !r.parent || !readable.has(r.parent))
+}
+
+export type Sidebar = { nodes: TreeNode[]; views: TreeView[]; company: string | null; own: string | null; admin: boolean }
+
+export async function sidebar(ctx: Ctx, open: string[], at: string | null): Promise<Sidebar> {
+  const me = await ctx.access.me()
+  const [spaces, chain] = await Promise.all([sidebarRows(ctx, { kind: 'space' }), at ? ctx.db.collection('pages').path(at).then((rows) => rows.map((r) => r.id), () => []) : Promise.resolve([])])
+  const known = new Set(spaces.map((r) => r.id))
+  const shared = await sharedTops(ctx, me, known)
+  for (const r of shared) known.add(r.id)
+  const head = chain[0] ?? at
+  const top = head && !known.has(head) ? head : null
+  const reached = top ? await sidebarRows(ctx, { id: { in: [top] } }) : []
+  const roots = [...spaces, ...shared, ...reached]
+  const company = spaces.find((r) => r.defaultSpace === true)?.id ?? null
+  const own = spaces.find((r) => (r.privateOf ?? []).includes(ctx.user.id))?.id ?? null
+  const expanded = [...new Set([...roots.map((r) => r.id), ...chain, ...(at ? [at] : []), ...open.slice(0, SIDEBAR_OPEN)])]
+  const first = await childrenOf(ctx, expanded)
+  const asked = new Set(expanded)
+  const ahead = await childrenOf(ctx, [...new Set(first.map((r) => r.id))].filter((id) => !asked.has(id)))
+  const rows = new Map<string, TreeRow>()
+  for (const r of [...roots, ...first, ...ahead]) rows.set(r.id, r)
+  const nodes = [...rows.values()].map((r) => nodeOf(r, company))
+  return { nodes, views: await viewsOf(ctx, nodes.filter((n) => n.kind === 'database').map((n) => n.id)), company, own, admin: me.isAdmin }
 }
 
 const ORPHAN_CHECKS = 50
