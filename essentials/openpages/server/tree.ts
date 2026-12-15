@@ -26,7 +26,6 @@ import {
   type PageState,
   pathOf,
   inOrder,
-  recordsByIds,
 } from './engine'
 import { keepRulesBelow, requireArrange, requireSpaceAllows, spaceForbids } from './space-rules'
 import { bodyFits, slugify } from './wiki'
@@ -518,9 +517,12 @@ async function viewsOf(ctx: Ctx, databases: string[]): Promise<TreeView[]> {
     .map((v) => ({ id: v.id, database: v.database, name: v.name, type: v.type }))
 }
 
-async function treeRows(ctx: Ctx): Promise<PageRecord[]> {
+const TREE_FIELDS = ['title', 'slug', 'parent', 'kind', 'privateOf', 'icon', 'position', 'defaultSpace'] as const
+type TreeRow = Pick<PageRecord, (typeof TREE_FIELDS)[number] | 'id' | 'updatedAt'>
+
+async function treeRows(ctx: Ctx): Promise<TreeRow[]> {
   const col = ctx.db.collection('pages')
-  const at = (offset: number) => col.list({ where: { status: 'active', kind: { in: ['page', 'space', 'database', null] } }, orderBy: { field: 'position', direction: 'asc' }, limit: TREE_PAGE, offset })
+  const at = (offset: number) => col.select(TREE_FIELDS).list({ where: { status: 'active', kind: { in: ['page', 'space', 'database', null] } }, orderBy: { field: 'position', direction: 'asc' }, limit: TREE_PAGE, offset })
   const first = await at(0)
   if (first.length < TREE_PAGE) return first
   const rest = await Promise.all(Array.from({ length: Math.ceil(TREE_MAX / TREE_PAGE) - 1 }, (_, i) => at((i + 1) * TREE_PAGE)))
@@ -536,7 +538,7 @@ export async function tree(ctx: Ctx): Promise<{ nodes: TreeNode[]; views: TreeVi
   const [rows, me] = await Promise.all([treeRows(ctx), ctx.access.me()])
   const company = rows.find((r) => r.defaultSpace === true)?.id ?? null
   const own = rows.find((r) => r.kind === 'space' && (r.privateOf ?? []).includes(ctx.user.id))?.id ?? null
-  const databases = (list: PageRecord[]) => list.filter((r) => r.kind === 'database').map((r) => r.id)
+  const databases = (list: TreeRow[]) => list.filter((r) => r.kind === 'database').map((r) => r.id)
   const [shown, allViews] = await Promise.all([withoutDeletedPlaces(ctx, rows), viewsOf(ctx, databases(rows))])
   const shownDatabases = databases(shown)
   const kept = new Set(shownDatabases)
@@ -553,15 +555,12 @@ export async function tree(ctx: Ctx): Promise<{ nodes: TreeNode[]; views: TreeVi
 
 const ORPHAN_CHECKS = 50
 
-async function withoutDeletedPlaces(ctx: Ctx, rows: PageRecord[]): Promise<PageRecord[]> {
+async function withoutDeletedPlaces(ctx: Ctx, rows: TreeRow[]): Promise<TreeRow[]> {
   const known = new Set(rows.map((r) => r.id))
   const missing = [...new Set(rows.filter((r) => r.kind && r.parent && !known.has(r.parent)).map((r) => r.parent!))].slice(0, ORPHAN_CHECKS)
   const deleted = new Set<string>()
-  const parents = await recordsByIds(ctx, missing)
-  missing.forEach((id) => {
-    const parent = parents.get(id)
-    if (parent && parent.status !== 'active') deleted.add(id)
-  })
+  const parents = missing.length ? await ctx.db.collection('pages').select(['status']).list({ where: { id: { in: missing } }, limit: ORPHAN_CHECKS }) : []
+  for (const parent of parents) if (parent.status !== 'active') deleted.add(parent.id)
   if (!deleted.size) return rows
   const hidden = new Set<string>()
   for (let grew = true; grew; ) {

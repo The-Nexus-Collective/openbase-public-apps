@@ -585,8 +585,9 @@ export type Backlink = { id: string; slug: string; title: string }
 export async function backlinks(ctx: Ctx, slug: string, exclude?: string): Promise<Backlink[]> {
   const rows = await ctx.db.collection('links').list({ where: { target: slug }, limit: 200 })
   const ids = [...new Set(rows.map((r) => r.page))].filter((id) => id !== exclude)
-  const pages = await pagesByIds(ctx, ids)
-  const out = pages.filter((page): page is PageState => page !== null && page.status === 'active').map((page) => ({ id: page.id, slug: page.slug, title: page.title }))
+  const parts = Array.from({ length: Math.ceil(ids.length / IDS_IN) }, (_, i) => ids.slice(i * IDS_IN, (i + 1) * IDS_IN))
+  const pages = (await Promise.all(parts.map((part) => ctx.db.collection('pages').select(['slug', 'title', 'status']).list({ where: { id: { in: part } }, limit: IDS_IN })))).flat()
+  const out = pages.filter((page) => page.status === 'active').map((page) => ({ id: page.id, slug: page.slug, title: page.title }))
   return out.sort((a, b) => a.title.localeCompare(b.title)).slice(0, 50)
 }
 
@@ -601,7 +602,7 @@ export async function linkedPages(ctx: Ctx, body: string): Promise<Record<string
 export async function pagesBySlugs(ctx: Ctx, given: string[]): Promise<Record<string, LinkedPage>> {
   const slugs = [...new Set(given)].slice(0, 100)
   const parts = Array.from({ length: Math.ceil(slugs.length / SLUGS_AT_ONCE) }, (_, i) => slugs.slice(i * SLUGS_AT_ONCE, (i + 1) * SLUGS_AT_ONCE))
-  const found = new Map((await Promise.all(parts.map((part) => ctx.db.collection('pages').list({ where: { slug: { in: part } }, limit: SLUGS_AT_ONCE })))).flat().map((r) => [r.slug, r]))
+  const found = new Map((await Promise.all(parts.map((part) => ctx.db.collection('pages').select(['slug', 'title', 'status']).list({ where: { slug: { in: part } }, limit: SLUGS_AT_ONCE })))).flat().map((r) => [r.slug, r]))
   const out: Record<string, LinkedPage> = {}
   for (const slug of slugs) {
     const r = found.get(slug)
