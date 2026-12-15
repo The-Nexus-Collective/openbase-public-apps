@@ -56,8 +56,8 @@ const jiraConnect = defineAction(
     const existing = await siteRecord(ctx)
     if (existing) await ctx.db.collection('jiraSites').update(existing.id, data)
     else await ctx.db.collection('jiraSites').insert(data)
-    await ctx.http.origins.request({ origin: site, purpose: 'Reads the projects, issues, comments and people of the Jira site to import them into OpenProject' })
-    await ctx.http.origins.request({ origin: MEDIA_ORIGIN, purpose: 'Downloads the attachments of Jira issues to import them into OpenProject' })
+    await ctx.http.origins.request({ origin: site, purpose: 'Reads the projects, issues, comments and people of the Jira site to import them into Project' })
+    await ctx.http.origins.request({ origin: MEDIA_ORIGIN, purpose: 'Downloads the attachments of Jira issues to import them into Project' })
     return { site, email }
   },
 )
