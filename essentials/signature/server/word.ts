@@ -47,21 +47,27 @@ export async function blankPdf(ctx: Ctx, name: string): Promise<FileRef> {
 
 /** Starts turning the document's Word file into its PDF; with `send`, the request goes out once it is made. */
 export async function convertWord(ctx: Ctx, doc: DocumentRecord, source: FileRef, send: { expiresAt: string | null } | null): Promise<void> {
-  if (send) await ctx.db.collection('documents').update(doc.id, { sendWhenReady: send })
-  const job = await converter(ctx).convert({ file: source.id, to: 'pdf', name: doc.title, into: { collection: 'documents', field: 'file' }, trigger: WORD_TRIGGER, data: { document: doc.id } })
-  await ctx.db.collection('documents').update(doc.id, { converting: job.id })
+  const mark = crypto.randomUUID()
+  await ctx.db.collection('documents').update(doc.id, { converting: mark, ...(send ? { sendWhenReady: send } : {}) })
+  try {
+    await converter(ctx).convert({ file: source.id, to: 'pdf', name: doc.title, into: { collection: 'documents', field: 'file' }, trigger: WORD_TRIGGER, data: { document: doc.id, mark } })
+  } catch (err) {
+    await ctx.db.collection('documents').update(doc.id, { converting: null })
+    throw err
+  }
 }
 
 /** Starts turning a preview's filled Word file into its PDF. */
 export async function convertPreview(ctx: Ctx, preview: { id: string }, source: FileRef, name: string): Promise<void> {
-  const job = await converter(ctx).convert({ file: source.id, to: 'pdf', name, into: { collection: 'previews', field: 'file' }, trigger: WORD_TRIGGER, data: { preview: preview.id } })
-  await ctx.db.collection('previews').update(preview.id, { converting: job.id })
+  const mark = crypto.randomUUID()
+  await ctx.db.collection('previews').update(preview.id, { converting: mark })
+  await converter(ctx).convert({ file: source.id, to: 'pdf', name, into: { collection: 'previews', field: 'file' }, trigger: WORD_TRIGGER, data: { preview: preview.id, mark } })
 }
 
 /** A preview's PDF arrived, or could not be made. */
-async function previewConverted(ctx: Ctx, id: string, event: { job?: string; status: string; file?: unknown }): Promise<void> {
+async function previewConverted(ctx: Ctx, id: string, mark: string | undefined, event: { status: string; file?: unknown }): Promise<void> {
   const preview = await ctx.db.collection('previews').get(id)
-  if (!preview || preview.converting !== event.job) return
+  if (!preview || preview.converting !== mark) return
   if (event.status !== 'done' || !event.file) await ctx.db.collection('previews').update(id, { converting: null, failed: true })
   else await ctx.db.collection('previews').update(id, { converting: null, file: event.file as FileRef })
 }
@@ -73,12 +79,13 @@ type Failed = (ctx: Ctx, doc: DocumentRecord, error: string | null) => Promise<v
 export function wordConverted(ready: Ready, failed: Failed) {
   return defineTrigger(app, { on: { files: true }, as: 'actor', description: 'Takes in the PDF made from a Word file, and sends a request that waited for it' }, async (event, ctx) => {
     if (event.kind !== 'files') return
-    const preview = (event.data as { preview?: unknown } | null)?.preview
-    if (typeof preview === 'string') return previewConverted(ctx, preview, event)
-    const id = (event.data as { document?: unknown } | null)?.document
+    const data = event.data as { preview?: unknown; document?: unknown; mark?: unknown } | null
+    const mark = typeof data?.mark === 'string' ? data.mark : event.job
+    if (typeof data?.preview === 'string') return previewConverted(ctx, data.preview, mark, event)
+    const id = data?.document
     if (typeof id !== 'string') return
     const doc = await ctx.db.collection('documents').get(id)
-    if (!doc || doc.converting !== event.job) return
+    if (!doc || doc.converting !== mark) return
     if (event.status !== 'done' || !event.file) {
       await ctx.db.collection('documents').update(doc.id, { converting: null, sendWhenReady: null })
       await failed(ctx, doc, event.error ?? null)

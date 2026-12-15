@@ -102,7 +102,7 @@ export const documents = defineCollection({
     file: f.file({ required: true, accept: ['application/pdf'], maxSizeMb: 25, label: 'PDF' }),
     source: f.file({ accept: [DOCX, 'application/pdf'], maxSizeMb: 25, label: 'Word file', description: 'A template written in Word, or a document filled from one; the OS turns it into the PDF (ADR 0057). The create dialog\'s one upload lands here too; a PDF is copied into `file` and never stays here.' }),
     wordKeys: f.json<string[]>({ label: 'Placeholders', description: 'The {{keys}} the Word file asks for, read when it was uploaded.' }),
-    converting: f.string({ maxLength: 60, label: 'Converting', description: 'The file job turning the Word file into the PDF; empty once it ended.' }),
+    converting: f.string({ maxLength: 60, label: 'Converting', description: 'Set while the OS turns the Word file into the PDF: the mark of that conversion, which its file job carries; empty once it ended.' }),
     sendWhenReady: f.json<{ expiresAt: string | null }>({ label: 'Send when ready', description: 'A request from a Word template goes out once its PDF is made.' }),
     signed: f.file({ accept: ['application/pdf'], maxSizeMb: 30, label: 'Signed PDF' }),
     certificate: f.file({ accept: ['application/pdf'], maxSizeMb: 5, label: 'Completion certificate' }),

@@ -350,7 +350,7 @@
           "type": "string",
           "maxLength": 60,
           "label": "Converting",
-          "description": "The file job turning the Word file into the PDF; empty once it ended."
+          "description": "Set while the OS turns the Word file into the PDF: the mark of that conversion, which its file job carries; empty once it ended."
         },
         "sendWhenReady": {
           "type": "json",

@@ -3,6 +3,8 @@ import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
 import { as, client, people, samplePdf, settle, siteSettings } from './helpers'
 import { DOCX } from '../shared/types'
 import { docxKeys, fillDocx } from '../shared/word'
+import type { Ctx, DocumentRecord } from '../server/model'
+import { convertPreview, convertWord, wordConverted } from '../server/word'
 
 type Doc = { id: string; status: string; kind: string; converting?: string | null; wordKeys?: string[] | null; source?: { id: string } | null; file: { id: string; name: string } }
 type Template = { id: string; title: string; roles: string[]; values: Array<{ key: string; required: boolean }> }
@@ -10,6 +12,33 @@ type Template = { id: string; title: string; roles: string[]; values: Array<{ ke
 const colleague = as('colleague')
 
 beforeAll(siteSettings)
+
+type Row = Record<string, unknown> & { id: string }
+type JobEvent = Parameters<ReturnType<typeof wordConverted>>[0]
+
+const WORD = { id: 'word-1', name: 'Contract.docx' } as unknown as Parameters<typeof convertWord>[2]
+const PDF_FILE = { id: 'pdf-1', name: 'Contract.pdf' }
+
+function instantJobs(row: Row, onJob: (event: JobEvent, ctx: Ctx) => unknown) {
+  let now = row
+  let jobs = 0
+  const ctx = {
+    db: {
+      collection: () => ({
+        get: async (id: string) => (id === now.id ? now : null),
+        update: async (_id: string, patch: Record<string, unknown>) => (now = { ...now, ...patch }),
+      }),
+    },
+    files: {
+      convert: async (input: { data: unknown }) => {
+        const id = `job-${++jobs}`
+        await onJob({ kind: 'files', job: id, jobKind: 'convert', status: 'done', file: PDF_FILE, error: null, data: input.data, at: '2027-01-01T00:00:00.000Z' } as unknown as JobEvent, ctx)
+        return { id, status: 'done' }
+      },
+    },
+  } as unknown as Ctx
+  return { ctx, row: () => now }
+}
 
 /** A minimal Word file whose first placeholder Word split over three runs, as it does after an edit. */
 function wordFile(): Blob {
@@ -145,5 +174,42 @@ describe('Word templates', () => {
     expect(kept.file.name).toMatch(/\.pdf$/)
     const filled = new Uint8Array(await (await colleague.files.download(kept.source.id)).arrayBuffer())
     expect(strFromU8(unzipSync(filled)['word/document.xml']!).replace(/<[^>]+>/g, '')).toContain('Dear Lovelace,')
+  })
+})
+
+describe('Word conversion, whenever its trigger runs', () => {
+  it('a request goes out when the trigger of its conversion ran before convert returned', async () => {
+    const sent: string[] = []
+    const trigger = wordConverted(async (_ctx, doc) => void sent.push(doc.id), async () => undefined)
+    const { ctx, row } = instantJobs({ id: 'doc-1', title: 'Contract' }, trigger)
+    await convertWord(ctx, row() as unknown as DocumentRecord, WORD, { expiresAt: null })
+    expect(row()).toMatchObject({ file: PDF_FILE, converting: null, sendWhenReady: null })
+    expect(sent).toEqual(['doc-1'])
+  })
+
+  it('a preview gets its PDF when the trigger of its conversion ran before convert returned', async () => {
+    const trigger = wordConverted(async () => undefined, async () => undefined)
+    const { ctx, row } = instantJobs({ id: 'preview-1' }, trigger)
+    await convertPreview(ctx, row(), WORD, 'Contract')
+    expect(row()).toMatchObject({ file: PDF_FILE, converting: null })
+  })
+
+  it('the PDF of an earlier conversion is left out once a newer one has started', async () => {
+    const events: JobEvent[] = []
+    const trigger = wordConverted(async () => undefined, async () => undefined)
+    const { ctx, row } = instantJobs({ id: 'doc-1', title: 'Contract' }, async (event) => events.push(event))
+    await convertWord(ctx, row() as unknown as DocumentRecord, WORD, null)
+    await convertWord(ctx, row() as unknown as DocumentRecord, WORD, null)
+    await trigger(events[0]!, ctx)
+    expect(row().converting).toBeTruthy()
+    expect(row().file).toBeUndefined()
+    await trigger(events[1]!, ctx)
+    expect(row()).toMatchObject({ file: PDF_FILE, converting: null })
+  })
+
+  it('a Word file the OS does not take leaves its document not converting', async () => {
+    const { ctx, row } = instantJobs({ id: 'doc-1', title: 'Contract' }, () => Promise.reject(new Error('limit')))
+    await expect(convertWord(ctx, row() as unknown as DocumentRecord, WORD, null)).rejects.toThrow('limit')
+    expect(row().converting ?? null).toBeNull()
   })
 })

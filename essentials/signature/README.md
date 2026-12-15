@@ -61,9 +61,12 @@ ADR 0015, decision 6). Wherever a value belongs, its text says
 `{{employee.lastName}}`. Each placeholder is a required value key, next to the
 value fields placed on the PDF, and `listTemplates` names it like one. The OS
 turns the Word file into the template's PDF (`ctx.files.convert`, ADR 0057).
-Until the job ends, the record holds a blank page and `converting` names the
-job; the trigger `wordConverted` (`on: { files: true }`) then takes the PDF
-in. Signature fields are placed on that PDF as on any other.
+Until the job ends, the record holds a blank page and `converting` holds a
+mark of that conversion; the trigger `wordConverted` (`on: { files: true }`)
+then takes the PDF in. The mark is written before the job starts and travels
+in the job's `data`, because the trigger may run before `convert` has
+answered: the job's id is not known in time to be that mark. Signature fields
+are placed on that PDF as on any other.
 
 A document from a Word template is the Word file with every placeholder
 replaced by its value (`shared/word.ts`). Word often splits typed text into
