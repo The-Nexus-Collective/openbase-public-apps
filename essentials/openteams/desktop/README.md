@@ -75,8 +75,12 @@ again and redraws the rows whose content changed.
   that carry them stay hidden, and a link's address shows only while the caret is in it. The
   text stays Markdown; the engine says where the marks are (`composer_marks`), so Windows and
   the phone can draw them the same way. As in Slack, a shortcode (`:tada:`) becomes its emoji as
-  its closing `:` is typed and an emoticon (`:)`) at the space after it (`emoji_typed`, on the
-  Mac, iPhone and Windows); a sent or edited message goes out with any left swapped, outside code.
+  its closing `:` is typed and an emoticon (`:)`) at the space after it (`emoji_typed`); from the
+  second letter after `:` the composer lists the emoji whose names hold what was typed, those
+  that start with it first, the letters marked (`emoji_search`; ↑ ↓ choose, Enter or Tab or a
+  click takes one). A sent or edited message goes out with any left swapped, outside code. The
+  names are Slack's, in `shared/emoji-names.json`, which the server reads too; it is made by
+  `shared/emoji-names.mjs`.
 - **Profile**: the pointer resting on the picture or name of whoever wrote a message brings up
   a card: their picture, how they are reachable (online, away, busy, offline) and the status
   they wrote. A click (a tap on the phone) opens their whole profile, which also says their

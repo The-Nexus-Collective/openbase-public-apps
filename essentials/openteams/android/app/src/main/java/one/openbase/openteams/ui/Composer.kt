@@ -64,6 +64,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -74,7 +75,9 @@ import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -85,10 +88,14 @@ import one.openbase.openteams.R
 import uniffi.openteams_engine.AttachmentState
 import uniffi.openteams_engine.AttachmentView
 import uniffi.openteams_engine.ConversationView
+import uniffi.openteams_engine.EmojiChoice
+import uniffi.openteams_engine.EmojiSearch
 import uniffi.openteams_engine.Format
 import uniffi.openteams_engine.MarkKind
 import uniffi.openteams_engine.PersonView
 import uniffi.openteams_engine.composerMarks
+import uniffi.openteams_engine.emojiSearch
+import uniffi.openteams_engine.emojiTyped
 import uniffi.openteams_engine.everyoneMentions
 import uniffi.openteams_engine.formatText
 import uniffi.openteams_engine.markup
@@ -96,9 +103,10 @@ import uniffi.openteams_engine.mentionQuery
 import uniffi.openteams_engine.mentionText
 
 /**
- * The composer: grows to six lines, suggests people after `@` and an app's commands after `/`,
- * takes photos and files (uploading at once), keeps a draft per conversation, edits a message,
- * and shows formatting as the message will look while its Markdown stays the text.
+ * The composer: grows to six lines, suggests people after `@`, an app's commands after `/` and
+ * emoji after `:` and two letters of a name, takes photos and files (uploading at once), keeps a
+ * draft per conversation, edits a message, and shows formatting as the message will look while
+ * its Markdown stays the text.
  */
 @Composable
 fun Composer(model: AppModel, conv: ConversationView, thread: Boolean) {
@@ -140,7 +148,8 @@ fun Composer(model: AppModel, conv: ConversationView, thread: Boolean) {
         }
     }
 
-    fun change(next: TextFieldValue) {
+    fun change(typed: TextFieldValue) {
+        val next = if (typed.text.length == value.text.length + 1) swapEmoji(typed) else typed
         val changed = next.text != value.text
         value = next
         if (changed && editing == null) model.engine.typed(thread, next.text)
@@ -161,6 +170,11 @@ fun Composer(model: AppModel, conv: ConversationView, thread: Boolean) {
     val query = if (commands.isEmpty()) mentionQuery(beforeCaret) else null
     val candidates = query?.let { model.engine.mentionCandidates(it).take(5) }.orEmpty()
     val everyone = query?.let { everyoneMentions(conv.kind, it) }.orEmpty()
+    // A keyboard such as Gboard keeps the word being typed composing, so the name after `:` is searched while it is.
+    val searched = remember(value.text, value.selection) {
+        if (value.selection.collapsed) emojiSearch(value.text, value.selection.start.toUInt()) else null
+    }
+    val emoji = searched?.takeIf { commands.isEmpty() && candidates.isEmpty() && everyone.isEmpty() }
 
     fun pick(insert: String, person: PersonView?) {
         val q = query ?: return
@@ -168,6 +182,12 @@ fun Composer(model: AppModel, conv: ConversationView, thread: Boolean) {
         val text = value.text.substring(0, start) + insert + " " + value.text.substring(beforeCaret.length)
         if (person != null) mentions = mentions + (person.name to person)
         change(TextFieldValue(text, TextRange(start + insert.length + 1)))
+    }
+
+    fun pickEmoji(search: EmojiSearch, choice: EmojiChoice) {
+        val start = search.start.toInt()
+        val insert = choice.emoji + " "
+        change(TextFieldValue(value.text.substring(0, start) + insert + value.text.substring(search.end.toInt()), TextRange(start + insert.length)))
     }
 
     fun apply(format: Format) {
@@ -210,6 +230,12 @@ fun Composer(model: AppModel, conv: ConversationView, thread: Boolean) {
         }
         for (word in everyone) {
             Suggestion(word.text, word.about, null) { pick(word.text, null) }
+        }
+        if (emoji != null) {
+            val typed = (emoji.end - emoji.start).toInt() - 1
+            for (choice in emoji.choices) {
+                EmojiSuggestion(choice, typed) { pickEmoji(emoji, choice) }
+            }
         }
         if (editing != null) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -297,6 +323,16 @@ fun Composer(model: AppModel, conv: ConversationView, thread: Boolean) {
     }
 }
 
+/** `:tada:` and `:)` become their emoji as they are typed, as in Slack; not while a word is still being composed. */
+private fun swapEmoji(typed: TextFieldValue): TextFieldValue {
+    if (!typed.selection.collapsed || typed.composition != null) return typed
+    val caret = typed.selection.start
+    val swap = emojiTyped(typed.text, caret.toUInt()) ?: return typed
+    val start = swap.start.toInt()
+    val end = swap.end.toInt()
+    return TextFieldValue(typed.text.substring(0, start) + swap.emoji + typed.text.substring(end), TextRange(caret - (end - start) + swap.emoji.length))
+}
+
 @Composable
 private fun Suggestion(title: String, detail: String, person: PersonView?, pick: () -> Unit) {
     Row(
@@ -307,6 +343,29 @@ private fun Suggestion(title: String, detail: String, person: PersonView?, pick:
         if (person != null) Avatar(person, 30.dp)
         Text(title, fontWeight = FontWeight.SemiBold, maxLines = 1)
         Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** An emoji offered for the name being typed: the emoji, then its `:name:` with the typed letters in bold. */
+@Composable
+private fun EmojiSuggestion(choice: EmojiChoice, typed: Int, pick: () -> Unit) {
+    val name = choice.name
+    val from = choice.at.toInt().coerceIn(0, name.length)
+    val to = (from + typed).coerceIn(from, name.length)
+    val title = buildAnnotatedString {
+        append(":")
+        append(name.substring(0, from))
+        withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(name.substring(from, to)) }
+        append(name.substring(to))
+        append(":")
+    }
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = pick).padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) { Text(choice.emoji, fontSize = 20.sp) }
+        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

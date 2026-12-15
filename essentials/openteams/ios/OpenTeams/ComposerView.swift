@@ -4,7 +4,8 @@ import UIKit
 import UniformTypeIdentifiers
 
 /// Where the person writes, pinned to the keyboard: it grows with its text up to six lines,
-/// suggests people after `@` (their names stay readable here and become mentions when sent),
+/// suggests people after `@` (their names stay readable here and become mentions when sent)
+/// and emoji after `:` and two letters of their name,
 /// carries attached photos and files, and keeps an unsent draft per conversation. A hardware
 /// keyboard's Return sends, Shift-Return starts a new line.
 final class ComposerView: UIView, UITextViewDelegate, PHPickerViewControllerDelegate, UIDocumentPickerDelegate {
@@ -39,6 +40,8 @@ final class ComposerView: UIView, UITextViewDelegate, PHPickerViewControllerDele
     private var everyone: [EveryoneMention] = []
     /// The Slack apps' commands shown after `/`, while the first word is typed.
     private var commandsShown: [CommandView] = []
+    /// The emoji offered for the `:name` before the caret, as in Slack.
+    private var emojiFound: EmojiSearch?
     /// The composer's files as the engine holds them: they upload as soon as they are in.
     private var files: [AttachmentView] = []
     private var alsoInChannel = false
@@ -412,6 +415,7 @@ final class ComposerView: UIView, UITextViewDelegate, PHPickerViewControllerDele
             commandsShown = commands
             candidates = []
             everyone = []
+            emojiFound = nil
             suggestions.arrangedSubviews.forEach { $0.removeFromSuperview() }
             for command in commands {
                 var config = UIButton.Configuration.plain()
@@ -436,6 +440,7 @@ final class ComposerView: UIView, UITextViewDelegate, PHPickerViewControllerDele
             }
         }
         if !commands.isEmpty { return }
+        if suggestEmoji() { return }
         let next: [PersonView]
         let words: [EveryoneMention]
         if let query = mentionQuery(text: beforeCaret) {
@@ -505,6 +510,76 @@ final class ComposerView: UIView, UITextViewDelegate, PHPickerViewControllerDele
             self.suggestions.isHidden = next.isEmpty && words.isEmpty
             self.superview?.layoutIfNeeded()
         }
+    }
+
+    /// Offers the emoji whose names hold the `:name` typed before the caret; true while it does.
+    private func suggestEmoji() -> Bool {
+        let caret = input.selectedRange
+        let found = caret.length == 0 && input.markedTextRange == nil
+            ? emojiSearch(text: input.text ?? "", caret: UInt32(caret.location))
+            : nil
+        guard found != emojiFound else { return found != nil }
+        emojiFound = found
+        suggestions.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        if found != nil {
+            candidates = []
+            everyone = []
+        }
+        let typed = found.map { Int($0.end) - Int($0.start) - 1 } ?? 0
+        for choice in found?.choices ?? [] {
+            suggestions.addArrangedSubview(emojiRow(choice, typed: typed))
+        }
+        UIView.animate(withDuration: 0.15) {
+            self.suggestions.isHidden = found == nil
+            self.superview?.layoutIfNeeded()
+        }
+        return found != nil
+    }
+
+    /// The emoji, then `:name:` with the letters typed so far in bold, as in Slack.
+    private func emojiRow(_ choice: EmojiChoice, typed: Int) -> UIButton {
+        let body = UIFont.preferredFont(forTextStyle: .body)
+        let title = NSMutableAttributedString(string: ":\(choice.name):", attributes: [.font: body])
+        let at = min(1 + Int(choice.at), title.length - 1)
+        title.addAttribute(.font, value: body.bold, range: NSRange(location: at, length: max(0, min(typed, title.length - 1 - at))))
+        var config = UIButton.Configuration.plain()
+        config.attributedTitle = AttributedString(title)
+        config.image = Self.emojiImage(choice.emoji, size: 30)
+        config.imagePadding = 10
+        config.baseForegroundColor = .label
+        config.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 4, bottom: 6, trailing: 6)
+        let button = UIButton(configuration: config)
+        button.contentHorizontalAlignment = .leading
+        button.accessibilityLabel = "\(choice.emoji), :\(choice.name):"
+        // As tall as a person's row, whose name and presence take two lines.
+        let rowHeight = ceil(body.lineHeight + 1 + UIFont.preferredFont(forTextStyle: .caption1).lineHeight + 12)
+        button.heightAnchor.constraint(greaterThanOrEqualToConstant: rowHeight).isActive = true
+        button.addAction(UIAction { [weak self] _ in self?.pick(choice) }, for: .primaryActionTriggered)
+        return button
+    }
+
+    /// An emoji drawn where a suggestion's picture goes.
+    private static func emojiImage(_ emoji: String, size: CGFloat) -> UIImage {
+        let image = UIGraphicsImageRenderer(size: CGSize(width: size + 3, height: size + 3)).image { _ in
+            let text = emoji as NSString
+            let attributes: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: size * 0.8)]
+            let measured = text.size(withAttributes: attributes)
+            text.draw(at: CGPoint(x: (size - measured.width) / 2, y: (size - measured.height) / 2), withAttributes: attributes)
+        }
+        return image.withRenderingMode(.alwaysOriginal)
+    }
+
+    /// Puts the emoji and a space where its `:name` was typed, as an edit undo can take back.
+    private func pick(_ choice: EmojiChoice) {
+        guard let found = emojiFound,
+              let start = input.position(from: input.beginningOfDocument, offset: Int(found.start)),
+              let end = input.position(from: input.beginningOfDocument, offset: Int(found.end)),
+              let span = input.textRange(from: start, to: end) else { return }
+        Haptics.pick()
+        let inserted = choice.emoji + " "
+        input.replace(span, withText: inserted)
+        input.selectedRange = NSRange(location: Int(found.start) + (inserted as NSString).length, length: 0)
+        textChanged(report: true)
     }
 
     /// A person's picture (or initials) with their presence, for a suggestion.
@@ -582,6 +657,10 @@ final class ComposerView: UIView, UITextViewDelegate, PHPickerViewControllerDele
     }
 
     private func submit(key: Bool) {
+        if key, let first = emojiFound?.choices.first {
+            pick(first)
+            return
+        }
         if key, let first = candidates.first {
             pick(first)
             return

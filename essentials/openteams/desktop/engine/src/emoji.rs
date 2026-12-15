@@ -2,6 +2,8 @@
 //! swaps one the moment it is typed, and a message goes out with them swapped, as in Slack. The
 //! tables and rules are the web's (`shared/teams.ts`, `emojify`); change both together.
 
+use std::sync::LazyLock;
+
 use crate::format::{byte_at, units};
 
 const SMILE: &str = "🙂";
@@ -38,22 +40,10 @@ const EMOTICONS: &[(&str, &str)] = &[
     ("<3", HEART), ("</3", "💔"),
 ];
 
-/// Slack's names for the emoji people use most.
-#[rustfmt::skip]
-const SHORTCODES: &[(&str, &str)] = &[
-    ("slightly_smiling_face", SMILE), ("wink", WINK), ("smile", LAUGH), ("disappointed", SAD), ("cry", CRY),
-    ("stuck_out_tongue", TONGUE), ("stuck_out_tongue_winking_eye", TONGUE_WINK), ("open_mouth", SURPRISED),
-    ("confused", CONFUSED), ("neutral_face", NEUTRAL), ("kissing_heart", KISS), ("sunglasses", COOL), ("angry", ANGRY),
-    ("heart", HEART), ("broken_heart", "💔"), ("smiley", "😃"), ("grinning", "😀"), ("grin", "😁"), ("laughing", "😆"),
-    ("sweat_smile", "😅"), ("joy", "😂"), ("rofl", "🤣"), ("blush", "😊"), ("innocent", "😇"), ("heart_eyes", "😍"),
-    ("thinking_face", "🤔"), ("upside_down_face", "🙃"), ("relieved", "😌"), ("sob", "😭"), ("scream", "😱"),
-    ("rage", "😡"), ("sleeping", "😴"), ("face_with_rolling_eyes", "🙄"), ("hugging_face", "🤗"), ("star_struck", "🤩"),
-    ("partying_face", "🥳"), ("+1", "👍"), ("thumbsup", "👍"), ("-1", "👎"), ("thumbsdown", "👎"), ("ok_hand", "👌"),
-    ("clap", "👏"), ("pray", "🙏"), ("raised_hands", "🙌"), ("muscle", "💪"), ("wave", "👋"), ("point_up", "☝️"),
-    ("eyes", "👀"), ("tada", "🎉"), ("fire", "🔥"), ("rocket", "🚀"), ("sparkles", "✨"), ("star", "⭐"), ("100", "💯"),
-    ("white_check_mark", "✅"), ("heavy_check_mark", "✔️"), ("x", "❌"), ("warning", "⚠️"), ("bulb", "💡"),
-    ("coffee", "☕"), ("beers", "🍻"), ("birthday", "🎂"), ("gift", "🎁"), ("memo", "📝"), ("calendar", "📆"), ("zap", "⚡"),
-];
+/// Slack's names for emoji, the ones people use most first (`shared/emoji-names.json`, which
+/// the web's server reads too). A test makes sure the file reads.
+static SHORTCODES: LazyLock<Vec<(String, String)>> =
+    LazyLock::new(|| serde_json::from_str(include_str!("../../../shared/emoji-names.json")).unwrap_or_default());
 
 /// An emoticon or shortcode just typed, and the emoji that takes its place (positions in UTF-16
 /// code units).
@@ -103,6 +93,69 @@ pub fn emojify(text: &str) -> String {
     out
 }
 
+/// The emoji offered while a name is typed after `:`, as Slack offers them.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct EmojiSearch {
+    /// The typed `:name` (positions in UTF-16 code units), which a chosen emoji replaces.
+    pub start: u32,
+    pub end: u32,
+    pub choices: Vec<EmojiChoice>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct EmojiChoice {
+    pub name: String,
+    pub emoji: String,
+    /// Where in `name` the typed letters are, to mark them; they run for `end - start - 1`.
+    pub at: u32,
+}
+
+/// The most emoji offered at once.
+const MOST_CHOICES: usize = 8;
+
+/// What to offer for the name typed right before `caret`: from the second letter after a `:`
+/// that stands on its own, as in Slack. Names that start with the letters come first, then
+/// those with a word that does, then those that contain them; one name for each emoji.
+pub fn search(text: &str, caret: u32) -> Option<EmojiSearch> {
+    let before = &text[..byte_at(text, caret)];
+    if in_code(before) {
+        return None;
+    }
+    let open = before.rfind(':')?;
+    let typed = &before[open + 1..];
+    if typed.len() < 2 || !is_name(&typed.to_ascii_lowercase()) || !opens(before[..open].chars().next_back()) {
+        return None;
+    }
+    let query = typed.to_ascii_lowercase();
+    let rank = |name: &str| {
+        let at = name.find(&query)?;
+        let tier = if at == 0 {
+            0
+        } else if name.match_indices(&query).any(|(i, _)| matches!(name.as_bytes()[i - 1], b'_' | b'-')) {
+            1
+        } else {
+            2
+        };
+        Some((tier, at))
+    };
+    let mut found: Vec<(u8, usize, &(String, String))> =
+        SHORTCODES.iter().filter_map(|pair| rank(&pair.0).map(|(tier, at)| (tier, at, pair))).collect();
+    found.sort_by_key(|(tier, _, _)| *tier);
+    let mut choices: Vec<EmojiChoice> = Vec::new();
+    for (_, at, (name, emoji)) in found {
+        if choices.len() == MOST_CHOICES {
+            break;
+        }
+        if choices.iter().all(|c| &c.emoji != emoji) {
+            choices.push(EmojiChoice { name: name.clone(), emoji: emoji.clone(), at: at as u32 });
+        }
+    }
+    if choices.is_empty() {
+        return None;
+    }
+    Some(EmojiSearch { start: units(&before[..open]), end: units(before), choices })
+}
+
 fn swap(before: &str, start: usize, end: usize, emoji: &str) -> Swap {
     Swap { start: units(&before[..start]), end: units(&before[..end]), emoji: emoji.to_string() }
 }
@@ -111,7 +164,7 @@ fn shortcode(name: &str) -> Option<&'static str> {
     if !is_name(name) {
         return None;
     }
-    SHORTCODES.iter().find(|(n, _)| *n == name).map(|(_, emoji)| *emoji)
+    SHORTCODES.iter().find(|(n, _)| n == name).map(|(_, emoji)| emoji.as_str())
 }
 
 fn is_name(s: &str) -> bool {
@@ -245,6 +298,52 @@ mod tests {
         assert_eq!(after_typing("`a :) "), "`a :) ");
         assert_eq!(after_typing("```\n:tada:"), "```\n:tada:");
         assert_eq!(after_typing("`x` :) "), "`x` 🙂 ");
+    }
+
+    fn names(text: &str) -> Vec<String> {
+        search(text, units(text)).map(|s| s.choices.into_iter().map(|c| c.name).collect()).unwrap_or_default()
+    }
+
+    #[test]
+    fn a_typed_name_offers_the_emoji_that_start_with_it_first() {
+        let found = search("ok :thu", 7).unwrap();
+        assert_eq!((found.start, found.end), (3, 7));
+        assert_eq!(found.choices[0], EmojiChoice { name: "thumbsup".into(), emoji: "👍".into(), at: 0 });
+        assert_eq!(names("ok :thu")[..3], ["thumbsup", "thumbsdown", "thunder_cloud_and_rain"]);
+        let cake = names(":cake");
+        assert_eq!(cake[0], "cake");
+        assert!(cake.iter().position(|n| n == "birthday_cake").is_none_or(|i| i > 0));
+        assert!(names(":Pizz").contains(&"pizza".to_string()));
+        assert!(names(":+1").contains(&"+1".to_string()));
+    }
+
+    #[test]
+    fn a_name_is_offered_once_for_each_emoji_and_at_most_eight() {
+        let all = search(":sm", 3).unwrap().choices;
+        assert!(all.len() <= MOST_CHOICES);
+        let mut emoji: Vec<_> = all.iter().map(|c| c.emoji.clone()).collect();
+        emoji.dedup();
+        assert_eq!(emoji.len(), all.len());
+        let thumbs = names(":thumbs");
+        assert!(!thumbs.contains(&"+1".to_string()));
+    }
+
+    #[test]
+    fn nothing_is_offered_for_one_letter_times_paths_or_code() {
+        assert_eq!(search(":t", 2), None);
+        assert_eq!(search("um 12:30", 8), None);
+        assert_eq!(search("C:/Da", 5), None);
+        assert_eq!(search("http://x:ab", 11), None);
+        assert_eq!(search("`a :thu", 7), None);
+        assert_eq!(search(":thu ", 5), None);
+        assert_eq!(search(":qqqq", 5), None);
+    }
+
+    #[test]
+    fn every_name_in_the_table_is_a_name_the_swap_takes() {
+        assert!(SHORTCODES.len() > 1500);
+        assert!(SHORTCODES.iter().all(|(name, emoji)| is_name(name) && !emoji.is_empty()));
+        assert_eq!(after_typing("eine :pizza:"), "eine 🍕");
     }
 
     #[test]

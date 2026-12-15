@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 
 /// Where the person writes, in Markdown as the web writes it. Return sends, Shift-Return starts a
 /// new line; `@` suggests people, whose names stay readable here and become mentions when the
-/// message is sent, and in a channel `@channel` and `@here`. Aa shows the formatting bar; files come from +, ⌘O, paste or drop.
+/// message is sent, and in a channel `@channel` and `@here`; `:` and two letters suggest emoji. Aa shows the formatting bar; files come from +, ⌘O, paste or drop.
 struct Composer: View {
     @Environment(AppModel.self) private var model
     let thread: Bool
@@ -26,6 +26,7 @@ struct Composer: View {
     /// How many of `candidates` have a name with a word that starts as typed: they come before
     /// `@channel` and `@here`, the people who only contain it after them.
     @State private var strong = 0
+    @State private var emoji: EmojiSearch?
     @State private var choice = 0
     @State private var picking = false
     @State private var focused = false
@@ -41,6 +42,9 @@ struct Composer: View {
         VStack(alignment: .leading, spacing: 4) {
             if offered > 0 {
                 MentionList(people: candidates, strong: strong, everyone: everyone, choice: choice, pick: pick, pickEveryone: pick)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            } else if let emoji {
+                EmojiList(found: emoji, choice: choice, pick: pick)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             } else if !slash.isEmpty {
                 CommandList(commands: slash) { text = $0.command + " " }
@@ -140,6 +144,7 @@ struct Composer: View {
         .padding(.top, 6)
         .padding(.bottom, 6)
         .animation(.snappy(duration: 0.15), value: offered)
+        .animation(.snappy(duration: 0.15), value: emoji == nil)
         .onAppear {
             restore(channel)
             editor.focus()
@@ -185,6 +190,7 @@ struct Composer: View {
     private var canSend: Bool { (!trimmed.isEmpty || !attachments.isEmpty) && !refused }
 
     private func key(_ key: EditorKey) -> Bool {
+        if let emoji, emojiKey(key, emoji.choices) { return true }
         switch key {
         case .send(let newline):
             if offered > 0 {
@@ -222,8 +228,27 @@ struct Composer: View {
         }
     }
 
+    /// ↩ and ⇥ take the marked emoji, ↑ and ↓ move the mark, Esc closes the list.
+    private func emojiKey(_ key: EditorKey, _ choices: [EmojiChoice]) -> Bool {
+        let count = choices.count
+        switch key {
+        case .send(newline: false), .tab:
+            pick(choices[min(choice, count - 1)])
+        case .down:
+            choice = (choice + 1) % count
+        case .up:
+            choice = (choice + count - 1) % count
+        case .escape:
+            emoji = nil
+        case .send(newline: true):
+            return false
+        }
+        return true
+    }
+
     private func changed(_ new: String) {
         model.engine.typed(thread: thread, text: new)
+        emoji = nil
         if let q = mentionQuery(text: new) {
             candidates = model.engine.mentionCandidates(query: q)
             everyone = everyoneMentions(kind: kind, query: q)
@@ -233,6 +258,8 @@ struct Composer: View {
         } else {
             candidates = []
             everyone = []
+            emoji = editor.emojiChoices()
+            choice = 0
         }
     }
 
@@ -250,6 +277,12 @@ struct Composer: View {
     private func pick(_ person: PersonView) {
         replaceQuery(with: "@\(person.name) ")
         mentions[person.name] = person
+    }
+
+    private func pick(_ choice: EmojiChoice) {
+        guard let found = emoji else { return }
+        emoji = nil
+        editor.replace(start: found.start, end: found.end, with: choice.emoji + " ")
     }
 
     private func pick(_ word: EveryoneMention) {
@@ -574,6 +607,58 @@ struct MentionList: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// The emoji whose names hold what was typed after `:`, the typed letters marked, as Slack lists them.
+struct EmojiList: View {
+    let found: EmojiSearch
+    let choice: Int
+    let pick: (EmojiChoice) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(found.choices.enumerated()), id: \.element.name) { index, item in
+                Button { pick(item) } label: {
+                    HStack(spacing: 8) {
+                        Text(item.emoji)
+                            .font(.system(size: 17))
+                            .frame(width: 22, height: 22)
+                        Text(name(item))
+                        Spacer(minLength: 0)
+                        if index == choice {
+                            Text("↩")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 1)
+                                .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 4))
+                        }
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(index == choice ? Color.accentColor.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 6))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(4)
+        .frame(maxWidth: 420)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.separator))
+        .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
+    }
+
+    private func name(_ item: EmojiChoice) -> AttributedString {
+        let letters = Array(item.name.utf16)
+        let from = min(Int(item.at), letters.count)
+        let to = min(from + Int(found.end - found.start) - 1, letters.count)
+        func part(_ range: Range<Int>) -> String { String(decoding: letters[range], as: UTF16.self) }
+        var typed = AttributedString(part(from..<to))
+        typed.inlinePresentationIntent = .stronglyEmphasized
+        typed.backgroundColor = Color.accentColor.opacity(0.22)
+        return AttributedString(":" + part(0..<from)) + typed + AttributedString(part(to..<letters.count) + ":")
     }
 }
 

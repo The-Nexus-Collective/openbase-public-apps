@@ -1,3 +1,5 @@
+import EMOJI_NAMES from './emoji-names.json'
+
 export type FileRef = { id: string; name: string; size: number; contentType: string }
 
 export type Notify = 'all' | 'mentions' | 'nothing'
@@ -376,21 +378,8 @@ const EMOTICONS: Record<string, string> = {
   '<3': HEART, '</3': '💔',
 }
 
-/** Slack's names for the emoji people use most. */
-const SHORTCODES: Record<string, string> = {
-  slightly_smiling_face: SMILE, wink: WINK, smile: LAUGH, disappointed: SAD, cry: CRY,
-  stuck_out_tongue: TONGUE, stuck_out_tongue_winking_eye: TONGUE_WINK, open_mouth: SURPRISED,
-  confused: CONFUSED, neutral_face: NEUTRAL, kissing_heart: KISS, sunglasses: COOL, angry: ANGRY,
-  heart: HEART, broken_heart: '💔', smiley: '😃', grinning: '😀', grin: '😁', laughing: '😆',
-  sweat_smile: '😅', joy: '😂', rofl: '🤣', blush: '😊', innocent: '😇', heart_eyes: '😍',
-  thinking_face: '🤔', upside_down_face: '🙃', relieved: '😌', sob: '😭', scream: '😱',
-  rage: '😡', sleeping: '😴', face_with_rolling_eyes: '🙄', hugging_face: '🤗', star_struck: '🤩',
-  partying_face: '🥳', '+1': '👍', thumbsup: '👍', '-1': '👎', thumbsdown: '👎', ok_hand: '👌',
-  clap: '👏', pray: '🙏', raised_hands: '🙌', muscle: '💪', wave: '👋', point_up: '☝️',
-  eyes: '👀', tada: '🎉', fire: '🔥', rocket: '🚀', sparkles: '✨', star: '⭐', '100': '💯',
-  white_check_mark: '✅', heavy_check_mark: '✔️', x: '❌', warning: '⚠️', bulb: '💡',
-  coffee: '☕', beers: '🍻', birthday: '🎂', gift: '🎁', memo: '📝', calendar: '📆', zap: '⚡',
-}
+/** Slack's names for emoji, the ones people use most first; the native apps' engine reads the same table. */
+const SHORTCODES: Record<string, string> = Object.fromEntries(EMOJI_NAMES)
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const EMOTICON = new RegExp(

@@ -38,6 +38,20 @@ final class EditorHandle {
         view.insertText(text, replacementRange: view.selectedRange())
         view.window?.makeFirstResponder(view)
     }
+
+    /// The emoji offered for the `:name` typed before the caret; none while a letter is still being composed.
+    func emojiChoices() -> EmojiSearch? {
+        guard let view, !view.hasMarkedText() else { return nil }
+        let caret = view.selectedRange()
+        guard caret.length == 0 else { return nil }
+        return emojiSearch(text: view.string, caret: UInt32(caret.location))
+    }
+
+    func replace(start: UInt32, end: UInt32, with text: String) {
+        guard let view else { return }
+        view.insertText(text, replacementRange: NSRange(location: Int(start), length: Int(end) - Int(start)))
+        view.window?.makeFirstResponder(view)
+    }
 }
 
 /// A plain-text view that writes Markdown and shows it formatted: bold as bold, a link as its

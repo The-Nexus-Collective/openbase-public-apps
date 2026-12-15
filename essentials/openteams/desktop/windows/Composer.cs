@@ -3,6 +3,7 @@ using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
@@ -17,8 +18,8 @@ namespace OpenTeams;
 
 /// Where the person writes, in Markdown as the web writes it. Enter sends, Shift+Enter starts a
 /// new line (and carries a list on); `@` suggests people, whose names stay readable here and
-/// become mentions when the message is sent. Aa shows the formatting bar; files come from +,
-/// Ctrl+O, paste or drop.
+/// become mentions when the message is sent, and `:` with two letters of a name suggests emoji.
+/// Aa shows the formatting bar; files come from +, Ctrl+O, paste or drop.
 internal sealed class Composer : UserControl
 {
     private readonly bool thread;
@@ -44,7 +45,10 @@ internal sealed class Composer : UserControl
     private PersonView[] candidates = [];
     /// `@channel` and `@here`, offered below the people in a channel.
     private EveryoneMention[] everyone = [];
-    private int Offered => candidates.Length + everyone.Length;
+    /// The emoji offered for the `:name` typed before the caret, when no one is.
+    private EmojiSearch? emojiFound;
+    private EmojiChoice[] emojiChoices = [];
+    private int Offered => candidates.Length + everyone.Length + emojiChoices.Length;
     /// The text's length before its last change: one more now means one character was typed.
     private int length;
     /// An input method is composing a character, which only it may change.
@@ -81,6 +85,7 @@ internal sealed class Composer : UserControl
         {
             if (e.ClickedItem is FrameworkElement { Tag: PersonView p }) Pick(p);
             else if (e.ClickedItem is FrameworkElement { Tag: EveryoneMention w }) Pick(w);
+            else if (e.ClickedItem is FrameworkElement { Tag: EmojiChoice c }) Pick(c);
         };
         mentionPanel = new Border
         {
@@ -383,6 +388,10 @@ internal sealed class Composer : UserControl
         candidates = q == null ? [] : engine.MentionCandidates(q);
         var conv = thread ? Model.Current.Thread : Model.Current.Conversation;
         everyone = q == null || conv == null ? [] : OpenteamsEngineMethods.EveryoneMentions(conv.Kind, q);
+        emojiFound = candidates.Length + everyone.Length == 0 && !composing && box.SelectionLength == 0
+            ? OpenteamsEngineMethods.EmojiSearch(box.Text.Replace('\r', '\n'), (uint)box.SelectionStart)
+            : null;
+        emojiChoices = emojiFound == null ? [] : emojiFound.Choices;
         mentions.Items.Clear();
         foreach (var p in candidates)
         {
@@ -399,8 +408,26 @@ internal sealed class Composer : UserControl
             row.Children.Add(new TextBlock { Text = w.About, Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
             mentions.Items.Add(row);
         }
+        var typedLetters = emojiFound == null ? 0 : (int)(emojiFound.End - emojiFound.Start) - 1;
+        foreach (var c in emojiChoices) mentions.Items.Add(EmojiRow(c, typedLetters));
         if (Offered > 0) mentions.SelectedIndex = 0;
         mentionPanel.Visibility = Offered > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// An offered emoji: the emoji, then its `:name:` with the typed letters in bold.
+    private static StackPanel EmojiRow(EmojiChoice choice, int typed)
+    {
+        var name = choice.Name;
+        var from = Math.Clamp((int)choice.At, 0, name.Length);
+        var to = Math.Clamp(from + typed, from, name.Length);
+        var title = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+        title.Inlines.Add(new Run { Text = ":" + name[..from] });
+        title.Inlines.Add(new Run { Text = name[from..to], FontWeight = FontWeights.Bold });
+        title.Inlines.Add(new Run { Text = name[to..] + ":" });
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Tag = choice };
+        row.Children.Add(new Border { Width = 22, Height = 22, Child = new TextBlock { Text = choice.Emoji, FontSize = 16, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } });
+        row.Children.Add(title);
+        return row;
     }
 
     /// `:tada:` and `:)` become their emoji as they are typed, as in Slack.
@@ -486,12 +513,15 @@ internal sealed class Composer : UserControl
                 case VirtualKey.Tab:
                     var at = Math.Clamp(mentions.SelectedIndex, 0, Offered - 1);
                     if (at < candidates.Length) Pick(candidates[at]);
-                    else Pick(everyone[at - candidates.Length]);
+                    else if (at < candidates.Length + everyone.Length) Pick(everyone[at - candidates.Length]);
+                    else Pick(emojiChoices[at - candidates.Length - everyone.Length]);
                     e.Handled = true;
                     return;
                 case VirtualKey.Escape:
                     candidates = [];
                     everyone = [];
+                    emojiFound = null;
+                    emojiChoices = [];
                     mentionPanel.Visibility = Visibility.Collapsed;
                     e.Handled = true;
                     return;
@@ -547,6 +577,19 @@ internal sealed class Composer : UserControl
     }
 
     private void Pick(EveryoneMention w) => ReplaceQuery(w.Text + " ");
+
+    private void Pick(EmojiChoice choice)
+    {
+        if (emojiFound is not { } found) return;
+        int start = (int)found.Start, end = (int)found.End;
+        var inserted = choice.Emoji + " ";
+        var text = box.Text;
+        emojiFound = null;
+        emojiChoices = [];
+        mentionPanel.Visibility = Visibility.Collapsed;
+        box.Text = text[..start] + inserted + text[end..];
+        box.SelectionStart = start + inserted.Length;
+    }
 
     private void ReplaceQuery(string inserted)
     {

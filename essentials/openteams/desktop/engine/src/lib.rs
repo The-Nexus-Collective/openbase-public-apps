@@ -978,6 +978,13 @@ pub fn emoji_typed(text: String, caret: u32) -> Option<emoji::Swap> {
     emoji::typed(&text, caret)
 }
 
+/// The emoji the composer offers while a name is typed after `:` before `caret` (`:thu` offers
+/// 👍 thumbsup first), as Slack does; choosing one replaces `start..end` with it.
+#[uniffi::export]
+pub fn emoji_search(text: String, caret: u32) -> Option<emoji::EmojiSearch> {
+    emoji::search(&text, caret)
+}
+
 /// The reactions everyone in a meeting sees.
 #[uniffi::export]
 pub fn meeting_reactions() -> Vec<String> {
