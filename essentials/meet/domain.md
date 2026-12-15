@@ -14,7 +14,7 @@ Video meetings for the workspace, like Google Meet: start one at once, create a 
   - Enforced by: rooms.unique, create
 - **R4** The meeting link is the guest link: it opens in the browser in its own tab, and people outside the workspace join with it and wait until a host lets them in. A replaced link, turning guests off or deleting the meeting makes the link stop working.
   - Enforced by: guestLink, update, remove
-- **R5** A planned meeting is an event in the person's own calendar with that link and the dial-in; attendees are invited, and deleting the meeting cancels the event.
+- **R5** A planned meeting is an event in the person's own calendar with the colleague link, which carries the code so Meet's apps join it in the app, the guest link and the dial-in; attendees are invited, and deleting the meeting cancels the event.
   - Enforced by: plan, planned, calendars, remove
 - **R6** A meeting is recorded only when it allows recording; the recording stays with the meeting and its hosts are told when it is ready.
   - Enforced by: update, room
@@ -30,7 +30,7 @@ Video meetings for the workspace, like Google Meet: start one at once, create a 
   - Enforced by: home, suggest
 - **R12** Hosts see who took part in each past meeting and when, and may end a running meeting for everyone.
   - Enforced by: history, end
-- **R13** Other apps of the workspace, such as a chat or a calendar, get a meeting with its links for the person asking; only its hosts change or end it.
+- **R13** Other apps of the workspace, such as a chat or a calendar, get a meeting with its links for the person asking: the colleague link with its code and the guest link; only its hosts change or end it.
   - Enforced by: scheduleMeeting, rescheduleMeeting, cancelMeeting
 - **R14** Notices reach each person in the language they chose in OpenBase.one (English, German, Polish or Norwegian), English when they chose none; an untitled meeting, the guest invitation mail and the calendar links are in the language of the person who makes them.
   - Enforced by: invite, create, sendInvites, plan
@@ -162,3 +162,16 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When people create untitled meetings and the host invites the colleagues to a meeting
 - Then each untitled meeting is named in its creator's language and each colleague's invitation notice is in their own language
 - Covers: create, room, invite
+
+### S19 (R13)
+
+- Given a meeting another app asked for, open to the workspace, and one only for invited people
+- When a colleague's program joins each of them
+- Then in the open one they get in as with its link; in the closed one they wait until the host decides, and once the host declines they are told so
+- Covers: scheduleMeeting, joinMeeting, update, answer, room
+
+### S20 (R8)
+
+- Given a person saved join preferences
+- When a colleague has tried to change them and the person opens them
+- Then they see them as they saved them

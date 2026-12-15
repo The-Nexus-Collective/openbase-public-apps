@@ -335,9 +335,9 @@ const home = defineAction(
             allDay: e.allDay,
             room: own ? own.id : null,
             code: own ? own.code : meetCode,
-            // Someone else's meeting opens at its public page, in a new browser tab.
-            url: own ? null : (guestConference?.url ?? (meetCode ? null : (other?.url ?? null))),
-            calendarCall: !own && guestConference ? { calendar: e.calendar, uid: e.uid } : null,
+            // A meeting of Meet joins here by its code; any other opens at its link, a room of Calendar through Calendar.
+            url: own || meetCode ? null : (guestConference?.url ?? other?.url ?? null),
+            calendarCall: !own && !meetCode && guestConference ? { calendar: e.calendar, uid: e.uid } : null,
             label: guestConference?.label ?? other?.label ?? null,
             attendees: e.attendees.length,
           }
@@ -385,7 +385,8 @@ const scheduleMeeting = defineAction(
     if (start && end && end < start) throw new OpenBaseError(400, 'invalid', 'The meeting must not end before it starts')
     let r = await createRoom(ctx, { title: text(input.title, 200, 'title') || TEXT[await languageOfPerson(ctx)].meeting, start, end })
     if (input.calendar && input.event) r = (await ctx.db.collection('rooms').update(r.id, { calendar: input.calendar, uid: input.event })) as unknown as Room
-    return { id: r.id, joinUrl: sharedLink(r), guestUrl: r.guests !== false ? (r.guestUrl ?? null) : null }
+    // Colleagues join through the app that asked, or in Meet's own apps by the code in this link; guests use the public page.
+    return { id: r.id, joinUrl: memberLink(r), guestUrl: r.guests !== false ? (r.guestUrl ?? null) : null }
   },
 )
 
@@ -711,10 +712,10 @@ const plan = defineAction(
     }
     const status = await ctx.meetings.status(target(r.id)).catch(() => null)
     const x = TEXT[await languageOfPerson(ctx)]
-    const join = sharedLink(r)
+    // Meet for iPhone and Mac knows a meeting by the code in the colleague link; guests from outside take the public page.
     const conferences = [
-      { url: join, label: MEET_LABEL },
-      ...(r.guests !== false && r.guestUrl && r.guestUrl !== join ? [{ url: r.guestUrl, label: x.guestLink }] : []),
+      { url: memberLink(r), label: MEET_LABEL },
+      ...(r.guests !== false && r.guestUrl ? [{ url: r.guestUrl, label: x.guestLink }] : []),
       ...(status?.dialIn?.numbers[0] ? [{ url: `tel:${status.dialIn.numbers[0].replace(/\s+/g, '')},,${status.dialIn.pin}#`, label: x.phone(status.dialIn.pin) }] : []),
     ]
     const sameCalendar = r.calendar === cal.id && r.uid

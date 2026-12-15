@@ -93,11 +93,36 @@ pub struct Occurrence {
 /// The label Calendar gives the conference of the video meeting it created for an event.
 pub const VIDEO_LABEL: &str = "Video-Meeting";
 
+/// The label Calendar gives the colleague link of a meeting it made in the workspace's meetings app.
+pub const MEET_LABEL: &str = "OpenBase.one Meet";
+
 impl Occurrence {
     /// The guest link of the event's own video meeting.
     pub fn own_video(&self) -> Option<&Conference> {
         self.conferences.iter().find(|c| c.label == VIDEO_LABEL)
     }
+
+    /// Whether Calendar put the event's video meeting there: a room of its own or a meeting it made in Meet.
+    pub fn has_video(&self) -> bool {
+        self.own_video().is_some() || self.conferences.iter().any(|c| c.label == MEET_LABEL)
+    }
+
+    /// The colleague link of a meeting of Meet on the event and its code; Meet joins it in the app.
+    pub fn meet_link(&self) -> Option<(&Conference, String)> {
+        self.conferences.iter().find_map(|c| meet_code(&c.url).map(|code| (c, code)))
+    }
+}
+
+/// The code in a colleague link of Meet, `https://…/apps/meet/j/abc-defg-hij`.
+pub fn meet_code(url: &str) -> Option<String> {
+    let rest = url.strip_prefix("https://")?;
+    let (_, after) = rest.split_once("/apps/meet/j/")?;
+    let raw = after.split(['/', '?', '#']).next().unwrap_or_default().to_lowercase();
+    let letters: String = raw.chars().filter(|c| *c != '-').collect();
+    if letters.len() != 10 || !letters.chars().all(|c| c.is_ascii_lowercase()) {
+        return None;
+    }
+    Some(format!("{}-{}-{}", &letters[..3], &letters[3..7], &letters[7..]))
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

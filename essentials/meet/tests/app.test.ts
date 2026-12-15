@@ -236,7 +236,7 @@ describe('meet', () => {
     const a = admin()
     const made = await a.action<{ id: string; joinUrl: string; guestUrl: string | null }>('scheduleMeeting', { title: 'Kanal #vertrieb' })
     expect(made.guestUrl).toMatch(/\/meet\/g\//)
-    expect(made.joinUrl).toBe(made.guestUrl)
+    expect(made.joinUrl).toMatch(/\/apps\/meet\/j\/[a-z]{3}-[a-z]{4}-[a-z]{3}$/)
     const start = new Date(Date.now() + 86_400_000).toISOString()
     const end = new Date(Date.now() + 90_000_000).toISOString()
     expect(await a.action('rescheduleMeeting', { meeting: made.id, start, end })).toEqual({ id: made.id })

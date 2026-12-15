@@ -332,6 +332,8 @@ pub struct MeetingHandoff {
     pub title: String,
     /// Where the browser joins it when Meet is not on the phone.
     pub fallback: Option<String>,
+    /// A meeting of Meet itself, which Meet joins by this code; app, collection and record are then empty.
+    pub code: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]

@@ -321,3 +321,28 @@ fn the_video_meeting_is_handed_to_openmeet() {
     assert_eq!((h.workspace.as_str(), h.app.as_str(), h.collection.as_str()), ("acme", "calendar", "calls"));
     assert!(h.record.starts_with("call-") && h.fallback.is_some());
 }
+
+#[test]
+fn a_meeting_of_meet_is_known_by_the_code_in_its_colleague_link() {
+    use crate::model::{Conference, MEET_LABEL, Occurrence, meet_code};
+    assert_eq!(meet_code("https://acme.openbase.one/apps/meet/j/abc-defg-hij").as_deref(), Some("abc-defg-hij"));
+    assert_eq!(meet_code("https://acme.openbase.one/apps/meet/j/ABCDEFGHIJ?x=1").as_deref(), Some("abc-defg-hij"));
+    assert_eq!(meet_code("https://acme.openbase.one/meet/g/guest-token"), None);
+    assert_eq!(meet_code("http://acme.openbase.one/apps/meet/j/abc-defg-hij"), None, "only https");
+    assert_eq!(meet_code("https://acme.openbase.one/apps/meet/j/abc-defg"), None);
+    let made = Occurrence {
+        conferences: vec![
+            Conference { url: "https://acme.openbase.one/apps/meet/j/abc-defg-hij".into(), label: MEET_LABEL.into() },
+            Conference { url: "https://acme.openbase.one/meet/g/guest-token".into(), label: "Guest link".into() },
+        ],
+        ..Default::default()
+    };
+    assert!(made.has_video() && made.own_video().is_none());
+    assert_eq!(
+        made.meet_link().map(|(c, code)| (c.url.as_str(), code)),
+        Some(("https://acme.openbase.one/apps/meet/j/abc-defg-hij", "abc-defg-hij".to_string()))
+    );
+    let pasted =
+        Occurrence { conferences: vec![Conference { url: "https://meet.example.com/xyz".into(), label: "Video".into() }], ..Default::default() };
+    assert!(!pasted.has_video() && pasted.meet_link().is_none());
+}

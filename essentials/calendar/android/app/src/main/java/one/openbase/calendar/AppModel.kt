@@ -254,21 +254,26 @@ class AppModel(context: Context, val demo: Boolean) {
 
     // Video meetings
 
-    /** The event's own video meeting goes to Meet; any other meeting link opens as it is. */
+    /** The event's own video meeting and any meeting of Meet go to Meet; any other meeting link opens as it is. */
     fun joinMeeting(row: EventRow) {
         if (row.ownVideo) engine.joinMeeting(row.key) else row.meeting?.let { browse(it) }
     }
 
     /** Meet joins the meeting; without Meet on the phone the browser does. */
     private fun open(meeting: MeetingHandoff) {
-        val link = Uri.Builder().scheme("openmeet").authority("meeting")
-            .appendQueryParameter("workspace", meeting.workspace)
-            .appendQueryParameter("app", meeting.app)
-            .appendQueryParameter("collection", meeting.collection)
-            .appendQueryParameter("record", meeting.record)
-            .appendQueryParameter("title", meeting.title)
-            .apply { meeting.fallback?.let { appendQueryParameter("link", it) } }
-            .build()
+        val code = meeting.code
+        val link = (if (code != null) {
+            Uri.Builder().scheme("openmeet").authority("join")
+                .appendQueryParameter("workspace", meeting.workspace)
+                .appendQueryParameter("code", code)
+        } else {
+            Uri.Builder().scheme("openmeet").authority("meeting")
+                .appendQueryParameter("workspace", meeting.workspace)
+                .appendQueryParameter("app", meeting.app)
+                .appendQueryParameter("collection", meeting.collection)
+                .appendQueryParameter("record", meeting.record)
+                .appendQueryParameter("title", meeting.title)
+        }).apply { meeting.fallback?.let { appendQueryParameter("link", it) } }.build()
         try {
             (host?.get() ?: app).startActivity(Intent(Intent.ACTION_VIEW, link).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (_: ActivityNotFoundException) {

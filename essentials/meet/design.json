@@ -393,7 +393,7 @@
     },
     {
       "id": "R5",
-      "text": "A planned meeting is an event in the person's own calendar with that link and the dial-in; attendees are invited, and deleting the meeting cancels the event.",
+      "text": "A planned meeting is an event in the person's own calendar with the colleague link, which carries the code so Meet's apps join it in the app, the guest link and the dial-in; attendees are invited, and deleting the meeting cancels the event.",
       "enforcedBy": [
         "plan",
         "planned",
@@ -457,7 +457,7 @@
     },
     {
       "id": "R13",
-      "text": "Other apps of the workspace, such as a chat or a calendar, get a meeting with its links for the person asking; only its hosts change or end it.",
+      "text": "Other apps of the workspace, such as a chat or a calendar, get a meeting with its links for the person asking: the colleague link with its code and the guest link; only its hosts change or end it.",
       "enforcedBy": [
         "scheduleMeeting",
         "rescheduleMeeting",

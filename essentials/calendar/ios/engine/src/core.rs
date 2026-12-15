@@ -1001,6 +1001,20 @@ impl Core {
         };
         let title = if o.title.trim().is_empty() { lang::t().untitled.to_string() } else { o.title.clone() };
         let tenant = workspace.to_string();
+        if let (None, None, Some((link, code))) = (&o.call, o.own_video(), o.meet_link()) {
+            let fallback = Some(link.url.clone());
+            self.handoff = Some(MeetingHandoff {
+                workspace: tenant,
+                app: String::new(),
+                collection: String::new(),
+                record: String::new(),
+                title,
+                fallback,
+                code: Some(code),
+            });
+            self.dirty |= MEETING;
+            return;
+        }
         if let Some(id) = o.call.clone() {
             self.inbox_send(Done::Joined { tenant, title, fallback, result: Ok(Some(id)) });
             return;
@@ -1131,7 +1145,8 @@ impl Core {
             }
             Done::Joined { tenant, title, fallback, result } => match result {
                 Ok(Some(record)) => {
-                    self.handoff = Some(MeetingHandoff { workspace: tenant, app: SLUG.into(), collection: "calls".into(), record, title, fallback });
+                    self.handoff =
+                        Some(MeetingHandoff { workspace: tenant, app: SLUG.into(), collection: "calls".into(), record, title, fallback, code: None });
                     self.dirty |= MEETING;
                 }
                 Ok(None) => self.say(lang::t().meeting_wait),
@@ -1374,7 +1389,7 @@ impl Core {
             editable: e.editable,
             response: e.response.clone(),
             meeting: e.conferences.first().map(|c| c.url.clone()),
-            own_video: e.call.is_some() || e.own_video().is_some(),
+            own_video: e.call.is_some() || e.own_video().is_some() || e.meet_link().is_some(),
             origin,
         }
     }
@@ -1445,7 +1460,7 @@ impl Core {
                 .filter(|c| c.label != crate::model::VIDEO_LABEL)
                 .map(|c| LinkView { url: c.url.clone(), label: c.label.clone() })
                 .collect(),
-            own_video: o.call.is_some() || video.is_some(),
+            own_video: o.call.is_some() || o.has_video(),
             guest_link: video.map(|c| c.url.clone()).filter(|u| u.starts_with("https:")),
             reminders: detail.reminders.clone(),
             repeat,

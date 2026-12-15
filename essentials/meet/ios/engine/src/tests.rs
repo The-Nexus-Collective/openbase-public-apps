@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use crate::core::{code_from, percent_decode, room_link};
+use crate::core::{code_from, code_link, percent_decode, room_link};
 use crate::meet::{JoinChoice, MeetingPhase};
 use crate::view::{EnterState, Phase, Role, RoomChange};
 use crate::{Config, Engine, Listener, Topic};
@@ -152,6 +152,26 @@ fn a_link_names_another_apps_meeting_and_nothing_else() {
     assert!(room_link("https://meeting?workspace=acme&app=calendar&collection=calls&record=1").is_none());
     let plain = room_link("openmeet://meeting?workspace=acme&app=calendar&collection=calls&record=1&link=javascript:x").unwrap();
     assert_eq!(plain.link, None, "only https links");
+}
+
+#[test]
+fn a_join_link_names_a_meeting_by_its_code() {
+    let link =
+        code_link("openmeet://join?workspace=acme&code=xyzabcdefg&link=https%3A%2F%2Facme.openbase.one%2Fapps%2Fmeet%2Fj%2Fxyz-abcd-efg").unwrap();
+    assert_eq!((link.workspace.as_str(), link.code.as_str()), ("acme", "xyz-abcd-efg"));
+    assert_eq!(link.link.as_deref(), Some("https://acme.openbase.one/apps/meet/j/xyz-abcd-efg"));
+    assert!(code_link("openmeet://join?workspace=acme&code=nonsense").is_none(), "no code");
+    assert!(code_link("openmeet://join?workspace=..%2F&code=xyz-abcd-efg").is_none(), "no paths");
+    assert!(code_link("openmeet://meeting?workspace=acme&code=xyz-abcd-efg").is_none());
+}
+
+#[test]
+fn a_join_link_from_calendar_gets_the_person_into_the_call() {
+    let engine = demo();
+    loaded(&engine);
+    engine.open_link("openmeet://join?workspace=acme&code=xyz-abcd-efg".into());
+    until("in", || engine.entering().is_none() && engine.room().is_some_and(|r| r.title == "Project kick-off"));
+    until("call opens", || engine.meeting().is_some_and(|m| m.phase == MeetingPhase::Prejoin));
 }
 
 #[test]

@@ -236,7 +236,7 @@ final class AppModel {
 
     // MARK: Video meetings
 
-    /// The event's own video meeting goes to Meet; any other meeting link opens as it is.
+    /// The event's own video meeting and any meeting of Meet go to Meet; any other meeting link opens as it is.
     func joinMeeting(_ row: EventRow) {
         if row.ownVideo {
             engine.joinMeeting(key: row.key)
@@ -249,14 +249,23 @@ final class AppModel {
     private func open(_ meeting: MeetingHandoff) {
         var link = URLComponents()
         link.scheme = "openmeet"
-        link.host = "meeting"
-        link.queryItems = [
-            URLQueryItem(name: "workspace", value: meeting.workspace),
-            URLQueryItem(name: "app", value: meeting.app),
-            URLQueryItem(name: "collection", value: meeting.collection),
-            URLQueryItem(name: "record", value: meeting.record),
-            URLQueryItem(name: "title", value: meeting.title),
-        ] + (meeting.fallback.map { [URLQueryItem(name: "link", value: $0)] } ?? [])
+        if let code = meeting.code {
+            link.host = "join"
+            link.queryItems = [
+                URLQueryItem(name: "workspace", value: meeting.workspace),
+                URLQueryItem(name: "code", value: code),
+            ]
+        } else {
+            link.host = "meeting"
+            link.queryItems = [
+                URLQueryItem(name: "workspace", value: meeting.workspace),
+                URLQueryItem(name: "app", value: meeting.app),
+                URLQueryItem(name: "collection", value: meeting.collection),
+                URLQueryItem(name: "record", value: meeting.record),
+                URLQueryItem(name: "title", value: meeting.title),
+            ]
+        }
+        link.queryItems! += meeting.fallback.map { [URLQueryItem(name: "link", value: $0)] } ?? []
         let fallback = meeting.fallback.flatMap(URL.init(string:))
         guard let url = link.url else {
             if let fallback { Platform.open(fallback) }

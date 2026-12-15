@@ -193,7 +193,7 @@ pub struct Core {
     meeting: Option<Meeting>,
     meetings: u64,
     /// A link that came before the workspaces were known.
-    pending_link: Option<RoomLink>,
+    pending_link: Option<MeetLink>,
     notice: Option<String>,
     push: Option<Value>,
     dirty: u32,
@@ -379,7 +379,7 @@ impl Core {
         }
         self.dirty |= ACCOUNT | HOME;
         if let Some(link) = self.pending_link.take() {
-            self.start_room(link, time::now());
+            self.follow(link);
         }
     }
 
@@ -591,14 +591,22 @@ impl Core {
     /// Opens the call of a meeting another app holds, from its link: the person sees it before
     /// going in, and the server lets them in only when they may read the meeting's record.
     fn open_link(&mut self, url: &str) {
-        let Some(link) = room_link(url) else {
+        let Some(link) = room_link(url).map(MeetLink::Room).or_else(|| code_link(url).map(MeetLink::Code)) else {
             self.say(lang::t().meeting_cannot_open);
             return;
         };
         if self.phase == Phase::Ready && !self.spaces.is_empty() {
-            self.start_room(link, time::now());
+            self.follow(link);
         } else {
             self.pending_link = Some(link);
+        }
+    }
+
+    fn follow(&mut self, link: MeetLink) {
+        match link {
+            MeetLink::Room(room) => self.start_room(room, time::now()),
+            MeetLink::Code(c) if self.space(&c.workspace).is_some() => self.enter(c.workspace, c.code, false),
+            MeetLink::Code(c) => self.open_outside(c.link),
         }
     }
 
@@ -1226,23 +1234,57 @@ pub struct RoomLink {
     pub link: Option<String>,
 }
 
-/// Reads `openmeet://meeting?workspace=…&app=…&collection=…&record=…&title=…&link=…`; names
-/// with anything but letters, digits and `-_.:` are refused.
-pub fn room_link(url: &str) -> Option<RoomLink> {
-    let query = url.strip_prefix("openmeet://meeting?")?;
+/// What an `openmeet://` link asks the app to open.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MeetLink {
+    Room(RoomLink),
+    Code(CodeLink),
+}
+
+/// A meeting of Meet by its code, as an `openmeet://join?…` link names it: another app (Calendar)
+/// shows the meeting's colleague link and hands its code here.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CodeLink {
+    pub workspace: String,
+    pub code: String,
+    /// Where the browser joins it when this workspace is not signed in here.
+    pub link: Option<String>,
+}
+
+fn link_fields(url: &str, prefix: &str) -> Option<BTreeMap<String, String>> {
+    let query = url.strip_prefix(prefix)?;
     let mut fields = BTreeMap::new();
     for part in query.split('&').filter(|p| !p.is_empty()) {
         let (key, value) = part.split_once('=')?;
-        fields.insert(key, percent_decode(&value.replace('+', " ")));
+        fields.insert(key.to_string(), percent_decode(&value.replace('+', " ")));
     }
-    let name = |key: &str| {
-        fields.get(key).filter(|v| !v.is_empty() && v.len() <= 200 && v.chars().all(|c| c.is_ascii_alphanumeric() || "-_.:".contains(c))).cloned()
-    };
+    Some(fields)
+}
+
+fn link_name(fields: &BTreeMap<String, String>, key: &str) -> Option<String> {
+    fields.get(key).filter(|v| !v.is_empty() && v.len() <= 200 && v.chars().all(|c| c.is_ascii_alphanumeric() || "-_.:".contains(c))).cloned()
+}
+
+fn https_link(fields: &BTreeMap<String, String>) -> Option<String> {
+    fields.get("link").filter(|l| l.starts_with("https://") && l.len() <= 2000).cloned()
+}
+
+/// Reads `openmeet://join?workspace=…&code=…&link=…`.
+pub fn code_link(url: &str) -> Option<CodeLink> {
+    let fields = link_fields(url, "openmeet://join?")?;
+    Some(CodeLink { workspace: link_name(&fields, "workspace")?, code: code_from(fields.get("code")?)?, link: https_link(&fields) })
+}
+
+/// Reads `openmeet://meeting?workspace=…&app=…&collection=…&record=…&title=…&link=…`; names
+/// with anything but letters, digits and `-_.:` are refused.
+pub fn room_link(url: &str) -> Option<RoomLink> {
+    let fields = link_fields(url, "openmeet://meeting?")?;
+    let name = |key: &str| link_name(&fields, key);
     Some(RoomLink {
         workspace: name("workspace")?,
         target: MeetTarget { app: name("app")?, env: "live".into(), collection: name("collection")?, record: name("record")? },
         title: fields.get("title").map(|t| t.chars().take(300).collect()).unwrap_or_default(),
-        link: fields.get("link").filter(|l| l.starts_with("https://") && l.len() <= 2000).cloned(),
+        link: https_link(&fields),
     })
 }
 

@@ -247,8 +247,9 @@ describe('calendar', () => {
     const { calendars } = await admin.action<{ calendars: { id: string; own: boolean }[] }>('overview', {})
     const mine = calendars.find((c) => c.own)
     if (!mine) return
-    const link = 'https://workspace.test/meet/g/guest-token'
-    const meet = await fakeHolder('meeting@1', { records: [{ id: 'm1', title: 'Review' }], answers: { schedule: { result: { id: 'm1', joinUrl: link, guestUrl: link } } } })
+    const link = 'https://workspace.test/apps/meet/j/abc-defg-hij'
+    const guest = 'https://workspace.test/meet/g/guest-token'
+    const meet = await fakeHolder('meeting@1', { records: [{ id: 'm1', title: 'Review' }], answers: { schedule: { result: { id: 'm1', joinUrl: link, guestUrl: guest } } } })
     let uid = ''
     try {
       const start = new Date(Math.ceil(Date.now() / 3_600_000) * 3_600_000 + 3 * 86_400_000)
@@ -259,7 +260,7 @@ describe('calendar', () => {
       const listed = await admin.action<{ items: { uid: string; conferences: Conference[]; call: string | null }[] }>('events', { from: start.toISOString(), to: end.toISOString() })
       const item = listed.items.find((e) => e.uid === uid)!
       expect(item.call).toBeNull()
-      expect(item.conferences).toEqual([{ url: link, label: MEET_LABEL }])
+      expect(item.conferences).toEqual([{ url: link, label: MEET_LABEL }, { url: guest, label: 'Guest link' }])
 
       await meet.remove()
       const held = await fakeHolder('meeting@1', { records: [{ id: 'm1', title: 'Review', calendar: mine.id, event: uid }], answers: { cancel: { result: { id: 'm1' } } } })

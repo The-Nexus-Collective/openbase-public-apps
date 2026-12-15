@@ -83,6 +83,8 @@ export function EventDetails({ event, calendars, i18n, onClose, onEdit, onDuplic
   const webLinks = event.conferences.filter((c) => /^https?:/i.test(c.url))
   // The public page when the event has one, so an older event that also carries the in-app address still opens for guests.
   const guestLink = webLinks.find((c) => /\/meet\/g\//i.test(c.url)) ?? webLinks.find((c) => !/\/apps\/meet\/j\//i.test(c.url)) ?? webLinks[0]
+  // Colleagues join a meeting of Meet in the Meet app, signed in; the public page is what they pass on to guests.
+  const joinLink = webLinks.find((c) => /\/apps\/meet\/j\//i.test(c.url)) ?? guestLink
   const ownVideo = event.conferences.some((c) => c.label === VIDEO_LABEL)
   const joinPath = event.call ? `/call/${event.call}` : ownVideo ? `/join/${encodeURIComponent(event.calendar)}/${encodeURIComponent(event.uid)}` : null
   const phone = event.conferences.find((c) => /^tel:/i.test(c.url))
@@ -145,7 +147,7 @@ export function EventDetails({ event, calendars, i18n, onClose, onEdit, onDuplic
             {describeRule(d.rrule, d.seriesStart, locale, t)}
           </Text>
         ) : null}
-        {joinPath || guestLink ? (
+        {joinPath || joinLink ? (
           <Stack gap="xs">
             <Stack direction="horizontal" gap="sm" wrap align="center">
               {/* A room of this app opens inside it: its guest link is for people outside the workspace and may have run out. */}
@@ -153,8 +155,8 @@ export function EventDetails({ event, calendars, i18n, onClose, onEdit, onDuplic
                 <Button variant="primary" icon="video" onPress={() => navigate(joinPath)}>
                   {t('joinVideo')}
                 </Button>
-              ) : guestLink ? (
-                <Button variant="primary" icon="video" href={guestLink.url}>
+              ) : joinLink ? (
+                <Button variant="primary" icon="video" href={joinLink.url}>
                   {t('joinVideo')}
                 </Button>
               ) : null}
