@@ -84,31 +84,49 @@ In CI the test files of every changed app are split across up to four jobs,
 one for every 40 files: `ESSENTIALS_SHARD=2/4` runs every fourth file of each
 app, starting with the second, and an app with no file in a job is skipped.
 
-It flags every test that took a second or more, as a warning on the pull
-request with the test and its time. `scripts/essentials/slow-tests.json` lists
-the tests that were already slow, each with the slowest time CI saw. A test
-not on that list fails the run once it takes 1.5 s or more, and a listed test
-fails once it takes more than twice its listed time. A listed test that ran
-under half a second is reported as fast now; take it off the list (CI times
-vary up to threefold, so one run under a second is not enough). The list only
-shrinks: a new or slower test is made fast, never added. With
-`ESSENTIALS_LATENCY_MS` set nothing fails on time. The platform's
-test run is about five times slower, so a test of 10 s here is over the
-platform's 60 s there and stops the publish. The rules for tests are in
-`packages/reference/guide/sdk.md` ("Fast and easy to keep"): a flagged test is
-made fast or deleted, never given more time.
+Before the tests it runs two checks on the code, which CI also runs on every
+pull request: `scripts/essentials/loop-calls.mjs` fails a platform call inside
+a loop in an app's `server/` (a `for`, a `while`, or a callback of `map`,
+`forEach` and the like; a loop that steps by a page or walks a cursor is
+fine), and `scripts/tests/test-rules.mjs` fails a test of more than 30 lines,
+15 awaited steps, 2 settles or fired triggers, or more than one `[S…]`
+scenario, and a test file that waits on real time (`docs/guide/11-codebase.md`,
+"Tests").
 
-It also counts the platform calls of every action call and trigger run, and
-flags the ones over the budget of 40 calls in one run, locally as in CI. One
-call is one round trip in a transaction of its own, so an action over the
-budget is slow on the platform as in tests. `scripts/essentials/call-budgets.json`
-lists the actions and triggers that were already over it, each with the most
-calls a run made. One not on that list fails the run once it makes more than
-60, and a listed one once it makes more than twice its listed calls (at least
-60): trigger runs vary a little with timing. One that is back within 40 in a
-run of all the app's test files is reported (a CI job that ran only some of
-them says nothing); take it off the list. This list only shrinks too: an action over the
-budget is fixed (`packages/reference/guide/performance.md`), never added.
+While the tests run it measures three things, locally as in CI:
+
+| What | Warns over | Fails over, when not listed | List |
+|---|---|---|---|
+| A test's time | 1 s | 3 s | `slow-tests.json` |
+| A test's platform calls: its own steps and the app code and triggers they run | 100 | 200 | `test-calls.json` |
+| The platform calls of one action call or trigger run | 40 | 60 | `call-budgets.json` |
+
+The calls of a file's `beforeAll` and `afterAll` count as one test,
+`<file> (setup)`, and the runner settles a test's trigger runs before it closes
+the test, so a trigger counts for the test that caused it. Calls are the main
+measure: times on CI vary up to threefold, calls much less. A listed entry
+fails above twice its listed value, and never below the limit.
+
+The lists hold only what was over the warning before these rules, and they only
+go down. The run fails when a test or action now measures under half its
+listed value, or, in a run of all of an app's test files, when a listed action
+or trigger did not run. Lower them from a CI run's measurements: every test job
+uploads them as `essentials-measured-<job>`, and
+
+```bash
+gh run download <run> --pattern "essentials-measured-*" --dir /tmp/measured
+npx tsx scripts/essentials/lower-lists.ts /tmp/measured
+```
+
+lowers every entry to what was measured and removes the ones back under the
+warning. It never raises an entry or adds one: a new or slower test or action is
+made smaller, never listed. The same holds for `loop-calls.json` and
+`scripts/tests/test-rules.json`: `--write` on either check lowers its list.
+With `ESSENTIALS_LATENCY_MS` set nothing fails on time. The platform's test run
+is about five times slower, so a test of 10 s here is over the platform's 60 s
+there and stops the publish. The rules for tests are in
+`packages/reference/guide/sdk.md` ("Fast and easy to keep") and for calls in
+`packages/reference/guide/performance.md`.
 
 An app that uses calendars, contacts or meetings is skipped here: those OS
 services exist only on the platform, so its tests run in the platform's test
