@@ -224,7 +224,7 @@ describe('templates with the fields the workspace added, gender variants and man
       expect(res).toMatchObject({ sent: 1, failed: 2 })
       const by = Object.fromEntries(res.outcomes.map((o) => [o.employment, o]))
       expect(by[ana.id]).toMatchObject({ status: 'sent' })
-      expect(by[ben.id]).toMatchObject({ status: 'failed', code: 'invalid' })
+      expect(by[ben.id]).toMatchObject({ status: 'failed', code: 'signerUnreachable' })
       expect(by[cleo.id]).toMatchObject({ status: 'failed' })
       const requests = ((await fake.calls()) as Call[]).filter((c) => c.action === 'request')
       expect(requests.length - before).toBe(1)
@@ -258,6 +258,19 @@ describe('templates with the fields the workspace added, gender variants and man
       answers: { templates: { result: { templates: [template, wordTemplate] } }, request: { result: { id: REQUEST } }, preview: { result: answer } },
     })
   }
+
+  it('[S313] a send no one could sign is refused with a code of its own, which the dialogs translate (OPEN-311)', async () => {
+    const roleless = { ...template, id: '5e1f0000-0000-4000-8000-0000000000c3', title: 'Ohne Rollen', roles: [] as string[] }
+    const fake = await fakeHolder('signature-request@1', { answers: { templates: { result: { templates: [template, roleless] } }, request: { result: { id: REQUEST } } } })
+    const made = await hire({ firstName: 'Rolf', lastName: unique('Rollen'), startDate: day(30) })
+    const category = await contractCategory(made.employee)
+    const values = { 'contract.noticeWeeks': '4' }
+    await expect(hr.action('sendToSign', { employment: made.id, template: roleless.id, category, title: 'X', signers: [], values })).rejects.toMatchObject({ status: 400, code: 'templateNoSigner' })
+    await expect(hr.action('sendToSignMany', { employments: [made.id], template: roleless.id, category, title: 'X', signers: [] })).rejects.toMatchObject({ status: 400, code: 'templateNoSigner' })
+    await expect(hr.action('sendToSign', { employment: made.id, template: TEMPLATE, category, title: 'X', signers: [], values })).rejects.toMatchObject({ status: 400, code: 'noSigner' })
+    await expect(hr.action('sendToSignMany', { employments: [made.id], template: TEMPLATE, category, title: 'X', signers: [] })).rejects.toMatchObject({ status: 400, code: 'noSigner' })
+    expect(((await fake.calls()) as Call[]).filter((c) => c.action === 'request')).toHaveLength(0)
+  })
 
   it('[S161] HR looks at the filled document of one person before sending; only they read the copy, the next preview replaces it and sending removes it', async () => {
     const made = await hire({ firstName: 'Pia', lastName: unique('Vorschau'), startDate: day(-5) })

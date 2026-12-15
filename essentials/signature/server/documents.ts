@@ -1,11 +1,11 @@
-import { defineAction, OpenBaseError } from '@openbase/app-sdk/server'
+import { defineAction, OpenBaseError, type DriveFile } from '@openbase/app-sdk/server'
 import { f, type FileRef } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { sha256Hex } from '../shared/bytes'
 import { DOCX, DRAWN, EMAIL, FIELD_TYPES, FIXED, LEVELS, LOCALES, MAX_FIELDS, MAX_KEY, MAX_SIGNERS, MAX_VALUE, VALUE_KEY, defaultSize, normalizeEmail, type FieldType, type FieldValue, type Placement, type Submission } from '../shared/types'
 import { embed, pageCount, PdfError } from './pdf'
 import { fillDocx, OPTIONAL_WORD_KEYS } from '../shared/word'
-import { blankPdf, convertPreview, convertWord, isWord, wordKeysOf } from './word'
+import { blankPdf, convertPreview, convertWord, isWord, wordKeysIn, wordKeysOf } from './word'
 import { requireSubject, validateOptionalSubject } from './crm'
 import { check, blocked, fieldsFor, refuse, signingField } from './sign'
 import {
@@ -68,7 +68,7 @@ function pdfName(name: string): string {
  * A PDF uploaded for the document, or one of the person's drive, as a file of the record. With `copy`
  * the upload went to another field (the create dialog's one upload for PDF and Word) and is copied into `file`.
  */
-async function sourceFile(ctx: Ctx, input: { upload?: FileRef | null; drive?: string | null }, copy = false): Promise<{ file: FileRef; name: string }> {
+async function sourceFile(ctx: Ctx, input: { upload?: FileRef | null; drive?: DriveFile | null }, copy = false): Promise<{ file: FileRef; name: string }> {
   if (!input.upload === !input.drive) throw invalid('Give the PDF either as an upload or as a drive file id')
   if (input.upload) {
     const { file, bytes } = await ctx.files.read(input.upload.id)
@@ -76,17 +76,22 @@ async function sourceFile(ctx: Ctx, input: { upload?: FileRef | null; drive?: st
     if (!copy) return { file: input.upload, name: file.name }
     return { file: await ctx.files.upload({ collection: 'documents', field: 'file', name: pdfName(file.name), contentType: PDF }, bytes), name: file.name }
   }
-  let picked
-  try {
-    picked = await ctx.drive.file(input.drive!)
-  } catch {
-    throw notFound('Drive file')
-  }
-  if (picked.format !== 'pdf' && picked.mediaType !== PDF) throw invalid(`${picked.name} is not a PDF`)
+  const picked = input.drive!
+  if (picked.format !== 'pdf' && picked.mediaType !== PDF) throw invalid(`${picked.name} is not a PDF or Word file (.docx)`)
   await checkPdf(picked.bytes)
   const file = await ctx.files.upload({ collection: 'documents', field: 'file', name: pdfName(picked.name), contentType: PDF }, picked.bytes)
   return { file, name: picked.name }
 }
+
+async function driveFile(ctx: Ctx, id: string): Promise<DriveFile> {
+  try {
+    return await ctx.drive.file(id)
+  } catch {
+    throw notFound('Drive file')
+  }
+}
+
+const isDriveWord = (file: DriveFile) => file.format === 'docx' || file.mediaType === DOCX || isWord({ name: file.name })
 
 async function checkPerson(ctx: Ctx, id: string): Promise<void> {
   let person = null
@@ -236,7 +241,7 @@ export const createDocument = defineAction(
       upload: f.file({ accept: [PDF], description: 'A PDF uploaded for documents.file' }),
       word: f.file({ accept: [DOCX], description: 'A Word file (.docx) uploaded for documents.source, instead of a PDF; its {{keys}} become value keys of a template' }),
       source: f.file({ accept: [DOCX, PDF], description: 'A PDF or Word file uploaded for documents.source, instead of upload or word: a Word file counts as word, a PDF is copied into documents.file' }),
-      drive: f.string({ maxLength: 60, description: 'Id of a PDF in the drive' }),
+      drive: f.string({ maxLength: 60, description: 'Id of a PDF or Word file (.docx) in the drive; a Word file counts as word' }),
       kind: f.enum(['document', 'template']),
       language: f.enum(LOCALES),
       selfSign: f.boolean(),
@@ -251,15 +256,19 @@ export const createDocument = defineAction(
     if (kind === 'template' && subject) throw invalid('Templates cannot be linked to a CRM record', ['subject: only documents may link to a CRM record'])
     const picked = input.source as FileRef | null | undefined
     if (picked && (input.upload || input.word || input.drive)) throw invalid('Give one file')
-    const word = picked ? (isWord(picked) ? picked : null) : (input.word as FileRef | null | undefined)
-    if (word && (input.upload || input.drive)) throw invalid('Give either a PDF or a Word file')
+    if (input.word && (input.upload || input.drive)) throw invalid('Give either a PDF or a Word file')
+    const drive = input.drive ? await driveFile(ctx, input.drive) : null
+    // A Word file from the drive counts as a Word upload (OPEN-312): checked, then its bytes copied to where an upload lands.
+    const driveKeys = drive && isDriveWord(drive) ? wordKeysIn(drive.bytes) : null
+    const driveWord = drive && driveKeys ? await ctx.files.upload({ collection: 'documents', field: 'source', name: drive.name, contentType: DOCX }, drive.bytes) : null
+    const word = picked ? (isWord(picked) ? picked : null) : (driveWord ?? (input.word as FileRef | null | undefined))
     if (word && !isWord(word)) throw invalid('That is not a Word file (.docx)')
-    const wordKeys = word ? await wordKeysOf(ctx, word) : null
+    const wordKeys = driveKeys ?? (word ? await wordKeysOf(ctx, word) : null)
     const { file, name } = word
       ? { file: await blankPdf(ctx, word.name), name: word.name }
       : picked
         ? await sourceFile(ctx, { upload: picked }, true)
-        : await sourceFile(ctx, input)
+        : await sourceFile(ctx, { upload: input.upload as FileRef | null | undefined, drive })
     const d = await defaults(ctx)
     const doc = await ctx.db.collection('documents').insert({
       title: (input.title?.trim() || name.replace(/\.(pdf|docx)$/i, '')).slice(0, 200),

@@ -1,308 +1,908 @@
 {
   "country": "DE",
-  "version": "2026-12-09",
+  "version": "2026-12-15",
   "reviewed": null,
-  "source": "Drafted for OPEN-204 and OPEN-268 from the BAG case law on references (Z1–Z8 of docs/designs/hr-bundle/onboarding/checklist.md §18.2); benevolent and true, no coded wording (§ 109 (2) GewO). Not reviewed by a lawyer yet (CP1).",
+  "source": "Drafted for OPEN-204, OPEN-268 and OPEN-309 (an interim reference grades in the present tense) from the BAG case law on references (Z1–Z8 of docs/designs/hr-bundle/onboarding/checklist.md §18.2); benevolent and true, no coded wording (§ 109 (2) GewO). Not reviewed by a lawyer yet (CP1).",
   "modules": [
     {
       "category": "expertise",
       "grade": 1,
       "language": "de",
+      "kinds": [
+        "final"
+      ],
       "text": "{{name}} verfügt über ein umfassendes und besonders tiefes Fachwissen und setzte es stets sicher und mit ausgezeichnetem Erfolg ein."
     },
     {
       "category": "expertise",
       "grade": 1,
+      "language": "de",
+      "kinds": [
+        "interim"
+      ],
+      "text": "{{name}} verfügt über ein umfassendes und besonders tiefes Fachwissen und setzt es stets sicher und mit ausgezeichnetem Erfolg ein."
+    },
+    {
+      "category": "expertise",
+      "grade": 1,
       "language": "en",
+      "kinds": [
+        "final"
+      ],
       "text": "{{name}} has comprehensive and exceptionally deep expertise and always applied it with confidence and outstanding success."
+    },
+    {
+      "category": "expertise",
+      "grade": 1,
+      "language": "en",
+      "kinds": [
+        "interim"
+      ],
+      "text": "{{name}} has comprehensive and exceptionally deep expertise and always applies it with confidence and outstanding success."
     },
     {
       "category": "expertise",
       "grade": 2,
       "language": "de",
+      "kinds": [
+        "final"
+      ],
       "text": "{{name}} verfügt über ein umfassendes und fundiertes Fachwissen und setzte es sicher und erfolgreich ein."
     },
     {
       "category": "expertise",
       "grade": 2,
+      "language": "de",
+      "kinds": [
+        "interim"
+      ],
+      "text": "{{name}} verfügt über ein umfassendes und fundiertes Fachwissen und setzt es sicher und erfolgreich ein."
+    },
+    {
+      "category": "expertise",
+      "grade": 2,
       "language": "en",
+      "kinds": [
+        "final"
+      ],
       "text": "{{name}} has broad and well-founded expertise and applied it with confidence and success."
+    },
+    {
+      "category": "expertise",
+      "grade": 2,
+      "language": "en",
+      "kinds": [
+        "interim"
+      ],
+      "text": "{{name}} has broad and well-founded expertise and applies it with confidence and success."
     },
     {
       "category": "expertise",
       "grade": 3,
       "language": "de",
+      "kinds": [
+        "final"
+      ],
       "text": "{{name}} verfügt über ein solides Fachwissen und setzte es erfolgreich ein."
     },
     {
       "category": "expertise",
       "grade": 3,
+      "language": "de",
+      "kinds": [
+        "interim"
+      ],
+      "text": "{{name}} verfügt über ein solides Fachwissen und setzt es erfolgreich ein."
+    },
+    {
+      "category": "expertise",
+      "grade": 3,
       "language": "en",
+      "kinds": [
+        "final"
+      ],
       "text": "{{name}} has solid expertise and applied it successfully."
+    },
+    {
+      "category": "expertise",
+      "grade": 3,
+      "language": "en",
+      "kinds": [
+        "interim"
+      ],
+      "text": "{{name}} has solid expertise and applies it successfully."
     },
     {
       "category": "expertise",
       "grade": 4,
       "language": "de",
+      "kinds": [
+        "final"
+      ],
       "text": "{{name}} verfügt über das Fachwissen, das die Aufgaben erfordern, und setzte es ein."
     },
     {
       "category": "expertise",
       "grade": 4,
+      "language": "de",
+      "kinds": [
+        "interim"
+      ],
+      "text": "{{name}} verfügt über das Fachwissen, das die Aufgaben erfordern, und setzt es ein."
+    },
+    {
+      "category": "expertise",
+      "grade": 4,
       "language": "en",
+      "kinds": [
+        "final"
+      ],
       "text": "{{name}} has the expertise the tasks require and applied it."
+    },
+    {
+      "category": "expertise",
+      "grade": 4,
+      "language": "en",
+      "kinds": [
+        "interim"
+      ],
+      "text": "{{name}} has the expertise the tasks require and applies it."
     },
     {
       "category": "expertise",
       "grade": 5,
       "language": "de",
+      "kinds": [
+        "final"
+      ],
       "text": "{{name}} verfügt über Grundkenntnisse in den Aufgabengebieten; für einzelne Aufgaben fehlte das nötige Fachwissen."
     },
     {
       "category": "expertise",
       "grade": 5,
+      "language": "de",
+      "kinds": [
+        "interim"
+      ],
+      "text": "{{name}} verfügt über Grundkenntnisse in den Aufgabengebieten; für einzelne Aufgaben fehlt das nötige Fachwissen."
+    },
+    {
+      "category": "expertise",
+      "grade": 5,
       "language": "en",
+      "kinds": [
+        "final"
+      ],
       "text": "{{name}} has basic knowledge of the areas of work; for some tasks the expertise needed was missing."
+    },
+    {
+      "category": "expertise",
+      "grade": 5,
+      "language": "en",
+      "kinds": [
+        "interim"
+      ],
+      "text": "{{name}} has basic knowledge of the areas of work; for some tasks the expertise needed is missing."
     },
     {
       "category": "wayOfWorking",
       "grade": 1,
       "language": "de",
+      "kinds": [
+        "final"
+      ],
       "text": "{{name}} arbeitete stets äußerst selbstständig, sorgfältig und zuverlässig und behielt auch unter hoher Belastung jederzeit den Überblick."
     },
     {
       "category": "wayOfWorking",
       "grade": 1,
+      "language": "de",
+      "kinds": [
+        "interim"
+      ],
+      "text": "{{name}} arbeitet stets äußerst selbstständig, sorgfältig und zuverlässig und behält auch unter hoher Belastung jederzeit den Überblick."
+    },
+    {
+      "category": "wayOfWorking",
+      "grade": 1,
       "language": "en",
+      "kinds": [
+        "final"
+      ],
       "text": "{{name}} always worked with great independence, care and reliability and kept a clear overview at all times, even under heavy workload."
+    },
+    {
+      "category": "wayOfWorking",
+      "grade": 1,
+      "language": "en",
+      "kinds": [
+        "interim"
+      ],
+      "text": "{{name}} always works with great independence, care and reliability and keeps a clear overview at all times, even under heavy workload."
     },
     {
       "category": "wayOfWorking",
       "grade": 2,
       "language": "de",
+      "kinds": [
+        "final"
+      ],
       "text": "{{name}} arbeitete stets selbstständig, sorgfältig und zuverlässig und behielt auch unter Belastung den Überblick."
     },
     {
       "category": "wayOfWorking",
       "grade": 2,
+      "language": "de",
+      "kinds": [
+        "interim"
+      ],
+      "text": "{{name}} arbeitet stets selbstständig, sorgfältig und zuverlässig und behält auch unter Belastung den Überblick."
+    },
+    {
+      "category": "wayOfWorking",
+      "grade": 2,
       "language": "en",
+      "kinds": [
+        "final"
+      ],
       "text": "{{name}} always worked independently, carefully and reliably and kept an overview even under pressure."
+    },
+    {
+      "category": "wayOfWorking",
+      "grade": 2,
+      "language": "en",
+      "kinds": [
+        "interim"
+      ],
+      "text": "{{name}} always works independently, carefully and reliably and keeps an overview even under pressure."
     },
     {
       "category": "wayOfWorking",
       "grade": 3,
       "language": "de",
+      "kinds": [
+        "final"
+      ],
       "text": "{{name}} arbeitete selbstständig, sorgfältig und zuverlässig."
     },
     {
       "category": "wayOfWorking",
       "grade": 3,
+      "language": "de",
+      "kinds": [
+        "interim"
+      ],
+      "text": "{{name}} arbeitet selbstständig, sorgfältig und zuverlässig."
+    },
+    {
+      "category": "wayOfWorking",
+      "grade": 3,
       "language": "en",
+      "kinds": [
+        "final"
+      ],
       "text": "{{name}} worked independently, carefully and reliably."
+    },
+    {
+      "category": "wayOfWorking",
+      "grade": 3,
+      "language": "en",
+      "kinds": [
+        "interim"
+      ],
+      "text": "{{name}} works independently, carefully and reliably."
     },
     {
       "category": "wayOfWorking",
       "grade": 4,
       "language": "de",
+      "kinds": [
+        "final"
+      ],
       "text": "{{name}} erledigte die übertragenen Aufgaben im Wesentlichen selbstständig und sorgfältig."
     },
     {
       "category": "wayOfWorking",
       "grade": 4,
+      "language": "de",
+      "kinds": [
+        "interim"
+      ],
+      "text": "{{name}} erledigt die übertragenen Aufgaben im Wesentlichen selbstständig und sorgfältig."
+    },
+    {
+      "category": "wayOfWorking",
+      "grade": 4,
       "language": "en",
+      "kinds": [
+        "final"
+      ],
       "text": "{{name}} carried out the tasks assigned largely independently and carefully."
+    },
+    {
+      "category": "wayOfWorking",
+      "grade": 4,
+      "language": "en",
+      "kinds": [
+        "interim"
+      ],
+      "text": "{{name}} carries out the tasks assigned largely independently and carefully."
     },
     {
       "category": "wayOfWorking",
       "grade": 5,
       "language": "de",
+      "kinds": [
+        "final"
+      ],
       "text": "{{name}} erledigte die übertragenen Aufgaben überwiegend nur mit Anleitung."
     },
     {
       "category": "wayOfWorking",
       "grade": 5,
+      "language": "de",
+      "kinds": [
+        "interim"
+      ],
+      "text": "{{name}} erledigt die übertragenen Aufgaben überwiegend nur mit Anleitung."
+    },
+    {
+      "category": "wayOfWorking",
+      "grade": 5,
       "language": "en",
+      "kinds": [
+        "final"
+      ],
       "text": "{{name}} carried out the tasks assigned mostly only with guidance."
+    },
+    {
+      "category": "wayOfWorking",
+      "grade": 5,
+      "language": "en",
+      "kinds": [
+        "interim"
+      ],
+      "text": "{{name}} carries out the tasks assigned mostly only with guidance."
     },
     {
       "category": "results",
       "grade": 1,
       "language": "de",
+      "kinds": [
+        "final"
+      ],
       "text": "{{name}} erzielte stets Ergebnisse von herausragender Qualität. Wir waren mit den Leistungen stets außerordentlich zufrieden."
     },
     {
       "category": "results",
       "grade": 1,
+      "language": "de",
+      "kinds": [
+        "interim"
+      ],
+      "text": "{{name}} erzielt stets Ergebnisse von herausragender Qualität. Wir sind mit den Leistungen stets außerordentlich zufrieden."
+    },
+    {
+      "category": "results",
+      "grade": 1,
       "language": "en",
+      "kinds": [
+        "final"
+      ],
       "text": "{{name}} always achieved results of outstanding quality. We were always extremely satisfied with the work."
+    },
+    {
+      "category": "results",
+      "grade": 1,
+      "language": "en",
+      "kinds": [
+        "interim"
+      ],
+      "text": "{{name}} always achieves results of outstanding quality. We are always extremely satisfied with the work."
     },
     {
       "category": "results",
       "grade": 2,
       "language": "de",
+      "kinds": [
+        "final"
+      ],
       "text": "{{name}} erzielte stets Ergebnisse von guter Qualität. Wir waren mit den Leistungen stets voll zufrieden."
     },
     {
       "category": "results",
       "grade": 2,
+      "language": "de",
+      "kinds": [
+        "interim"
+      ],
+      "text": "{{name}} erzielt stets Ergebnisse von guter Qualität. Wir sind mit den Leistungen stets voll zufrieden."
+    },
+    {
+      "category": "results",
+      "grade": 2,
       "language": "en",
+      "kinds": [
+        "final"
+      ],
       "text": "{{name}} always achieved results of good quality. We were always fully satisfied with the work."
+    },
+    {
+      "category": "results",
+      "grade": 2,
+      "language": "en",
+      "kinds": [
+        "interim"
+      ],
+      "text": "{{name}} always achieves results of good quality. We are always fully satisfied with the work."
     },
     {
       "category": "results",
       "grade": 3,
       "language": "de",
+      "kinds": [
+        "final"
+      ],
       "text": "{{name}} erzielte Ergebnisse von guter Qualität. Wir waren mit den Leistungen voll zufrieden."
     },
     {
       "category": "results",
       "grade": 3,
+      "language": "de",
+      "kinds": [
+        "interim"
+      ],
+      "text": "{{name}} erzielt Ergebnisse von guter Qualität. Wir sind mit den Leistungen voll zufrieden."
+    },
+    {
+      "category": "results",
+      "grade": 3,
       "language": "en",
+      "kinds": [
+        "final"
+      ],
       "text": "{{name}} achieved results of good quality. We were fully satisfied with the work."
+    },
+    {
+      "category": "results",
+      "grade": 3,
+      "language": "en",
+      "kinds": [
+        "interim"
+      ],
+      "text": "{{name}} achieves results of good quality. We are fully satisfied with the work."
     },
     {
       "category": "results",
       "grade": 4,
       "language": "de",
+      "kinds": [
+        "final"
+      ],
       "text": "{{name}} erzielte Ergebnisse, die den Anforderungen entsprachen. Wir waren mit den Leistungen zufrieden."
     },
     {
       "category": "results",
       "grade": 4,
+      "language": "de",
+      "kinds": [
+        "interim"
+      ],
+      "text": "{{name}} erzielt Ergebnisse, die den Anforderungen entsprechen. Wir sind mit den Leistungen zufrieden."
+    },
+    {
+      "category": "results",
+      "grade": 4,
       "language": "en",
+      "kinds": [
+        "final"
+      ],
       "text": "{{name}} achieved results that met the requirements. We were satisfied with the work."
+    },
+    {
+      "category": "results",
+      "grade": 4,
+      "language": "en",
+      "kinds": [
+        "interim"
+      ],
+      "text": "{{name}} achieves results that meet the requirements. We are satisfied with the work."
     },
     {
       "category": "results",
       "grade": 5,
       "language": "de",
+      "kinds": [
+        "final"
+      ],
       "text": "Die Leistungen von {{name}} entsprachen nicht in allen Bereichen den Anforderungen."
     },
     {
       "category": "results",
       "grade": 5,
+      "language": "de",
+      "kinds": [
+        "interim"
+      ],
+      "text": "Die Leistungen von {{name}} entsprechen nicht in allen Bereichen den Anforderungen."
+    },
+    {
+      "category": "results",
+      "grade": 5,
       "language": "en",
+      "kinds": [
+        "final"
+      ],
       "text": "The work of {{name}} did not meet the requirements in every area."
+    },
+    {
+      "category": "results",
+      "grade": 5,
+      "language": "en",
+      "kinds": [
+        "interim"
+      ],
+      "text": "The work of {{name}} does not meet the requirements in every area."
     },
     {
       "category": "conduct",
       "grade": 1,
       "language": "de",
+      "kinds": [
+        "final"
+      ],
       "text": "Das Verhalten von {{name}} gegenüber Vorgesetzten, Kolleginnen und Kollegen sowie Kundinnen und Kunden war stets vorbildlich."
     },
     {
       "category": "conduct",
       "grade": 1,
+      "language": "de",
+      "kinds": [
+        "interim"
+      ],
+      "text": "Das Verhalten von {{name}} gegenüber Vorgesetzten, Kolleginnen und Kollegen sowie Kundinnen und Kunden ist stets vorbildlich."
+    },
+    {
+      "category": "conduct",
+      "grade": 1,
       "language": "en",
+      "kinds": [
+        "final"
+      ],
       "text": "The conduct of {{name}} towards managers, colleagues and customers was always exemplary."
+    },
+    {
+      "category": "conduct",
+      "grade": 1,
+      "language": "en",
+      "kinds": [
+        "interim"
+      ],
+      "text": "The conduct of {{name}} towards managers, colleagues and customers is always exemplary."
     },
     {
       "category": "conduct",
       "grade": 2,
       "language": "de",
+      "kinds": [
+        "final"
+      ],
       "text": "Das Verhalten von {{name}} gegenüber Vorgesetzten, Kolleginnen und Kollegen sowie Kundinnen und Kunden war stets einwandfrei."
     },
     {
       "category": "conduct",
       "grade": 2,
+      "language": "de",
+      "kinds": [
+        "interim"
+      ],
+      "text": "Das Verhalten von {{name}} gegenüber Vorgesetzten, Kolleginnen und Kollegen sowie Kundinnen und Kunden ist stets einwandfrei."
+    },
+    {
+      "category": "conduct",
+      "grade": 2,
       "language": "en",
+      "kinds": [
+        "final"
+      ],
       "text": "The conduct of {{name}} towards managers, colleagues and customers was always impeccable."
+    },
+    {
+      "category": "conduct",
+      "grade": 2,
+      "language": "en",
+      "kinds": [
+        "interim"
+      ],
+      "text": "The conduct of {{name}} towards managers, colleagues and customers is always impeccable."
     },
     {
       "category": "conduct",
       "grade": 3,
       "language": "de",
+      "kinds": [
+        "final"
+      ],
       "text": "Das Verhalten von {{name}} gegenüber Vorgesetzten, Kolleginnen und Kollegen sowie Kundinnen und Kunden war einwandfrei."
     },
     {
       "category": "conduct",
       "grade": 3,
+      "language": "de",
+      "kinds": [
+        "interim"
+      ],
+      "text": "Das Verhalten von {{name}} gegenüber Vorgesetzten, Kolleginnen und Kollegen sowie Kundinnen und Kunden ist einwandfrei."
+    },
+    {
+      "category": "conduct",
+      "grade": 3,
       "language": "en",
+      "kinds": [
+        "final"
+      ],
       "text": "The conduct of {{name}} towards managers, colleagues and customers was impeccable."
+    },
+    {
+      "category": "conduct",
+      "grade": 3,
+      "language": "en",
+      "kinds": [
+        "interim"
+      ],
+      "text": "The conduct of {{name}} towards managers, colleagues and customers is impeccable."
     },
     {
       "category": "conduct",
       "grade": 4,
       "language": "de",
+      "kinds": [
+        "final"
+      ],
       "text": "Das Verhalten von {{name}} gegenüber Vorgesetzten, Kolleginnen und Kollegen sowie Kundinnen und Kunden gab nur vereinzelt Anlass zu Beanstandungen."
     },
     {
       "category": "conduct",
       "grade": 4,
+      "language": "de",
+      "kinds": [
+        "interim"
+      ],
+      "text": "Das Verhalten von {{name}} gegenüber Vorgesetzten, Kolleginnen und Kollegen sowie Kundinnen und Kunden gibt nur vereinzelt Anlass zu Beanstandungen."
+    },
+    {
+      "category": "conduct",
+      "grade": 4,
       "language": "en",
+      "kinds": [
+        "final"
+      ],
       "text": "The conduct of {{name}} towards managers, colleagues and customers gave cause for complaint only occasionally."
+    },
+    {
+      "category": "conduct",
+      "grade": 4,
+      "language": "en",
+      "kinds": [
+        "interim"
+      ],
+      "text": "The conduct of {{name}} towards managers, colleagues and customers gives cause for complaint only occasionally."
     },
     {
       "category": "conduct",
       "grade": 5,
       "language": "de",
+      "kinds": [
+        "final"
+      ],
       "text": "Das Verhalten von {{name}} gab mehrfach Anlass zu Beanstandungen."
     },
     {
       "category": "conduct",
       "grade": 5,
+      "language": "de",
+      "kinds": [
+        "interim"
+      ],
+      "text": "Das Verhalten von {{name}} gibt mehrfach Anlass zu Beanstandungen."
+    },
+    {
+      "category": "conduct",
+      "grade": 5,
       "language": "en",
+      "kinds": [
+        "final"
+      ],
       "text": "The conduct of {{name}} gave cause for complaint on several occasions."
+    },
+    {
+      "category": "conduct",
+      "grade": 5,
+      "language": "en",
+      "kinds": [
+        "interim"
+      ],
+      "text": "The conduct of {{name}} gives cause for complaint on several occasions."
     },
     {
       "category": "leadership",
       "grade": 1,
       "language": "de",
+      "kinds": [
+        "final"
+      ],
       "text": "{{name}} führte das Team stets mit großem Erfolg, motivierte es zu herausragenden Leistungen und genoss hohes Ansehen."
     },
     {
       "category": "leadership",
       "grade": 1,
+      "language": "de",
+      "kinds": [
+        "interim"
+      ],
+      "text": "{{name}} führt das Team stets mit großem Erfolg, motiviert es zu herausragenden Leistungen und genießt hohes Ansehen."
+    },
+    {
+      "category": "leadership",
+      "grade": 1,
       "language": "en",
+      "kinds": [
+        "final"
+      ],
       "text": "{{name}} always led the team with great success, motivated it to outstanding results and was highly respected."
+    },
+    {
+      "category": "leadership",
+      "grade": 1,
+      "language": "en",
+      "kinds": [
+        "interim"
+      ],
+      "text": "{{name}} always leads the team with great success, motivates it to outstanding results and is highly respected."
     },
     {
       "category": "leadership",
       "grade": 2,
       "language": "de",
+      "kinds": [
+        "final"
+      ],
       "text": "{{name}} führte das Team stets erfolgreich, motivierte es zu guten Leistungen und war anerkannt."
     },
     {
       "category": "leadership",
       "grade": 2,
+      "language": "de",
+      "kinds": [
+        "interim"
+      ],
+      "text": "{{name}} führt das Team stets erfolgreich, motiviert es zu guten Leistungen und ist anerkannt."
+    },
+    {
+      "category": "leadership",
+      "grade": 2,
       "language": "en",
+      "kinds": [
+        "final"
+      ],
       "text": "{{name}} always led the team successfully, motivated it to good results and was respected."
+    },
+    {
+      "category": "leadership",
+      "grade": 2,
+      "language": "en",
+      "kinds": [
+        "interim"
+      ],
+      "text": "{{name}} always leads the team successfully, motivates it to good results and is respected."
     },
     {
       "category": "leadership",
       "grade": 3,
       "language": "de",
+      "kinds": [
+        "final"
+      ],
       "text": "{{name}} führte das Team erfolgreich und war anerkannt."
     },
     {
       "category": "leadership",
       "grade": 3,
+      "language": "de",
+      "kinds": [
+        "interim"
+      ],
+      "text": "{{name}} führt das Team erfolgreich und ist anerkannt."
+    },
+    {
+      "category": "leadership",
+      "grade": 3,
       "language": "en",
+      "kinds": [
+        "final"
+      ],
       "text": "{{name}} led the team successfully and was respected."
+    },
+    {
+      "category": "leadership",
+      "grade": 3,
+      "language": "en",
+      "kinds": [
+        "interim"
+      ],
+      "text": "{{name}} leads the team successfully and is respected."
     },
     {
       "category": "leadership",
       "grade": 4,
       "language": "de",
+      "kinds": [
+        "final"
+      ],
       "text": "{{name}} führte das Team im Wesentlichen erfolgreich."
     },
     {
       "category": "leadership",
       "grade": 4,
+      "language": "de",
+      "kinds": [
+        "interim"
+      ],
+      "text": "{{name}} führt das Team im Wesentlichen erfolgreich."
+    },
+    {
+      "category": "leadership",
+      "grade": 4,
       "language": "en",
+      "kinds": [
+        "final"
+      ],
       "text": "{{name}} led the team successfully in most respects."
+    },
+    {
+      "category": "leadership",
+      "grade": 4,
+      "language": "en",
+      "kinds": [
+        "interim"
+      ],
+      "text": "{{name}} leads the team successfully in most respects."
     },
     {
       "category": "leadership",
       "grade": 5,
       "language": "de",
+      "kinds": [
+        "final"
+      ],
       "text": "Die Führung des Teams gelang {{name}} nicht in allen Bereichen."
     },
     {
       "category": "leadership",
       "grade": 5,
+      "language": "de",
+      "kinds": [
+        "interim"
+      ],
+      "text": "Die Führung des Teams gelingt {{name}} nicht in allen Bereichen."
+    },
+    {
+      "category": "leadership",
+      "grade": 5,
       "language": "en",
+      "kinds": [
+        "final"
+      ],
       "text": "{{name}} did not succeed in leading the team in every respect."
+    },
+    {
+      "category": "leadership",
+      "grade": 5,
+      "language": "en",
+      "kinds": [
+        "interim"
+      ],
+      "text": "{{name}} does not succeed in leading the team in every respect."
     }
   ],
   "choices": [

@@ -1,6 +1,6 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { fakeHolder } from '@openbase/app-sdk/testing'
-import { budgetOf, mayEdit, nextHolder, percentOf, proposedCurrency, rateIssues, suggestionOf, toMain } from '../shared/cycles'
+import { budgetOf, mayEdit, nextHolder, percentOf, proposedCurrency, rateExample, rateIssues, suggestionOf, toMain } from '../shared/cycles'
 import { effectiveYearly } from '../shared/pay'
 import { letterHtml } from '../server/letters'
 import { as, clean, eur, hr, people } from './helpers'
@@ -84,6 +84,11 @@ beforeEach(async () => {
 describe('cycle arithmetic', () => {
   it('[S9] converts with the rates HR typed, counts the budget and what proposals spend, adds up guidelines and moves rows up the chain', () => {
     expect(rateIssues({ PLN: '0.23' }, 'EUR')).toEqual([])
+    // The example next to the rates fits the cycle's currency (OPEN-314).
+    expect(rateExample('EUR', ['EUR'])).toBe('PLN = 0.23')
+    expect(rateExample('PLN', ['PLN', 'EUR'])).toBe('EUR = 4.35')
+    expect(rateExample('NOK', ['NOK', 'SEK'])).toBe('SEK = 1.02')
+    expect(rateExample('XYZ', [])).toBeNull()
     expect(rateIssues({ EUR: '1', pln: 'x' }, 'EUR')).toHaveLength(2)
     expect(toMain({ amount: '1000', currency: 'PLN' }, 'EUR', { PLN: '0.23' })).toBe(23000)
     expect(toMain({ amount: '1000', currency: 'CHF' }, 'EUR', {})).toBeNull()

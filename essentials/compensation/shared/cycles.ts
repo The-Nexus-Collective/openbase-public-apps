@@ -166,3 +166,15 @@ export function proposedCurrency(entities: readonly { ref: string; currency?: st
   }
   return one(entities.filter((e) => own.includes(e.ref))) ?? one(entities)
 }
+
+/** About what one unit is worth in euros, only to make the example of a rate fit the cycle's currency (OPEN-314). */
+const ABOUT_IN_EUR: Record<string, number> = { EUR: 1, PLN: 0.23, NOK: 0.085, SEK: 0.087, DKK: 0.134, CHF: 1.06, GBP: 1.17, USD: 0.92, CZK: 0.04, HUF: 0.0025 }
+
+/** An example rate line for a cycle in `currency`: another currency of the workspace, else EUR (PLN in a EUR cycle). */
+export function rateExample(currency: string, others: string[]): string | null {
+  const main = currency.trim().toUpperCase()
+  const other = others.find((c) => c !== main && ABOUT_IN_EUR[c]) ?? (main === 'EUR' ? 'PLN' : 'EUR')
+  const rate = ABOUT_IN_EUR[main] ? ABOUT_IN_EUR[other]! / ABOUT_IN_EUR[main] : null
+  if (!rate) return null
+  return `${other} = ${rate >= 1 ? rate.toFixed(2) : rate.toPrecision(2)}`
+}

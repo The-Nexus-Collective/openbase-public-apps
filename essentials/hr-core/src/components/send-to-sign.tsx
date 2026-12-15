@@ -1,17 +1,54 @@
 import { useEffect, useRef, useState } from 'react'
 import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react'
 import type { FileRef } from '@openbase/app-sdk'
-import { Banner, Button, Dialog, Disclosure, FilePreview, Form, List, ListItem, PeopleField, Section, Select, Stack, Text, TextField } from '@openbase/app-sdk/ui'
+import { Banner, Button, Dialog, Disclosure, FilePreview, Form, List, ListItem, notify, PeopleField, Section, Select, Stack, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import type { SigningState } from '../../shared/signing'
 import { attempt, formatDate } from '../hr'
-import { useT } from '../i18n'
+import { useT, type Key, type T } from '../i18n'
 
 type TemplateView = { id: string; title: string; language?: string | null; roles: string[]; values: { key: string; required: boolean; label?: string | null; value: string | null }[] }
 type Templates = { available: boolean; templates: TemplateView[]; keys?: { key: string; label: string | null }[] }
 type SigningView = { id: string; title: string; state: SigningState; note?: string | null; createdAt: string; sentBy?: string | null }
 type Category = { id: string; name: string }
 type SignerForm = { kind: 'member' | 'outside'; person: string; name: string; address: string }
+
+/** Why a send to sign was refused, in the person's language by its code (OPEN-311); the server's English text is for agents. */
+export function signRefusalText(t: T, refusal: { code?: string | null; missing?: string[] | null }, otherwise: Key = 'signRefused'): string {
+  if (refusal.missing?.length) return t('signMissing', { keys: refusal.missing.join(', ') })
+  switch (refusal.code) {
+    case 'forbidden':
+      return t('signNotAllowed')
+    case 'not_found':
+      return t('signGone')
+    case 'noSigner':
+      return t('signNoSigner')
+    case 'templateNoSigner':
+      return t('signTemplateNoSigner')
+    case 'noSigningApp':
+      return t('noSigningApp')
+    case 'categoryArchived':
+      return t('signCategoryArchived')
+    case 'signerUnreachable':
+      return t('signNoAddress')
+    case 'valuesMissing':
+      return t('signValuesMissing')
+    default:
+      return t(otherwise)
+  }
+}
+
+/** Runs a send to sign, or its preview, and shows a refusal by its code; true when it went through. */
+export async function attemptSign(t: T, run: () => Promise<unknown>, otherwise: Key = 'signRefused'): Promise<boolean> {
+  try {
+    await run()
+    return true
+  } catch (err) {
+    const code = err && typeof err === 'object' && 'code' in err ? String((err as { code: unknown }).code) : null
+    void notify({ message: signRefusalText(t, { code }, otherwise), tone: 'danger' })
+    return false
+  }
+}
 
 /**
  * "Send to sign" on a person's file (ADR 0015): HR picks a template of the
@@ -92,11 +129,11 @@ function SendDialog({ open, employee, personName, account, categories, contractC
 
   const missing = chosen ? chosen.values.filter((v) => v.required && !values[v.key]?.trim()) : []
   const signerReady = (s: SignerForm | undefined) => Boolean(s && (s.kind === 'member' ? s.person : s.name.trim() && s.address.trim()))
-  const ready = Boolean(chosen && category && title.trim() && !missing.length && chosen.roles.every((r) => signerReady(signers[r])))
+  const ready = Boolean(chosen && chosen.roles.length && category && title.trim() && !missing.length && chosen.roles.every((r) => signerReady(signers[r])))
 
   async function submit() {
     if (!chosen) return
-    const ok = await attempt(() =>
+    const ok = await attemptSign(t, () =>
       send.run({
         employment,
         template: chosen.id,
@@ -138,7 +175,8 @@ function SendDialog({ open, employee, personName, account, categories, contractC
           {templates.data && !templates.data.available ? <Banner tone="info">{t('noSigningApp')}</Banner> : null}
           {templates.data?.available && !templates.data.templates.length ? <Banner tone="info">{t('noSigningTemplates')}</Banner> : null}
           {templates.data?.templates.length ? <Select label={t('signingTemplate')} value={template} placeholder={t('chooseTemplate')} options={templates.data.templates.map((x) => ({ value: x.id, label: x.title }))} onChange={setTemplate} /> : null}
-          {chosen ? (
+          {chosen && !chosen.roles.length ? <Banner tone="warning">{t('signTemplateNoSigner')}</Banner> : null}
+          {chosen?.roles.length ? (
             <>
               <TextField label={t('title')} value={title} onChange={setTitle} required />
               <Select label={t('filesInto')} value={category} options={categories.map((c) => ({ value: c.id, label: c.name }))} onChange={setCategory} />
@@ -221,7 +259,7 @@ export function SigningPreview({ input, title, autoStart = false }: { input: Pre
 
   async function start() {
     setBusy(true)
-    await attempt(async () => {
+    await attemptSign(t, async () => {
       let p = (await make.run(input)) as PreviewView
       for (let i = 0; p.state === 'converting' && i < POLL_TIMES && alive.current; i++) {
         setPreview(p)
@@ -229,7 +267,7 @@ export function SigningPreview({ input, title, autoStart = false }: { input: Pre
         p = (await again.run({ preview: p.id })) as PreviewView
       }
       if (alive.current) setPreview(p)
-    })
+    }, 'signPreviewFailed')
     if (alive.current) setBusy(false)
   }
 

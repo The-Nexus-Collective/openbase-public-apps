@@ -120,7 +120,7 @@ export function plan(r: Draftable, own: OwnModule[], ownSections: OwnSection[]) 
     let text = ''
     if (applies && grade !== null) {
       const ownOne = mine.find((m) => sectionOf(m) === key && m.grade === grade)
-      const packOne = PACK.modules.find((m) => m.category === key && m.grade === grade && m.language === lang)
+      const packOne = PACK.modules.find((m) => m.category === key && m.grade === grade && m.language === lang && fits(m, kind, template))
       if (ownOne) {
         used.push(`own:${ownOne.id}@${ownOne.version}`)
         text = ownOne.text

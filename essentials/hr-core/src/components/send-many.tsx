@@ -2,10 +2,9 @@ import { useEffect, useState } from 'react'
 import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react'
 import { Banner, Button, Dialog, Form, List, ListItem, PeopleField, Select, Stack, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import { attempt } from '../hr'
 import { useT } from '../i18n'
 import { categoryName } from '../pages/documents'
-import { PlaceholderHelp, SigningPreview } from './send-to-sign'
+import { attemptSign, PlaceholderHelp, signRefusalText, SigningPreview } from './send-to-sign'
 
 type TemplateValue = { key: string; required: boolean; label?: string | null }
 type TemplateView = { id: string; title: string; roles: string[]; values: TemplateValue[] }
@@ -73,11 +72,11 @@ export function SendManyDialog({ open, employments, onClose }: { open: boolean; 
   const common = chosen ? chosen.values.filter((v) => people.some((p) => !p.values[v.key])) : []
   const signerReady = (s: SignerForm | undefined) => Boolean(s && (s.kind === 'self' || (s.kind === 'member' ? s.person : s.name.trim() && s.address.trim())))
   const readyCount = people.filter((p) => !problemOf(p)).length
-  const ready = Boolean(chosen && category && title.trim() && !tooMany && readyCount > 0 && chosen.roles.every((r) => signerReady(signers[r])))
+  const ready = Boolean(chosen && chosen.roles.length && category && title.trim() && !tooMany && readyCount > 0 && chosen.roles.every((r) => signerReady(signers[r])))
 
   async function submit() {
     if (!chosen) return
-    await attempt(async () => {
+    await attemptSign(t, async () => {
       const done = (await send.run({
         employments: people.filter((p) => !problemOf(p)).map((p) => p.employment),
         template: chosen.id,
@@ -105,7 +104,7 @@ export function SendManyDialog({ open, employments, onClose }: { open: boolean; 
           {failed.length ? (
             <List>
               {failed.map((o) => (
-                <ListItem key={o.employment} icon="warning" title={o.name ?? '—'} subtitle={o.missing?.length ? t('signMissing', { keys: o.missing.join(', ') }) : o.code === 'forbidden' ? t('signNotAllowed') : (o.message ?? '')} />
+                <ListItem key={o.employment} icon="warning" title={o.name ?? '—'} subtitle={signRefusalText(t, o)} />
               ))}
             </List>
           ) : null}
@@ -136,7 +135,8 @@ export function SendManyDialog({ open, employments, onClose }: { open: boolean; 
           {templates.data && !templates.data.available ? <Banner tone="info">{t('noSigningApp')}</Banner> : null}
           {templates.data?.available && !templates.data.templates.length ? <Banner tone="info">{t('noSigningTemplates')}</Banner> : null}
           {templates.data?.templates.length ? <Select label={t('signingTemplate')} value={template} placeholder={t('chooseTemplate')} options={templates.data.templates.map((x) => ({ value: x.id, label: x.title }))} onChange={setTemplate} /> : null}
-          {chosen ? (
+          {chosen && !chosen.roles.length ? <Banner tone="warning">{t('signTemplateNoSigner')}</Banner> : null}
+          {chosen?.roles.length ? (
             <>
               <TextField label={t('title')} value={title} onChange={setTitle} required />
               <Select label={t('filesInto')} value={category} options={usable.map((c) => ({ value: c.id, label: categoryName(t, { system: c.system ?? null, name: c.name ?? null }) }))} onChange={setCategory} />

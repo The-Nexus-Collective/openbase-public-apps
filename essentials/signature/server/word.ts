@@ -24,8 +24,13 @@ export const WORD_TRIGGER = 'wordConverted'
 /** The placeholders of an uploaded Word file; refuses what is not one. */
 export async function wordKeysOf(ctx: Ctx, file: FileRef): Promise<string[]> {
   const { bytes } = await ctx.files.read(file.id)
+  return wordKeysIn(new Uint8Array(bytes))
+}
+
+/** The {{keys}} of a Word file's bytes already read, such as a file from the drive. */
+export function wordKeysIn(bytes: Uint8Array): string[] {
   try {
-    return docxKeys(new Uint8Array(bytes))
+    return docxKeys(bytes)
   } catch {
     throw invalid('That is not a Word file (.docx)')
   }

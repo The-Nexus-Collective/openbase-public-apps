@@ -119,7 +119,7 @@ describe('references (§18, O23–O27)', () => {
     await expect(hr.action('saveModule', { section: 'conduct', language: 'de', text: '{{name}} war freundlich.' })).rejects.toMatchObject({ status: 400 })
     const mod = await hr.action<{ id: string }>('saveModule', { section: 'conduct', grade: 1, language: 'de', text: '{{name}} war bei allen sehr geschätzt.' })
     const list = await hr.action<{ pack: unknown[]; choices: unknown[]; own: { id: string }[]; reviewed: boolean }>('listModules', {})
-    expect(list.pack.length).toBe(50)
+    expect(list.pack.length).toBe(100)
     expect(list.choices.length).toBeGreaterThan(50)
     expect(list.reviewed).toBe(false)
     await hr.action('saveAssessment', { id, grades: GOOD })

@@ -9670,6 +9670,17 @@
       "given": "A legal entity and Personio's people list exported from a German account as Excel with every attribute: the real export's 208 columns in their order, with Vorname (bürgerlich), Nachname (bürgerlich), DATEV Personalnummer beside Personio's ID, Anstelldatum before Eintrittsdatum (aktueller Beschäftigungszeitraum), Führungskraft by name, Abteilung beside Team, Anstellungsart Intern and Extern, Beschäftigungsart Festanstellung and Werkstudenten, Fixgehalt per month, Straße and Hausnummer apart, Land (Adresse) and Nationalität as country names; eight made-up people",
       "when": "HR checks the file without changing the mapping, ticks the departments and locations the dry run lists and runs it",
       "then": "Every column HR Core keeps maps on its own and Personio's ID, the team, the pay per FTE and the other attributes stay out; the dry run passes every row; the run brings all eight with the DATEV number as personnel number, the start, seniority and probation, monthly pay, weekly hours, supervisors set by name also when their row comes later, externals as contractors, the working student, the private address with its house number and countries as codes"
+    },
+    {
+      "id": "S313",
+      "rule": "R98",
+      "covers": [
+        "sendToSign",
+        "sendToSignMany"
+      ],
+      "given": "A template of the signing app that names no role to sign, and one that does",
+      "when": "HR sends the first to one person and to several, the second without anyone who signs, and the second to several people of whom one has no way to sign",
+      "then": "Each is refused with a code of its own (templateNoSigner, noSigner, signerUnreachable for the person), which the send dialogs say in HR's language; nothing goes out for a refused send"
     }
   ],
   "answers": {},

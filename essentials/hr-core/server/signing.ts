@@ -4,11 +4,14 @@ import app from '../openbase.app'
 import { inEffect } from '../shared/dates'
 import { proposalLanguage, VALUES } from '../shared/proposal-text'
 import { categoryOf, fileDocument, hrFor, personOf } from './documents'
-import type { SigningState } from '../shared/signing'
+import type { SignRefusal, SigningState } from '../shared/signing'
 import { forbidden, hrOfPerson, hrScope, invalid, isAnyHr, listAll, notFound, teamMembers, type Ctx, type HrScope, type Rec } from './model'
 import { nameOf } from './people'
 import { personDay, zonesOf } from './zones'
 import { localDay } from '../shared/zones'
+
+/** A refusal of a send to sign with its own code, which the send dialogs translate (OPEN-311). */
+const refused = (code: SignRefusal, message: string, issues?: string[]) => new OpenBaseError(400, code, message, issues)
 
 /**
  * Sending documents to sign (ADR 0015). Templates live in the signing app,
@@ -194,7 +197,7 @@ export function signingKeys(fields: SigningFields, language: string): { key: str
 async function requireHrToSend(ctx: Ctx, e: Rec<'employments'>, categoryId: string, scope?: HrScope) {
   const person = await personOf(ctx, e.employee)
   const category = await categoryOf(ctx, categoryId)
-  if (category.archived) throw invalid('This category takes no new documents')
+  if (category.archived) throw refused('categoryArchived', 'This category takes no new documents')
   if (!(await hrFor(ctx, scope ?? (await hrScope(ctx)), person.id, category))) throw forbidden('Only HR of this person sends documents to sign into this category')
   return { person, category }
 }
@@ -206,9 +209,16 @@ async function listTemplates(ctx: Ctx): Promise<Template[] | null> {
 
 async function templateOf(ctx: Ctx, id: string): Promise<Template> {
   const templates = await listTemplates(ctx)
-  if (!templates) throw invalid('There is no signing app in this workspace')
+  if (!templates) throw refused('noSigningApp', 'There is no signing app in this workspace')
   const template = templates.find((t) => t.id === id)
   if (!template) throw notFound('Template')
+  return template
+}
+
+/** A template to send: one with no role to sign could never be signed. */
+async function signableTemplate(ctx: Ctx, id: string): Promise<Template> {
+  const template = await templateOf(ctx, id)
+  if (!template.roles.length) throw refused('templateNoSigner', 'The template names no one who signs; add a signer role to it in the signing app', ['template: no signer role'])
   return template
 }
 
@@ -229,7 +239,7 @@ type Send = { title: string; signers: Signer[]; values: Record<string, string>; 
 /** Sends one request for one employment and keeps it as a signing; a request the signing app refused leaves nothing behind. */
 async function sendOne(ctx: Ctx, e: Rec<'employments'>, person: Rec<'employees'>, category: Rec<'documentCategories'>, template: Template, send: Send): Promise<Rec<'signings'>> {
   const { values, missing } = fillTemplate(template, send.values)
-  if (missing.length) throw invalid('Fill in every value the template needs', missing.map((k) => `values.${k}: required`))
+  if (missing.length) throw refused('valuesMissing', 'Fill in every value the template needs', missing.map((k) => `values.${k}: required`))
   const members = await teamMembers(ctx, await listAll(ctx, 'employments', { employee: person.id }))
   const title = send.title.trim()
   const signing = await ctx.db.collection('signings').insert({ employee: person.id, employment: e.id, title, template: template.id, category: category.id, sentBy: ctx.user.id, state: 'sent', hr: members.team })
@@ -240,7 +250,7 @@ async function sendOne(ctx: Ctx, e: Rec<'employments'>, person: Rec<'employees'>
       { template: template.id, values, signers: send.signers, title, reference: signing.id, ...(send.message ? { message: send.message } : {}), ...(send.expiresAt ? { expiresAt: send.expiresAt } : {}) },
       { idempotencyKey: `sign:${signing.id}` },
     )
-    if (sent.status === 'none') throw invalid('There is no signing app in this workspace')
+    if (sent.status === 'none') throw refused('noSigningApp', 'There is no signing app in this workspace')
     const done = await ctx.db.collection('signings').update(signing.id, { request: sent.result.id })
     // What went out needs no preview any more.
     await dropPreviews(ctx, e.id, template.id)
@@ -366,7 +376,7 @@ export const sendToSign = defineAction(
   {
     title: 'Send a document to sign',
     description:
-      'Sends a template of the signing app to sign for one employment, as the calling person: HR Core fills its value keys from what the person may read, `values` adds or corrects them, `signers` names one signer per role (a member, or a name and address). The signed PDF is filed into the personnel file under `category` once everyone signed. HR of the person for that category. Returns the signing.',
+      'Sends a template of the signing app to sign for one employment, as the calling person: HR Core fills its value keys from what the person may read, `values` adds or corrects them, `signers` names one signer per role (a member, or a name and address). The signed PDF is filed into the personnel file under `category` once everyone signed. HR of the person for that category. A refusal names its reason as its code: templateNoSigner, noSigner, valuesMissing, categoryArchived, noSigningApp, forbidden. Returns the signing.',
     effect: 'write',
     input: {
       employment: f.ref('employments', { required: true, label: 'Employment' }),
@@ -383,9 +393,9 @@ export const sendToSign = defineAction(
     const e = await ctx.db.collection('employments').get(input.employment)
     if (!e) throw notFound('Employment')
     const { person, category } = await requireHrToSend(ctx, e, input.category)
+    const template = await signableTemplate(ctx, input.template)
     const signers = Array.isArray(input.signers) ? input.signers : []
-    if (!signers.length) throw invalid('Name who signs', ['signers: one per role of the template'])
-    const template = await templateOf(ctx, input.template)
+    if (!signers.length) throw refused('noSigner', 'Name who signs', ['signers: one per role of the template'])
     const values = { ...(await valuesFor(ctx, e, template.language || 'en')), ...texts(input.values) }
     return sendOne(ctx, e, person, category, template, { title: input.title, signers, values, message: input.message, expiresAt: input.expiresAt })
   },
@@ -406,7 +416,7 @@ function selfSigner(role: string, person: Rec<'employees'>): Signer | null {
 function bulkSigners(given: unknown): BulkSigner[] {
   const list = Array.isArray(given) ? given : []
   const out = list.filter((s): s is BulkSigner => !!s && typeof s === 'object' && typeof (s as BulkSigner).role === 'string')
-  if (!out.length) throw invalid('Name who signs', ['signers: one per role of the template'])
+  if (!out.length) throw refused('noSigner', 'Name who signs', ['signers: one per role of the template'])
   return out
 }
 
@@ -481,7 +491,7 @@ export const sendToSignMany = defineAction(
   {
     title: 'Send a document to sign to several people',
     description:
-      'Sends one template of the signing app to several people, one request each, as the calling person, filled with that person’s values from what the caller may read. `values` fill the keys HR Core leaves empty, for everyone. `signers` names one signer per role: { role, self: true } for the person themself (their account, else their work email), { role, person } or { role, name, address }. Each person is checked as a single send is: HR of the person for `category`, every required value. Who cannot be sent to is reported with the reason; the others go out. Up to 50 employments. Returns one outcome per employment.',
+      'Sends one template of the signing app to several people, one request each, as the calling person, filled with that person’s values from what the caller may read. `values` fill the keys HR Core leaves empty, for everyone. `signers` names one signer per role: { role, self: true } for the person themself (their account, else their work email), { role, person } or { role, name, address }. Each person is checked as a single send is: HR of the person for `category`, every required value. Who cannot be sent to is reported with the reason as a code (signerUnreachable, valuesMissing, forbidden, …); the others go out. Up to 50 employments. Returns one outcome per employment.',
     effect: 'write',
     input: {
       employments: f.json<string[]>({ required: true, label: 'Employments', description: 'Ids of the employments, up to 50: ["<employment id>", …].' }),
@@ -498,8 +508,8 @@ export const sendToSignMany = defineAction(
     const scope = await hrScope(ctx)
     if (!isAnyHr(scope)) throw forbidden('Only HR sends documents to sign')
     const ids = employmentIds(input.employments)
+    const template = await signableTemplate(ctx, input.template)
     const roles = bulkSigners(input.signers)
-    const template = await templateOf(ctx, input.template)
     const fields = await signingFields(ctx)
     const shared = texts(input.values)
     const outcomes: Outcome[] = []
@@ -513,7 +523,7 @@ export const sendToSignMany = defineAction(
         const signers: Signer[] = []
         for (const r of roles) {
           const signer = r.self ? selfSigner(r.role, checked.person) : r.person ? { role: r.role, person: r.person } : { role: r.role, name: r.name ?? '', address: r.address ?? '' }
-          if (!signer) throw invalid('This person has neither an account nor a work email to sign with', [`signers.${r.role}: no account or work email`])
+          if (!signer) throw refused('signerUnreachable', 'This person has neither an account nor a work email to sign with', [`signers.${r.role}: no account or work email`])
           signers.push(signer)
         }
         const values = { ...shared, ...(await valuesFor(ctx, e, template.language || 'en', fields)) }

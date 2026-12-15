@@ -4,8 +4,11 @@ import de from './de/modules.json'
 type Kind = 'final' | 'interim'
 type Template = 'employee' | 'trainee' | 'internship'
 
-/** A graded text module of a pack (O23): its assessment section, grade and language. */
-export type PackModule = { category: Graded; grade: number; language: TextLanguage; text: string }
+/**
+ * A graded text module of a pack (O23): its assessment section, grade and language, and the kinds it is for. A final
+ * reference grades in the past tense, an interim one for a running employment in the present (OPEN-309).
+ */
+export type PackModule = { category: Graded; grade: number; language: TextLanguage; kinds?: Kind[]; text: string }
 /**
  * A module HR picks in a section that does not go by grade (OPEN-268): for some kinds and templates only, and the
  * one used while HR picked none when `default` is set.
@@ -31,8 +34,8 @@ export type ModulePack = {
 export const PACKS: Readonly<Record<string, ModulePack>> = { DE: de as ModulePack }
 
 /** The pack key of a graded module, with its version, so an issued reference can be traced to the text it used. */
-export const packKey = (pack: Pick<ModulePack, 'country' | 'version'>, m: Pick<PackModule, 'category' | 'grade' | 'language'>) =>
-  `${pack.country.toLowerCase()}.${m.category}.${m.grade}.${m.language}@${pack.version}`
+export const packKey = (pack: Pick<ModulePack, 'country' | 'version'>, m: Pick<PackModule, 'category' | 'grade' | 'language' | 'kinds'>) =>
+  `${pack.country.toLowerCase()}.${m.category}.${m.grade}${m.kinds && !m.kinds.includes('final') ? '.interim' : ''}.${m.language}@${pack.version}`
 
 /** The pack key of a module HR picks, with its version. */
 export const choiceKey = (pack: Pick<ModulePack, 'country' | 'version'>, c: Pick<PackChoice, 'section' | 'id' | 'language'>) =>

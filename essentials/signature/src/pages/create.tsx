@@ -9,7 +9,7 @@ import { problem } from '../model'
 import { SignerList, blankSigner, signerReady, toInput, type SignerDraft } from './signers'
 
 /**
- * A new document or template from a PDF or Word file, uploaded here, or a PDF chosen from the person's files, and then
+ * A new document or template from a PDF or Word file, uploaded here or chosen from the person's files, and then
  * who signs it: fields belong to a signer, so the editor that follows needs them.
  */
 export function CreateDialog({ kind, subject, onClose }: { kind: 'document' | 'template' | null; subject?: string; onClose: () => void }) {
@@ -40,11 +40,11 @@ export function CreateDialog({ kind, subject, onClose }: { kind: 'document' | 't
   }
 
   const pick = async () => {
-    const [file] = (await openFileDialog({ title: t.create.fromDrive, accept: ['application/pdf', '.pdf'] })) ?? []
+    const [file] = (await openFileDialog({ title: t.create.fromDrive, accept: ['application/pdf', '.pdf', DOCX, '.docx'] })) ?? []
     if (!file) return
     setDrive({ id: file.id, name: file.name })
     setUpload(null)
-    if (!title) setTitle(file.name.replace(/\.pdf$/i, ''))
+    if (!title) setTitle(file.name.replace(/\.(pdf|docx)$/i, ''))
   }
 
   const submit = async () => {

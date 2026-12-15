@@ -11,7 +11,10 @@ describe('compose: a reference from its sections (OPEN-268)', () => {
     const pack = PACKS.DE!
     for (const language of ['de', 'en'] as const) {
       for (const section of CHOICE_SECTIONS) expect(pack.choices.some((c) => c.section === section && c.language === language), `${language} ${section}`).toBe(true)
-      for (const section of GRADED) for (const grade of [1, 2, 3, 4, 5]) expect(pack.modules.some((m) => m.category === section && m.grade === grade && m.language === language), `${language} ${section} ${grade}`).toBe(true)
+      for (const kind of ['final', 'interim'] as const)
+        for (const section of GRADED)
+          for (const grade of [1, 2, 3, 4, 5])
+            expect(pack.modules.filter((m) => m.category === section && m.grade === grade && m.language === language && (!m.kinds || m.kinds.includes(kind))), `${language} ${kind} ${section} ${grade}`).toHaveLength(1)
     }
     // Every pack module in one language has its twin in the other.
     const ids = (l: string) => pack.choices.filter((c) => c.language === l).map((c) => `${c.section}.${c.id}`).sort()
@@ -27,6 +30,23 @@ describe('compose: a reference from its sections (OPEN-268)', () => {
     expect(interim.text).toContain('aus folgendem Anlass ausgestellt: Ein neuer Vorgesetzter.')
     expect(interim.text).toContain('Wir freuen uns auf die weitere Zusammenarbeit mit Erik Example.')
     expect(plan(ref(), [], []).text).not.toContain('Zu den Aufgaben')
+  })
+
+  it('[S17] an interim reference grades in the present tense, a final one in the past (OPEN-309)', () => {
+    const grades = { expertise: 2, wayOfWorking: 2, results: 1, conduct: 2, leadership: 3 }
+    const interim = plan(ref({ kind: 'interim', why: 'Wechsel der Führungskraft', leads: true, assessment: { grades, notes: {} } }), [], [])
+    expect(interim.text).toContain('und setzt es sicher und erfolgreich ein.')
+    expect(interim.text).toContain('Erik Example arbeitet stets selbstständig')
+    expect(interim.text).toContain('Wir sind mit den Leistungen stets außerordentlich zufrieden.')
+    expect(interim.text).toContain('Kundinnen und Kunden ist stets einwandfrei.')
+    expect(interim.text).toContain('Erik Example führt das Team erfolgreich und ist anerkannt.')
+    expect(interim.text).not.toMatch(/\b(setzte|arbeitete|erzielte|waren|war|führte)\b/)
+    expect(interim.used).toContain(`de.results.1.interim.de@${PACKS.DE!.version}`)
+    const english = plan(ref({ kind: 'interim', language: 'en', assessment: { grades, notes: {} } }), [], [])
+    expect(english.text).toContain('Erik Example always achieves results of outstanding quality. We are always extremely satisfied with the work.')
+    const final = plan(ref({ assessment: { grades, notes: {} } }), [], [])
+    expect(final.text).toContain('Wir waren mit den Leistungen stets außerordentlich zufrieden.')
+    expect(final.used).toContain(`de.results.1.de@${PACKS.DE!.version}`)
   })
 
   it('[S17] a grade below satisfactory is used as graded; a picked module that no longer exists is left out', () => {

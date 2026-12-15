@@ -44,6 +44,18 @@ describe('Word templates', () => {
     ])
   })
 
+  it('[S39] a Word file chosen from the drive makes a template as an upload does (OPEN-312)', async () => {
+    const saved = await client.files.save(wordFile(), { folder: null, name: 'Drive contract.docx' })
+    const { id } = await client.action<{ id: string }>('createDocument', { drive: saved.id, kind: 'template', signers: [{ role: 'Employee' }] })
+    await settle()
+    const doc = (await client.collection('documents').get(id)) as unknown as Doc
+    expect(doc).toMatchObject({ kind: 'template', title: 'Drive contract', wordKeys: ['employee.lastName', 'employment.startDate'] })
+    expect(doc.source?.id).toBeTruthy()
+    expect(doc.source?.id).not.toBe(saved.id)
+    expect(doc.converting ?? null).toBeNull()
+    expect(doc.file.name).toMatch(/\.pdf$/)
+  })
+
   it('[S40] a request from a Word template fills the text and goes out once its PDF is made', async () => {
     const template = await wordTemplate()
     const sent = await colleague.action<{ id: string; status: string }>('sendFromTemplate', {

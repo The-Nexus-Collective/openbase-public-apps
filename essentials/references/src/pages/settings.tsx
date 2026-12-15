@@ -8,7 +8,7 @@ import { Help } from '../help'
 import { attempt, useAccess, useT } from '../i18n'
 import { SetupChecklist } from './setup-checklist'
 
-type PackModule = { section: string; grade: number; language: 'de' | 'en'; text: string; key: string }
+type PackModule = { section: string; grade: number; language: 'de' | 'en'; kinds?: string[]; text: string; key: string }
 type PackChoice = { section: string; id: string; language: 'de' | 'en'; text: string; kinds?: string[]; templates?: string[]; default?: boolean; key: string }
 type OwnModule = { id: string; section: string; grade: number | null; language: 'de' | 'en'; text: string; legalEntity: string | null; archived: boolean }
 type OwnSection = { id: string; name: string; after: SectionKey; legalEntity: string | null; archived: boolean }
@@ -53,9 +53,9 @@ export function SettingsPage() {
   const order = SECTIONS.flatMap((key) => [{ key, own: null as OwnSection | null }, ...ownSections.filter((s) => s.after === key).map((s) => ({ key: s.id, own: s }))])
   const countIn = (key: string) => (data?.choices ?? []).filter((c) => c.section === key && c.language === lang).length + (data?.pack ?? []).filter((m) => m.section === key && m.language === lang).length + own.filter((m) => m.section === key && m.language === lang).length
   const graded = isGraded(section)
-  const forWhom = (c: PackChoice) => [...(c.kinds ?? []).map((k) => t(`kind_${k}` as Key)), ...(c.templates ?? []).map((x) => t(`template_${x}` as Key))].join(' · ') || t('always')
+  const forWhom = (c: Pick<PackChoice, 'kinds' | 'templates'>) => [...(c.kinds ?? []).map((k) => t(`kind_${k}` as Key)), ...(c.templates ?? []).map((x) => t(`template_${x}` as Key))].join(' · ') || t('always')
   const rows = [
-    ...(data?.pack ?? []).filter((m) => m.section === section && m.language === lang).map((m) => ({ id: `pack:${m.key}`, grade: t(`grade_${m.grade}` as Key), text: m.text, from: t('packModule'), for: '', edit: { section, grade: m.grade, language: lang, text: m.text, legalEntity: '' } as Editing })),
+    ...(data?.pack ?? []).filter((m) => m.section === section && m.language === lang).map((m) => ({ id: `pack:${m.key}`, grade: t(`grade_${m.grade}` as Key), text: m.text, from: t('packModule'), for: forWhom(m), edit: { section, grade: m.grade, language: lang, text: m.text, legalEntity: '' } as Editing })),
     ...(data?.choices ?? []).filter((c) => c.section === section && c.language === lang).map((c) => ({ id: `pack:${c.key}`, grade: '', text: c.text, from: c.default ? `${t('packModule')} · ${t('defaultPicked')}` : t('packModule'), for: forWhom(c), edit: { section, grade: null, language: lang, text: c.text, legalEntity: '' } as Editing })),
     ...own.filter((m) => m.section === section && m.language === lang).map((m) => ({ id: `own:${m.id}`, grade: m.grade ? t(`grade_${m.grade}` as Key) : '', text: m.text, from: t('ownModule'), for: entityName(m.legalEntity), edit: { id: m.id, section: m.section, grade: m.grade, language: m.language, text: m.text, legalEntity: m.legalEntity ?? '' } as Editing })),
   ].sort((a, b) => a.grade.localeCompare(b.grade))
