@@ -102,8 +102,9 @@ While the tests run it measures three things, locally as in CI:
 | The platform calls of one action call or trigger run | 40 | 60 | `call-budgets.json` |
 
 The calls of a file's `beforeAll` and `afterAll` count as one test,
-`<file> (setup)`, and the runner settles a test's trigger runs before it closes
-the test, so a trigger counts for the test that caused it. Calls are the main
+`<file> (setup)`, and the runner settles the trigger runs of a test that
+called the platform before it closes the test, so a trigger counts for the
+test that caused it. Calls are the main
 measure: times on CI vary up to threefold, calls much less. A listed entry
 fails above twice its listed value, and never below the limit.
 
