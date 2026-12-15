@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { strToU8, zipSync } from 'fflate'
-import { confluencePage, confluenceParent, confluenceSpaceIndex, confluenceTitle, docxMarkdown, enexNotes, epubMarkdown, htmlToMarkdown, odsSheets, opmlMarkdown, tsvToCsv, xlsxSheets } from '../server/convert-import'
+import { confluencePage, confluenceParent, confluenceSpaceIndex, confluenceTitle, docxMarkdown, enexNotes, epubMarkdown, htmlToMarkdown, importsAsText, odsSheets, opmlMarkdown, tsvToCsv, xlsxSheets } from '../server/convert-import'
 import { markdownOfFile, planArchive, resolve } from '../server/notion'
 import { fromMarkdown } from '../shared/blocks/markdown'
 import { PART_LIMITS, zipParts } from '../shared/zip-parts'
@@ -159,6 +159,13 @@ describe('bringing in other formats', () => {
     expect(markdown).toContain('## 📚 Relevant data')
     expect(markdown).toContain('➕➖')
     expect(markdown).toContain('The homepage gives a snapshot.\n\n![](attachments/7/8.svg)')
+  })
+
+  it('keeps the attachments of a Confluence export as files, not pages or tables', () => {
+    expect(importsAsText('CR/attachments/1142947843/1141669894.xlsx')).toBe(false)
+    expect(importsAsText('attachments/7/notes.docx')).toBe(false)
+    expect(importsAsText('CR/Kunden_72122379.html')).toBe(true)
+    expect(importsAsText('Export/attachments/plan.xlsx')).toBe(true)
   })
 
   it('knows the space overview of a Confluence export, which is no page of its own', () => {

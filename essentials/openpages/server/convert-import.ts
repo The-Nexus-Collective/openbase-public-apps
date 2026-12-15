@@ -16,6 +16,9 @@ const IMAGE_END = /!\[[^\]]*\]\([^)\s]*\)\s*$/
 export const PAGE_FILE = /\.(md|txt|html?|docx|opml|epub)$/i
 export const TABLE_FILE = /\.(csv|tsv|xlsx|ods)$/i
 export const NOTES_FILE = /\.enex$/i
+const CONFLUENCE_ATTACHMENT = /(^|\/)attachments\/\d+\//
+
+export const importsAsText = (path: string) => !CONFLUENCE_ATTACHMENT.test(path) && (PAGE_FILE.test(path) || TABLE_FILE.test(path) || NOTES_FILE.test(path))
 
 export function decodeEntities(text: string): string {
   return text.replace(/&(#x[0-9a-f]{1,6}|#[0-9]{1,7}|[a-z][a-z0-9]{1,7});/gi, (all, code: string) => {

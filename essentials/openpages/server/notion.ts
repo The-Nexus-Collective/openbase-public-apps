@@ -1,6 +1,6 @@
 import type { FileRef } from '@openbase/app-sdk'
 import { ARCHIVE_LIMITS, BadArchive, entriesOf, inflate, INVISIBLE, parseCsv, textOf, type Budget, type Entry, type Limits } from './archive'
-import { confluencePage, confluenceParent, confluenceSpaceIndex, confluenceTitle, csvOf, docxMarkdown, enexNotes, epubMarkdown, htmlToMarkdown, NOTES_FILE, odsSheets, opmlMarkdown, PAGE_FILE, TABLE_FILE, tsvToCsv, xlsxSheets } from './convert-import'
+import { confluencePage, confluenceParent, confluenceSpaceIndex, confluenceTitle, csvOf, docxMarkdown, enexNotes, epubMarkdown, htmlToMarkdown, importsAsText, NOTES_FILE, odsSheets, opmlMarkdown, PAGE_FILE, tsvToCsv, xlsxSheets } from './convert-import'
 import { addProperty, addRow, createDatabase, databaseById } from './database'
 import { archivePage, editPage, isConflict, pageById, pagesByIds, refused, sized, type Ctx, type PageState } from './engine'
 import type { DatabaseProperty, PropertyType } from '../openbase.app'
@@ -148,7 +148,6 @@ export type ImportRecord = {
 type Opened = { bytes: Uint8Array; entries: Map<string, Entry> }
 
 const asBytes = (b: unknown) => (b instanceof Uint8Array ? b : new Uint8Array(b as ArrayBuffer))
-const isText = (path: string) => PAGE_FILE.test(path) || TABLE_FILE.test(path) || NOTES_FILE.test(path)
 const VIRTUAL_NOTE = /^(.*)::(\d{1,4})\.md$/
 
 const headed = (title: string | null, markdown: string) => (title ? `# ${title.replace(/\s+/g, ' ').trim()}\n\n${markdown}` : markdown)
@@ -220,7 +219,7 @@ export async function prepare(ctx: Ctx, record: ImportRecord): Promise<{ total: 
   const limits = limitsFor(more.length + 1)
   const budget: Budget = { bytes: 0, input: 0 }
   const listed = [...open.entries.values()]
-  if (!more.length && !listed.some((e) => isText(e.path))) {
+  if (!more.length && !listed.some((e) => importsAsText(e.path))) {
     const parts = listed.filter((e) => e.path.toLowerCase().endsWith('.zip'))
     if (parts.length > 1) throw new BadArchive('several_parts', 'The export comes in several parts; bring each part in on its own')
     if (parts.length === 1) {
@@ -243,7 +242,7 @@ export async function prepare(ctx: Ctx, record: ImportRecord): Promise<{ total: 
       }
       seen.add(entry.path.toLowerCase())
       if (n > 0) where[entry.path] = n
-      const keep = isText(entry.path)
+      const keep = importsAsText(entry.path)
       if (!keep && more.length) continue
       const bytes = inflate(part.bytes, entry, budget, limits, keep)
       if (!keep) continue
