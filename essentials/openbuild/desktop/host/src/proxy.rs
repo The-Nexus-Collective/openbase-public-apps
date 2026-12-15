@@ -551,7 +551,10 @@ pub fn keep_claims(ws: Arc<Workspace>) {
             let Some(active) = ws.active.lock().unwrap().clone() else { continue };
             let stop = match turns::heartbeat(&ws.desktop, &ws.tenant, &active.turn) {
                 Ok(cancel) => cancel,
-                Err(openbase_desktop::ApiError::NotFound | openbase_desktop::ApiError::Status(409, _)) => true,
+                // A sign-in that no longer counts (an ended grant raises the session version) stops the turn now, not at the end of its lease.
+                Err(openbase_desktop::ApiError::Unauthorized | openbase_desktop::ApiError::NotFound | openbase_desktop::ApiError::Status(409, _)) => {
+                    true
+                }
                 Err(e) => {
                     log::warn!("heartbeat: {e}");
                     false
@@ -726,7 +729,7 @@ mod tests {
         fix_platform(&dir, "http://127.0.0.1:4100", "https://app.openbase.one/").unwrap();
         let value: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.join("openbase.json")).unwrap()).unwrap();
         assert_eq!(value["platform"], "https://app.openbase.one");
-        assert_eq!(read_project(&dir), Some(("urlaub".into(), "acme".into())));
+        assert_eq!(read_project(&dir), Some(("urlaub".into(), "acme".into(), false)));
         std::fs::remove_dir_all(dir).unwrap();
     }
 }
