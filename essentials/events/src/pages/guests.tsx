@@ -8,7 +8,9 @@ import {
   EmptyState,
   FileLink,
   Grid,
-  SegmentedControl,
+  Menu,
+  useShellContext,
+  type TableColumn,
   Select,
   Properties,
   Property,
@@ -19,33 +21,16 @@ import {
   notify,
 } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import type { Question } from '../../shared/doc'
+import { companionKeys, guestCells, matchesGuest, type Guest, type GuestFields } from '../../shared/guest-list'
 import { response, purpose } from '../../shared/rsvp'
 import { fill, useFormat, useStrings } from '../i18n'
 import type { EventRow } from './event'
+import { placeColumns, useGuestViews } from './GuestViews'
 
-type Guest = {
-  id: string
-  name: string
-  variantId: string
-  variantLabel: string | null
-  email: string
-  seats: number
-  status: 'declined' | 'confirmed' | 'waitlisted' | 'cancelled'
-  code: string
-  ticket: string
-  answers: Record<string, string | boolean>
-  checkedInAt: string | null
-  mailState: string | null
-  createdAt: string
-}
-
-type GuestsResult = {
+type GuestsResult = GuestFields & {
   guests: Guest[]
   tickets: Array<{ available: number | null }>
   totals: { declined: number; confirmed: number; waitlisted: number; cancelled: number; checkedIn: number; capacity: number; notMailed: number }
-  questions: Question[]
-  variants: Array<{ id: string; label: string }>
 }
 
 export function useGuests(event: string) {
@@ -58,7 +43,8 @@ export function GuestsView({ event, manage, organizer }: { event: EventRow; mana
   const fmt = useFormat()
   const ticketed = event.registrationMode !== 'simple'
   const { data, error } = useGuests(event.id)
-  const [answers, setAnswers] = useState(false)
+  const views = useGuestViews(event.id)
+  const phone = useShellContext().formFactor === 'phone'
   const [variant, setVariant] = useState('')
   const [filter, setFilter] = useState('all')
   const cancel = useAction(app, 'organizerCancel')
@@ -68,35 +54,20 @@ export function GuestsView({ event, manage, organizer }: { event: EventRow; mana
   const [guestId, setGuestId] = useState<string | null>(null)
   const open = data?.guests.find((g) => g.id === guestId)
   const [confirming, setConfirming] = useState<Guest | null>(null)
-  const [exported, setExported] = useState<FileRef | null>(null)
+  const [exported, setExported] = useState<{ file: FileRef; selection: string } | null>(null)
 
   const rows = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    return (data?.guests ?? [])
-      .filter((g) => {
-        if (variant && g.variantId !== variant) return false
-        if (filter === 'arrived') {
-          if (g.status !== 'confirmed' || !g.checkedInAt) return false
-        } else if (filter === 'hotel' || filter === 'travel' || filter === 'companion') {
-          if (g.status !== 'confirmed' || !response(data?.questions ?? [], g.answers)[filter]) return false
-        } else if (filter !== 'all' && g.status !== filter) return false
-        return !q || [g.name, g.email, g.code, ...Object.values(g.answers)].some((v) => String(v).toLowerCase().includes(q))
-      })
-      .map((g) => ({
+    if (!data) return []
+    return data.guests
+      .filter(g => matchesGuest(g, data, { filter, variant, query }))
+      .map(g => ({
         id: g.id,
-        name: g.name,
-        variant: data?.variants.find(v => v.id === g.variantId)?.label ?? g.variantLabel ?? '',
-        email: g.email,
-        ticket: g.ticket,
-        ...Object.fromEntries((data?.questions ?? []).map(({ id }) => [`answer_${id}`, g.answers[id] === true ? '✓' : String(g.answers[id] ?? '')])),
-        seats: g.seats,
+        ...guestCells(g, data),
         status: t.guests.statuses[g.status] ?? g.status,
-        code: g.code,
         checkedIn: g.checkedInAt ? fmt.time(g.checkedInAt) : '',
         mail: g.mailState ? (t.guests.mailStates[g.mailState] ?? g.mailState) : '',
-        reserved: g.createdAt,
       }))
-  }, [data, query, filter, variant, t, fmt])
+  }, [data, query, filter, variant, t, fmt.locale])
 
   if (error) return <Banner tone="warning">{t.team.denied}</Banner>
   if (!data) return null
@@ -110,7 +81,7 @@ export function GuestsView({ event, manage, organizer }: { event: EventRow; mana
     { value: 'travel', label: t.team.travel },
   ] as const
   const shown = metrics.filter((m) => questions.some((q) => purpose(q) === m.value))
-  const hasEmail = rows.some(row => row.email)
+  const hasEmail = data.guests.some(row => row.email)
   const mixed = hasEmail && rows.some(row => !row.email)
   const { totals } = data
   const statusTones = {
@@ -119,9 +90,34 @@ export function GuestsView({ event, manage, organizer }: { event: EventRow; mana
     [t.guests.statuses.cancelled!]: 'neutral',
   } as const
 
+  const available: TableColumn[] = [
+    { key: 'name', label: t.guests.name },
+    ...(companionKeys(questions).length ? [{ key: 'companion', label: t.guestViews.companion }] : []),
+    ...(hasEmail ? [{ key: 'email', label: t.guests.email }] : []),
+    ...(variants.size ? [{ key: 'variant', label: t.registration.variant }] : []),
+    { key: 'status', label: t.guests.status, type: 'badge', tones: statusTones },
+    ...(ticketed ? [{ key: 'ticket', label: t.guests.ticket }, { key: 'code', label: t.guests.code, hidden: true }] : []),
+    { key: 'seats', label: t.guests.seats, type: 'number' },
+    ...(ticketed ? [{ key: 'checkedIn', label: t.guests.checkedIn }] : []),
+    ...(hasEmail ? [{ key: 'mail', label: t.guests.mail }] : []),
+    { key: 'reserved', label: t.guests.reserved, type: 'relative' },
+    ...questions.map(q => ({ key: 'answer_' + q.id, label: q.label, hidden: true })),
+  ]
+  const columns = placeColumns(available, views.layout)
+  const layout = {
+    order: columns.map(c => c.key),
+    hidden: columns.filter(c => c.hidden).map(c => c.key),
+    sizes: views.layout?.sizes ?? {},
+  }
+  const toggle = (hidden: string[]) => {
+    if (columns.some(c => !hidden.includes(c.key))) views.update({ ...layout, hidden })
+  }
+  const visible = columns.filter(c => !c.hidden)
+  const view = { columns: visible.map(({ key, label }) => ({ key, label })), filter, variant, query }
+  const selection = JSON.stringify(view)
   const doExport = async () => {
-    const r = await exporter.run({ event: event.id })
-    setExported(r.file)
+    const { file } = await exporter.run({ event: event.id, view })
+    setExported({ file, selection })
   }
 
   const onRowAction = async ({ rowId, actionId }: { rowId: string; actionId: string }) => {
@@ -172,49 +168,37 @@ export function GuestsView({ event, manage, organizer }: { event: EventRow; mana
         {variants.size > 0 && <Select label={t.registration.variant} value={variant} onChange={setVariant}
           options={[{ value: '', label: t.registration.all }, ...Array.from(variants, ([value, label]) => ({ value, label }))]} />}
         <TextField label={t.guests.search} value={query} onChange={setQuery} size="sm" />
+        {views.ready && views.controls(layout)}
+        {views.ready && (phone || !rows.length) && (
+          <Menu label={t.guestViews.columns}
+            items={columns.map(c => ({ id: c.key, label: c.label, checked: !c.hidden, disabled: !c.hidden && visible.length === 1 }))}
+            onSelect={key => toggle(layout.hidden.includes(key) ? layout.hidden.filter(k => k !== key) : [...layout.hidden, key])}
+          />
+        )}
         {organizer ? (
           <Stack direction="horizontal" gap="sm" align="center">
-            {exported ? <FileLink file={exported} /> : null}
+            {exported?.selection === selection ? <FileLink file={exported.file} /> : null}
             <Button
               variant="secondary"
               icon="download"
               loading={exporter.loading}
               onPress={() => void doExport().catch(() => notify(t.common.error))}
-              disabled={!data.guests.length}
+              disabled={!rows.length || !views.ready}
             >
-              {t.guests.export}
+              {t.guestViews.export}
             </Button>
           </Stack>
         ) : null}
       </Stack>
-      {data.questions.length > 0 && (
-        <SegmentedControl
-          label={t.team.replies}
-          options={[
-            { value: 'overview', label: t.experience.overview },
-            { value: 'answers', label: t.experience.answers },
-          ]}
-          value={answers ? 'answers' : 'overview'}
-          onChange={(v) => setAnswers(v === 'answers')}
-        />
-      )}
+      {views.error && <Banner tone="warning">{t.guestViews.failed}</Banner>}
       {rows.length ? (
         <Table
-          columns={[
-            { key: 'name', label: t.guests.name },
-            ...(hasEmail ? [{ key: 'email', label: t.guests.email, type: 'subtitle' as const }] : []),
-            ...(variants.size ? [{ key: 'variant', label: t.registration.variant }] : []),
-            { key: 'status', label: t.guests.status, type: 'badge', tones: statusTones },
-            ...(answers && data.questions.length
-              ? data.questions.map((q) => ({ key: `answer_${q.id}`, label: q.label }))
-              : [
-                  ...(ticketed ? [{ key: 'ticket', label: t.guests.ticket }] : []),
-                  { key: 'seats', label: t.guests.seats, type: 'number' as const },
-                  ...(ticketed ? [{ key: 'checkedIn', label: t.guests.checkedIn }] : []),
-                  ...(hasEmail ? [{ key: 'mail', label: t.guests.mail }] : []),
-                  { key: 'reserved', label: t.guests.reserved, type: 'relative' as const },
-                ]),
-          ]}
+          columns={phone ? visible : columns}
+          columnsEditable={!phone && views.ready}
+          columnsMovable={!phone && views.ready}
+          columnsResizable={!phone && views.ready}
+          onColumnsChange={toggle}
+          onColumnLayoutChange={next => views.update({ ...layout, ...next })}
           rows={rows}
           rowMenu={
             manage

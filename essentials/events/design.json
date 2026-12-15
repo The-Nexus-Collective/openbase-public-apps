@@ -827,6 +827,17 @@
               "app"
             ]
           }
+        },
+        "guestFields": {
+          "type": "json",
+          "label": "Guest list fields",
+          "access": {
+            "write": [
+              "admin",
+              "role:organizer",
+              "app"
+            ]
+          }
         }
       }
     },
@@ -889,6 +900,44 @@
           ],
           "required": true,
           "label": "Language"
+        }
+      }
+    },
+    "guestViews": {
+      "label": "Guest list views",
+      "classification": "personal",
+      "writes": "direct",
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner"
+        ],
+        "write": [
+          "owner"
+        ]
+      },
+      "unique": [
+        [
+          "person",
+          "event"
+        ]
+      ],
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        },
+        "event": {
+          "type": "ref",
+          "collection": "events",
+          "required": true,
+          "label": "Event"
+        },
+        "preferences": {
+          "type": "json",
+          "required": true,
+          "label": "Column layouts"
         }
       }
     }
@@ -1145,7 +1194,7 @@
     },
     {
       "id": "R14",
-      "text": "The guest list is exported as a file for the person asking; cells that a spreadsheet would run as a formula are written as text.",
+      "text": "Organizers can export the visible columns of a filtered guest list in display order. Files belong to the requester and spreadsheet formulas are escaped.",
       "enforcedBy": [
         "exportGuests",
         "exports.access"
@@ -1163,7 +1212,7 @@
     },
     {
       "id": "R16",
-      "text": "Organizers can add a member or an external guest as viewer or manager for one event. Revoking access also closes existing reservations.",
+      "text": "Organizers can add a member or an external guest as viewer or manager for one event. Revoking access also closes existing reservations. The team sees answers and field labels for every registration variant without receiving private links or invitation addresses.",
       "enforcedBy": [
         "setEventAccess",
         "eventTeams.access",
@@ -1202,6 +1251,13 @@
         "editRegistration",
         "setRegistrationAccess",
         "requestRegistrationCode"
+      ]
+    },
+    {
+      "id": "R21",
+      "text": "Personal guest list layouts are isolated by person and event.",
+      "enforcedBy": [
+        "guestViews.access"
       ]
     }
   ],
@@ -1679,6 +1735,24 @@
       "given": "a form that skips email and hides remaining seat counts",
       "when": "two guests with identical names register through public and private links",
       "then": "both receive separate reservation links on screen, neither receives mail and capacity is still enforced"
+    },
+    {
+      "id": "S41",
+      "rule": "R21",
+      "covers": [],
+      "expect": "refused",
+      "given": "a guest has saved a layout for an event",
+      "when": "another person tries to read or change it",
+      "then": "the other person has no access to the saved layout"
+    },
+    {
+      "id": "S42",
+      "rule": "R21",
+      "covers": [],
+      "expect": "allowed",
+      "given": "a team member with two events",
+      "when": "they save a personal column layout on one event",
+      "then": "they can read their layout again and the second event keeps its own layout"
     }
   ],
   "answers": {},

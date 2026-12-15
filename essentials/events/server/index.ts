@@ -1,6 +1,7 @@
 import { createWorker, defineAction, defineTrigger, OpenBaseError, widget } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app, { LOCALES } from '../openbase.app'
+import { guestFields } from '../shared/guest-list'
 import { linkLabels, withButtonLabels } from '../shared/buttons'
 import { cleanForm, DESIGN_STALE_MS } from '../shared/doc'
 import type { Answers, FormSpec } from '../shared/doc'
@@ -15,8 +16,8 @@ import { runDesign } from './designer'
 import { sendReminder, syncMail } from './mail'
 import { SLUG, TOKEN, conflict, invalid, isUnique, requireOrganizer, landingModel, listAll, loadSettings, normalizeEmail, notFound, requireEvent, slugify } from './model'
 import type { Ctx, EventRecord, ReservationRecord } from './model'
-import { requireTeam, setEventAccess } from './team'
-import { toCsv } from './csv'
+import { backfillGuestFields, requireTeam, setEventAccess, syncGuestFields } from './team'
+import { toCsv, viewCsv, type ExportView } from './csv'
 import { admission, expireRegistrationCode, liveFields, original, requestRegistrationCode, sendRegistrationCode, setRegistrationAccess } from './registration'
 import { pages } from './pages'
 import { ATTEMPTS, byToken, cancelReservation, fillFromWaitlist, guestsOf, reserve, versionConflict } from './reserve'
@@ -429,7 +430,8 @@ const goLive = defineAction(
     }
     if (!input.version) checkRules(original(event).form)
     if (!SLUG.test(event.slug)) throw invalid('The address of the event is not valid', ['slug: lowercase letters, digits and hyphens'])
-    await ctx.db.collection('events').update(event.id, patch, { expectedVersion: event.version })
+    const updated = await ctx.db.collection('events').update(event.id, patch, { expectedVersion: event.version })
+    if (event.registrationForm || updated.registrationForm) await syncGuestFields(ctx, updated)
     return { published: true, version: patch.pageVersion ?? event.pageVersion ?? null }
   },
 )
@@ -474,7 +476,7 @@ const guests = defineAction(
   app,
   { description: 'The guests of an event with the seats booked, waiting and checked in', effect: 'read', input: { event: f.string({ required: true, maxLength: 40 }) } },
   async (input, ctx) => {
-    await requireTeam(ctx, input.event, false)
+    const team = await requireTeam(ctx, input.event, false)
     const event = await requireEvent(ctx, input.event)
     const [all, ticketList] = await Promise.all([
       guestsOf(ctx, event.id),
@@ -496,8 +498,7 @@ const guests = defineAction(
         notMailed: all.filter((r) => r.mailState && r.mailState !== 'sent' && r.mailState !== 'pending').length,
       },
       tickets: ticketList.map((t) => ({ id: t.id, name: t.name, capacity: t.capacity, hidden: !!t.hidden, available: t.hidden ? null : Math.max(0, t.capacity - (occupied.get(t.id) ?? 0)) })),
-      questions: original(event).form.questions,
-      variants: original(event).form.variants?.map(({ id, label }) => ({ id, label })) ?? [],
+      ...(team?.guestFields?.variants.length ? team.guestFields : guestFields(original(event).form)),
     }
   },
 )
@@ -576,7 +577,10 @@ const undoCheckIn = defineAction(
 
 const exportGuests = defineAction(
   app,
-  { description: 'Exports the guest list of an event as a CSV file for the person asking', effect: 'write', input: { event: f.string({ required: true, maxLength: 40 }) } },
+  { description: 'Exports the guest list of an event as a CSV file for the person asking', effect: 'write', input: {
+    event: f.string({ required: true, maxLength: 40 }),
+    view: f.json<ExportView>({ description: 'Visible columns in order and current guest filters. Omit for the full list.' }),
+  } },
   async (input, ctx) => {
     await requireOrganizer(ctx)
     const event = await requireEvent(ctx, input.event)
@@ -584,12 +588,17 @@ const exportGuests = defineAction(
     const ticketList = await ctx.db.collection('ticketTypes').list({ where: { event: event.id }, limit: 50 })
     const tickets = new Map(ticketList.map((t) => [t.id, t.name]))
     const { questions, variants, splitName } = original(event).form
-    const split = splitName || all.some(r => r.firstName)
-    const groups = variants || all.some(r => r.variantId)
     const ticketed = event.registrationMode !== 'simple'
-    const header = ['Name', ...(split ? ['First name', 'Last name'] : []), ...(groups ? ['Registration variant'] : []), 'Email', 'Ticket', 'Seats', 'Status', ...(ticketed ? ['Code', 'Checked in'] : []), 'Reserved', ...questions.map((q) => q.label)]
-    const rows = all.map((r) => [r.name, ...(split ? [r.firstName ?? '', r.lastName ?? ''] : []), ...(groups ? [r.variantLabel ?? ''] : []), r.email ?? '', tickets.get(r.ticketType) ?? '', r.seats, r.status, ...(ticketed ? [r.status === 'declined' ? '' : r.code, r.checkedInAt ?? ''] : []), r.createdAt, ...questions.map((q) => r.answers?.[q.id] ?? '')])
-    const csv = toCsv([header, ...rows])
+    function fullCsv() {
+      const split = splitName || all.some(r => r.firstName)
+      const groups = variants || all.some(r => r.variantId)
+      const header = ['Name', ...(split ? ['First name', 'Last name'] : []), ...(groups ? ['Registration variant'] : []), 'Email', 'Ticket', 'Seats', 'Status', ...(ticketed ? ['Code', 'Checked in'] : []), 'Reserved', ...questions.map((q) => q.label)]
+      const rows = all.map((r) => [r.name, ...(split ? [r.firstName ?? '', r.lastName ?? ''] : []), ...(groups ? [r.variantLabel ?? ''] : []), r.email ?? '', tickets.get(r.ticketType) ?? '', r.seats, r.status, ...(ticketed ? [r.status === 'declined' ? '' : r.code, r.checkedInAt ?? ''] : []), r.createdAt, ...questions.map((q) => r.answers?.[q.id] ?? '')])
+      return toCsv([header, ...rows])
+    }
+    const csv = input.view != null
+      ? viewCsv(input.view, guestFields(original(event).form), all.map(r => guestRow(r, tickets, !ticketed)))
+      : fullCsv()
     const file = await ctx.files.upload({ collection: 'exports', field: 'file', name: `${event.slug}-guests.csv`, contentType: 'text/csv' }, new TextEncoder().encode(csv))
     const record = await ctx.db.collection('exports').insert({ event: event.id, file, requestedBy: ctx.user.id })
     return { id: record.id, file }
@@ -735,7 +744,7 @@ export default createWorker(app, {
   },
   triggers: {
     expireRegistrationCode, registrationCreated: sendRegistrationCode('created'), registrationUpdated: sendRegistrationCode('updated'),
-    backfillLanguages, translatePage, ticketCreated: translationTicket('created'), ticketUpdated: translationTicket('updated'),
+    backfillGuestFields, backfillLanguages, translatePage, ticketCreated: translationTicket('created'), ticketUpdated: translationTicket('updated'),
     sendersOnCreate, sendersOnUpdate, design, mailOnCreate, mailOnUpdate, waitlist, schedule, remind,
   },
   pages,

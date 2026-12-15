@@ -1,8 +1,9 @@
 import { f } from '@openbase/app-sdk'
-import { defineAction, OpenBaseError, pageSize } from '@openbase/app-sdk/server'
+import { defineAction, defineTrigger, OpenBaseError, pageSize } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
+import { guestFields } from '../shared/guest-list'
 import { publicStrings } from '../shared/strings'
-import { EMAIL, invalid, isUnique, listAll, normalizeEmail, requireEvent, requireOrganizer, type Ctx } from './model'
+import { EMAIL, invalid, isUnique, listAll, normalizeEmail, requireEvent, requireOrganizer, type Ctx, type EventRecord } from './model'
 
 export async function teamFor(ctx: Ctx, event: string) {
   const teams = ctx.db.collection('eventTeams')
@@ -31,7 +32,7 @@ export async function requireTeam(ctx: Ctx, event: string, edit = true) {
   const me = await ctx.access.me()
   if (me.isAdmin || me.roles.includes('organizer')) return
   const [team] = await ctx.db.collection('eventTeams').list({ where: { event }, limit: 1 })
-  if (team && (team.managers?.includes(ctx.user.id) || (!edit && team.viewers?.includes(ctx.user.id)))) return
+  if (team && (team.managers?.includes(ctx.user.id) || (!edit && team.viewers?.includes(ctx.user.id)))) return team
   throw new OpenBaseError(403, 'forbidden', 'Event access required')
 }
 
@@ -77,6 +78,7 @@ export const setEventAccess = defineAction(
     if (managers.length + viewers.length > 200) throw invalid('Event team full')
     await ctx.db.collection('eventTeams').update(team.id, {
       ...(!unchanged ? { viewers, managers } : {}),
+      guestFields: guestFields(event.registrationForm),
       ...(remember || forget ? { invitationEmails } : {}),
     }, { expectedVersion: team.version })
     if (input.access !== 'remove' && !invitation?.guest && !known(person)) {
@@ -92,3 +94,28 @@ export const setEventAccess = defineAction(
     return { person, guest: invitation?.guest ?? false }
   },
 )
+
+// A team member reads reservations through the team, but only the public projection of the event.
+export async function syncGuestFields(ctx: Ctx, event: EventRecord) {
+  const teams = ctx.db.collection('eventTeams')
+  const [team] = await teams.list({ where: { event: event.id }, limit: 1 })
+  if (!team) return
+  const fields = guestFields(event.registrationForm)
+  if (JSON.stringify(team.guestFields) !== JSON.stringify(fields)) {
+    await teams.update(team.id, { guestFields: fields }, { expectedVersion: team.version })
+  }
+}
+
+export const backfillGuestFields = defineTrigger(app, {
+  on: { schedule: 'hourly' }, as: 'app', description: 'Fill missing field labels for existing event teams',
+}, async (_, ctx) => {
+  const limit = pageSize(ctx, 50)
+  const teams = await ctx.db.collection('eventTeams').list({ where: { guestFields: null }, limit })
+  if (!teams.length) return
+  const events = await ctx.db.collection('events').list({ where: { id: { in: teams.map(t => t.event) } }, limit })
+  const byId = new Map(events.map(e => [e.id, e.registrationForm]))
+  await ctx.db.atomic({ operations: teams.map(team => ({
+    op: 'update', collection: 'eventTeams', id: team.id, expectedVersion: team.version,
+    patch: { guestFields: guestFields(byId.get(team.event)) },
+  })) })
+})

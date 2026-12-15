@@ -41,8 +41,14 @@ Confirmed guests can add the event to Google Calendar. The link includes
 the event title, venue and times. If there is no end time, it proposes one
 hour. The guest can adjust it before saving.
 
-In **Guests**, switch between Overview and Answers or open a row for an
-individual reply. **Check-in** accepts a scanned code or a search by name
+In **Guests**, use **Columns** to show or hide guest details and individual
+questions. Drag headers and resize columns on desktop. Save a named view for
+each task from **My guest list**. Each person's layouts and last selection
+are saved per event. Open a row for all its replies, including private
+registration variants shared with the event team. Organizers can export
+the filtered rows with just the visible columns in display order.
+
+**Check-in** accepts a scanned code or a search by name
 or email followed by an explicit check-in. Recent arrivals appear below.
 
 ## Registration variants
@@ -178,7 +184,8 @@ address show a role label until a profile name or a new invitation is available.
 | `pointers` | The element of a page an organizer points at in the preview | that organizer |
 | `ticketTypes` | Tickets of an event: name, price text, capacity, sales end, hidden | like their event |
 | `assets` | Pictures of an event, uploaded or generated | like their event |
-| `eventTeams` | People with view or manage access for one event | organizers, admins and the named people |
+| `guestViews` | Column layouts for one event | their creator only |
+| `eventTeams` | People with view or manage access for one event and the field labels for guest answers | organizers, admins and the named people |
 | `registrationProofs` | Temporary verification code, link, address and expiration | app only |
 | `reservations` | Guests: name, registration variant, email, seats, status, code, answers, check-in, mail state; the secret of the guest's link is read only by the app | organizers, admins and this event’s team |
 | `exports` | CSV exports of a guest list | the person who asked |

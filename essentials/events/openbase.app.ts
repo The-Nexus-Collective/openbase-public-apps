@@ -1,4 +1,5 @@
 import { defineApp, defineCollection, f } from '@openbase/app-sdk'
+import type { GuestFields, GuestViews } from './shared/guest-list'
 import type { Translation } from './shared/languages'
 import type { RegistrationLinks } from './shared/variants'
 import type { Answers, FormSpec, PageDoc } from './shared/doc'
@@ -162,10 +163,24 @@ export const eventTeams = defineCollection({
     event: f.ref('events', { required: true, label: 'Event' }),
     viewers: f.people({ label: 'Viewers' }),
     managers: f.people({ label: 'Managers' }),
+    guestFields: f.json<GuestFields>({ label: 'Guest list fields', access: { write: ['admin', 'role:organizer', 'app'] } }),
     invitationEmails: f.json<Record<string, string>>({
       label: 'Invitation addresses',
       access: { read: ['admin', 'role:organizer', 'app'], write: ['admin', 'role:organizer', 'app'] },
     }),
+  },
+})
+
+export const guestViews = defineCollection({
+  label: 'Guest list views', titles: { de: 'Gästelistenansichten', pl: 'Widoki listy gości', nb: 'Gjestelistevisninger' },
+  classification: 'personal',
+  writes: 'direct',
+  access: { owner: 'person', read: ['owner'], write: ['owner'] },
+  unique: [['person', 'event']],
+  fields: {
+    person: f.person({ required: true, label: 'Person' }),
+    event: f.ref('events', { required: true, label: 'Event' }),
+    preferences: f.json<GuestViews>({ required: true, label: 'Column layouts' }),
   },
 })
 
@@ -240,7 +255,7 @@ export default defineApp({
   roles: {
     organizer: { label: 'Organizer', titles: { de: 'Organisation', pl: 'Organizator', nb: 'Arrangør' }, description: 'Creates events, has their pages designed and manages the guests', descriptions: { de: 'Legt Veranstaltungen an, lässt ihre Seiten gestalten und verwaltet die Gäste.', pl: 'Tworzy wydarzenia, zleca projektowanie ich stron i zarządza gośćmi.', nb: 'Oppretter arrangementer, får sidene deres utformet og styrer gjestene.' }, default: 'admin' },
   },
-  collections: { settings, events, designs, pointers, assets, ticketTypes, eventTeams, reservations, registrationProofs, exports },
+  collections: { settings, events, designs, pointers, assets, ticketTypes, eventTeams, guestViews, reservations, registrationProofs, exports },
   widgets: {
     design: { title: 'Page version', description: 'A version of an event page the designer is making or made: its state, answer and a way to open it.' },
   },
