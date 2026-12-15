@@ -1235,7 +1235,7 @@
         "remindedOn": {
           "type": "date",
           "label": "HR reminded on",
-          "description": "The day HR was reminded the request is due soon."
+          "description": "The day HR was reminded the request is due soon, as kept until OPEN-315; since then `reminders` keeps it."
         },
         "councilInformed": {
           "type": "people",
@@ -1306,6 +1306,32 @@
       },
       "guarantees": {
         "revision": true
+      }
+    },
+    "reminders": {
+      "label": "Due reminders",
+      "classification": "internal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "role:hr",
+          "app"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "fields": {
+        "requests": {
+          "type": "json",
+          "label": "Requests HR was reminded of",
+          "description": "The ids of the unanswered requests due within two weeks HR was reminded of; answered and withdrawn ones drop out."
+        },
+        "on": {
+          "type": "date",
+          "label": "Last reminded on"
+        }
       }
     },
     "notices": {
@@ -2730,6 +2756,7 @@
       "text": "Everyone with a running employment and an account asks for pay information about themselves (C14), naming a comparison job of the catalog if they want and up to two pay component kinds, each once (§ 10(1) EntgTranspG); HR records a request a representative, the equality body or the works council passes on with the person's consent. The due day is the receipt plus the shortest answer period of the country packs that may apply (the Directive's two months, Germany's three). Under the EntgTranspG a new request within two years of an answered one needs a reason HR gives. The person asks HR to clarify an answered request of their own in a follow-up linked to it, without the two-year lock (Art. 7(2)). The person reads only their own requests and withdraws an unanswered one; HR reads all, sees which are late and is reminded once of each unanswered request two weeks before its due day.",
       "enforcedBy": [
         "askPayInfo",
+        "reminders.requests",
         "requestList",
         "requests.access",
         "requests.components",

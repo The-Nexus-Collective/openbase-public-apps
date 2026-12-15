@@ -356,7 +356,7 @@ const requests = defineCollection({
     substituteReason: f.text({ maxLength: 2000, label: 'Why the named job is not comparable' }),
     delayToldOn: f.date({ label: 'Told of a delay on', description: 'The day HR told the person the due day is at risk (§ 15(3) EntgTranspG).' }),
     delayReason: f.text({ maxLength: 2000, label: 'Why the answer is late' }),
-    remindedOn: f.date({ label: 'HR reminded on', description: 'The day HR was reminded the request is due soon.' }),
+    remindedOn: f.date({ label: 'HR reminded on', description: 'The day HR was reminded the request is due soon, as kept until OPEN-315; since then `reminders` keeps it.' }),
     councilInformed: f.people({ label: 'Works council to tell', description: 'Where the employer took answering over (§ 14(2) EntgTranspG): the works council members to tell of the request and its answer.' }),
     councilNotice: f.string({ maxLength: 100, label: 'Works council told', description: 'Where the employer took answering over (§ 14(2) EntgTranspG): the id of the notice the works council reads of this request and its answer, without the name.' }),
     question: f.text({ maxLength: 2000, label: 'Question' }),
@@ -371,6 +371,21 @@ const requests = defineCollection({
     answeredBy: f.person({ label: 'Answered by' }),
   },
   guarantees: { revision: true },
+})
+
+/**
+ * Which unanswered requests due soon HR was reminded of, so each is reminded once. One record, beside the requests:
+ * their revision guarantee takes no atomic write, and marking each request would be one write per request (OPEN-315).
+ */
+const reminders = defineCollection({
+  label: 'Due reminders', titles: strings.byLanguage('collection_reminders'),
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: [...HR], write: [...HR] },
+  fields: {
+    requests: f.json<string[]>({ label: 'Requests HR was reminded of', description: 'The ids of the unanswered requests due within two weeks HR was reminded of; answered and withdrawn ones drop out.' }),
+    on: f.date({ label: 'Last reminded on' }),
+  },
 })
 
 /** The yearly notice of the right to pay information (Art. 7(3)), per legal entity and year, as proof it was sent. */
@@ -634,7 +649,7 @@ export default defineApp({
   },
   // Establishments are HR Core's (establishment@1) since 2026-12-11.
   removedCollections: ['establishments'],
-  collections: withFieldTitles({ bands, evaluations, categories, settings, setup, cycles, guidelines, participants, changes, policies, requests, notices, ownBands, letterTemplates, gapReports, gapFindings, gapQuestions, contributions, statements, councilRequests, councilNotices, answering }, strings),
+  collections: withFieldTitles({ bands, evaluations, categories, settings, setup, cycles, guidelines, participants, changes, policies, requests, reminders, notices, ownBands, letterTemplates, gapReports, gapFindings, gapQuestions, contributions, statements, councilRequests, councilNotices, answering }, strings),
   contracts: {
     defines: CONTRACTS,
     holds: {

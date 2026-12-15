@@ -1,11 +1,11 @@
-import { defineAction, defineTrigger } from '@openbase/app-sdk/server'
+import { defineAction, defineTrigger, OpenBaseError } from '@openbase/app-sdk/server'
 import { f, type Money } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { rowsFor, valuesFor } from '../rules/registry'
 import type { Component } from '../shared/gap'
 import { cents, fromCents, type PayInterval } from '../shared/pay'
 import { averageMonth, type MonthPay } from '../shared/year-pay'
-import { addMonths, asksCouncil, comparedSexes, componentsIssue, dueSoon, figureOf, lockedUntil, mainlyBy, REQUEST_COMPONENTS, statisticOf, type Figure, type Member, type RequestKind, type Sex } from '../shared/requests'
+import { addMonths, asksCouncil, comparedSexes, componentsIssue, dueSoon, figureOf, inReminderWindow, lockedUntil, mainlyBy, REQUEST_COMPONENTS, statisticOf, type Figure, type Member, type RequestKind, type Sex } from '../shared/requests'
 import { strings, type Key } from '../shared/strings'
 import { companyDay, everyOf, formats, inEffect, jobsOf, num, placesOf, quietly, text, type Item } from './hr'
 import { askCouncil, councilFor } from './council'
@@ -398,16 +398,30 @@ export const tellDelay = defineAction(
   },
 )
 
-/** Reminds HR once of every unanswered request due within two weeks, in one notification; returns how many. */
+/**
+ * Reminds HR once of every unanswered request due within two weeks, in one notification; returns how many.
+ * Which requests HR heard of is kept in the one `reminders` record, written before HR is told: a run at the same
+ * moment that wrote it first is the one that tells (OPEN-315).
+ */
 export async function remindDueRequests(ctx: Ctx): Promise<number> {
   const places = await placesOf(ctx)
   const day = companyDay(places.entities)
-  const due = dueSoon(await listAll(ctx, 'requests'), day)
+  const [requests, [kept]] = await Promise.all([listAll(ctx, 'requests'), ctx.db.collection('reminders').list({ limit: 1 })])
+  const inWindow = inReminderWindow(requests, day)
+  const due = dueSoon(inWindow, day, new Set(kept?.requests ?? []))
   if (!due.length) return 0
+  // Only what is still in the window is kept: an answered or withdrawn request never comes back into it.
+  const values = { requests: inWindow.map((r) => r.id), on: day }
+  try {
+    if (kept) await ctx.db.collection('reminders').update(kept.id, values, { expectedVersion: kept.version })
+    else await ctx.db.collection('reminders').insert(values)
+  } catch (err) {
+    if (err instanceof OpenBaseError && err.status === 409) return 0
+    throw err
+  }
   const to = await hrPeople(ctx)
-  await ctx.db.atomic({ operations: due.map((r) => ({ op: 'update' as const, collection: 'requests', id: r.id, patch: { remindedOn: day }, expectedVersion: r.version })) })
   const words = everyLanguage('notifyDueSoon', { count: due.length })
-  if (to.length) await quietly(() => ctx.notify({ to: to.slice(0, 500), title: words.title, translations: words.translations, path: '/transparency', key: `due:${day}`, record: { collection: 'requests', id: due[0]!.id } }), null)
+  if (to.length) await quietly(() => ctx.notify({ to: to.slice(0, 500), title: words.title, translations: words.translations, path: '/transparency', key: `due:${day}:${due[0]!.id}`, record: { collection: 'requests', id: due[0]!.id } }), null)
   return due.length
 }
 

@@ -681,7 +681,7 @@ export async function askApproval(ctx: Ctx, a: Absence, key: string): Promise<vo
   }
   const type = (await typesOf(ctx, country)).find((t) => t.key === typeOfAbsence(a))
   if (!type || type.approval !== 'request' || a.bookedBy) {
-    await absences.transition(a.id, 'approve', { data: { decidedAt: new Date().toISOString() } })
+    if (!(await approvedNow(ctx, a.id))) return
     if (type?.approval === 'grant' && employment) await tell(ctx, [await managerOf(ctx, employment)], a, 'notifyGranted', { name: await nameOf(ctx, a.person), ...periodVars(a) })
     return
   }
@@ -718,6 +718,24 @@ export async function askApproval(ctx: Ctx, a: Absence, key: string): Promise<vo
   }
   // No Approvals in the workspace: the manager decides here.
   if (employment) await tell(ctx, [await managerOf(ctx, employment)], a, 'notifyAsk', { name, ...periodVars(a) })
+}
+
+/**
+ * Approves a request at once; false when another path decided it after `a` was read. The daily run asks again from
+ * the account it read at its start while onAbsenceCreated approves the same new request (OPEN-310). The request is
+ * read again only when the approval is refused, and a refusal while it is still requested stays an error.
+ */
+async function approvedNow(ctx: Ctx, id: string): Promise<boolean> {
+  const absences = ctx.db.collection('absences')
+  try {
+    await absences.transition(id, 'approve', { data: { decidedAt: new Date().toISOString() } })
+    return true
+  } catch (err) {
+    if (!(err instanceof OpenBaseError && err.status === 409)) throw err
+    const now = await absences.get(id)
+    if (now?.state === 'requested') throw err
+    return false
+  }
 }
 
 /** Reads at most this many pages of 100 employments of a team. */

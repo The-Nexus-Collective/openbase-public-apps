@@ -49,9 +49,10 @@ describe('pay information: due dates and figures', () => {
   })
 
   it('[S61][S62] reminds HR once of unanswered requests due within two weeks; the comparison job is done mainly by a sex when more than half are of it', () => {
-    const r = (dueOn: string, state = 'open', remindedOn: string | null = null) => ({ dueOn, state, remindedOn })
+    const r = (dueOn: string, state = 'open', remindedOn: string | null = null) => ({ id: `${dueOn}-${state}`, dueOn, state, remindedOn })
     const today = '2026-12-07'
     expect(dueSoon([r('2026-12-21'), r('2026-12-22'), r('2026-12-01'), r('2026-12-10', 'answered'), r('2026-12-10', 'drafted'), r('2026-12-10', 'open', '2026-12-01')], today)).toEqual([r('2026-12-21'), r('2026-12-01'), r('2026-12-10', 'drafted')])
+    expect(dueSoon([r('2026-12-21'), r('2026-12-01')], today, new Set(['2026-12-01-open']))).toEqual([r('2026-12-21')])
     expect(addDays('2026-12-25', 14)).toBe('2027-01-08')
     expect(mainlyBy(['male', 'male', 'female'], 'male')).toBe(true)
     expect(mainlyBy(['male', 'female'], 'male')).toBe(false)
@@ -208,6 +209,7 @@ describe('pay information requests', () => {
     expect(run).toMatchObject({ status: 'done', error: null })
     // Due in two months: the run leaves it; the days a reminder falls on are S61's pure part above.
     expect((await hrClient.action<List>('requestList', {})).requests.find((r) => r.id === asked.id)?.remindedOn ?? null).toBeNull()
+    expect(await hrClient.collection('reminders').list({ limit: 10 })).toEqual([])
   })
 
   it('[S28] HR tells everyone of a legal entity of their right once a year and keeps when and how many; sent again it updates the same year', async () => {

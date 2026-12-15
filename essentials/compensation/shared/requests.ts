@@ -97,10 +97,18 @@ export function addDays(day: string, days: number): string {
   return d.toISOString().slice(0, 10)
 }
 
-/** The unanswered requests HR has not been reminded of whose due day is at most `REMIND_DAYS_BEFORE` days away, or past. */
-export function dueSoon<T extends { state: string; dueOn: string; remindedOn?: string | null }>(requests: readonly T[], today: string): T[] {
+/** The unanswered requests whose due day is at most `REMIND_DAYS_BEFORE` days away, or past. */
+export function inReminderWindow<T extends { state: string; dueOn: string }>(requests: readonly T[], today: string): T[] {
   const until = addDays(today, REMIND_DAYS_BEFORE)
-  return requests.filter((r) => (r.state === 'open' || r.state === 'drafted') && !r.remindedOn && r.dueOn <= until)
+  return requests.filter((r) => (r.state === 'open' || r.state === 'drafted') && r.dueOn <= until)
+}
+
+/**
+ * Of the requests in the reminder window, those HR has not been reminded of: not in `reminded`, and not marked
+ * `remindedOn` (how a reminder was kept until OPEN-315).
+ */
+export function dueSoon<T extends { id: string; state: string; dueOn: string; remindedOn?: string | null }>(requests: readonly T[], today: string, reminded: ReadonlySet<string> = new Set()): T[] {
+  return inReminderWindow(requests, today).filter((r) => !r.remindedOn && !reminded.has(r.id))
 }
 
 /** Whether a group is done mainly by one sex (§ 15(4) EntgTranspG): more than half of everyone in it. */
