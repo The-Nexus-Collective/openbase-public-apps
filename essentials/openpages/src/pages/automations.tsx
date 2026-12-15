@@ -3,13 +3,14 @@ import { useReadAction } from '@openbase/app-sdk/react'
 import { Banner, Button, Card, Dialog, EmptyState, FilterBar, List, ListItem, Menu, PeopleField, Properties, Property, Select, Stack, Switch, Text, TextField, useShellContext, type MenuEntry } from '@openbase/app-sdk/ui'
 import app, { type AutomationStep, type AutomationTrigger, type AutomationValue, type DatabaseProperty, type ViewFilter } from '../../openbase.app'
 import { useCall } from '../call'
-import type { AutomationsResult, TreeResult } from '../../server/index'
+import type { AutomationsResult } from '../../server/index'
 import { fill, useDate, useStrings, type Strings } from '../i18n'
 import { optionsOf, RelationProperty } from './database-view'
 import { FilterChip } from './database-filters'
 import { addressList } from '../../shared/mail'
 import { formulaProblemText, readFormulaProblem } from '../../shared/formula-words'
-import { templateTouches, treeTouches, useLiveRead } from '../live-touches'
+import { templateTouches, useLiveRead } from '../live-touches'
+import { usePlaces } from '../places'
 
 type Run = (call: () => Promise<unknown>, done?: string) => Promise<void>
 type Mode = AutomationValue['mode']
@@ -234,7 +235,7 @@ function Approval({ url, approvals }: { url: string; approvals: Record<string, s
 
 function StepEditor({ step, database, properties, scheduled, approvals, onChange, onRemove }: { step: StepDraft; database: string; properties: DatabaseProperty[]; scheduled: boolean; approvals: Record<string, string>; onChange: (s: StepDraft) => void; onRemove: () => void }) {
   const t = useStrings()
-  const tree = useLiveRead<TreeResult>('tree', (step.kind === 'addRow' && !scheduled) || step.kind === 'editRows' ? {} : null, ['pages'], (data, c) => treeTouches(data.nodes)(c))
+  const databases = usePlaces(['database'], (step.kind === 'addRow' && !scheduled) || step.kind === 'editRows').places
   const relation = properties.find((p) => p.id === step.relation)
   const target = step.kind === 'addRow' || step.kind === 'editRows' ? step.database : step.kind === 'editRelated' ? (relation?.relation ?? null) : null
   const other = useReadAction<Fields>(app, 'databaseProperties', target && target !== database ? { database: target } : null, { collections: ['pages'], touches: (c) => c.id === target })
@@ -252,7 +253,7 @@ function StepEditor({ step, database, properties, scheduled, approvals, onChange
                 label={t.automationInto}
                 value={step.database}
                 searchable
-                options={(tree.data?.nodes ?? []).filter((n) => n.kind === 'database').map((n) => ({ value: n.id, label: n.id === database ? fill(t.thisDatabase, { title: n.title }) : n.title, icon: 'sheet' }))}
+                options={databases.map((n) => ({ value: n.id, label: n.id === database ? fill(t.thisDatabase, { title: n.title }) : n.title, icon: 'sheet' }))}
                 onChange={(db) => onChange({ ...step, database: db, values: [] })}
               />
             ) : null}
@@ -266,7 +267,7 @@ function StepEditor({ step, database, properties, scheduled, approvals, onChange
               label={t.automationInto}
               value={step.database}
               searchable
-              options={(tree.data?.nodes ?? []).filter((n) => n.kind === 'database').map((n) => ({ value: n.id, label: n.id === database ? fill(t.thisDatabase, { title: n.title }) : n.title, icon: 'sheet' }))}
+              options={databases.map((n) => ({ value: n.id, label: n.id === database ? fill(t.thisDatabase, { title: n.title }) : n.title, icon: 'sheet' }))}
               onChange={(db) => onChange({ ...step, database: db, values: [], filters: [] })}
             />
             <Text tone="muted">{t.automationEditRowsWhich}</Text>

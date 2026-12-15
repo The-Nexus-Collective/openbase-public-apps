@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useShellContext, type Suggestion, type SuggestionSource } from '@openbase/app-sdk/ui'
 import { addDays, datesFor, dateShown, localDay } from '../canvas/dates'
 import { wordsFor } from '../canvas/words'
+import { useFoundPages } from '../places'
 
 type Linkable = { id: string; title: string }
 
@@ -32,9 +33,10 @@ export function commentMentions(query: string, pages: Linkable[], locale: string
   return [...dates, ...linked]
 }
 
-export function useCommentMentions(pages: Linkable[]): { suggestions: SuggestionSource[]; onSuggest: (detail: { trigger: string; query: string }) => void } {
+export function useCommentMentions(page: string): { suggestions: SuggestionSource[]; onSuggest: (detail: { trigger: string; query: string }) => void } {
   const { locale } = useShellContext()
   const [query, setQuery] = useState('')
+  const pages = useFoundPages(query).filter((p) => p.id !== page)
   return {
     suggestions: [{ trigger: MENTION, items: commentMentions(query, pages, locale, localDay(new Date())) }],
     onSuggest: ({ trigger, query: typed }) => {

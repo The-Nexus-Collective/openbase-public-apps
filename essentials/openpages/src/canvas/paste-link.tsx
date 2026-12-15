@@ -23,9 +23,13 @@ export function linkOf(text: string): string | null {
   }
 }
 
-export function pageOfLink(url: string, pages: LinkedPage[]): LinkedPage | null {
+export function pageIdOfLink(url: string): string | null {
   const parsed = new URL(url)
-  const id = PAGE_PATH.exec(parsed.pathname + parsed.hash)?.[1]
+  return PAGE_PATH.exec(parsed.pathname + parsed.hash)?.[1] ?? null
+}
+
+export function pageOfLink(url: string, pages: LinkedPage[]): LinkedPage | null {
+  const id = pageIdOfLink(url)
   return id ? (pages.find((p) => p.id === id) ?? null) : null
 }
 

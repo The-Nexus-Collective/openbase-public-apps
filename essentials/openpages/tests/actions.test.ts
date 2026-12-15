@@ -80,7 +80,7 @@ describe('the actions behind the screens', () => {
       client.action<PageView>('pageView', { id: page.id }),
       expect(client.action('pageView', { id: page.id, links: shed.slug })).resolves.toMatchObject({ links: {} }),
     ])
-    expect(given.links).toEqual({ [shed.slug]: { id: shed.id, title: 'Bike Shed', status: 'active' } })
+    expect(given.links).toEqual({ [shed.slug]: { id: shed.id, title: 'Bike Shed', status: 'active', icon: null } })
     expect(saved.links).toEqual({})
   })
 })

@@ -2,14 +2,13 @@ import { useMemo, useState } from 'react'
 import { Button, Dialog, Stack, Text, TextField, notify, useNavigate, useShellContext } from '@openbase/app-sdk/ui'
 import { type ButtonSpec } from '../../openbase.app'
 import { useCall } from '../call'
-import type { TreeResult } from '../../server/index'
 import type { ButtonMessage, ButtonPress, ButtonProps } from '../canvas/action-button'
 import { localDay } from '../canvas/dates'
 import { editorWordsFor } from '../canvas/words-editor'
 import { useStrings } from '../i18n'
 import { mailFailureText } from './automations'
 import { ButtonExtras, extrasDraft, extrasSpec, type ExtrasDraft } from './button-steps'
-import { treeTouches, useLiveRead } from '../live-touches'
+import { usePlaces } from '../places'
 
 type Done = { mailFailed: string | null }
 
@@ -25,8 +24,7 @@ export function useButtonBlock(page: string) {
   const [opening, setOpening] = useState<string | null>(null)
   const [go, setGo] = useState<ButtonProps['buttonGo']>(null)
   const [set, setSet] = useState<ButtonProps['buttonSet']>(null)
-  const tree = useLiveRead<TreeResult>('tree', setting ? {} : null, ['pages'], (data, c) => treeTouches(data.nodes)(c))
-  const databases = (tree.data?.nodes ?? []).filter((n) => n.kind === 'database').map((n) => ({ value: n.id, label: n.title || t.untitled }))
+  const databases = usePlaces(['database'], setting !== null).places.map((n) => ({ value: n.id, label: n.title || t.untitled }))
 
   const run = async (p: ButtonPress, answers: Record<string, string> | null) => {
     try {

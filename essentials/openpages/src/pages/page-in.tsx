@@ -1,12 +1,11 @@
 import { useMemo, useState } from 'react'
 import { Button, Dialog, List, ListItem, Text, TextField, Tree, notify, useShellContext } from '@openbase/app-sdk/ui'
 import { useCall } from '../call'
-import type { TreeResult } from '../../server/index'
 import type { PageInMessage, PageInProps } from '../canvas/page-in'
 import { editorWordsFor } from '../canvas/words-editor'
 import { useStrings } from '../i18n'
 import { moveTargets } from './page-view'
-import { treeTouches, useLiveRead } from '../live-touches'
+import { useFoundPages, usePlaceTree } from '../places'
 
 type Asked = { block: string; title: string; body: string; query: string; to: string | null }
 
@@ -18,10 +17,9 @@ export function usePageIn() {
   const edit = useCall('editPage')
   const [asked, setAsked] = useState<Asked | null>(null)
   const [link, setLink] = useState<PageInProps['pageInLink']>(null)
-  const tree = useLiveRead<TreeResult>('tree', asked ? {} : null, ['pages'], (data, c) => treeTouches(data.nodes)(c))
-  const nodes = tree.data?.nodes ?? []
-  const query = asked?.query.trim().toLowerCase() ?? ''
-  const matches = query ? nodes.filter((n) => n.kind !== 'database' && n.title.toLowerCase().includes(query)).slice(0, 30) : []
+  const query = asked?.query.trim() ?? ''
+  const places = usePlaceTree(asked !== null && !query)
+  const matches = useFoundPages(query, ['page', 'space'], asked !== null)
 
   const message = (m: { type: string }): boolean => {
     const own = m as PageInMessage
@@ -73,7 +71,7 @@ export function usePageIn() {
               <Text tone="muted">{t.noMatches}</Text>
             )
           ) : (
-            <Tree label={words.turnIntoPageIn} items={moveTargets(nodes, '', t, tree.data?.own ?? null)} selected={asked.to ?? undefined} onSelect={(to) => setAsked({ ...asked, to })} />
+            <Tree label={words.turnIntoPageIn} items={moveTargets(places.nodes, '', t, places.own)} selected={asked.to ?? undefined} onToggle={places.toggle} onSelect={(to) => setAsked({ ...asked, to })} />
           )}
         </>
       ) : null}

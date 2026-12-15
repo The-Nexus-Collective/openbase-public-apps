@@ -1948,6 +1948,10 @@
       "effect": "read",
       "description": "The pages the sidebar shows without reading the whole workspace: the spaces, pages shared with the person or their teams by name from a place they may not read, the pages inside the opened pages, the open page and each page above it, and one level more."
     },
+    "findPages": {
+      "effect": "read",
+      "description": "Pages, databases or spaces to pick from, as far as the person may read them, last changed first, without reading the whole workspace: by title, by ids or slugs, or the most recent of those kinds."
+    },
     "createPage": {
       "effect": "write",
       "description": "Creates an empty page inside a space or another page. Whoever may read or change that one may read or change the new page; the person needs to be allowed to change it."
@@ -2564,6 +2568,16 @@
       "id": "R851",
       "text": "The sidebar reads only the spaces, pages shared with the person by name, and the pages inside what is open or on the way to the open page, one level ahead; nothing of a place the person may not read.",
       "enforcedBy": [
+        "sidebarTree",
+        "pages.access"
+      ]
+    },
+    {
+      "id": "R852",
+      "text": "Opening a page and picking a page read only the pages shown or found, never every page of the workspace, and nothing the person may not read.",
+      "enforcedBy": [
+        "pageView",
+        "findPages",
         "sidebarTree",
         "pages.access"
       ]
@@ -3626,6 +3640,51 @@
       "given": "a branch four pages deep in the company space and a closed space with one page shared with a colleague by name",
       "when": "an employee reads the sidebar with nothing open, with a page opened and on the deepest page, and the colleague reads theirs",
       "then": "each read holds one level below what is open and the way down to the open page; the colleague sees the shared page without its space or the pages beside it"
+    },
+    {
+      "id": "S911",
+      "rule": "R852",
+      "covers": [
+        "pageView",
+        "sidebarTree"
+      ],
+      "expect": "allowed",
+      "given": "a page in a workspace with other spaces and pages",
+      "when": "the person opens it and then the dialog to move it",
+      "then": "the page opens without the pages of the workspace, and the places to move to load as the person opens them"
+    },
+    {
+      "id": "S912",
+      "rule": "R852",
+      "covers": [
+        "findPages"
+      ],
+      "expect": "allowed",
+      "given": "an open page whose editor searches for pages to link",
+      "when": "the person types part of a title",
+      "then": "the editor gets the pages found, without the page itself"
+    },
+    {
+      "id": "S913",
+      "rule": "R852",
+      "covers": [
+        "findPages"
+      ],
+      "expect": "allowed",
+      "given": "pages the person may read and a page in a place they may not",
+      "when": "they search by title, ids or slugs",
+      "then": "they get the readable pages that match, and nothing of the closed place"
+    },
+    {
+      "id": "S914",
+      "rule": "R852",
+      "covers": [
+        "findPages"
+      ],
+      "expect": "allowed",
+      "given": "the editor of an open page",
+      "when": "the person types in a page menu",
+      "then": "the editor asks the page for matches, takes only the answer to its own question and keeps the pages it saw for drawing links"
     },
     {
       "id": "S60",

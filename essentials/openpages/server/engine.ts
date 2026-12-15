@@ -593,7 +593,7 @@ export async function backlinks(ctx: Ctx, slug: string, exclude?: string): Promi
 
 const SLUGS_AT_ONCE = 50
 
-export type LinkedPage = { id: string; title: string; status: 'active' | 'archived' }
+export type LinkedPage = { id: string; title: string; status: 'active' | 'archived'; icon: string | null }
 
 export async function linkedPages(ctx: Ctx, body: string): Promise<Record<string, LinkedPage>> {
   return pagesBySlugs(ctx, parseWikiLinks(body).map((l) => l.slug))
@@ -602,11 +602,11 @@ export async function linkedPages(ctx: Ctx, body: string): Promise<Record<string
 export async function pagesBySlugs(ctx: Ctx, given: string[]): Promise<Record<string, LinkedPage>> {
   const slugs = [...new Set(given)].slice(0, 100)
   const parts = Array.from({ length: Math.ceil(slugs.length / SLUGS_AT_ONCE) }, (_, i) => slugs.slice(i * SLUGS_AT_ONCE, (i + 1) * SLUGS_AT_ONCE))
-  const found = new Map((await Promise.all(parts.map((part) => ctx.db.collection('pages').select(['slug', 'title', 'status']).list({ where: { slug: { in: part } }, limit: SLUGS_AT_ONCE })))).flat().map((r) => [r.slug, r]))
+  const found = new Map((await Promise.all(parts.map((part) => ctx.db.collection('pages').select(['slug', 'title', 'status', 'icon']).list({ where: { slug: { in: part } }, limit: SLUGS_AT_ONCE })))).flat().map((r) => [r.slug, r]))
   const out: Record<string, LinkedPage> = {}
   for (const slug of slugs) {
     const r = found.get(slug)
-    if (r) out[slug] = { id: r.id, title: r.title, status: r.status }
+    if (r) out[slug] = { id: r.id, title: r.title, status: r.status, icon: r.icon ?? null }
   }
   return out
 }

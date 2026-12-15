@@ -4,10 +4,10 @@ import { Button, Dialog, List, ListItem, Select, Stack, Text, TextField, type Pa
 import app from '../../openbase.app'
 import { useCall } from '../call'
 import type { DataSource, DataSourcesResult } from '../../server/data-sources'
-import type { TreeResult } from '../../server/index'
 import { fill, useStrings } from '../i18n'
 import { DatabaseView, VIEW_ICONS, type DatabaseTabs } from './database-view'
-import { aboutDatabases, treeTouches, useLiveRead } from '../live-touches'
+import { aboutDatabases } from '../live-touches'
+import { usePlaces } from '../places'
 
 type Run = (call: () => Promise<unknown>, done?: string) => Promise<void>
 
@@ -34,13 +34,13 @@ export function SourcedDatabase({ database, run, viewId, onViewId, onTabs }: { d
 export function DataSourcesDialog({ database, open, onClose, run }: { database: string; open: boolean; onClose: () => void; run: Run }) {
   const t = useStrings()
   const listed = useReadAction<DataSourcesResult>(app, 'dataSources', open ? { database } : null, { collections: WATCHED, touches: (c) => c.collection === 'views' || c.record?.kind === 'database' || aboutDatabases([database])(c) })
-  const tree = useLiveRead<TreeResult>('tree', open ? {} : null, ['pages'], (data, c) => treeTouches(data.nodes)(c))
+  const databases = usePlaces(['database'], open)
   const add = useCall('addDataSource')
   const remove = useCall('removeDataSource')
   const [title, setTitle] = useState('')
   const data = listed.data
   const taken = new Set([database, ...(data?.sources ?? []).map((s) => s.id)])
-  const others = (tree.data?.nodes ?? []).filter((n) => n.kind === 'database' && !taken.has(n.id))
+  const others = databases.places.filter((n) => !taken.has(n.id))
   const full = (data?.sources.length ?? 0) >= 5
   const act = (call: () => Promise<unknown>, done?: string) => run(async () => {
     await call()

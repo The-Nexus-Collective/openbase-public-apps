@@ -188,4 +188,24 @@ describe('spaces and the page tree', () => {
     expect(ids(theirs)).not.toContain(kept.id)
     await expect(employee.action('sidebarTree', { open: ['not an id'] })).rejects.toMatchObject({ status: 422 })
   })
+
+  it('[S913] finds pages to pick by their title, ids or slugs, as far as the person may read them, without the whole tree', async () => {
+    type Found = { pages: { id: string; slug: string; title: string; kind: string }[] }
+    const closed = await client.action<Made>('createSpace', { title: 'Finder Closed', access: 'none' })
+    const [shown, hidden] = await Promise.all([employee.action<Made>('createPage', { parent: entered.company, title: 'Finder Gate Plan' }), client.action<Made>('createPage', { parent: closed.id, title: 'Finder Gate Secret' })])
+    const titles = (f: Found) => f.pages.map((p) => p.title)
+    const [byTitle, spaces, named, admins] = await Promise.all([
+      employee.action<Found>('findPages', { query: 'finder gate' }),
+      employee.action<Found>('findPages', { kinds: ['space'], limit: 200 }),
+      employee.action<Found>('findPages', { ids: [shown.id, hidden.id], slugs: [] }),
+      client.action<Found>('findPages', { query: 'Finder Gate' }),
+    ])
+    expect(titles(byTitle)).toEqual(['Finder Gate Plan'])
+    expect(spaces.pages.every((p) => p.kind === 'space')).toBe(true)
+    expect(spaces.pages.map((p) => p.id)).toContain(entered.company)
+    expect(named.pages.map((p) => p.id)).toEqual([shown.id])
+    expect(titles(admins)).toEqual(expect.arrayContaining(['Finder Gate Plan', 'Finder Gate Secret']))
+    expect((await employee.action<Found>('findPages', { slugs: [shown.slug] })).pages.map((p) => p.id)).toEqual([shown.id])
+    await expect(employee.action('findPages', { kinds: ['row'] })).rejects.toMatchObject({ status: 422 })
+  })
 })

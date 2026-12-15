@@ -56,11 +56,13 @@ import {
 import type { FileRef } from '@openbase/app-sdk'
 import app, { CONVERTIBLE_TYPES, ROLLUP_AGGREGATES, STATUS_GROUPS, TEXTLIKE_TYPES, type Calculation, type CellLink, type DatabaseProperty, type PropertyType, type SelectChoice, type StatusGroup, type ViewFilter, type ViewLayout } from '../../openbase.app'
 import { useCall } from '../call'
-import type { AutomationsResult, QueryViewResult, RowResult, TreeResult } from '../../server/index'
+import type { AutomationsResult, QueryViewResult, RowResult } from '../../server/index'
 import { fill, useStrings, type Strings } from '../i18n'
 import { errorText } from '../shared'
 import { useDebounced } from '../debounced'
-import { aboutDatabases, aboutPages, templateTouches, treeTouches, useLiveRead } from '../live-touches'
+import { aboutDatabases, aboutPages, templateTouches, useLiveRead } from '../live-touches'
+import { usePlaces } from '../places'
+import { PagePicker } from './page-picker'
 import { CLOUD_LABELS, cloudIcon, type CloudConnector } from '../../shared/cloud-files'
 import { toggleViewInSidebar, viewInSidebar } from '../navigation'
 import { AutomationsPanel, mailFailureText } from './automations'
@@ -446,7 +448,7 @@ function RowFiles({ row, p, files, writable, run, done }: { row: string; p: Data
   )
 }
 
-function ButtonFields({ database, value, onChange, properties, pages, databases }: { database: string; value: ButtonDraft; onChange: (next: ButtonDraft) => void; properties: DatabaseProperty[]; pages: SelectOption[]; databases: SelectOption[] }) {
+function ButtonFields({ database, value, onChange, properties, databases }: { database: string; value: ButtonDraft; onChange: (next: ButtonDraft) => void; properties: DatabaseProperty[]; databases: SelectOption[] }) {
   const t = useStrings()
   const listed = useReadAction<AutomationsResult>(app, 'automations', { database }, { collections: ['automations'] })
   const runnable = (listed.data?.automations ?? []).filter((a) => a.trigger.kind === 'pressed')
@@ -486,7 +488,7 @@ function ButtonFields({ database, value, onChange, properties, pages, databases 
         onChange={(open) => onChange({ ...value, open: open as ButtonDraft['open'] })}
       />
       {value.open === 'url' ? <TextField label={t.buttonUrl} type="url" value={value.url} onChange={(url) => onChange({ ...value, url })} /> : null}
-      {value.open === 'page' ? <Select label={t.buttonPage} searchable value={value.page || undefined} options={pages} onChange={(page) => onChange({ ...value, page })} /> : null}
+      {value.open === 'page' ? <PagePicker label={t.buttonPage} value={value.page} kinds={['page', 'space']} onChange={(page) => onChange({ ...value, page })} /> : null}
       {runnable.length || value.automation ? (
         <Select label={t.buttonRuns} value={value.automation} options={[{ value: '', label: t.buttonRunsNothing }, ...runnable.map((a) => ({ value: a.id, label: a.name }))]} onChange={(automation) => onChange({ ...value, automation })} />
       ) : null}
@@ -951,7 +953,6 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs, 
   const [buttoning, setButtoning] = useState<{ id: string; draft: ButtonDraft } | null>(null)
   const [aiing, setAiing] = useState<({ id: string } & AiDraft) | null>(null)
   const fillWithAi = useCall<{ filled: number; more: boolean }>('fillWithAi')
-  const tree = useLiveRead<TreeResult>('tree', draft?.type === 'relation' || draft?.type === 'button' || buttoning ? {} : null, ['pages'], (data, c) => treeTouches(data.nodes)(c))
   const rollupTarget = draft?.type === 'rollup' ? (query.data?.properties.find((p) => p.id === draft.rollupRelation)?.relation ?? null) : null
   const targetProps = useReadAction<{ properties: { id: string; name: string; type: PropertyType }[] }>(app, 'databaseProperties', rollupTarget ? { database: rollupTarget } : null, { collections: ['pages'], touches: (c) => c.id === rollupTarget })
   const [newRow, setNewRow] = useState<string | null>(null)
@@ -965,6 +966,7 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs, 
   const [prefixing, setPrefixing] = useState<{ id: string; prefix: string } | null>(null)
   const [opening, setOpening] = useState<string | null>(null)
   const [retyping, setRetyping] = useState<{ id: string; name: string; type: PropertyType; relation: string } | null>(null)
+  const databases = usePlaces(['database'], draft?.type === 'relation' || draft?.type === 'button' || buttoning !== null || retyping?.type === 'relation').places
   const [unmatched, setUnmatched] = useState<DatabaseProperty | null>(null)
   const [guarding, setGuarding] = useState<string | null>(null)
   const [setting, setSetting] = useState<string | null>(null)
@@ -1274,8 +1276,7 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs, 
     })
     setRetyping(null)
   }
-  const pageOptions = (tree.data?.nodes ?? []).filter((n) => n.kind !== 'database').map((n) => ({ value: n.id, label: n.title || t.untitled }))
-  const databaseOptions = (tree.data?.nodes ?? []).filter((n) => n.kind === 'database').map((n) => ({ value: n.id, label: n.title || t.untitled }))
+  const databaseOptions = databases.map((n) => ({ value: n.id, label: n.title || t.untitled }))
   const saveAi = async () => {
     if (!aiing || renameProperty.loading) return
     const instruction = aiing.instruction.trim()
@@ -2149,7 +2150,7 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs, 
                 label={t.relationTarget}
                 value={draft.relation || undefined}
                 searchable
-                options={(tree.data?.nodes ?? []).filter((n) => n.kind === 'database').map((n) => ({ value: n.id, label: n.id === database ? fill(t.thisDatabase, { title: n.title }) : n.title, icon: 'sheet' }))}
+                options={databases.map((n) => ({ value: n.id, label: n.id === database ? fill(t.thisDatabase, { title: n.title }) : n.title, icon: 'sheet' }))}
                 onChange={(relation) => setDraft({ ...draft, relation })}
               />
             ) : null}
@@ -2160,7 +2161,7 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs, 
               <FormulaEditor database={database} property={null} name={draft.name} properties={properties} row={rows[0] ?? null} value={draft.formula} onChange={(formula) => setDraft({ ...draft, formula })} />
             ) : null}
             {draft.type === 'uniqueId' ? <TextField label={t.idPrefix} description={t.idPrefixHint} value={draft.prefix} onChange={(prefix) => setDraft({ ...draft, prefix })} /> : null}
-            {draft.type === 'button' ? <ButtonFields database={database} value={draft.button} onChange={(button) => setDraft({ ...draft, button })} properties={properties} pages={pageOptions} databases={databaseOptions} /> : null}
+            {draft.type === 'button' ? <ButtonFields database={database} value={draft.button} onChange={(button) => setDraft({ ...draft, button })} properties={properties} databases={databaseOptions} /> : null}
             {AI_TYPES.includes(draft.type) ? <AiFields value={draft.ai} onChange={(next) => setDraft({ ...draft, ai: { ...draft.ai, ...next } })} /> : null}
             {draft.type === 'rollup' ? (
               <>
@@ -2299,7 +2300,7 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs, 
       >
         <Stack gap="sm">
           <Select label={t.propertyType} value={retyping?.type ?? 'text'} options={CONVERTIBLE_TYPES.filter((type) => type !== properties.find((p) => p.id === retyping?.id)?.type).map((type) => ({ value: type, label: typeLabel(t, type) }))} onChange={(type) => retyping && setRetyping({ ...retyping, type: type as PropertyType })} />
-          {retyping?.type === 'relation' ? <Select label={t.relationTarget} value={retyping.relation || undefined} searchable options={(tree.data?.nodes ?? []).filter((n) => n.kind === 'database').map((n) => ({ value: n.id, label: n.id === database ? fill(t.thisDatabase, { title: n.title }) : n.title, icon: 'sheet' }))} onChange={(relation) => setRetyping({ ...retyping, relation })} /> : null}
+          {retyping?.type === 'relation' ? <Select label={t.relationTarget} value={retyping.relation || undefined} searchable options={databases.map((n) => ({ value: n.id, label: n.id === database ? fill(t.thisDatabase, { title: n.title }) : n.title, icon: 'sheet' }))} onChange={(relation) => setRetyping({ ...retyping, relation })} /> : null}
           {retyping?.type === 'person' ? <Text tone="muted">{t.changeIntoPeople}</Text> : retyping?.type === 'relation' ? <Text tone="muted">{t.changeIntoRelation}</Text> : null}
           {retyping && !(TEXTLIKE_TYPES.includes(retyping.type as (typeof TEXTLIKE_TYPES)[number]) && TEXTLIKE_TYPES.includes((properties.find((p) => p.id === retyping.id)?.type ?? 'text') as (typeof TEXTLIKE_TYPES)[number])) ? <Text tone="muted">{t.changeTypeDrops}</Text> : null}
         </Stack>
@@ -2385,7 +2386,7 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs, 
           </>
         }
       >
-        {buttoning ? <ButtonFields database={database} value={buttoning.draft} onChange={(next) => setButtoning({ ...buttoning, draft: next })} properties={properties} pages={pageOptions} databases={databaseOptions} /> : null}
+        {buttoning ? <ButtonFields database={database} value={buttoning.draft} onChange={(next) => setButtoning({ ...buttoning, draft: next })} properties={properties} databases={databaseOptions} /> : null}
       </Dialog>
 
       <Dialog

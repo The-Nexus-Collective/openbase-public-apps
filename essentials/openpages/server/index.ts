@@ -76,7 +76,7 @@ import { checkSiteDomain, searchSite, setSite, setSiteDomain, setSiteIcon, siteO
 import { continueExport, startWorkspaceExport, workspaceExportOf, type Exporting } from './workspace-export'
 import { fillAuto, fillLater, fillWithAi } from './autofill'
 import { pages } from './pages'
-import { enter, importFile, movePage, newPage, requireShare, restoreInto, INVITE_LEVELS, inviteToPage, setInherit, sharePage, sharing, sidebar, tree, writableParent } from './tree'
+import { enter, importFile, movePage, newPage, requireShare, restoreInto, INVITE_LEVELS, inviteToPage, setInherit, sharePage, sharing, sidebar, tree, writableParent, findPages, FIND_KINDS, type FindKind } from './tree'
 import { createSpace, setSpaceAccess, syncCard } from './spaces'
 import { spaceActions } from './space-actions'
 import { accessActions, requireDesign, tellAccessRequested } from './access'
@@ -250,7 +250,7 @@ const pageView = defineAction(
       access,
       admin: who.isAdmin,
       sharing: shared,
-      path: steps.map((p) => ({ id: p.id, title: p.title })),
+      path: steps.map((p) => ({ id: p.id, title: p.title, icon: p.icon ?? null })),
       children: kids.map((p) => ({ id: p.id, title: p.title, summary: p.summary ?? '', unplaced: p.unplaced === true })),
       backlinks: back,
       links,
@@ -528,6 +528,36 @@ const sidebarTreeAction = defineAction(
     const at = input.at && PAGE_ID.test(input.at) ? input.at : null
     const [found, web] = await Promise.all([sidebar(ctx, open, at), webPlaces(ctx)])
     return { ...found, web }
+  },
+)
+
+const FIND_MOST = 200
+const FIND_DEFAULT = 20
+const FIND_NAMED = 50
+
+const findPagesAction = defineAction(
+  app,
+  {
+    description:
+      'Pages, databases or spaces to pick from, as far as the person may read them, last changed first, without reading the whole workspace: those whose title holds `query`, those `ids` or `slugs` name, or with neither the first `limit` of those kinds. `kinds` is any of page, database and space; pages when left out.',
+    effect: 'read',
+    input: {
+      query: f.string({ maxLength: 200 }),
+      kinds: f.json<FindKind[]>({ description: 'Any of page, database and space' }),
+      limit: f.number({ integer: true, min: 1, max: FIND_MOST }),
+      ids: f.json<string[]>({ description: 'Ids of pages, at most 50' }),
+      slugs: f.json<string[]>({ description: 'Slugs of pages, at most 50' }),
+    },
+  },
+  async (input, ctx) => {
+    const kinds = input.kinds === undefined || input.kinds === null ? ['page' as const] : input.kinds
+    if (!Array.isArray(kinds) || !kinds.length || !kinds.every((k): k is FindKind => FIND_KINDS.includes(k as FindKind))) throw invalid('Kinds are page, database or space', ['kinds'])
+    const ids = input.ids ?? []
+    if (!Array.isArray(ids) || ids.length > FIND_NAMED || !ids.every((id): id is string => typeof id === 'string' && PAGE_ID.test(id))) throw invalid('Give up to 50 page ids', ['ids'])
+    const slugs = input.slugs ?? []
+    if (!Array.isArray(slugs) || slugs.length > FIND_NAMED || !slugs.every((slug): slug is string => typeof slug === 'string' && slug.length > 0 && slug.length <= SLUG_MAX)) throw invalid('Give up to 50 page slugs', ['slugs'])
+    const query = input.query?.trim() || null
+    return { pages: await findPages(ctx, { query, kinds, limit: input.limit ?? FIND_DEFAULT, ids, slugs }) }
   },
 )
 
@@ -2854,6 +2884,7 @@ export type PageBasicsResult = Awaited<ReturnType<typeof pageBasicsAction>>
 export type RevisionResult = Awaited<ReturnType<typeof revision>>
 export type TreeResult = Awaited<ReturnType<typeof treeAction>>
 export type SidebarTreeResult = Awaited<ReturnType<typeof sidebarTreeAction>>
+export type FindPagesResult = Awaited<ReturnType<typeof findPagesAction>>
 export type DeletedResult = Awaited<ReturnType<typeof deletedPagesAction>>
 export type EnterResult = Awaited<ReturnType<typeof enterAction>>
 export type CommentsResult = Awaited<ReturnType<typeof commentsAction>>
@@ -2894,6 +2925,7 @@ export default createWorker(app, {
     enter: enterAction,
     tree: treeAction,
     sidebarTree: sidebarTreeAction,
+    findPages: findPagesAction,
     createPage: createPageAction,
     placePages: placePagesAction,
     moveBlocks: moveBlocksAction,

@@ -44,12 +44,11 @@ export function CommentsPanel(props: {
   thread: string | null
   onThread: (id: string | null) => void
   onShow: (block: string) => void
-  pages?: { id: string; title: string }[]
   row?: boolean
   aboutProperty?: { property: string; at: number } | null
 }) {
   const { t, comments, active, run, refresh } = props
-  const mentionable = useCommentMentions(props.pages ?? [])
+  const mentionable = useCommentMentions(props.page)
   const [tab, setTab] = useState<'open' | 'resolved'>('open')
   const [editing, setEditing] = useState<string | undefined>(undefined)
   const [from, setFrom] = useState(ANYONE)

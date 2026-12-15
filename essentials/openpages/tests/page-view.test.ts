@@ -111,7 +111,7 @@ vi.mock('@openbase/app-sdk/ui', async () => {
     Checkbox: () => null,
     Command: () => null,
     Toggle: ({ label, pressed, onChange }: any) => e('button', { onClick: () => onChange(!pressed) }, label),
-    Tree: ({ label, items, onSelect }: any) => e('div', { 'data-tree': label }, ...(items ?? []).flatMap(function all(i: any): any[] { return [e('button', { key: i.id, 'data-tree-item': i.id, onClick: () => onSelect(i.id) }, i.label), ...(i.children ?? []).flatMap(all)] })),
+    Tree: ({ label, items, onSelect, onToggle }: any) => e('div', { 'data-tree': label }, ...(items ?? []).flatMap(function all(i: any): any[] { return [e('button', { key: i.id, 'data-tree-item': i.id, onClick: () => onSelect(i.id) }, i.label), e('button', { key: `open-${i.id}`, 'data-tree-open': i.id, onClick: () => onToggle?.({ id: i.id, open: true }) }), ...(i.children ?? []).flatMap(all)] })),
     Canvas: (props: any) => {
       h.canvas.push(props)
       React.useEffect(() => {
@@ -297,7 +297,8 @@ describe('the page screen with the editor', () => {
         return view(server.pages[id]!)
       },
       pageHistory: async ({ page }) => ({ revisions: [{ id: 'r1', number: 1, kind: 'manual_edit', actorKind: 'user', actor: null, changeSummary: 'x', title: server.pages[page]!.title, at: '2026-11-18T10:00:00Z' }], attachments: [] }),
-      tree: async () => ({ nodes: Object.values(server.pages).map((p) => ({ id: p.id, slug: p.id.toLowerCase(), title: p.title, parent: null, kind: 'page', private: false })) }),
+      sidebarTree: async () => ({ nodes: Object.values(server.pages).map((p) => ({ id: p.id, slug: p.id.toLowerCase(), title: p.title, parent: null, kind: 'page', private: false })), own: null, web: [] }),
+      findPages: async () => ({ pages: Object.values(server.pages).map((p) => ({ id: p.id, slug: p.id.toLowerCase(), title: p.title, parent: null, kind: 'page', icon: null })) }),
       versions: async ({ id }) => server.versions[id]!.map((v) => ({ ...file(v.id), createdAt: '2026-11-18T10:00:00Z', current: v.current })),
       openPage: async () => ({ content: null }),
       comments: async () => ({
@@ -587,7 +588,7 @@ describe('the page screen with the editor', () => {
 
   it('makes a page from the @ menu, under this one or a place picked, and mentions it where @ was typed', async () => {
     h.handlers.createPage = async ({ title }) => ({ id: `new-${title}`, slug: title.toLowerCase().replace(/\s+/g, '-') })
-    h.handlers.tree = async () => ({ nodes: [{ id: 'S', slug: 's', title: 'Ops', parent: null, kind: 'space', private: false }, ...Object.values(server.pages).map((p) => ({ id: p.id, slug: p.id.toLowerCase(), title: p.title, parent: 'S', kind: 'page', private: false }))] })
+    h.handlers.sidebarTree = async () => ({ nodes: [{ id: 'S', slug: 's', title: 'Ops', parent: null, kind: 'space', private: false }, ...Object.values(server.pages).map((p) => ({ id: p.id, slug: p.id.toLowerCase(), title: p.title, parent: 'S', kind: 'page', private: false }))], own: null, web: [] })
     const { el, unmount } = await mount('A')
     await showing(el, 'a1')
     act(() => h.canvas.at(-1).onMessage({ type: 'mentionPage', key: 'k1', title: 'Gate rota', pick: false }))
@@ -599,6 +600,33 @@ describe('the page screen with the editor', () => {
     await pressText(el, 'Create')
     await until(() => expect(h.canvas.at(-1).props.mentioned).toEqual({ key: 'k2', mentions: [{ type: 'pageMention', slug: 'night-rota', label: 'Night rota' }] }))
     expect(h.calls.filter((c) => c.name === 'createPage').at(-1)?.input).toEqual({ parent: 'B', title: 'Night rota' })
+    unmount()
+  })
+
+  it('[S911] opens a page without reading the pages of the workspace, and loads the places to move to as they are opened', async () => {
+    h.handlers.sidebarTree = async () => ({ nodes: [{ id: 'S', slug: 's', title: 'Ops', parent: null, kind: 'space', private: false }, { id: 'B', slug: 'b', title: 'Beta', parent: 'S', kind: 'page', private: false }], own: null, web: [] })
+    const { el, unmount } = await mount('A')
+    await showing(el, 'a1')
+    expect(h.calls.map((c) => c.name).filter((n) => n === 'tree' || n === 'sidebarTree' || n === 'findPages')).toEqual([])
+    act(() => h.canvas.at(-1).onMessage({ type: 'moveBlock', block: 'b1', blocks: [] }))
+    await until(() => expect(h.calls.filter((c) => c.name === 'sidebarTree').map((c) => c.input)).toEqual([{ open: [] }]))
+    await press(el, '[data-tree-open="B"]')
+    await until(() => expect(h.calls.filter((c) => c.name === 'sidebarTree').at(-1)?.input).toEqual({ open: ['B'] }))
+    expect(h.calls.some((c) => c.name === 'tree')).toBe(false)
+    unmount()
+  })
+
+  it('[S912] answers the editor\'s page search with the pages found, leaving out the page itself', async () => {
+    const { el, unmount } = await mount('A')
+    await showing(el, 'a1')
+    act(() => h.canvas.at(-1).onMessage({ type: 'findPages', key: 'q1', query: 'Be' }))
+    act(() => h.canvas.at(-1).onMessage({ type: 'findPages', key: 'q2', query: 'Bet' }))
+    await settle()
+    await until(() => expect(h.canvas.at(-1).props.found).toEqual({ key: 'q2', pages: [{ id: 'B', slug: 'b', title: 'Beta', icon: null }] }))
+    expect(h.calls.filter((c) => c.name === 'findPages').map((c) => c.input)).toEqual([{ query: 'Bet' }])
+    act(() => h.canvas.at(-1).onMessage({ type: 'findPages', key: 'q3', ids: ['B'] }))
+    await until(() => expect(h.canvas.at(-1).props.found?.key).toBe('q3'))
+    expect(h.calls.filter((c) => c.name === 'findPages').at(-1)?.input).toEqual({ ids: ['B'] })
     unmount()
   })
 

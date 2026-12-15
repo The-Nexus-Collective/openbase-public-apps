@@ -12,6 +12,7 @@ import { localDay } from './page-header'
 import { moveTargets } from './page-view'
 import { SpaceSettings } from './space-settings'
 import { aboutPages, treeTouches, useLiveRead } from '../live-touches'
+import { usePlaceTree } from '../places'
 import { enterOnce } from './start'
 import { useDebounced } from '../debounced'
 
@@ -24,6 +25,7 @@ type Listed = { id: string; title: string; icon: string | null; kind?: string }
 
 const VIEWS: View[] = ['recents', 'favorites', 'shared', 'private', 'spaces', 'pages', 'trash']
 const LISTS: View[] = ['recents', 'favorites', 'shared', 'private']
+const WHOLE: View[] = ['pages', 'shared', 'private']
 
 const WATCHED = ['pages'] as const
 const SHARED = 'shared-with-me'
@@ -74,7 +76,8 @@ function Pages({ start, within = null }: { start: View; within?: string | null }
   const [query, setQuery] = useState('')
   const [creating, setCreating] = useState<Creating | null>(null)
   const enter = useCall<EnterResult>('enter')
-  const tree = useLiveRead<TreeResult>('tree', {}, WATCHED, (data, c) => treeTouches(data.nodes, { edits: true })(c))
+  const tree = useLiveRead<TreeResult>('tree', WHOLE.includes(view) ? {} : null, WATCHED, (data, c) => treeTouches(data.nodes, { edits: true })(c))
+  const [entered, setEntered] = useState<EnterResult | null>(null)
   const createPage = useCall<{ id: string }>('createPage')
   const createSpace = useCall<{ id: string }>('createSpace')
   const move = useCall('movePage')
@@ -114,18 +117,21 @@ function Pages({ start, within = null }: { start: View; within?: string | null }
   const { dialog, confirm } = useConfirm(t)
 
   useEffect(() => {
-    void enterOnce(() => enter.run({ language: locale, today: localDay(new Date()) })).catch(() => {})
+    void enterOnce(() => enter.run({ language: locale, today: localDay(new Date()) })).then(setEntered, () => {})
   }, [])
 
   const data = tree.data
   const searching = query.trim().length > 0
   const built = useMemo(() => (data ? treeItems(data, t, sort, type, locale) : { items: [], open: [] }), [data, t, sort, type, locale])
-  const home = data?.company ?? data?.own ?? null
+  const own = entered?.own ?? data?.own ?? null
+  const home = entered?.company ?? data?.company ?? own
+  const places = usePlaceTree(restoring !== null || creating?.kind === 'page')
+  const web = [...(data?.web ?? []), ...places.web]
   const trash = deleted.data
   const filtering = trashQuery.trim() !== '' || trashBy !== ALL || trashSpace !== ALL || trashIn !== ALL
   const nodes = data?.nodes ?? []
   const listed = byTitle<Listed>(
-    view === 'recents' ? (recent.data?.pages ?? []) : view === 'favorites' ? (favorites.data?.pages ?? []) : view === 'shared' ? sharedPages(nodes) : view === 'private' ? privatePages(nodes, data?.own ?? null) : [],
+    view === 'recents' ? (recent.data?.pages ?? []) : view === 'favorites' ? (favorites.data?.pages ?? []) : view === 'shared' ? sharedPages(nodes) : view === 'private' ? privatePages(nodes, own) : [],
     filter,
   )
   const picked = chosen.filter((id) => trash?.pages.some((p) => p.id === id && p.erasable))
@@ -211,7 +217,7 @@ function Pages({ start, within = null }: { start: View; within?: string | null }
               <TextField label={t.searchDeleted} value={trashQuery} onChange={setTrashQuery} placeholder={t.searchDeleted} />
               <Stack direction="horizontal" gap="sm">
                 <Select label={t.deletedBy} value={trashBy} options={[{ value: ALL, label: t.anyone }, ...trash.people.map((p) => ({ value: p, label: people.name(p) }))]} onChange={setTrashBy} />
-                <Select label={t.deletedFrom} value={trashSpace} options={[{ value: ALL, label: t.allSpaces }, ...trash.spaces.map((s) => ({ value: s.id, label: s.id === data?.own ? t.privateSpace : s.title }))]} onChange={setTrashSpace} />
+                <Select label={t.deletedFrom} value={trashSpace} options={[{ value: ALL, label: t.allSpaces }, ...trash.spaces.map((s) => ({ value: s.id, label: s.id === own ? t.privateSpace : s.title }))]} onChange={setTrashSpace} />
                 <Select label={t.deletedInPage} value={trashIn} options={[{ value: ALL, label: t.allPagesFilter }, ...trash.places.map((p) => ({ value: p.id, label: p.title || t.untitled }))]} onChange={setTrashIn} />
               </Stack>
             </>
@@ -225,7 +231,7 @@ function Pages({ start, within = null }: { start: View; within?: string | null }
                   key={p.id}
                   icon={p.kind === 'space' ? 'folder' : p.kind === 'database' ? 'sheet' : 'document'}
                   title={p.icon ? `${p.icon} ${p.title}` : p.title}
-                  subtitle={[p.parent ? fill(t.deletedIn, { title: p.parent.id === data?.own ? t.privateSpace : p.parent.title }) : null, p.trashedBy ? fill(t.deletedByPerson, { name: people.name(p.trashedBy) }) : null].filter(Boolean).join(' · ') || undefined}
+                  subtitle={[p.parent ? fill(t.deletedIn, { title: p.parent.id === own ? t.privateSpace : p.parent.title }) : null, p.trashedBy ? fill(t.deletedByPerson, { name: people.name(p.trashedBy) }) : null].filter(Boolean).join(' · ') || undefined}
                   meta={date(p.trashedAt)}
                   quiet
                   onPress={() => navigate(`/pages/${p.id}`)}
@@ -359,7 +365,7 @@ function Pages({ start, within = null }: { start: View; within?: string | null }
                 const dragged = detail.kind === 'items' ? detail.items[0]?.data : null
                 if (typeof dragged !== 'string' || detail.id === SHARED || dragged === detail.id) return
                 const go = () => run(() => move.run({ id: dragged, parent: detail.id }), t.moved)
-                if (tree.data?.web?.includes(detail.id)) confirm({ text: t.webPlaceMove, confirm: t.moveTo, run: go })
+                if (web.includes(detail.id)) confirm({ text: t.webPlaceMove, confirm: t.moveTo, run: go })
                 else void go()
               }}
             />
@@ -395,7 +401,7 @@ function Pages({ start, within = null }: { start: View; within?: string | null }
           </>
         }
       >
-        {creating && creating.kind !== 'space' && tree.data?.web?.includes(creating.parent) ? <Banner tone="warning">{t.webPlaceNew}</Banner> : null}
+        {creating && creating.kind !== 'space' && web.includes(creating.parent) ? <Banner tone="warning">{t.webPlaceNew}</Banner> : null}
         {creating ? (
           <Form onSubmit={() => void create()}>
             <TextField label={t.title} value={creating.title} onChange={(title) => setCreating({ ...creating, title })} required />
@@ -473,7 +479,7 @@ function Pages({ start, within = null }: { start: View; within?: string | null }
           </>
         }
       >
-        {restoring && data ? <Tree label={t.restoreTo} items={moveTargets(data.nodes, restoring.id, t, data.own)} selected={restoring.to ?? undefined} onSelect={(to) => setRestoring({ ...restoring, to })} /> : null}
+        {restoring ? <Tree label={t.restoreTo} items={moveTargets(places.nodes, restoring.id, t, places.own)} selected={restoring.to ?? undefined} onToggle={places.toggle} onSelect={(to) => setRestoring({ ...restoring, to })} /> : null}
       </Dialog>
       <SpaceSettings t={t} space={settingsOf} onClose={() => setSettingsOf(null)} />
       <Dialog

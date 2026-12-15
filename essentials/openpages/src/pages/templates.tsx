@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { Button, EmptyState, List, ListItem, notify, Page, Pane, RichText, Section, Select, Split, Stack, Text, useNavigate, useShellContext } from '@openbase/app-sdk/ui'
 import { useCall } from '../call'
-import type { TreeResult } from '../../server/index'
 import { STARTER_CATEGORIES, STARTERS, starterLanguage, type Starter, type StarterCategory } from '../../shared/starter-templates'
 import { useStrings } from '../i18n'
 import { errorText } from '../shared'
 import { localDay } from './page-header'
-import { templateTouches, treeTouches, useLiveRead } from '../live-touches'
+import { templateTouches, useLiveRead } from '../live-touches'
+import { usePlaceTree } from '../places'
 
 type Workspace = { templates: { id: string; title: string; icon: string | null }[] }
 
@@ -16,7 +16,7 @@ export function TemplatesPage() {
   const { locale } = useShellContext()
   const lang = starterLanguage(locale)
   const navigate = useNavigate()
-  const tree = useLiveRead<TreeResult>('tree', {}, ['pages'], (data, c) => treeTouches(data.nodes)(c))
+  const tree = usePlaceTree(true)
   const own = useLiveRead<Workspace>('templates', {}, ['pages'], (data, c) => templateTouches(data.templates)(c))
   const fromStarter = useCall<{ id: string }>('fromStarter')
   const fromTemplate = useCall<{ id: string }>('fromTemplate')
@@ -24,8 +24,8 @@ export function TemplatesPage() {
   const [category, setCategory] = useState<StarterCategory | ''>('')
   const [chosen, setChosen] = useState<Starter | null>(null)
   const [place, setPlace] = useState('')
-  const places = (tree.data?.nodes ?? []).filter((n) => n.kind !== 'database')
-  const target = place || tree.data?.own || tree.data?.company || ''
+  const places = tree.nodes.filter((n) => n.kind !== 'database')
+  const target = place || tree.own || tree.company || ''
   const shown = STARTERS.filter((s) => !category || s.category === category)
   const label = (text: string) => text.replace(/\s*@today\s*/g, ' ').trim()
 
@@ -43,7 +43,7 @@ export function TemplatesPage() {
     <Page title={t.templateGallery} subtitle={t.templateGalleryHint}>
       <Stack direction="horizontal" gap="sm" align="end">
         <Select label={t.templateCategory} value={category} options={[{ value: '', label: t.templateAll }, ...STARTER_CATEGORIES.map((c) => ({ value: c, label: t[`templateCategory_${c}`] }))]} onChange={(v) => setCategory(STARTER_CATEGORIES.find((c) => c === v) ?? '')} />
-        <Select label={t.templatePlace} value={target} options={places.map((n) => ({ value: n.id, label: n.id === tree.data?.own ? t.privateSpace : n.title }))} onChange={setPlace} />
+        <Select label={t.templatePlace} value={target} options={places.map((n) => ({ value: n.id, label: n.id === tree.own ? t.privateSpace : n.title }))} onChange={setPlace} />
       </Stack>
       <Split sizes={[45, 55]}>
         <Pane label={t.templateGallery}>

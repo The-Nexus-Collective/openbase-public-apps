@@ -47,13 +47,16 @@ import {
 } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { useCall } from '../call'
-import type { CommentsResult, PageBasicsResult, PageHistoryResult, PageSideResult, PagesResult, PageViewResult, RevisionResult, TreeResult } from '../../server/index'
+import type { CommentsResult, PageBasicsResult, PageHistoryResult, PageSideResult, PagesResult, PageViewResult, RevisionResult, FindPagesResult } from '../../server/index'
+import type { TreeNode as PlaceNode } from '../../server/tree'
+import type { FoundPages } from '../canvas/find-pages'
+import { useFoundPages, usePlaces, usePlaceTree } from '../places'
 import { countMarkdown } from '../../shared/blocks/count'
 import type { EditorMessage, EditorProps, MentionAnswer } from '../canvas/editor'
 import { useSuggesting } from './suggesting'
 import { useEditorExtras } from './editor-extras'
 import { needsOf, othersVisiting, personMentions, type Needs } from './page-reads'
-import { aboutDatabases, aboutPages, pageViewTouches, templateTouches, text as recordText, treeTouches, useLiveRead } from '../live-touches'
+import { aboutDatabases, aboutPages, pageViewTouches, templateTouches, text as recordText, useLiveRead } from '../live-touches'
 import type { LinkCard } from '../canvas/link-cards'
 import type { CloudCard } from '../canvas/cloud-file'
 import type { ReaderMessage, ReaderProps } from '../canvas/reader'
@@ -101,6 +104,7 @@ type ShareLinkRow = { id: string; prefix: string; createdAt: string; expiresAt: 
 const VERSIONS_SHOWN = 50
 const BLOCK_ID = /^[A-Za-z0-9_-]{1,64}$/
 const RESTORE_WAIT_MS = 20_000
+const FIND_WAIT_MS = 150
 const EDITOR_KEY = 'editor'
 
 type Everyone = 'none' | 'view' | 'create' | 'comment' | 'edit' | 'full'
@@ -142,16 +146,16 @@ function headerTrail(path: { id: string; title: string }[]): { label: string; pa
   return crumbs.length > 6 ? [crumbs[0]!, { label: '…' }, ...crumbs.slice(-4)] : crumbs
 }
 
-export function moveTargets(nodes: TreeResult['nodes'], from: string, t: Strings, own: string | null): TreeNode[] {
+export function moveTargets(nodes: PlaceNode[], from: string, t: Strings, own: string | null): TreeNode[] {
   const known = new Set(nodes.map((n) => n.id))
-  const inside = new Map<string, TreeResult['nodes']>()
-  const top: TreeResult['nodes'] = []
+  const inside = new Map<string, PlaceNode[]>()
+  const top: PlaceNode[] = []
   for (const n of nodes) {
     if (n.id === from || n.kind === 'database') continue
     if (n.parent && known.has(n.parent)) inside.get(n.parent)?.push(n) ?? inside.set(n.parent, [n])
     else top.push(n)
   }
-  const node = (n: TreeResult['nodes'][number]): TreeNode => ({
+  const node = (n: PlaceNode): TreeNode => ({
     id: n.id,
     label: n.id === own ? t.privateSpace : n.title,
     icon: n.kind === 'space' ? (n.private ? 'lock' : 'folder') : 'document',
@@ -305,8 +309,6 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const askedCloud = useRef(new Set<string>())
   const askedCards = useRef(new Set<string>())
   const favorites = useLiveRead<PagesResult>('favorites', {}, ['favorites', 'pages'], (data, c) => c.collection === 'favorites' || aboutPages(data.pages.map((p) => p.id))(c))
-  const treeRead = useLiveRead<TreeResult>('tree', {}, ['pages', 'views'], (data, c) => treeTouches(data.nodes)(c))
-  const tree = treeRead.data
   const [versions, setVersions] = useState<FileVersion[] | null>(null)
   const [restoring, setRestoring] = useState<{ page: string; file: FileRef; at: number } | null>(null)
   const [writable, setWritable] = useState(false)
@@ -323,9 +325,19 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const extras = useEditorExtras(data?.page ?? null, menus, { data: side.data, refresh: side.refresh })
   const assets = data?.assets
   const assetIds = (assets ?? []).map((a) => a.id).join()
-  const nodes = tree?.nodes ?? []
-  const linkable = useMemo(() => nodes.filter((n) => n.kind === 'page' && n.id !== id).map((n) => ({ id: n.id, title: n.title })), [nodes, id])
-  const mentionable = useCommentMentions(linkable)
+  const mentionable = useCommentMentions(id)
+  const places = usePlaceTree(moving !== undefined || pageIn !== null || (blockMove !== null && !blockMove.query.trim()))
+  const databases = usePlaces(['database'], linking !== null)
+  const blockFound = useFoundPages(blockMove?.query ?? '', ['page'], blockMove !== null)
+  const [foundPages, setFoundPages] = useState<FoundPages | null>(null)
+  const finding = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const findPages = (key: string, ask: { query?: string; ids?: string[] }) => {
+    const answer = (pages: FindPagesResult['pages']) => setFoundPages({ key, pages: pages.filter((n) => n.id !== id).map((n) => ({ id: n.id, slug: n.slug, title: n.title, icon: n.icon })) })
+    const go = () => void client.action<FindPagesResult>('findPages', { ...(ask.query?.trim() ? { query: ask.query.trim() } : {}), ...(ask.ids?.length ? { ids: ask.ids } : {}) }).then((res) => answer(res.pages), () => answer([]))
+    if (ask.ids?.length) return go()
+    if (finding.current) clearTimeout(finding.current)
+    finding.current = setTimeout(go, FIND_WAIT_MS)
+  }
 
   useEffect(() => {
     if (!reads && !content && writes) void open.run({ id }).then(() => view.refresh(), () => {})
@@ -419,11 +431,12 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   useEffect(() => {
     madeNow.delete(id)
   }, [id])
-  const pageChoices = useMemo(() => nodes.filter((n) => n.kind === 'page' && n.id !== id).map((n) => ({ id: n.id, slug: n.slug, title: n.title, icon: n.icon })), [nodes, id])
+  const pageChoices = useMemo(() => Object.entries(data?.links ?? {}).flatMap(([slug, l]) => (l.status === 'active' && l.id !== id ? [{ id: l.id, slug, title: l.title, icon: l.icon }] : [])), [data?.links, id])
   const peopleChoices = useMemo(() => members.people.map((p) => ({ id: p.id, name: p.name })), [members.people])
   const editorProps = useMemo<EditorProps>(
     () => ({
       pages: pageChoices,
+      found: foundPages,
       restore: asked ? { file: asked.file.id, at: asked.at } : null,
       head: { title: known?.title ?? '', icon: shownLook?.icon ?? null, iconImage: shownLook?.iconImage?.id ?? null, cover: shownLook?.cover?.id ?? null, coverY: shownLook?.coverY ?? null, emoji: (customEmoji.data?.emoji ?? []).map((e) => ({ id: e.id, name: e.name, file: e.file.id })), mayChange: writes && known?.locked === false, fresh: justMade },
       undo,
@@ -456,9 +469,9 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       mentioned,
       ...suggesting.props,
       ...extras.props,
-      trail: data ? [...data.path, { id: data.page.id, title: data.page.title }].map((p) => ({ id: p.id, title: p.title, icon: nodes.find((n) => n.id === p.id)?.icon ?? null })) : [],
+      trail: data ? [...data.path, { id: data.page.id, title: data.page.title, icon: data.page.icon }] : [],
     }),
-    [data?.path, data?.page.id, data?.page.title, side.data, templates.data, pageChoices, id, asked, known?.title, shownLook?.icon, shownLook?.iconImage?.id, shownLook?.cover?.id, writes, justMade, known?.fullWidth, known?.smallText, known?.font, known?.floatingToc, known?.inlineComments, known?.locked, previews.data, made, turned, data?.children, failed, aiInsert, peopleChoices, comments.data, focus, reminders.data, movedBlocks, cards, cloudFiles, mentioned, shownLook?.coverY, customEmoji.data, undo, presentAsk, jump, unlockedFor, extras.props],
+    [data?.path, data?.page.id, data?.page.title, side.data, templates.data, pageChoices, foundPages, id, asked, known?.title, shownLook?.icon, shownLook?.iconImage?.id, shownLook?.cover?.id, writes, justMade, known?.fullWidth, known?.smallText, known?.font, known?.floatingToc, known?.inlineComments, known?.locked, previews.data, made, turned, data?.children, failed, aiInsert, peopleChoices, comments.data, focus, reminders.data, movedBlocks, cards, cloudFiles, mentioned, shownLook?.coverY, customEmoji.data, undo, presentAsk, jump, unlockedFor, extras.props],
   )
   const emojiFiles = (customEmoji.data?.emoji ?? []).map((e) => e.file)
   const editorFiles = useMemo(() => [...(assets ?? []), ...emojiFiles, ...(asked ? [asked.file] : [])], [assetIds, asked, emojiFiles.map((f) => f.id).join()])
@@ -494,6 +507,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
 
   const onEarly = (message: EditorMessage) => {
     if (message.type === 'menus') return setMenus(true)
+    if (message.type === 'findPages') return findPages(message.key, message)
     if (message.type === 'databases') {
       seeDatabases(message.databases ?? [], message.linked ?? [])
       return want('databases')
@@ -587,6 +601,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
 
   const onEditor = (message: EditorMessage) => {
     if (message.type === 'menus') return setMenus(true)
+    if (message.type === 'findPages') return findPages(message.key, message)
     if (message.type === 'databases') {
       seeDatabases(message.databases ?? [], message.linked ?? [])
       return want('databases')
@@ -596,8 +611,9 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     if (suggesting.message(message)) return
     if (extras.message(message)) return
     if (message.type === 'open') {
-      const to = nodes.find((n) => n.slug === message.slug)?.id ?? data.links[message.slug]?.id
+      const to = data.links[message.slug]?.id
       if (to) navigate(`/pages/${to}`)
+      else void client.action<FindPagesResult>('findPages', { slugs: [message.slug], kinds: ['page', 'database', 'space'] }).then((res) => res.pages[0] && navigate(`/pages/${res.pages[0].id}`), () => {})
     } else if (message.type === 'asset') void run(() => attach.run({ page: page.id, file: message.file }))
     else if (message.type === 'missing') void view.refresh()
     else if (message.type === 'preview') {
@@ -699,7 +715,6 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
           const created = await createPage.run({ parent: page.id, title })
           if (body.trim()) await edit.run({ id: created.id, body })
           setTurned({ block, page: created.id, title })
-          void treeRead.refresh()
         } catch (err) {
           void notify(errorText(err, t))
         }
@@ -715,7 +730,6 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
         try {
           const created = await createPage.run({ parent: page.id, title: t.untitled })
           setMade({ block, page: created.id, title: t.untitled })
-          void treeRead.refresh()
         } catch (err) {
           setFailed((now) => [...now, block])
           void notify(errorText(err, t))
@@ -740,7 +754,6 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       const made = await createPage.run({ parent, title })
       setMentioned({ key, mentions: [{ type: 'pageMention', slug: made.slug, label: title }] })
       setPageIn(null)
-      void treeRead.refresh()
     } catch (err) {
       void notify(errorText(err, t))
     }
@@ -885,9 +898,8 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     setMoving(undefined)
   }
 
-  const blockTargets = nodes.filter((n) => n.kind === 'page' && n.id !== page.id)
-  const blockTarget = blockMove?.to ? (blockTargets.find((n) => n.id === blockMove.to) ?? null) : null
-  const blockMatches = blockMove?.query.trim() ? blockTargets.filter((n) => n.title.toLowerCase().includes(blockMove.query.trim().toLowerCase())).slice(0, 30) : []
+  const blockMatches = blockFound.filter((n) => n.kind === 'page' && n.id !== page.id)
+  const blockTarget = blockMove?.to ? ([...blockMatches, ...places.nodes].find((n) => n.id === blockMove.to && n.kind === 'page' && n.id !== page.id) ?? null) : null
   const moveBlockTo = async () => {
     if (!blockMove || !blockTarget) return
     const { block, blocks } = blockMove
@@ -1486,7 +1498,6 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
           thread={thread}
           onThread={setThread}
           onShow={(block) => setFocus({ block, at: Date.now() })}
-          pages={linkable}
           row={page.kind === 'row'}
           aboutProperty={aboutProperty}
         />
@@ -1797,7 +1808,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       />
       <LinkViewDialog
         open={linking !== null}
-        sources={nodes.filter((n) => n.kind === 'database')}
+        sources={databases.places}
         onClose={() => setLinking(null)}
         onPick={(source) => {
           const block = linking
@@ -1897,8 +1908,8 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
           </>
         }
       >
-        {moving && tree?.web?.includes(moving) && page.parent !== moving ? <Banner tone="warning">{t.webPlaceMove}</Banner> : null}
-        <Tree label={t.moveTo} items={moveTargets(nodes, page.id, t, tree?.own ?? null)} selected={moving ?? undefined} onSelect={(to) => setMoving(to)} />
+        {moving && places.web.includes(moving) && page.parent !== moving ? <Banner tone="warning">{t.webPlaceMove}</Banner> : null}
+        <Tree label={t.moveTo} items={moveTargets(places.nodes, page.id, t, places.own)} selected={moving ?? undefined} onToggle={places.toggle} onSelect={(to) => setMoving(to)} />
       </Dialog>
 
       <Dialog
@@ -1920,7 +1931,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
         {pageIn ? (
           <Stack>
             <TextField label={t.title} value={pageIn.title} onChange={(title) => setPageIn({ ...pageIn, title })} />
-            <Tree label={t.newPageInTitle} items={moveTargets(nodes, '', t, tree?.own ?? null)} selected={pageIn.to ?? undefined} onSelect={(to) => setPageIn({ ...pageIn, to })} />
+            <Tree label={t.newPageInTitle} items={moveTargets(places.nodes, '', t, places.own)} selected={pageIn.to ?? undefined} onToggle={places.toggle} onSelect={(to) => setPageIn({ ...pageIn, to })} />
           </Stack>
         ) : null}
       </Dialog>
@@ -1999,7 +2010,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
                 <Text tone="muted">{t.noMatches}</Text>
               )
             ) : (
-              <Tree label={t.moveTo} items={moveTargets(nodes, page.id, t, tree?.own ?? null)} selected={blockMove.to ?? undefined} onSelect={(to) => setBlockMove({ ...blockMove, to })} />
+              <Tree label={t.moveTo} items={moveTargets(places.nodes, page.id, t, places.own)} selected={blockMove.to ?? undefined} onToggle={places.toggle} onSelect={(to) => setBlockMove({ ...blockMove, to })} />
             )}
           </>
         ) : null}

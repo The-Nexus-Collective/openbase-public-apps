@@ -1,19 +1,16 @@
 import { useState } from 'react'
-import { Button, Dialog, notify, Select, Stack, Text } from '@openbase/app-sdk/ui'
+import { Button, Dialog, notify, Stack, Text } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { useCall } from '../call'
-import type { TreeResult } from '../../server/index'
 import { fill, useStrings } from '../i18n'
-import { treeTouches, useLiveRead } from '../live-touches'
+import { PagePicker } from './page-picker'
 
 type Run = (call: () => Promise<unknown>, done?: string) => Promise<void>
 
 export function MoveRowsDialog({ rows, database, run, onClose }: { rows: string[] | null; database: string; run: Run; onClose: () => void }) {
   const t = useStrings()
-  const tree = useLiveRead<TreeResult>('tree', rows ? {} : null, ['pages'], (data, c) => treeTouches(data.nodes)(c))
   const move = useCall<{ moved: string[] }>('moveRows')
   const [to, setTo] = useState('')
-  const places = (tree.data?.nodes ?? []).filter((n) => n.id !== database).map((n) => ({ value: n.id, label: n.title || t.untitled, icon: n.kind === 'database' ? 'sheet' : 'document' }))
   const close = () => {
     setTo('')
     onClose()
@@ -41,7 +38,7 @@ export function MoveRowsDialog({ rows, database, run, onClose }: { rows: string[
       }
     >
       <Stack gap="sm">
-        <Select label={t.moveRowsPlace} searchable value={to || undefined} options={places} onChange={setTo} />
+        {rows ? <PagePicker label={t.moveRowsPlace} value={to} kinds={['page', 'database', 'space']} except={[database]} onChange={setTo} /> : null}
         <Text tone="muted">{t.moveRowsHint}</Text>
       </Stack>
     </Dialog>

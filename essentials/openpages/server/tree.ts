@@ -617,6 +617,23 @@ export async function sidebar(ctx: Ctx, open: string[], at: string | null): Prom
   return { nodes, views: await viewsOf(ctx, nodes.filter((n) => n.kind === 'database').map((n) => n.id)), company, own, admin: me.isAdmin }
 }
 
+export const FIND_KINDS = ['page', 'database', 'space'] as const
+export type FindKind = (typeof FIND_KINDS)[number]
+const KIND_VALUES: Record<FindKind, (string | null)[]> = { page: ['page', null], database: ['database'], space: ['space'] }
+
+export async function findPages(ctx: Ctx, input: { query: string | null; kinds: FindKind[]; limit: number; ids: string[]; slugs: string[] }): Promise<TreeNode[]> {
+  const values = [...new Set(input.kinds.flatMap((k) => KIND_VALUES[k]))]
+  const where = {
+    status: 'active',
+    kind: values.length === 1 ? (values[0] ?? null) : { in: values },
+    ...(input.ids.length ? { id: { in: input.ids } } : {}),
+    ...(input.slugs.length ? { slug: { in: input.slugs } } : {}),
+    ...(input.query ? { title: { contains: input.query } } : {}),
+  }
+  const rows = await ctx.db.collection('pages').select(TREE_FIELDS).list({ where, orderBy: { field: 'updatedAt', direction: 'desc' }, limit: input.limit })
+  return rows.map((r) => nodeOf(r, null))
+}
+
 const ORPHAN_CHECKS = 50
 
 async function withoutDeletedPlaces(ctx: Ctx, rows: TreeRow[]): Promise<TreeRow[]> {

@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react'
 import { useClient, usePeople } from '@openbase/app-sdk/react'
 import { Button, Command, Dialog, Filter, FilterBar, Heading, List, ListItem, Pane, Section, Split, Stack, Text, Toggle, useNavigate, type FilterValue } from '@openbase/app-sdk/ui'
 import app from '../openbase.app'
-import type { PagesResult, TreeResult } from '../server/index'
+import type { PagesResult } from '../server/index'
 import type { SearchHit } from '../server/search'
 import { useDate, useStrings } from './i18n'
 import { groupHits, sinceOf, type DateSpan } from './library'
+import { useFoundPages, usePlaceTree } from './places'
 
 type Hit = { id: string; title: string; icon: string | null; meta?: string; excerpt?: string; updatedAt?: string; by?: string | null }
 type Preview = { id: string; markdown: string }
@@ -41,7 +42,6 @@ export function QuickFind({ ask = 0 }: { ask?: number }) {
   const [highlighted, setHighlighted] = useState<string | null>(null)
   const [preview, setPreview] = useState<Preview | null>(null)
   const [recent, setRecent] = useState<Hit[]>([])
-  const [places, setPlaces] = useState<TreeResult['nodes']>([])
   const [found, setFound] = useState<Hit[]>([])
   const client = useClient(app)
 
@@ -55,11 +55,12 @@ export function QuickFind({ ask = 0 }: { ask?: number }) {
     setFound([])
     setHighlighted(null)
     void client.action<PagesResult>('recent', {}).then((res) => setRecent(res.pages), () => setRecent([]))
-    void client.action<TreeResult>('tree', {}).then((res) => setPlaces(res.nodes), () => setPlaces([]))
   }, [open])
 
   const words = query.trim()
   const filtered = titleOnly || by !== '' || within !== '' || span !== '' || Boolean(range.from || range.to) || sort !== 'best' || words.includes('"')
+  const places = useFoundPages(words, ['page', 'database'], open && !filtered)
+  const inside = usePlaceTree(open)
   useEffect(() => {
     if (!open || words.length < 2) {
       setFound([])
@@ -108,7 +109,7 @@ export function QuickFind({ ask = 0 }: { ask?: number }) {
   const lowered = words.toLowerCase()
   const byTitle: Hit[] =
     lowered && !filtered
-      ? places.filter((n) => (n.kind === 'page' || n.kind === 'database') && n.title.toLowerCase().includes(lowered)).map((n) => ({ id: n.id, title: n.title, icon: n.icon }))
+      ? places.map((n) => ({ id: n.id, title: n.title, icon: n.icon }))
       : []
   const seen = new Set<string>()
   const hits = (lowered ? [...byTitle, ...found] : recent).filter((h) => (seen.has(h.id) ? false : (seen.add(h.id), true))).slice(0, SHOWN)
@@ -175,7 +176,7 @@ export function QuickFind({ ask = 0 }: { ask?: number }) {
             label={t.searchIn}
             searchable
             value={within}
-            options={places.filter((n) => n.kind !== 'database').map((n) => ({ value: n.id, label: n.title, icon: n.kind === 'space' ? 'folder' : 'document' }))}
+            options={inside.nodes.filter((n) => n.kind !== 'database').map((n) => ({ value: n.id, label: n.title, icon: n.kind === 'space' ? 'folder' : 'document' }))}
             onChange={(v) => setWithin(text(v))}
           />
           <Filter id="date" label={t.searchDate} value={span} options={SPANS.map((s) => ({ value: s, label: t[`date_${s}`] }))} onChange={(v) => setSpan(text(v))} />

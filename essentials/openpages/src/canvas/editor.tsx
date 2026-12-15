@@ -69,7 +69,8 @@ import { EditorWordsContext, editorWordsFor, useEditorWords, type EditorWords } 
 import { ACTIONS, actionItems, openActions } from './actions'
 import { applyColour, clearFormat, duplicateBlocks, pageKeys, type KeyHooks } from './keys'
 import { LastColourButton } from './block-controls'
-import { PasteMenu, pasteLink, type PastedLink } from './paste-link'
+import { PasteMenu, pageIdOfLink, pasteLink, type PastedLink } from './paste-link'
+import { usePageFinder, type FindPagesMessage, type FoundPages } from './find-pages'
 import { useBlockFocus } from './focus'
 import { dateItems, DatesContext, mentionItems, useToday, type ReminderAsk } from './date-mention'
 import { WordsContext, wordsFor, type Words } from './words'
@@ -129,6 +130,7 @@ export type EditorProps = {
   skills?: SavedSkill[]
   filled?: { block: string; page: string; title: string } | { block: string; failed: true } | null
   unsynced?: { at: string; blocks: unknown[] } | null
+  found?: FoundPages | null
 } & SuggestProps &
   ButtonProps &
   DatabaseMoveProps &
@@ -143,6 +145,7 @@ export type EditorMessage =
   | ButtonMessage
   | DatabaseMoveMessage
   | PageInMessage
+  | FindPagesMessage
   | { type: 'fromTemplate'; template: string }
   | { type: 'syncedNeeded'; refs: { page: string; block: string }[] }
   | { type: 'menus' }
@@ -282,6 +285,9 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
   const collab = document.collaboration
   const host = useRef({ props, emit, files, readFile, saveFile })
   host.current = { props, emit, files, readFile, saveFile }
+  const finder = usePageFinder(props?.found, (message) => host.current.emit(message))
+  const pagesFor = useRef(finder.find)
+  pagesFor.current = finder.find
   const [menus] = useState(() => {
     let asked = false
     return () => {
@@ -331,6 +337,8 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
         const done = pasteLink(editor as unknown as PageEditor, event.clipboardData?.getData('text/plain') ?? '', host.current.props?.pages ?? [])
         if (!done) return defaultPasteHandler()
         setPasted(done === 'linked' ? null : done)
+        const id = done !== 'linked' && !done.page ? pageIdOfLink(done.url) : null
+        if (id && done !== 'linked') void pagesFor.current({ ids: [id] }).then((found) => setPasted((now) => (now && now.url === done.url && now.block === done.block && found[0] ? { ...now, page: found[0] } : now)))
         return true
       },
       collaboration: {
@@ -491,7 +499,7 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
   const inline = useMemo(
     () => ({
       databases: props?.databases ?? [],
-      pages: props?.pages ?? [],
+      pages: [...(props?.pages ?? []), ...finder.seen],
       groups: props?.groups ?? [],
       trail: props?.trail ?? [],
       failed: props?.failed ?? [],
@@ -503,7 +511,7 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
       placeView,
       shown,
     }),
-    [props?.databases, props?.pages, props?.groups, props?.trail, props?.failed, context.views, placeView, shown],
+    [props?.databases, props?.pages, finder.seen, props?.groups, props?.trail, props?.failed, context.views, placeView, shown],
   )
   const reuse = useMemo(
     () => ({
@@ -804,10 +812,11 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
               triggerCharacter="@"
               getItems={async (query) => {
                 menus()
+                const pages = await pagesFor.current({ query })
                 return mentionItems(
                   query,
                   filterSuggestionItems(
-                    (host.current.props?.pages ?? []).map((page) => ({
+                    pages.map((page) => ({
                       title: page.title,
                       group: words.pages,
                       onItemClick: () => editor.insertInlineContent([{ type: 'pageMention', props: { slug: page.slug, label: page.title } }, ' ']),
@@ -844,10 +853,10 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
               triggerCharacter="+"
               shouldOpen={afterSpace}
               getItems={async (query) =>
-                plusItems(editor as PageEditor, query, host.current.props?.pages ?? [], words, editorWords, (block, title) => host.current.emit({ type: 'newSubpage', block, title }))
+                plusItems(editor as PageEditor, query, await pagesFor.current({ query }), words, editorWords, (block, title) => host.current.emit({ type: 'newSubpage', block, title }))
               }
             />
-            <SuggestionMenuController triggerCharacter="[[" getItems={async (query) => bracketItems(editor as PageEditor, query, host.current.props?.pages ?? [], words)} />
+            <SuggestionMenuController triggerCharacter="[[" getItems={async (query) => bracketItems(editor as PageEditor, query, await pagesFor.current({ query }), words)} />
           </BlockNoteView>
           {touch && editable ? <TouchToolbar editor={editor} words={words} onComment={commentHere} onAi={askAi} onDrag={drag.startFromHandle} frame={frame} /> : null}
           {drag.dragging && drag.dragging.line !== null ? <div className="drop-line" style={{ top: drag.dragging.line }} /> : null}
