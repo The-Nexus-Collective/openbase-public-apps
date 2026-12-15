@@ -10,6 +10,8 @@ export default {
   "signIn.connecting": "Kobler til OpenBase.one…",
   "workspace.none.title": "Ingen arbeidsområder ennå",
   "workspace.none": "Kontoen din har ikke noe arbeidsområde ennå. Legg til ett, eller be en administrator om å invitere deg.",
+  "workspace.choose": "Velg arbeidsområde",
+  "workspace.only": "Bare dette arbeidsområdet er tilgjengelig. Hvis du savner et arbeidsområde, sjekk hvilken konto du er logget på med i OpenBase.one i nettleseren.",
   "workspace.add": "Legg til arbeidsområde",
   "workspace.folder": "Vis appenes mappe",
   "workspace.starting": "Åpner {{workspace}}…",

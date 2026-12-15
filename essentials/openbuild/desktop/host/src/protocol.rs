@@ -15,6 +15,7 @@ pub struct Request {
 pub enum Command {
     SignIn,
     AddWorkspace,
+    RefreshWorkspaces,
     SignOut,
     Start {
         tenant: String,
@@ -83,7 +84,8 @@ impl Command {
     pub fn is_slow(&self) -> bool {
         matches!(
             self,
-            Command::Apps { .. }
+            Command::RefreshWorkspaces
+                | Command::Apps { .. }
                 | Command::Icon { .. }
                 | Command::OpenApp { .. }
                 | Command::Manage { .. }

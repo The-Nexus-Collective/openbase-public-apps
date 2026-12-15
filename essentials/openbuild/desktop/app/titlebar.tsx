@@ -217,7 +217,7 @@ function GoLiveDialog(props: { build: OpenBuild; slug: string; name: string; onC
               <Button variant="ghost" disabled={busy()} onClick={props.onClose}>
                 {t("site.goLive.cancel")}
               </Button>
-              <Button variant="primary" disabled={busy() || detail.loading} onClick={() => void confirm()}>
+              <Button variant="contrast" disabled={busy() || detail.loading} onClick={() => void confirm()}>
                 {t("site.goLive.confirm")}
               </Button>
             </>

@@ -1,4 +1,4 @@
-import { createSignal, For, Match, Show, Switch, type JSX } from "solid-js"
+import { createEffect, createSignal, For, Match, Show, Switch, type JSX } from "solid-js"
 import { Button } from "@opencode/ui/button"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
@@ -7,7 +7,7 @@ import { IconButton } from "@opencode/ui/icon-button"
 import { Loader } from "@opencode/ui/loader"
 import { Menu } from "@opencode/ui/menu"
 import { Tooltip } from "@opencode/ui/tooltip"
-import type { BridgeWorkspace } from "@opencode/gui-plugins/openbase/store"
+import { WORKSPACE_PICKER_KEY, type BridgeWorkspace } from "@opencode/gui-plugins/openbase/store"
 import { useSettingsDialog } from "@/settings/command"
 import { useLayout } from "@/shell/state/layout"
 import { useOpenBuild, type AppEntry, type OpenBuild } from "./context"
@@ -45,7 +45,7 @@ function WorkspaceRail(props: { build: OpenBuild }) {
       class="flex min-h-0 shrink-0 flex-col items-center gap-2 pb-3 pt-1"
       style={{ width: `${RAIL_WIDTH}px` }}
     >
-      <div class="flex min-h-0 flex-col items-center gap-2 py-1">
+      <div class="flex min-h-0 w-full flex-col items-center gap-2 overflow-y-auto py-1">
         <For each={props.build.workspaces()}>
           {(workspace) => (
             <WorkspaceButton
@@ -60,7 +60,7 @@ function WorkspaceRail(props: { build: OpenBuild }) {
             type="button"
             aria-label={t("workspace.add")}
             disabled={props.build.bridge.state()?.busy}
-            class="flex size-10 items-center justify-center rounded-[12px] border border-dashed border-v2-border-border-base text-v2-icon-icon-muted transition-colors hover:border-v2-border-border-strong hover:text-v2-icon-icon-base disabled:opacity-60"
+            class="flex size-10 shrink-0 items-center justify-center rounded-[12px] border border-dashed border-v2-border-border-base text-v2-icon-icon-muted transition-colors hover:border-v2-border-border-strong hover:text-v2-icon-icon-base disabled:opacity-60"
             onClick={() => run(() => props.build.bridge.addWorkspace())}
           >
             <Show when={props.build.bridge.state()?.busy} fallback={<Icon name="plus" />}>
@@ -105,7 +105,7 @@ function WorkspaceButton(props: { workspace: BridgeWorkspace; current: boolean; 
         type="button"
         aria-label={props.workspace.name}
         aria-current={props.current ? "true" : undefined}
-        class="group relative flex size-10 items-center justify-center rounded-[12px] outline-none focus-visible:ring-2 focus-visible:ring-v2-text-text-base"
+        class="group relative flex size-10 shrink-0 items-center justify-center rounded-[12px] outline-none focus-visible:ring-2 focus-visible:ring-v2-text-text-base"
         onClick={() => props.onSelect()}
       >
         <span
@@ -128,16 +128,89 @@ function WorkspaceButton(props: { workspace: BridgeWorkspace; current: boolean; 
   )
 }
 
+function WorkspacePicker(props: { build: OpenBuild; onClose: () => void }) {
+  const [loading, setLoading] = createSignal(false)
+  const reload = async () => {
+    setLoading(true)
+    try {
+      await props.build.bridge.refreshWorkspaces()
+    } catch (cause) {
+      props.build.bridge.fail(cause)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <Dialog size="normal" fit>
+      <DialogHeader>
+        <DialogTitleGroup title={t("workspace.choose")} />
+      </DialogHeader>
+      <DialogBody>
+        <div class="flex max-h-[50vh] flex-col gap-1 overflow-y-auto">
+          <For each={props.build.workspaces()}>
+            {(workspace) => {
+              const current = () => props.build.current()?.tenant === workspace.tenant
+              return (
+                <button
+                  type="button"
+                  aria-current={current() ? "true" : undefined}
+                  class="flex items-center gap-3 rounded-[8px] p-2 text-start text-[14px] text-v2-text-text-base hover:bg-v2-overlay-simple-overlay-hover"
+                  onClick={() => {
+                    props.onClose()
+                    if (!current()) props.build.select(workspace.tenant)
+                  }}
+                >
+                  <Mark label={workspace.initials} color={workspace.color} size={28} radius={8} />
+                  <span class="min-w-0 flex-1 break-words">{workspace.name}</span>
+                  <Show when={current()}><Icon name="check" /></Show>
+                </button>
+              )
+            }}
+          </For>
+        </div>
+        <Show when={props.build.workspaces().length === 1}>
+          <p class="mt-3 text-[13px] leading-[1.5] text-v2-text-text-muted">{t("workspace.only")}</p>
+        </Show>
+      </DialogBody>
+      <DialogFooter>
+        <Button variant={loading() ? "loading" : "ghost"} disabled={loading()} onClick={() => void reload()}>
+          {t("apps.reload")}
+        </Button>
+      </DialogFooter>
+    </Dialog>
+  )
+}
+
 function AppsPanel(props: { build: OpenBuild }) {
   const layout = useLayout()
   const build = () => props.build
+  const dialog = useDialog()
+  const choose = () => {
+    void dialog.show(() => <WorkspacePicker build={build()} onClose={() => dialog.close()} />).catch(build().bridge.fail)
+  }
+  createEffect(() => {
+    const state = build().bridge.state()
+    if (!state?.running || state.busy || !state.workspaces.length || !sessionStorage.getItem(WORKSPACE_PICKER_KEY)) return
+    sessionStorage.removeItem(WORKSPACE_PICKER_KEY)
+    choose()
+  })
   const canStart = () => build().apps()?.build.canStart ?? true
   const home = () => layout.route().type === "home"
 
   return (
     <div data-slot="openbuild-apps" class="flex min-h-0 flex-col pe-1 pb-3" style={{ width: `${PANEL_WIDTH}px` }}>
       <div class="flex h-10 shrink-0 items-center gap-1 ps-2">
-        <h2 class="min-w-0 flex-1 truncate text-[15px] font-semibold text-v2-text-text-base">{build().current()?.name}</h2>
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          title={t("workspace.choose")}
+          class="flex min-w-0 flex-1 items-center gap-1 rounded-[6px] py-1 text-[15px] font-semibold text-v2-text-text-base hover:bg-v2-overlay-simple-overlay-hover"
+          onClick={choose}
+        >
+          <span class="truncate">{build().current()?.name}</span>
+          <Icon name="chevron-down" class="shrink-0 text-v2-icon-icon-muted" />
+        </button>
         <Menu gutter={4} modal={false} placement="bottom-end">
           <Menu.Trigger as={IconButton} variant="ghost-muted" size="small" icon={<Icon name="outline-dots" />} aria-label={t("apps.menu")} />
           <Menu.Portal>

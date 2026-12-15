@@ -40,6 +40,17 @@ struct Bridge {
 }
 
 impl Bridge {
+    fn new(desktop: Arc<Desktop>) -> Arc<Self> {
+        Arc::new(Self {
+            desktop,
+            running: Mutex::new(HashMap::new()),
+            phases: Mutex::new(HashMap::new()),
+            busy: Mutex::new(false),
+            icons: apps::Icons::default(),
+            out: Mutex::new(std::io::stdout()),
+        })
+    }
+
     fn send(&self, message: &Message) {
         let mut out = self.out.lock().unwrap();
         if let Ok(line) = serde_json::to_string(message) {
@@ -137,8 +148,16 @@ impl Bridge {
                         bridge.publish();
                     }
                 }));
-                bridge.desktop.set_last_workspace(&tenant);
-                bridge.running.lock().unwrap().insert(tenant.clone(), ws);
+                {
+                    let mut running = bridge.running.lock().unwrap();
+                    if bridge.desktop.workspace(&tenant).is_none() {
+                        ws.sidecar.lock().unwrap().take();
+                        bridge.phases.lock().unwrap().remove(&tenant);
+                        return;
+                    }
+                    bridge.desktop.set_last_workspace(&tenant);
+                    running.insert(tenant.clone(), ws);
+                }
                 bridge.set_phase(&tenant, Phase::Ready, None);
             }
             Err(why) => {
@@ -150,7 +169,9 @@ impl Bridge {
     }
 
     fn stop(&self, tenant: &str) {
-        if let Some(ws) = self.running.lock().unwrap().remove(tenant) {
+        // Finishing a turn can publish state, which takes the running lock again.
+        let removed = self.running.lock().unwrap().remove(tenant);
+        if let Some(ws) = removed {
             proxy::finish(&ws, false, Some("closed"));
             ws.sidecar.lock().unwrap().take();
         }
@@ -162,6 +183,20 @@ impl Bridge {
         for tenant in tenants {
             self.stop(&tenant);
         }
+    }
+
+    fn refresh_workspaces(&self) -> Result<(), String> {
+        self.desktop.reload();
+        let result = if self.desktop.signed_in() { self.desktop.refresh_workspaces().map(|_| ()) } else { Ok(()) };
+        // Another program can change the shared account even when the network is down.
+        let running: Vec<_> = self.running.lock().unwrap().keys().cloned().collect();
+        for tenant in running {
+            if self.desktop.workspace(&tenant).is_none() {
+                self.stop(&tenant);
+            }
+        }
+        self.publish();
+        result.map_err(|e| e.to_string())
     }
 
     /// Signs in (or adds an account) the launcher's way, in the system browser, off this thread.
@@ -220,6 +255,7 @@ impl Bridge {
         match command {
             Command::SignIn => self.sign_in(false),
             Command::AddWorkspace => self.sign_in(true),
+            Command::RefreshWorkspaces => self.refresh_workspaces().map(|()| serde_json::Value::Null),
             Command::SignOut => {
                 self.stop_all();
                 self.desktop.sign_out();
@@ -379,14 +415,7 @@ fn open_folder(dir: &Path) {
 fn main() {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).target(env_logger::Target::Stderr).init();
     openbase_desktop::platform::set_app_id("one.openbase.openbuild");
-    let bridge = Arc::new(Bridge {
-        desktop: Desktop::load(),
-        running: Mutex::new(HashMap::new()),
-        phases: Mutex::new(HashMap::new()),
-        busy: Mutex::new(false),
-        icons: apps::Icons::default(),
-        out: Mutex::new(std::io::stdout()),
-    });
+    let bridge = Bridge::new(Desktop::load());
     bridge.publish();
     // The workspace the person built in last opens with the app, as the other programs open theirs.
     if bridge.desktop.signed_in()
@@ -421,4 +450,56 @@ fn main() {
     }
     // The desktop app closed its end: it quit, so the workspaces stop with it.
     bridge.stop_all();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::BufReader;
+    use std::net::TcpListener;
+
+    fn saved_account(body: &'static str) -> Arc<Bridge> {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut lines = BufReader::new(&stream).lines();
+            assert_eq!(lines.next().unwrap().unwrap(), "GET /api/auth/mobile-workspaces HTTP/1.1");
+            for line in lines {
+                if line.unwrap().is_empty() {
+                    break;
+                }
+            }
+            write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())
+                .unwrap();
+        });
+        let saved = openbase_desktop::Workspace { tenant_id: "home".into(), name: "Home".into(), slug: "home".into() };
+        Bridge::new(Desktop::offline(&origin, Default::default(), vec![saved]))
+    }
+
+    #[test]
+    fn refresh_lists_a_new_workspace_without_switching_the_current_one() {
+        let bridge = saved_account(
+            r#"{"workspaces":[
+            {"tenantId":"home","slug":"home","name":"Home","current":true},
+            {"tenantId":"client","slug":"client","name":"Client"}
+        ]}"#,
+        );
+        let request: protocol::Request = serde_json::from_str(r#"{"id":1,"op":"refreshWorkspaces"}"#).unwrap();
+        assert!(request.command.is_slow());
+        assert_eq!(bridge.state().workspaces.len(), 1);
+        bridge.run(request.command).unwrap();
+        let list = bridge.state().workspaces;
+        assert_eq!(list.len(), 2);
+        assert_eq!(list[1].tenant, "client");
+        assert_eq!(list[1].phase, Phase::Stopped);
+        assert_eq!(bridge.desktop.last_workspace().unwrap().tenant_id, "home");
+    }
+
+    #[test]
+    fn failed_refresh_keeps_the_saved_list() {
+        let bridge = saved_account("{}");
+        assert!(bridge.run(Command::RefreshWorkspaces).is_err());
+        assert_eq!(bridge.state().workspaces[0].tenant, "home");
+    }
 }

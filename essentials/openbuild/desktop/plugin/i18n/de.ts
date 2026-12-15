@@ -10,6 +10,8 @@ export default {
   "signIn.connecting": "Verbindung zu OpenBase.one…",
   "workspace.none.title": "Noch kein Workspace",
   "workspace.none": "Dein Konto hat noch keinen Workspace. Füg einen hinzu oder lass dich von einem Admin deines Workspaces einladen.",
+  "workspace.choose": "Workspace auswählen",
+  "workspace.only": "Nur dieser Workspace ist verfügbar. Fehlt einer? Prüfe, mit welchem Konto du im Browser bei OpenBase.one angemeldet bist.",
   "workspace.add": "Workspace hinzufügen",
   "workspace.folder": "Ordner der Apps zeigen",
   "workspace.starting": "{{workspace}} wird geöffnet…",

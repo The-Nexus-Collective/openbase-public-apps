@@ -26,7 +26,7 @@ const ReplyLine = Schema.Struct({
 const Line = Schema.fromJsonString(Schema.Union([StateLine, ReplyLine]))
 
 type Command =
-  | { readonly op: "signIn" | "addWorkspace" | "signOut" }
+  | { readonly op: "signIn" | "addWorkspace" | "refreshWorkspaces" | "signOut" }
   | { readonly op: "start" | "stop" | "newApp" | "openFolder" | "apps"; readonly tenant: string }
   | { readonly op: "openApp" | "siteDetail"; readonly tenant: string; readonly slug: string }
   | { readonly op: "manage"; readonly tenant: string; readonly slug: string; readonly path?: string }
@@ -67,10 +67,22 @@ const setup: Plugin.MainSetup = (ctx) => {
   }
   const awake: { id?: number } = {}
 
+  let refreshing: Promise<void> | undefined
+  function refreshWorkspaces() {
+    if (!state.value.signedIn || state.value.busy) return Promise.resolve()
+    refreshing ??= call({ op: "refreshWorkspaces" })
+      .then(() => undefined)
+      .finally(() => {
+        refreshing = undefined
+      })
+    return refreshing
+  }
+
   const provider = ctx.provide(OpenBase, {
     state: () => state.value,
     signIn: () => call({ op: "signIn" }).then(() => undefined),
     addWorkspace: () => call({ op: "addWorkspace" }).then(() => undefined),
+    refreshWorkspaces,
     signOut: () => call({ op: "signOut" }).then(() => undefined),
     start: (input) => call({ op: "start", tenant: input.tenant }).then(() => undefined),
     stop: (input) => call({ op: "stop", tenant: input.tenant }).then(() => undefined),
@@ -136,7 +148,10 @@ const setup: Plugin.MainSetup = (ctx) => {
     const message = line.value
     if (message.type === "state") {
       const { type: _, ...rest } = message
+      const starting = !state.value.running
       publish({ ...rest, running: true })
+      // Show the saved list immediately. A browser sign-in already fetches a fresh list.
+      if (starting) void refreshWorkspaces().catch(() => undefined)
       run.delay = 1000
       return
     }

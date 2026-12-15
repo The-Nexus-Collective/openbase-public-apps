@@ -15,6 +15,7 @@ export type OpenBuildBridge = {
   readonly serverKey: (tenant: string) => string
   signIn(): Promise<void>
   addWorkspace(): Promise<void>
+  refreshWorkspaces(): Promise<void>
   signOut(): Promise<void>
   /** Resolves once the workspace's server is ready, false when it could not start. */
   connect(tenant: string): Promise<boolean>
@@ -45,6 +46,9 @@ export type OpenBuildBridge = {
 }
 
 const [bridge, setBridge] = createSignal<OpenBuildBridge>()
+
+// The window can reload to apply the account language during browser sign-in.
+export const WORKSPACE_PICKER_KEY = "openbuild.chooseWorkspace"
 
 export const openBuildBridge = bridge
 

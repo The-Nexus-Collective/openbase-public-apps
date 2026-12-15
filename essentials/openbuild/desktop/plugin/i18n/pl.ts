@@ -10,6 +10,8 @@ export default {
   "signIn.connecting": "Łączenie z OpenBase.one…",
   "workspace.none.title": "Brak przestrzeni roboczej",
   "workspace.none": "Twoje konto nie ma jeszcze przestrzeni roboczej. Dodaj ją albo poproś administratora o zaproszenie.",
+  "workspace.choose": "Wybierz przestrzeń roboczą",
+  "workspace.only": "Dostępna jest tylko ta przestrzeń robocza. Jeśli brakuje innej, sprawdź, które konto jest aktywne w OpenBase.one w przeglądarce.",
   "workspace.add": "Dodaj przestrzeń roboczą",
   "workspace.folder": "Pokaż folder aplikacji",
   "workspace.starting": "Otwieranie {{workspace}}…",

@@ -1,4 +1,4 @@
-import { createContext, createEffect, createMemo, createResource, createSignal, on, untrack, useContext, type ParentProps } from "solid-js"
+import { createContext, createEffect, createMemo, createResource, createSignal, on, onCleanup, untrack, useContext, type ParentProps } from "solid-js"
 import { useNavigate } from "@solidjs/router"
 import type { SessionInfo } from "@opencode/client/promise"
 import { SessionMessage } from "@opencode/schema/session-message"
@@ -111,13 +111,21 @@ function createOpenBuild(bridge: OpenBuildBridge) {
     ),
   )
 
+  // Access may have changed in the browser while this window was in the background.
+  const onFocus = () => void bridge.refreshWorkspaces().catch(() => undefined)
+  window.addEventListener("focus", onFocus)
+  onCleanup(() => window.removeEventListener("focus", onFocus))
+
   const [reload, setReload] = createSignal(0)
   const refresh = () => setReload((n) => n + 1)
 
+  // A refresh of the workspace rail alone need not reload every app in the selected workspace.
+  const activeTenant = createMemo(() => current()?.tenant)
+  const revision = createMemo(() => current()?.revision)
   const [listing] = createResource(
     () => {
-      const ws = current()
-      return ws ? { tenant: ws.tenant, revision: ws.revision, reload: reload() } : undefined
+      const tenant = activeTenant()
+      return tenant ? { tenant, revision: revision(), reload: reload() } : undefined
     },
     async (input): Promise<AppListing & { tenant: string }> => ({ ...(await bridge.apps(input.tenant)), tenant: input.tenant }),
   )
@@ -342,7 +350,10 @@ function createOpenBuild(bridge: OpenBuildBridge) {
     appsFailed,
     opening,
     entries,
-    refresh,
+    refresh: () => {
+      refresh()
+      void bridge.refreshWorkspaces().catch(bridge.fail)
+    },
     selected,
     chats,
     open,

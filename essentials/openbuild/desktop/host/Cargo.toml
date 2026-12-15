@@ -21,3 +21,6 @@ ureq = { version = "2", default-features = false, features = ["tls", "json"] }
 base64 = "0.22"
 getrandom = "0.3"
 dirs = "6"
+
+[dev-dependencies]
+openbase-desktop = { path = "../crates/openbase-desktop", features = ["offline"] }

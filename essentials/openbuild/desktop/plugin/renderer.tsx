@@ -2,7 +2,7 @@ import { showToast } from "@opencode/ui/toast"
 import { createEffect, Show } from "solid-js"
 import { Server, SettingsPage, type Plugin, type ServerEntry, type ServerState } from "@opencode/plugin/gui"
 import { OpenBase, type BridgeWorkspace } from "./contract"
-import { provideOpenBuildBridge } from "./store"
+import { provideOpenBuildBridge, WORKSPACE_PICKER_KEY } from "./store"
 import { OPENBUILD_TECHNICAL_KEY, openBuildTechnical } from "./view"
 import type definition from "./index"
 
@@ -33,6 +33,12 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
   const run = (action: () => Promise<unknown>) => {
     void Promise.try(action).catch(fail)
   }
+
+  createEffect(() => {
+    const snapshot = state()
+    if (snapshot?.busy) sessionStorage.setItem(WORKSPACE_PICKER_KEY, "1")
+    else if (snapshot?.running && !snapshot.signedIn) sessionStorage.removeItem(WORKSPACE_PICKER_KEY)
+  })
 
   // The person's language is their OpenBase.one setting: the app follows it whenever it changes there, and keeps a
   // language the person picks here until then.
@@ -77,6 +83,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     serverKey: (tenant) => `${ctx.id}:${tenant}`,
     signIn: () => bridge.signIn(),
     addWorkspace: () => bridge.addWorkspace(),
+    refreshWorkspaces: () => bridge.refreshWorkspaces(),
     signOut: () => bridge.signOut(),
     connect,
     newApp: (tenant) => bridge.newApp({ tenant }),

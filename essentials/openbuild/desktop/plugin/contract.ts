@@ -129,6 +129,7 @@ export const OpenBase = Ipc.define({
   methods: {
     signIn: {},
     addWorkspace: {},
+    refreshWorkspaces: {},
     signOut: {},
     start: { input: Tenant },
     stop: { input: Tenant },
