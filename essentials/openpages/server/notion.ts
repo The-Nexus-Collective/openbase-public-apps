@@ -489,14 +489,14 @@ async function filledBody(ctx: Ctx, page: PageState, item: Planned, plan: Plan, 
       if (linked) swaps.set(all, `[[${linked.slug}${text ? `|${text.replace(/[|\]]/g, ' ')}` : ''}]]`)
       continue
     }
-    const file = uploads.has(target) || uploads.size < FILES_PER_PAGE ? await locate(target) : null
-    if (!file) {
-      swaps.set(all, text)
-      continue
-    }
     let id = uploads.get(target) ?? kept.get(nameOf(target).slice(0, 200))
     if (!id) {
       if (Date.now() > until) throw new OutOfTime()
+      const file = uploads.size < FILES_PER_PAGE ? await locate(target) : null
+      if (!file) {
+        swaps.set(all, text)
+        continue
+      }
       const ext = (target.split('.').at(-1) ?? '').toLowerCase()
       const ref = await ctx.files.upload({ collection: 'assets', field: 'file', name: nameOf(target).slice(0, 200), contentType: IMAGE_TYPES[ext] ?? 'application/octet-stream' }, inflate(file.archive.bytes, file.entry, budget, file.limits))
       await ctx.db.collection('assets').insert({ page: page.id, file: ref })
