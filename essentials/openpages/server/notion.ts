@@ -10,6 +10,7 @@ import { bodyFits, fitBody, sha256 } from './wiki'
 const ID = /\s([0-9a-f]{32})$/
 const CREATE_BATCH = 20
 const FILL_BATCH = 10
+const FILL_STEP_MS = 45_000
 const FILES_PER_PAGE = 50
 const PLAN_BYTES = 4_000_000
 const PAGES_MAX = 2_000
@@ -535,7 +536,9 @@ export async function fillStep(ctx: Ctx, record: ImportRecord, plan: Plan, budge
   // A page whose body fails stops the step after the pages before it are saved, as their bytes already count.
   const filled: { at: Claim; page: PageState | null; body: string }[] = []
   let stopped: { reason: unknown } | null = null
+  const until = Date.now() + FILL_STEP_MS
   for (const [i, item] of batch.entries()) {
+    if (i > 0 && Date.now() > until) break
     const page = pages[i] ?? null
     try {
       const body = page && page.status === 'active' ? await filledBody(ctx, page, item, plan, locate, budget, claims) : ''
@@ -555,7 +558,7 @@ export async function fillStep(ctx: Ctx, record: ImportRecord, plan: Plan, budge
   const failed = saved.find((r): r is PromiseRejectedResult => r.status === 'rejected')
   if (stopped) throw stopped.reason
   if (failed) throw failed.reason
-  return { filled: filledCount(), done: todo.length <= batch.length }
+  return { filled: filledCount(), done: todo.length <= filled.length }
 }
 
 export async function holdLease(ctx: Ctx, record: ImportRecord): Promise<ImportRecord | null> {
