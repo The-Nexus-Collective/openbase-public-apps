@@ -1,6 +1,6 @@
 {
   "name": "Signals",
-  "subtitle": "TAM waterfall enrichment, buying signals and PLG intent",
-  "description": "Signals is the market, account and product-intent radar of OpenGTM. It enriches target accounts in batched waterfalls across firmographic APIs, live websites and Brain, monitors community, forum, hiring and champion job-change signals, captures self-serve PLG milestones and privacy-masked session-replay jump links via signed webhooks, and feeds scored accounts and social reply drafts straight into Pipeline.",
-  "releaseNotes": "New: Google Places lead sourcing per market and messaging angle, website contact extraction and MillionVerifier email checks. Signals builds locality-major Places plans from each active Playbooks angle, runs domain eligibility gates through Pipeline, extracts contacts from business websites, verifies addresses with MillionVerifier (replacing Bouncer) and hands leads over with the angle and market basis. Apollo remains available as an optional source."
+  "subtitle": "Spot signs that a company might be ready to buy",
+  "description": "A company is hiring, a contact has changed jobs or a team has started using your product. Signals brings these clues together so you can decide whom to approach and when. Find companies in a specific area, check contact details and pass promising leads to Pipeline.",
+  "releaseNotes": "You can now find local businesses with Google Places, look up contacts on their websites and check email addresses with MillionVerifier."
 }

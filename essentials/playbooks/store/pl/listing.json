@@ -1,6 +1,6 @@
 {
   "name": "Playbooks",
-  "subtitle": "Produkty, rynki, przekazy i to, co działa",
-  "description": "Playbooks to strategiczne centrum OpenGTM. Czyta stronę każdego produktu i tworzy profil, z którego autorzy mogą cytować, z każdą luką zaznaczoną zamiast zgadywanej. Zdefiniuj rynki z podstawą prawną kontaktu i idealnym klientem, otrzymuj propozycje przekazów z profilu, wiedzy firmy i lekcji z rynku, i decyduj o każdej. Przekazy są oceniane na podstawie wyników, gdy wysłano dość. Fakty, lekcje i profil trafiają do aplikacji OpenGTM przez market@1.",
-  "releaseNotes": "Wiedza o produkcie: strona każdego produktu (strona główna i kluczowe podstrony) staje się udokumentowanym profilem z zaznaczonymi lukami, dla każdego rynku, który go sprzedaje, odświeżanym w razie potrzeby. Proponowane przekazy na podstawie profilu, Company Brain, faktów i lekcji z rynku, do edycji, akceptacji lub odrzucenia. Ocena przekazów z dziennika wyników z minimalną próbą dla każdego rynku: propozycje skalowania lub zatrzymania, nigdy ciche zmiany. Potwierdzone fakty i lekcje z rynku, udostępniane autorom przez market@1 (profil, fakty, lekcje i briefing)."
+  "subtitle": "Sprawdź, które argumenty przekonują klientów",
+  "description": "Przygotuj dla zespołu opis produktu na podstawie strony internetowej. Sprawdź, jakich informacji brakuje, i wybierz odbiorców. Przejrzyj propozycje tekstów i porównaj reakcje klientów na różnych rynkach, zanim zdecydujesz, które argumenty zachować.",
+  "releaseNotes": "Możesz odświeżać dane produktu ze strony. Gdy zbierzesz wystarczająco dużo wyników, Playbooks podpowie, które treści warto zachować."
 }

@@ -1,6 +1,6 @@
 {
   "name": "Ads",
-  "subtitle": "Paid campaigns per market, audiences, revenue from ads",
-  "description": "Plan paid campaigns on Google Ads, LinkedIn, Meta and TikTok per market, build audiences from Pipeline without opted-out contacts, write ad copy from your Brain and track deals won from ad clicks. Meta and LinkedIn are reached through accounts connected in OpenBase.one, emails only hashed. That needs permission to manage ads, which OpenBase.one does not request yet; until then data stays in Ads and each item says why. Google Ads and TikTok Ads stay in Ads.",
-  "releaseNotes": "Ads now talks to Meta and LinkedIn only through the accounts connected in OpenBase.one, never with keys typed into the app. Every audience, won deal and daily spend report shows whether it reached the network, with the network's ID or the reason it did not, and a failed won deal can be sent again without being counted twice. Google Ads and TikTok Ads say plainly that their data stays in Ads."
+  "subtitle": "Plan ads and see which clicks lead to sales",
+  "description": "Choose an audience, draft ads using your company’s own material and track which clicks led to sales. You can plan campaigns for Google Ads, LinkedIn, Meta and TikTok. For now, the data stays in Ads. Sending it to Meta and LinkedIn requires permissions that OpenBase.one does not yet request.",
+  "releaseNotes": "See why an audience, sale or spending report stayed in Ads and which account is connected."
 }

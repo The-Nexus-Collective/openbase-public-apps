@@ -1,6 +1,6 @@
 {
   "name": "HR Nieobecności",
-  "subtitle": "Urlopy i nieobecności według prawa każdego kraju",
-  "description": "Urlopy, choroby i inne nieobecności waszych ludzi, według prawa kraju każdego podmiotu prawnego: konta urlopowe w dniach lub godzinach, wnioski przez Zatwierdzenia, kalendarz zespołu, który pokazuje, kto jest nieobecny, nie mówiąc dlaczego, powiadomienia przed przedawnieniem dni i miesięczny eksport dla płac. Najpierw Niemcy i Polska; dla innych krajów HR Nieobecności stosują ustawienia waszej firmy i mówią o tym.",
-  "releaseNotes": "HR Nieobecności jako aplikacja eksperymentalna: początek aplikacji ze wspólnymi zasadami pakietów krajowych."
+  "subtitle": "Złóż wniosek o urlop i sprawdź, kogo nie ma",
+  "description": "Sprawdź, ile urlopu ci zostało, złóż wniosek i otrzymaj przypomnienie, zanim dni przepadną. Kalendarz zespołu pokazuje nieobecności bez podawania przyczyny. Aplikacja zawiera reguły dla Polski i Niemiec. W innych krajach stosuje ustawienia firmy.",
+  "releaseNotes": "Możesz rozliczać urlop w dniach lub godzinach, wysyłać wnioski do akceptacji i eksportować miesięczne dane do listy płac."
 }

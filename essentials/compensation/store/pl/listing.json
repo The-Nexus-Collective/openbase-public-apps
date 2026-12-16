@@ -1,6 +1,6 @@
 {
   "name": "HR Wynagrodzenia",
-  "subtitle": "Widełki płacowe i wartościowanie stanowisk",
-  "description": "Widełki płacowe dla stanowisk z katalogu HR Core, dla lokalizacji, spółki lub wszędzie, oraz pozycja wynagrodzenia każdej osoby w widełkach ze wskaźnikiem compa-ratio, porównana jako rok na pełny etat. Stanowiska są oceniane według czterech neutralnych płciowo kryteriów unijnej dyrektywy o przejrzystości wynagrodzeń i grupowane w kategorie o jednakowej wartości. Wynagrodzenia aplikacja czyta z HR Core jako ty.",
-  "releaseNotes": "HR Wynagrodzenia jako aplikacja eksperymentalna: widełki płacowe, pozycja w widełkach i wartościowanie stanowisk z kategoriami płacowymi."
+  "subtitle": "Porównuj wynagrodzenia za pracę o tej samej wartości",
+  "description": "Ustal widełki płacowe dla każdego stanowiska i sprawdź, gdzie mieści się pensja danej osoby. Aplikacja przelicza stawki godzinowe i wynagrodzenie za część etatu na roczną pensję na pełnym etacie. Oceniaj stanowiska według tych samych kryteriów. Widzisz tylko płace dostępne dla ciebie w HR Core.",
+  "releaseNotes": "Możesz ustalać widełki dla różnych lokalizacji lub firm i grupować stanowiska o tej samej wartości."
 }

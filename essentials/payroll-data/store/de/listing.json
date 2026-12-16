@@ -1,6 +1,6 @@
 {
   "name": "HR Lohndaten",
-  "subtitle": "Lohnabrechnung vorbereiten, nie abtippen",
-  "description": "Vorbereitung der Lohnabrechnung für Deutschland und Polen: die Lohnstammdaten, die keine andere App führt, die Zahlen jedes Monats aus HR Core, HR Abwesenheiten und HR Zeiterfassung, ein Abschluss je Gesellschaft mit einer Checkliste je Person und die Dateien, die deine Steuerberatung oder dein Lohnbüro einliest. Länderregeln mit datierten Werten und Quellen prüfen Mindestlohn und Minijob-Grenze; Lohn, Steuern und Beiträge berechnet die Software der Beratung.",
-  "releaseNotes": "HR Lohndaten als experimentelle App: Einstellungen je Gesellschaft und die Länderregeln für Deutschland und Polen mit datierten Werten und Quellen, noch nicht anwaltlich geprüft."
+  "subtitle": "Monatsdaten für die Lohnabrechnung vorbereiten",
+  "description": "Stelle Arbeitszeiten, Abwesenheiten und Personaldaten für die Lohnabrechnung in Deutschland und Polen zusammen. Prüfe die Angaben für jede Person mit einer Checkliste und exportiere die Dateien für dein Lohnbüro. Dessen Software berechnet Lohn, Steuern und Beiträge.",
+  "releaseNotes": "Du kannst jede Gesellschaft einzeln einrichten. Die Prüfregeln für Deutschland und Polen wurden noch nicht anwaltlich geprüft."
 }

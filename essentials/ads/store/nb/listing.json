@@ -1,6 +1,6 @@
 {
   "name": "Ads",
-  "subtitle": "Kampanjer per marked, målgrupper, inntekter fra annonser",
-  "description": "Planlegg betalte kampanjer på Google Ads, LinkedIn, Meta og TikTok per marked, bygg målgrupper fra Pipeline uten reserverte kontakter, skriv annonser fra Brain og følg avtaler vunnet fra annonseklikk. Meta og LinkedIn nås gjennom kontoer koblet til i OpenBase.one, e-post bare hashet. Det krever tillatelse til å administrere annonser, som OpenBase.one ikke ber om ennå; til da blir data i Ads, med årsak. Google Ads og TikTok Ads blir i Ads.",
-  "releaseNotes": "Ads snakker nå med Meta og LinkedIn bare gjennom kontoene som er koblet til i OpenBase.one, aldri med nøkler skrevet inn i appen. Hver målgruppe, vunnet avtale og daglig forbruksrapport viser om den nådde nettverket, med nettverkets ID eller årsaken, og en vunnet avtale som feilet kan sendes på nytt uten å telles to ganger. Google Ads og TikTok Ads sier tydelig at dataene blir i Ads."
+  "subtitle": "Planlegg annonser og se hvilke klikk som gir salg",
+  "description": "Velg målgruppe, lag annonser med bedriftens eget innhold og se hvilke klikk som førte til salg. Du kan planlegge kampanjer for Google Ads, LinkedIn, Meta og TikTok. Foreløpig blir dataene i Ads. Overføring til Meta og LinkedIn krever tillatelser som OpenBase.one ennå ikke ber om.",
+  "releaseNotes": "Se hvilken konto som er koblet til og hvorfor en målgruppe, et salg eller en utgiftsrapport ble værende i Ads."
 }

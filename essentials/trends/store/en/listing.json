@@ -1,6 +1,6 @@
 {
   "name": "OpenTrends",
-  "subtitle": "What works on short video right now, as ideas",
-  "description": "OpenTrends listens to YouTube Shorts, Instagram Reels and TikTok for your topics, with your own YouTube key and Apify token. Once a day it finds posts, compares each with its creator's usual views, suggests creators to watch and turns how the strongest posts are built into content ideas in your words. Reviewers approve, edit or dismiss ideas and hand them to OpenPost as drafts. Spend stays within the limits you set.",
-  "releaseNotes": "OpenTrends as an experimental app: topics, daily runs on YouTube Shorts, Instagram Reels and TikTok, scores against each creator's usual views, a watch list, content ideas with review and handover to OpenPost."
+  "subtitle": "Turn popular short videos into ideas for your team",
+  "description": "Pick a topic and see which videos on YouTube Shorts, Instagram Reels and TikTok get more views than usual for their creators. Review ideas based on those videos and send your favourites to OpenPost as drafts. You’ll need your own YouTube key and Apify token. You set the spending limits.",
+  "releaseNotes": "Follow creators, compare daily results and edit ideas before sending them to OpenPost."
 }

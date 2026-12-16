@@ -1,6 +1,6 @@
 {
   "name": "Ads",
-  "subtitle": "Kampagnen pro Markt, Zielgruppen, Umsatz aus Anzeigen",
-  "description": "Planen Sie bezahlte Kampagnen auf Google Ads, LinkedIn, Meta und TikTok pro Markt, bauen Sie Zielgruppen aus Pipeline ohne widersprochene Kontakte, schreiben Sie Anzeigen aus Ihrem Brain und verfolgen Sie Deals aus Anzeigenklicks. Meta und LinkedIn erreicht Ads über in OpenBase.one verbundene Konten, E-Mails nur gehasht. Das braucht die Berechtigung für Anzeigen, die OpenBase.one noch nicht anfragt; bis dahin bleibt alles in Ads, mit Grund. Google Ads und TikTok Ads bleiben in Ads.",
-  "releaseNotes": "Ads spricht mit Meta und LinkedIn nur noch über die in OpenBase.one verbundenen Konten, nie mit in die App eingetippten Schlüsseln. Jede Zielgruppe, jeder gewonnene Deal und jeder tägliche Ausgabenbericht zeigt, ob er beim Netzwerk angekommen ist, mit dessen ID oder dem Grund, und ein fehlgeschlagener Deal lässt sich erneut senden, ohne doppelt zu zählen. Bei Google Ads und TikTok Ads steht klar, dass die Daten in Ads bleiben."
+  "subtitle": "Anzeigen planen und Verkäufe nachverfolgen",
+  "description": "Wähle deine Zielgruppe, entwirf Anzeigen mit Inhalten deines Unternehmens und sieh, welche Klicks zu Verkäufen geführt haben. Du kannst Kampagnen für Google Ads, LinkedIn, Meta und TikTok planen. Die Daten bleiben vorerst in Ads. Für die Übertragung an Meta und LinkedIn fehlen noch Berechtigungen, die OpenBase.one bisher nicht anfordert.",
+  "releaseNotes": "Du siehst, welches Konto verbunden ist und warum eine Zielgruppe, ein Verkauf oder ein Ausgabenbericht in Ads geblieben ist."
 }

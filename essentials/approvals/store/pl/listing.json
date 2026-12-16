@@ -1,6 +1,6 @@
 {
   "name": "Zatwierdzenia",
-  "subtitle": "Jedna skrzynka na każde zatwierdzenie",
-  "description": "Zatwierdzenia ze wszystkich aplikacji w jednej skrzynce, w przeglądarce i na telefonie. Ustal etapy dla aplikacji i rodzaju: po kolei, wszyscy lub jedna osoba spośród wskazanych osób, ról takich jak HR albo przełożonego i liderów zespołu z HR Core, z warunkami jak ponad pięć dni. Wnioskodawca nie zatwierdza własnego wniosku. Zastępcy przejmują sprawy, spóźnionym przypominamy w dni robocze, etapy eskalują w terminie. Poufne wiersze widzą decydujący; każdy etap trafia do niezmiennej historii.",
-  "releaseNotes": "Zatwierdzenia jako aplikacja eksperymentalna: wnioski z innych aplikacji przez approval@1, zasady z maksymalnie sześcioma etapami, role, przełożeni i liderzy zespołów z HR Core, zastępstwa, przypomnienia i eskalacja w dni robocze, jedna skrzynka i historia odporna na zmiany."
+  "subtitle": "Rozpatruj wnioski ze wszystkich aplikacji w jednym miejscu",
+  "description": "Na telefonie lub komputerze sprawdzisz, które wnioski czekają na decyzję. Ustal, kto je rozpatruje i kiedy potrzeba drugiej zgody, na przykład przy urlopie dłuższym niż pięć dni. Wyznacz zastępstwo na czas nieobecności i sprawdź, kto zatwierdził każdy etap.",
+  "releaseNotes": "Możesz ustawić kilka etapów akceptacji, wyznaczyć zastępstwo i włączyć przypomnienia w dni robocze."
 }

@@ -1,6 +1,6 @@
 {
   "name": "HR Analytics",
-  "subtitle": "Liczba osób, rotacja i zmiany w czasie",
-  "description": "Liczba osób i etatów na dowolny dzień według zespołu, lokalizacji, spółki, formy zatrudnienia, stanowiska, przełożonego lub centrum kosztów według udziałów. Przyjęcia, odejścia i rotacja miesiąc po miesiącu oraz każda zmiana zespołu, przełożonego, lokalizacji, stanowiska, czasu pracy i płacy. Urodziny (tylko dzień i miesiąc), zatrudnienie i luka płacowa według płci jako liczby na grupę, małe grupy ukryte. Szesnaście szablonów, raporty, CSV. Dane z HR Core bez kopii.",
-  "releaseNotes": "HR Analytics jako aplikacja eksperymentalna: dane na dowolny dzień, rotacja w czasie, raporty zmian, szablony, zapisane i udostępnione raporty, eksport CSV i dostęp przez API, wszystko z HR Core."
+  "subtitle": "Zobacz, jak zmieniał się zespół",
+  "description": "Ile osób liczył zespół zeszłej wiosny? Wybierz datę i porównaj zespoły lub lokalizacje. Sprawdź miesiąc po miesiącu, kto dołączył, odszedł lub zmienił stanowisko. Kierownicy widzą swoich pracowników. Małe grupy są ukryte w porównaniach według płci.",
+  "releaseNotes": "Skorzystaj z szablonu, zapisz własny widok i udostępnij raport lub wyeksportuj go do pliku CSV."
 }

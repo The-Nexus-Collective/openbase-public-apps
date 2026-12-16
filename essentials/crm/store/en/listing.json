@@ -1,6 +1,6 @@
 {
   "name": "OpenCRM",
-  "subtitle": "Organizations, people, deals and shared activity timeline",
-  "description": "The core truth of your company's customer relationships for B2B and B2C: organizations with their lifecycle, people with their dated roles across companies, customizable deal pipelines with dated stage and amount history, notes, tasks, 1:1 email, CSV and Excel import with dry run, merging with provenance and GDPR erasure that propagates across apps. Shares organization@1, person@1, affiliation@1, deal@2 and activity@1 with the rest of your workspace.",
-  "releaseNotes": "Initial OpenCRM release: organizations, people, dated affiliations, customizable pipelines and stages, deals with dated history, shared activity timeline, notes, tasks, saved views, 1:1 mail, CSV/Excel import, merging and erasure."
+  "subtitle": "Keep track of customers and follow-ups",
+  "description": "Who spoke to the customer last, and what did you agree on? Open a contact to see emails, notes and tasks together. Track each sale from the first conversation to the signed deal using the steps your team follows. You can bring in contacts from Excel or CSV, preview the import and merge duplicates.",
+  "releaseNotes": "You can now follow a sale as its value and stage change, save views of your customers and see who worked at which company and when."
 }

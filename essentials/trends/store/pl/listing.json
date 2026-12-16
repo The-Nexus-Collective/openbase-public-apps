@@ -1,6 +1,6 @@
 {
   "name": "OpenTrends",
-  "subtitle": "Co teraz działa w krótkich filmach, jako pomysły",
-  "description": "OpenTrends słucha YouTube Shorts, Instagram Reels i TikToka w Twoich tematach, z Waszym własnym kluczem YouTube i tokenem Apify. Raz dziennie znajduje posty, porównuje każdy ze zwykłymi wyświetleniami jego twórcy, proponuje twórców do obserwowania i zamienia budowę najmocniejszych postów w pomysły na treści Waszymi słowami. Recenzenci zatwierdzają, edytują lub odrzucają pomysły i przekazują je jako szkice do OpenPost. Koszty mieszczą się w ustawionych limitach.",
-  "releaseNotes": "OpenTrends jako aplikacja eksperymentalna: tematy, codzienne przebiegi na YouTube Shorts, Instagram Reels i TikToku, ocena względem zwykłych wyświetleń twórcy, lista obserwowanych, pomysły na treści z recenzją i przekazaniem do OpenPost."
+  "subtitle": "Znajdź pomysły na własne krótkie filmy",
+  "description": "Wybierz temat i sprawdź, które filmy na YouTube Shorts, Instagram Reels i TikToku mają więcej wyświetleń niż zwykle u danego twórcy. Przejrzyj pomysły na własne filmy i prześlij wybrane do OpenPost jako szkice. Potrzebujesz własnego klucza YouTube i tokenu Apify. Ty ustalasz limity wydatków.",
+  "releaseNotes": "Obserwuj twórców, porównuj codzienne wyniki i edytuj pomysły przed wysłaniem do OpenPost."
 }

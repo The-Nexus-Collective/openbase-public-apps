@@ -1,6 +1,6 @@
 {
   "name": "HR Onboarding",
-  "subtitle": "Alle Neuen am ersten Tag startklar",
-  "description": "Onboarding für die Menschen, die HR Core einstellt: eine Bibliothek von Schritten, Gruppen und Vorlagen mit Verantwortlichen und Fristen ab dem Eintritt. Die Regeln einer Vorlage wählen sie für jede neue Person; Abläufe behalten ihre eigene Kopie der Schritte, und eine Prüfung der Einrichtung zeigt, was in einer Sprache noch fehlt.",
-  "releaseNotes": "HR Onboarding als experimentelle App: Schrittbibliothek, Gruppen und Vorlagen mit Prüfung der Einrichtung."
+  "subtitle": "Den ersten Arbeitstag vorbereiten",
+  "description": "Wer richtet den Laptop ein und wer begrüßt die neue Kollegin? Halte in einer Vorlage fest, wer welche Aufgabe übernimmt. Wenn du jemanden in HR Core einstellst, wählt die App die passende Checkliste aus und berechnet die Fristen anhand des Startdatums.",
+  "releaseNotes": "Du kannst Checklisten wiederverwenden und vor dem ersten Arbeitstag prüfen, welche Angaben noch fehlen."
 }

@@ -1,6 +1,6 @@
 {
   "name": "Creators",
-  "subtitle": "Skapere, kundeambassadører, partnerportal og provisjon",
-  "description": "Creators er modulen for innholdsskapere, partnere og kundeambassadører i OpenGTM. Den administrerer UGC-skapere, affiliates og fornøyde kunder, tilbyr en ekstern passordfri skaperportal uten å bruke arbeidsplasslisenser, kontrollerer annonsemerking (#ad) og påstander mot Company Brain med KI, overvåker bruksrettigheter, attribuerer UTM-henvisninger til Pipeline og bokfører honorarer og provisjoner.",
-  "releaseNotes": "Første utgivelse av Creators i OpenGTM-pakken med ekstern skaperportal, Brain-forankrede briefer, KI-samsvarskontroll, automatisk ambassadørinvitasjon ved vunnede avtaler og utbetalingslogg."
+  "subtitle": "Følg opp samarbeid, innhold og provisjoner",
+  "description": "Inviter innholdsskapere og kunder til en portal der de kan lese oppdraget og levere bidrag. Sjekk reklamemerkingen og hvor lenge du har rett til å bruke innholdet. Se hvilke anbefalinger som ga nye registreringer, og hold oversikt over honorarer og provisjoner.",
+  "releaseNotes": "Partnere kan levere bidrag uten betalt plass i arbeidsområdet. Du kan vurdere innlegg og registrere utbetalinger på samme sted."
 }

@@ -176,9 +176,27 @@ texts in every language.
 | `OPENBASE_ESSENTIALS_KEY` | Optional: a workspace-wide builder key of the OpenBase.one workspace, allowed to create, push, test and publish apps. Without it the run makes a key of its own for a day and revokes it at the end. Git reads it from the environment through a credential helper; it never appears in a command line or config file |
 | `DATABASE_URL` | The system database, for the operator switches (official, experimental, hidden) |
 
-An app without screenshots in `store/<locale>/` gets a plain placeholder
-cover in each language when it is staged; replace it with real screenshots
-by adding `1.png` … to the app's store folders.
+## Store previews
+
+Commit a first image in every `store/<locale>/` folder. Publishing checks
+the tracked images alongside the listing. Use a screenshot or illustrate a
+specific task with fictional data in that language. Keep the key content
+towards the top left because the featured banner crops the right and bottom.
+
+For apps with examples in `scripts/essentials/store-shots/examples-copy.ts`, run
+`npx tsx scripts/essentials/store-shots/examples.mts openbuild crm` to refresh
+those apps’ `1.webp` files in all languages. Omit the names to render all
+examples. Set `CHROME_PATH` if Chrome is outside `/usr/local/bin/google-chrome`.
+Remove an app from the examples when replacing its illustration with a screenshot.
+
+The OpenGTM galleries use the listing subtitle and the examples in
+`scripts/essentials/store-shots/opengtm-copy.ts`. After changing either, run
+`npx tsx scripts/essentials/store-shots/opengtm.mts --app=pipeline,signals`
+with the affected app names.
+
+Write subtitles, descriptions and release notes for the person choosing the
+app. Lead with a task they recognize. Keep setup requirements and limits clear.
+Leave internal contract names, version tags and implementation details out.
 
 ## Open-source notices
 

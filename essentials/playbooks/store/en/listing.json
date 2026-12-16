@@ -1,6 +1,6 @@
 {
   "name": "Playbooks",
-  "subtitle": "Products, markets, messaging angles and what works",
-  "description": "Playbooks is the strategic brain of OpenGTM. It reads each product's own website into a profile writers can quote, with every gap marked instead of guessed. Define markets with their legal contact basis and ideal customer, get messaging angles proposed from the profile, company knowledge and market lessons, and accept or reject each. Angles are judged from real outcomes once enough was sent. Facts, lessons and the profile reach every OpenGTM app through market@1.",
-  "releaseNotes": "Product intelligence: each product's website (homepage and key pages) becomes a grounded profile with its gaps marked, kept for every market that sells it and refreshed when needed. Proposed messaging angles from that profile, Company Brain, market facts and lessons, to edit, accept or reject. Angle evaluation from the outcomes journal with a minimum sample per market: proposals to scale or stop, never silent changes. Confirmed market facts and lessons, shared with writers through market@1 (profile, facts, lessons and a briefing)."
+  "subtitle": "Find the messages that resonate with customers",
+  "description": "Turn your product website into a fact sheet for your team. See which details are missing and choose who you want to reach. Review suggested ways to describe the product, then compare how customers responded in each market before deciding what to keep.",
+  "releaseNotes": "You can refresh product facts from your website. Once there are enough results, Playbooks suggests which messages to keep using or retire."
 }

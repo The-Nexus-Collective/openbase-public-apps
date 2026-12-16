@@ -1,6 +1,6 @@
 {
   "name": "HR Onboarding",
-  "subtitle": "Every new hire ready on day one",
-  "description": "Onboarding for the people HR Core hires: a library of steps, groups and templates with responsible people and deadlines counted from the start. A template's rules choose it for each new hire; runs keep their own copy of the steps, and a setup check names what is missing in any language.",
-  "releaseNotes": "HR Onboarding as an experimental app: the step library, groups and templates with their setup check."
+  "subtitle": "Get ready for a new colleague’s first day",
+  "description": "Who sets up the laptop and who welcomes the new hire? Save these tasks in a template with an owner and a deadline for each. When you add a new hire in HR Core, the right checklist is selected automatically and deadlines are based on the start date.",
+  "releaseNotes": "Reuse checklists across teams and spot missing details before a new colleague starts."
 }

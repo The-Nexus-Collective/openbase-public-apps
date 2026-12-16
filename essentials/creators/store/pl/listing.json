@@ -1,6 +1,6 @@
 {
   "name": "Creators",
-  "subtitle": "Twórcy, polecenia klientów, portal partnera i rozliczenia",
-  "description": "Creators to moduł twórców, afiliacji i ambasadorów klientów w pakiecie OpenGTM. Zarządza twórcami UGC, partnerami polecającymi i zadowolonymi klientami, udostępnia zewnętrzny portal twórcy bez zajmowania licencji zespołu, automatycznie weryfikuje oznaczenia reklamowe (#ad) i zgodność z wiedzą Company Brain, śledzi prawa do wykorzystania materiałów, przypisuje leady UTM w Pipeline oraz rejestruje wypłaty i prowizje.",
-  "releaseNotes": "Pierwsze wydanie aplikacji Creators w pakiecie OpenGTM z zewnętrznym portalem twórcy, briefami opartymi na Brain, kontrolą zgodności AI, automatycznymi zaproszeniami ambasadorów po wygranych szansach i księgą wypłat."
+  "subtitle": "Zarządzaj współpracą z twórcami i prowizjami",
+  "description": "Zaproś twórców i klientów do portalu, w którym przeczytają wytyczne i prześlą swoje materiały. Sprawdź oznaczenie reklamy i termin wygaśnięcia praw do publikacji. Zobacz, które polecenia przyniosły rejestracje, i zapisuj honoraria oraz prowizje.",
+  "releaseNotes": "Partnerzy mogą przesyłać materiały bez płatnego konta w przestrzeni roboczej. W jednym miejscu sprawdzisz posty i zapiszesz wypłaty."
 }

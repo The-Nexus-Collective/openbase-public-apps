@@ -1,6 +1,6 @@
 {
   "name": "HR Dane płacowe",
-  "subtitle": "Przygotuj listę płac, nie przepisuj",
-  "description": "Przygotowanie list płac dla Niemiec i Polski: dane płacowe, których nie prowadzi żadna inna aplikacja, dane każdego miesiąca z HR Core, HR Nieobecności i HR Czas pracy, zamknięcie miesiąca dla każdego podmiotu z listą kontrolną dla każdej osoby oraz pliki, które odczytuje doradca podatkowy lub biuro rachunkowe. Przepisy krajowe z datowanymi wartościami i źródłami sprawdzają płacę minimalną i limit minijob; wynagrodzenie, podatek i składki oblicza program biura.",
-  "releaseNotes": "HR Dane płacowe jako aplikacja eksperymentalna: ustawienia dla każdego podmiotu i przepisy krajowe Niemiec i Polski z datowanymi wartościami i źródłami, jeszcze niesprawdzone przez prawnika."
+  "subtitle": "Przygotuj miesięczne dane do listy płac",
+  "description": "Zbierz godziny pracy, nieobecności i dane pracowników do rozliczenia płac w Polsce i Niemczech. Sprawdź dane każdej osoby z listą kontrolną i wyeksportuj pliki dla biura rachunkowego. Jego oprogramowanie obliczy wynagrodzenia, podatki i składki.",
+  "releaseNotes": "Możesz skonfigurować każdą spółkę oddzielnie. Prawnik nie sprawdził jeszcze reguł dla Polski i Niemiec."
 }

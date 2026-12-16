@@ -1,6 +1,6 @@
 {
   "name": "Outreach",
-  "subtitle": "1:1 email outreach, mailbox pools and guardrails",
-  "description": "Outreach is the isolated 1:1 cold and warm email engine of OpenGTM. It syncs Google, Microsoft and Azure domains and mailbox pools from InboxKit, initiates OAuth and sends/polls directly over Gmail REST and Microsoft Graph HTTPS with zero AWS SES exposure, grounds every draft in Playbooks, Pipeline and Brain, enforces CAN-SPAM postal addresses and RFC-8058 one-click unsubscribes, and adds Outreach tabs directly onto Lead and Account records.",
-  "releaseNotes": "Outreach now sends on its own. Turn on the autopilot and it writes each due email, waits until Pipeline approves it (approval by your trust rules counts), and sends it inside the market's business hours, spread across all mailboxes. Follow-ups go out after the set number of business days. Replies, bounces and unsubscribes are checked every 12 minutes and stop the sequence. Add a whole market or a selection of leads at once; people who are suppressed, lack consent or were already contacted are skipped. New mailboxes start at 10 emails a day and ramp up to their target, and slow down or stop on a low warm-up score or rising bounces. Admins can paste many mailboxes at once. One overview shows sent today against capacity, the queue, each mailbox's health and the latest replies, in every language."
+  "subtitle": "Send personal emails and follow up automatically",
+  "description": "Choose who to contact and review a draft tailored to each person. Once approved in Pipeline, emails go out from your connected mailboxes during local business hours. Set how many working days to wait before following up. Replies, delivery failures and unsubscribe requests stop further emails.",
+  "releaseNotes": "Turn on automatic sending for approved emails. See how many are waiting, which mailboxes are sending and who has replied."
 }

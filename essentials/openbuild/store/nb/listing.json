@@ -1,6 +1,6 @@
 {
   "name": "OpenBuild",
-  "subtitle": "Bygg apper på datamaskinen din",
-  "description": "OpenBuild bygger appene i arbeidsområdet ditt på din egen datamaskin. Beskriv med egne ord hva teamet trenger; en kodeagent spør om det den må vite, bygger en OpenBase.one-app, tester den og viser den til deg. Den installeres med OpenBase.one-starteren, bruker innloggingen der og bygger bare OpenBase.one-apper. Administratorer bygger alltid, andre medlemmer så langt en administrator tillater. Modellkostnadene trekkes fra arbeidsområdets kreditt. Basert på OpenCode (MIT).",
+  "subtitle": "Beskriv ideen din og prøv appen",
+  "description": "Fortell OpenBuild hva teamet trenger, for eksempel en app for å låne utstyr. OpenBuild stiller spørsmål, lager appen på datamaskinen din og tester den. Prøv forhåndsvisningen, be om endringer og publiser appen i arbeidsområdet når den er klar. OpenBuild følger med OpenBase.one-starteren. Administratorer bestemmer hvem som kan lage apper. KI-bruk trekkes fra saldoen i arbeidsområdet. Basert på OpenCode (MIT).",
   "releaseNotes": "Rettet en feil som stoppet oppsettet på Windows. Hvis oppsettet mislykkes, fortsetter du med samme app når du prøver igjen i samme chat."
 }

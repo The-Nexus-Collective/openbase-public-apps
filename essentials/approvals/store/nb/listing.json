@@ -1,6 +1,6 @@
 {
   "name": "Godkjenninger",
-  "subtitle": "Én innboks for alle godkjenninger",
-  "description": "Godkjenninger fra alle appene i arbeidsområdet i én innboks, på nettet og telefonen. Sett trinn per app og type: etter hverandre, alle eller én av navngitte personer, roller som HR, eller leder og teamledere fra HR Core, med betingelser som mer enn fem dager. Den som spør, godkjenner aldri sin egen. Stedfortredere tar over, sene godkjennere påminnes på arbeidsdager, og trinn eskaleres ved fristen. Fortrolige linjer blir hos dem som avgjør; hvert trinn står i en revisjonssikker historikk.",
-  "releaseNotes": "Godkjenninger som eksperimentell app: forespørsler fra andre apper gjennom approval@1, regler med opptil seks trinn, roller, ledere og teamledere fra HR Core, stedfortredere, påminnelser og eskalering på arbeidsdager, én innboks og en revisjonssikker historikk."
+  "subtitle": "Behandle forespørsler fra alle appene på ett sted",
+  "description": "Se hva som venter på godkjenning på telefonen eller datamaskinen. Velg hvem som skal avgjøre saken og når det trengs en ekstra godkjenning, for eksempel ved mer enn fem feriedager. Utpek en stedfortreder når du er borte, og se hvem som godkjente hvert trinn.",
+  "releaseNotes": "Du kan sette opp flere trinn, velge stedfortredere og sende påminnelser på arbeidsdager."
 }

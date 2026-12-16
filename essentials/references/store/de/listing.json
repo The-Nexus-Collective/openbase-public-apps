@@ -1,6 +1,6 @@
 {
   "name": "HR Zeugnisse",
-  "subtitle": "Arbeitszeugnisse entworfen, unterschrieben, abgelegt",
-  "description": "Deutsche Arbeitszeugnisse für die Menschen, die HR Core beschäftigt: End- und Zwischenzeugnisse, einfach und qualifiziert. Die Führungskraft beurteilt, der Text entsteht aus datierten Textbausteinen, HR prüft ihn, er wird für die Unterschrift von Hand gedruckt und der Scan in der Personalakte abgelegt. HR Offboarding fordert eines beim Austritt an.",
-  "releaseNotes": "HR Zeugnisse als experimentelle App: Textbausteine, Beurteilung, Entwurf, Druck und Ablage."
+  "subtitle": "Arbeitszeugnisse erstellen und ablegen",
+  "description": "Erstelle ein Zwischen- oder Abschlusszeugnis für Mitarbeitende in Deutschland. Aus der Beurteilung der Führungskraft entsteht ein Entwurf. Die Personalabteilung prüft den Text, druckt das Zeugnis zur Unterschrift aus und legt den unterschriebenen Scan in der Personalakte ab.",
+  "releaseNotes": "Du kannst ein einfaches Zeugnis erstellen oder im qualifizierten Zeugnis auch Leistung und Verhalten beurteilen."
 }

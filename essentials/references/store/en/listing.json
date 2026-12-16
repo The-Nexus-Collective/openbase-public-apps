@@ -1,6 +1,6 @@
 {
   "name": "HR References",
-  "subtitle": "Job references drafted, signed and filed",
-  "description": "German job references for the people HR Core employs: final and interim, simple and qualified. The manager grades, the text is drafted from dated text modules, HR checks it, it is printed for a handwritten signature and the scan is filed in the personnel file. HR Offboarding opens one at an exit.",
-  "releaseNotes": "HR References as an experimental app: text modules, the assessment, the draft, printing and filing."
+  "subtitle": "Prepare and file German job references",
+  "description": "Use a manager’s assessment to draft an interim or final job reference for an employee in Germany. HR reviews the wording, prints the letter for signature and saves the signed scan in the personnel file.",
+  "releaseNotes": "You can prepare a basic reference or include an assessment of performance and conduct."
 }

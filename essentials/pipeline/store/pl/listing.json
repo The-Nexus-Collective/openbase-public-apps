@@ -1,6 +1,6 @@
 {
   "name": "Pipeline",
-  "subtitle": "Konta, leady, kolejka akceptacji i Deal Roomy",
-  "description": "Pipeline to wspólny rejestr przychodów w pakiecie OpenGTM (`account@1`, `lead@1`, `deal@1`). Deduplikuje firmy i kontakty po domenie, egzekwuje globalną listę wykluczeń przed każdą wysyłką, wylicza przejrzysty scoring z dzienników sygnałów i kontaktów, gromadzi propozycje ze wszystkich kanałów w jednej kolejce akceptacji i udostępnia odwoływalne zewnętrzne Deal Roomy.",
-  "releaseNotes": "Pierwsze wydanie Pipeline w pakiecie OpenGTM z kontraktami account@1, lead@1 i deal@1, zakładkami rozszerzeń, globalną listą wykluczeń, kolejką akceptacji i Deal Roomami."
+  "subtitle": "Sprawdź, z kim warto się skontaktować",
+  "description": "Zobacz, które firmy są najbardziej zainteresowane ofertą i dlaczego. Przed wysyłką przejrzyj wiadomości zespołu w jednym miejscu. Pipeline sprawdza, kto nie życzy sobie kontaktu. Możesz zaprosić klienta do prywatnej przestrzeni i w dowolnej chwili cofnąć dostęp.",
+  "releaseNotes": "Możesz zatwierdzać wiadomości z różnych kanałów, prowadzić wspólną listę osób, które nie chcą kontaktu, i zapraszać klientów do prywatnej przestrzeni."
 }

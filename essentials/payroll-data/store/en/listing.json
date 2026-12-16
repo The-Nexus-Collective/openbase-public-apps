@@ -1,6 +1,6 @@
 {
   "name": "HR Payroll data",
-  "subtitle": "Prepare payroll, never retype it",
-  "description": "Payroll preparation for Germany and Poland: the payroll master data no other app keeps, each month's figures from HR Core, HR Leave and HR Time, a close per legal entity with a checklist per person, and the files your tax advisor or accounting office reads. Country rules with dated values and their sources check the minimum wage and the mini-job limit; pay, tax and contributions stay with the advisor's software.",
-  "releaseNotes": "HR Payroll data as an experimental app: settings per legal entity and the country rules of Germany and Poland with dated values and their sources, not yet reviewed by a lawyer."
+  "subtitle": "Prepare monthly figures for payroll",
+  "description": "Gather hours, absences and employee details for payroll in Germany and Poland. Work through a checklist for each person and export the files for your payroll provider. Their software calculates pay, taxes and contributions.",
+  "releaseNotes": "You can configure each company separately. The checks for Germany and Poland have yet to be reviewed by a lawyer."
 }

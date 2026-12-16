@@ -1,6 +1,6 @@
 {
   "name": "OpenPages",
-  "subtitle": "Strony i przestrzenie dla twojego obszaru roboczego",
-  "description": "OpenPages przechowuje strony twojego obszaru roboczego w przestrzeniach. Piszcie razem w edytorze bloków z nagłówkami, listami, tabelami, rozwijanymi sekcjami, obrazami i plikami, łączcie strony przez [[wzmianki]] i sprawdzajcie, co do nich prowadzi. Udostępnij stronę osobom i zespołom albo przez link, który każdy przeczyta bez logowania. Komentuj i wspominaj współpracowników. Każda zmiana zachowuje poprzednią wersję, więc każdą wersję można przywrócić, a usunięte strony czekają w koszu.",
-  "releaseNotes": "Pierwsza wersja: przestrzenie, strony, edytor bloków, udostępnianie, linki, komentarze, historia i kosz."
+  "subtitle": "Twórzcie wspólnie podręcznik zespołu",
+  "description": "Piszcie instrukcje, zbierajcie notatki ze spotkań i zapisujcie decyzje dotyczące projektów. Łączcie powiązane strony i omawiajcie zmiany w komentarzach. Wybierzcie, kto może czytać daną stronę, lub udostępnijcie publiczny link. W razie pomyłki możecie przywrócić wcześniejszą wersję.",
+  "releaseNotes": "Możesz porządkować strony według zespołów lub projektów, sprawdzać odnośniki i odzyskiwać usunięte strony z kosza."
 }

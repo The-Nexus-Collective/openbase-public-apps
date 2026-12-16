@@ -1,6 +1,6 @@
 {
   "name": "Outreach",
-  "subtitle": "1:1 e-postutsendelse, postbokser og leveringsvern",
-  "description": "Outreach er den isolerte 1:1 e-postmotoren i OpenGTM. Den synkroniserer Google-, Microsoft- og Azure-domener og postbokser fra InboxKit, sender og henter svar direkte via Gmail REST og Microsoft Graph over HTTPS helt adskilt fra AWS SES, forankrer hvert utkast i Playbooks, Pipeline og Brain, håndhever CAN-SPAM-adresse og RFC-8058 ett-klikks avmelding og legger til Outreach-faner på leads og kontoer.",
-  "releaseNotes": "Outreach sender nå på egen hånd. Slå på autopiloten, så skriver appen hver e-post som er klar, venter på godkjenning i Pipeline (godkjenning etter tillitsreglene deres teller også) og sender den innenfor markedets arbeidstid, fordelt på alle postbokser. Oppfølginger går ut etter valgt antall virkedager. Svar, returer og avmeldinger sjekkes hvert 12. minutt og stopper sekvensen. Legg til et helt marked eller et utvalg leads på én gang; personer som er sperret, mangler samtykke eller allerede er kontaktet hoppes over. Nye postbokser starter med 10 e-poster om dagen og øker mot målet, og bremser eller stopper ved lav oppvarmingsscore eller økende returer. Administratorer kan lime inn mange postbokser samtidig. Én oversikt viser sendt i dag mot kapasiteten, køen, hver postboks' helse og de siste svarene, på alle språk."
+  "subtitle": "Send personlige e-poster og følg opp automatisk",
+  "description": "Velg mottakere og se gjennom et eget utkast til hver person. Etter godkjenning i Pipeline sendes meldingene fra tilkoblede postkasser i mottakerens arbeidstid. Bestem hvor mange arbeidsdager det skal gå før neste e-post. Oppfølgingen stopper ved svar, avmelding eller feil ved levering.",
+  "releaseNotes": "Du kan nå sende godkjente meldinger automatisk. Se hva som venter, hvilke postkasser som er i bruk og hvem som har svart."
 }

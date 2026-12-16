@@ -1,6 +1,6 @@
 {
   "name": "Signals",
-  "subtitle": "Kaskadowe wzbogacanie TAM, sygnały zakupowe i intencje PLG",
-  "description": "Signals to radar rynku, kont i intencji produktowych w pakiecie OpenGTM. Wzbogaca konta docelowe w kaskadowych partiach z API firmograficznych, stron WWW i Brain, monitoruje społeczności, fora, oferty pracy oraz zmiany ról dawnych championów, odbiera kamienie milowe PLG i linki do nagrań sesji przez podpisane webhooki oraz przekazuje ocenione konta i szkice odpowiedzi bezpośrednio do Pipeline.",
-  "releaseNotes": "Nowość: pozyskiwanie leadów z Google Places dla rynku i przekazu, ekstrakcja kontaktów ze stron firmowych oraz weryfikacja e-maili przez MillionVerifier. Signals tworzy plany wyszukiwania dla każdego aktywnego przekazu z Playbooks, sprawdza domeny w Pipeline, pobiera kontakty ze stron firm, weryfikuje adresy przez MillionVerifier (zamiast Bouncer) i przekazuje leady z przekazem i podstawą rynku. Apollo pozostaje opcjonalnym źródłem."
+  "subtitle": "Zauważ, kiedy firma może potrzebować twojej oferty",
+  "description": "Firma rekrutuje, znajomy zmienia pracę lub nowy zespół zaczyna korzystać z twojego produktu. Signals zbiera te informacje, żeby ułatwić wybór odpowiedniego momentu na rozmowę. Szukaj firm w okolicy, sprawdzaj dane kontaktowe i przekazuj wybrane kontakty do Pipeline.",
+  "releaseNotes": "Teraz możesz wyszukać firmy w Google Places, znaleźć kontakty na ich stronach i sprawdzić adresy e-mail w MillionVerifier."
 }

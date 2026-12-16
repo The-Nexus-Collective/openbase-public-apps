@@ -1,6 +1,6 @@
 {
   "name": "OpenPages",
-  "subtitle": "Pages and spaces for your workspace",
-  "description": "OpenPages keeps the pages of your workspace in spaces. Write together in a block editor with headings, lists, tables, toggles, pictures and files, link pages with [[mentions]] and see what links back. Share a page with people and teams, or by a link anyone can read without signing in. Comment and mention colleagues. Every change keeps the version before it, so any version can be restored, and deleted pages wait in the trash.",
-  "releaseNotes": "The first version: spaces, pages, the block editor, sharing, links, comments, history and trash."
+  "subtitle": "Write a team handbook together",
+  "description": "Write a guide, collect meeting notes or keep project decisions in one place. Link related pages and ask colleagues for feedback in comments. Choose who can read each page or share a public link. If an edit goes wrong, restore an earlier version.",
+  "releaseNotes": "You can organize pages by team or project, see which pages link back and recover deleted pages from the trash."
 }

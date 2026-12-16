@@ -1,6 +1,6 @@
 {
   "name": "Pipeline",
-  "subtitle": "Accounts, Leads, Freigabe-Queue und Deal Rooms",
-  "description": "Pipeline ist das gemeinsame Revenue-System von OpenGTM (`account@1`, `lead@1`, `deal@1`). Die App dedupliziert Zielunternehmen und Kontakte anhand der Unternehmensdomain, prüft vor jedem Kontaktversuch die workspace-weite Sperrliste, berechnet Intent- und Lead-Scores transparent aus unveränderlichen Signal- und Kontaktjournalen, bündelt Entwürfe aller Kanäle in einer zentralen Freigabe-Queue und öffnet widerrufbare externe Deal Rooms.",
-  "releaseNotes": "Erstveröffentlichung von Pipeline in der OpenGTM-Suite mit account@1-, lead@1- und deal@1-Verträgen, Record-Extension-Tabs, globaler Sperrliste, Freigabe-Queue und Deal Rooms."
+  "subtitle": "Erkennen, bei welchen Kunden sich Nachfassen lohnt",
+  "description": "Sieh, welche Firmen besonders viel Interesse zeigen und woran das liegt. Prüfe die Nachrichten deines Teams vor dem Versand an einem Ort. Pipeline berücksichtigt, wer keinen Kontakt wünscht. Für Gespräche mit einem Kunden kannst du einen eigenen Bereich freigeben und den Zugang jederzeit zurücknehmen.",
+  "releaseNotes": "Du kannst Nachrichten für mehrere Kanäle gemeinsam prüfen, Kontaktwünsche berücksichtigen und Kunden in einen geschützten Bereich einladen."
 }

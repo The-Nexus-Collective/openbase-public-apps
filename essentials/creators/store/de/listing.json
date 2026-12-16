@@ -1,6 +1,6 @@
 {
   "name": "Creators",
-  "subtitle": "Creator, Kundenreferenzen, Partnerportal & UTM-Vergütung",
-  "description": "Creators ist das Modul für Creator, Affiliates und Kundenreferenzen in OpenGTM. Es verwaltet UGC-Creator, Partner und begeisterte Kunden-Champions, bietet ein externes passwortloses Creator-Portal (ohne Workspace-Lizenzen zu verbrauchen), prüft Einreichungen per KI auf Werbekennzeichnung und Company-Brain-Fakten, überwacht Nutzungsrechte, ordnet UTM-Empfehlungen in Pipeline zu und protokolliert Honorare sowie Provisionen.",
-  "releaseNotes": "Erstveröffentlichung von Creators im OpenGTM-Bundle mit externem Creator-Portal, Brain-fundierten Briefings, KI-Compliance-Prüfung, automatischer Kundenreferenz-Einladung bei gewonnenen Deals und Provisions-Journal."
+  "subtitle": "Beiträge und Vergütungen für Partner verwalten",
+  "description": "Lade Partner und Kunden in ein Portal ein, in dem sie deine Vorgaben lesen und Beiträge einreichen können. Prüfe die Werbekennzeichnung und sieh, wie lange du die Inhalte nutzen darfst. Verfolge, welche Empfehlungen zu Anmeldungen führen, und halte Honorare und Provisionen fest.",
+  "releaseNotes": "Partner können Beiträge ohne kostenpflichtigen Zugang zum Workspace einreichen. Du kannst Beiträge prüfen und Auszahlungen festhalten."
 }

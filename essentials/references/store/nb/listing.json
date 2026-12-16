@@ -1,6 +1,6 @@
 {
   "name": "HR Attester",
-  "subtitle": "Attester skrevet, signert og arkivert",
-  "description": "Tyske attester for menneskene HR Core ansetter: slutt- og mellomattester, enkle og kvalifiserte. Lederen vurderer, teksten lages av daterte byggesteiner, HR sjekker den, den skrives ut for signering for hånd og skanningen arkiveres i personalmappen. HR Offboarding bestiller en ved fratredelse.",
-  "releaseNotes": "HR Attester som eksperimentell app: tekstbyggesteiner, vurdering, utkast, utskrift og arkivering."
+  "subtitle": "Lag og arkiver tyske arbeidsattester",
+  "description": "Bruk lederens vurdering til å lage et utkast til en tysk arbeidsattest underveis i arbeidsforholdet eller når noen slutter. HR leser gjennom teksten, skriver ut attesten for signering og lagrer den signerte kopien i personalmappen.",
+  "releaseNotes": "Velg en enkel attest eller ta med en vurdering av arbeidsinnsats og opptreden."
 }

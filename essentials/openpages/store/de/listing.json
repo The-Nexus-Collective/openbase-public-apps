@@ -1,6 +1,6 @@
 {
   "name": "OpenPages",
-  "subtitle": "Seiten und Bereiche für deinen Workspace",
-  "description": "OpenPages hält die Seiten deines Workspace in Bereichen. Schreibt gemeinsam in einem Block-Editor mit Überschriften, Listen, Tabellen, Bildern und Dateien und verknüpft Seiten mit [[Erwähnungen]]. Teile eine Seite mit Personen und Teams oder per Link, den alle ohne Anmeldung lesen. Kommentiere und erwähne andere. Jede Änderung bewahrt die Version davor, und gelöschte Seiten warten im Papierkorb.",
-  "releaseNotes": "Die erste Version: Bereiche, Seiten, der Block-Editor, Teilen, Links, Kommentare, Verlauf und Papierkorb."
+  "subtitle": "Gemeinsam ein Teamhandbuch schreiben",
+  "description": "Schreibt Anleitungen, sammelt Besprechungsnotizen oder haltet Entscheidungen zu einem Projekt fest. Verknüpft passende Seiten und besprecht Änderungen in den Kommentaren. Ihr entscheidet, wer mitlesen darf, und könnt einzelne Seiten per öffentlichem Link teilen. Frühere Versionen lassen sich wiederherstellen.",
+  "releaseNotes": "Du kannst Seiten nach Team oder Projekt ordnen, Verweise auf eine Seite sehen und gelöschte Seiten aus dem Papierkorb zurückholen."
 }

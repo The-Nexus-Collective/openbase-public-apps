@@ -1,6 +1,6 @@
 {
   "name": "HR Opinie o pracy",
-  "subtitle": "Opinie przygotowane, podpisane i w aktach",
-  "description": "Niemieckie świadectwa (Arbeitszeugnis) dla osób zatrudnionych w HR Core: końcowe i okresowe, proste i kwalifikowane. Przełożony ocenia, tekst powstaje z datowanych modułów, HR go sprawdza, wydruk podpisuje się odręcznie, a skan trafia do akt osobowych. HR Offboarding zamawia opinię przy odejściu.",
-  "releaseNotes": "HR Opinie o pracy jako aplikacja eksperymentalna: moduły tekstowe, ocena, projekt, wydruk i dołączenie do akt."
+  "subtitle": "Przygotuj i zapisz niemiecką opinię o pracy",
+  "description": "Na podstawie oceny przełożonego przygotuj wstępną wersję niemieckiej opinii o pracy w trakcie zatrudnienia lub na koniec. Kadry sprawdzają treść, drukują dokument do podpisu i zapisują podpisany skan w aktach osobowych.",
+  "releaseNotes": "Możesz wybrać wersję podstawową lub rozszerzoną o ocenę wyników i zachowania."
 }

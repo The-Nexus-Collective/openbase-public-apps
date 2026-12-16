@@ -1,6 +1,6 @@
 {
   "name": "Signals",
-  "subtitle": "TAM-fosseberikelse, kjøpssignaler og PLG-intensjon",
-  "description": "Signals er markeds-, konto- og produktintensjonsradaren i OpenGTM. Den beriker målkontoer i partier fra firmadata-API-er, nettsider og Brain, overvåker fellesskap, fora, stillingsutlysninger og rollebytter hos tidligere champions, fanger opp selvbetjente PLG-milepæler og personvernmaskerte sesjonslenker via webhooks og sender vurderte kontoer og utkast til svar direkte til Pipeline.",
-  "releaseNotes": "Nytt: lead-søk via Google Places per marked og budskap, kontaktuthenting fra nettsider og e-postverifisering med MillionVerifier. Signals bygger søkeplaner for hvert aktive budskap i Playbooks, sjekker domener mot Pipeline, henter kontakter fra bedriftenes nettsider, verifiserer adresser med MillionVerifier (erstatter Bouncer) og overfører leads med budskap og markedsgrunnlag. Apollo er fortsatt tilgjengelig som valgfritt valg."
+  "subtitle": "Se når en bedrift kan være klar for å kjøpe",
+  "description": "En bedrift ansetter, en kontakt bytter jobb eller et team prøver produktet ditt. Signals samler slike tegn så du kan velge hvem du vil kontakte og når. Finn lokale bedrifter, sjekk kontaktopplysninger og send interessante kontakter videre til Pipeline.",
+  "releaseNotes": "Nå kan du finne bedrifter med Google Places, hente kontaktopplysninger fra nettsidene deres og sjekke e-postadresser med MillionVerifier."
 }

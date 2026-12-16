@@ -1,6 +1,6 @@
 {
   "name": "OpenBuild",
-  "subtitle": "Buduj aplikacje na swoim komputerze",
-  "description": "OpenBuild buduje aplikacje twojej przestrzeni roboczej na twoim komputerze. Opisz, czego potrzebuje zespół; agent pyta o to, co musi wiedzieć, buduje aplikację OpenBase.one, testuje ją i ci ją pokazuje. Instaluje się z programem uruchamiającym OpenBase.one, korzysta z jego logowania i buduje tylko aplikacje OpenBase.one. Administratorzy budują zawsze, inni członkowie, jeśli administrator pozwoli. Koszty modeli pokrywa saldo przestrzeni. Oparte na OpenCode (MIT).",
+  "subtitle": "Opisz swój pomysł i wypróbuj aplikację",
+  "description": "Powiedz OpenBuild, czego potrzebuje zespół, na przykład aplikacji do rezerwacji sprzętu. OpenBuild dopyta o szczegóły, utworzy aplikację na komputerze i ją przetestuje. Wypróbuj ją w podglądzie, poproś o zmiany i opublikuj w swojej przestrzeni roboczej. OpenBuild instaluje się z programem uruchamiającym OpenBase.one. Administratorzy decydują, kto może tworzyć aplikacje. Koszt użycia AI pokrywa saldo przestrzeni. Na bazie OpenCode (MIT).",
   "releaseNotes": "Naprawiliśmy błąd, który przerywał konfigurację w systemie Windows. Po nieudanej konfiguracji ponowna próba na tym samym czacie dotyczy tej samej aplikacji."
 }

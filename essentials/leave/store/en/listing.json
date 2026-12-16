@@ -1,6 +1,6 @@
 {
   "name": "HR Leave",
-  "subtitle": "Leave and absences with the law of each country",
-  "description": "Leave, sickness and other absences of your people, with the law of each legal entity's country: leave accounts in days or hours, requests through Approvals, a team calendar that shows who is away without saying why, notices before days expire and a monthly export for payroll. Germany and Poland first; for other countries HR Leave applies your company's own settings and says so.",
-  "releaseNotes": "HR Leave as an experimental app: the start of the app, with the shared rules for country packs."
+  "subtitle": "Request time off and see who’s away",
+  "description": "Check your leave balance, request time off and get a reminder before unused days expire. The team calendar shows who’s away while keeping the reason private. The app includes settings for Germany and Poland and uses your company’s own rules elsewhere.",
+  "releaseNotes": "Track leave in days or hours, send requests for approval and export monthly figures for payroll."
 }

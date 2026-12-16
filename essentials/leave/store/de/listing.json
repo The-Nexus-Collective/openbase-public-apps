@@ -1,6 +1,6 @@
 {
   "name": "HR Abwesenheiten",
-  "subtitle": "Urlaub und Abwesenheiten nach dem Recht jedes Landes",
-  "description": "Urlaub, Krankheit und andere Abwesenheiten eurer Leute, nach dem Recht des Landes jeder Gesellschaft: Urlaubskonten in Tagen oder Stunden, Anträge über Freigaben, ein Teamkalender, der zeigt, wer weg ist, ohne zu sagen warum, Hinweise, bevor Tage verfallen, und ein Monatsexport für die Lohnabrechnung. Zuerst Deutschland und Polen; für andere Länder wendet HR Abwesenheiten die Einstellungen eures Unternehmens an und sagt das.",
-  "releaseNotes": "HR Abwesenheiten als experimentelle App: der Anfang der App, mit den gemeinsamen Regeln für Länderpakete."
+  "subtitle": "Urlaub beantragen und Abwesenheiten planen",
+  "description": "Sieh nach, wie viel Urlaub du noch hast, stelle einen Antrag und lass dich erinnern, bevor Tage verfallen. Im Teamkalender steht, wer fehlt. Der Grund bleibt privat. Für Deutschland und Polen gibt es eigene Länderregeln, für andere Länder gelten die Einstellungen deines Unternehmens.",
+  "releaseNotes": "Du kannst Urlaub in Tagen oder Stunden führen, Anträge zur Freigabe schicken und Monatsdaten für die Lohnabrechnung exportieren."
 }

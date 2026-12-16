@@ -1,6 +1,6 @@
 {
   "name": "Approvals",
-  "subtitle": "One inbox for every approval",
-  "description": "Approvals from every app of your workspace in one inbox, on the web and the phone. Set steps per app and kind: in order, all or any one of named people, roles such as HR, or the manager and team leads from HR Core, with conditions such as more than five days. Requesters never approve their own. Substitutes stand in while you are away, late approvers get reminders on working days, steps escalate at their deadline. Confidential lines stay with those who decide; a trail keeps each step.",
-  "releaseNotes": "Approvals as an experimental app: requests from other apps through approval@1, policies with up to six steps, roles, managers and team leads from HR Core, delegations, reminders and escalation on working days, one inbox and a revision-safe trail."
+  "subtitle": "Review requests from all your apps in one place",
+  "description": "See what needs your approval on your phone or computer. Decide who reviews each request and when a second person needs to sign off, for example for leave longer than five days. Choose a substitute while you’re away and see who approved each step.",
+  "releaseNotes": "You can set up several approval steps, name substitutes and send reminders on working days."
 }

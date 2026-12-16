@@ -1,6 +1,6 @@
 {
   "name": "Ads",
-  "subtitle": "Kampanie dla rynków, odbiorcy i przychód z reklam",
-  "description": "Planuj płatne kampanie w Google Ads, LinkedIn, Meta i TikTok dla rynków, buduj grupy odbiorców z Pipeline bez wypisanych kontaktów, pisz reklamy z Brain i śledź transakcje wygrane z kliknięć reklam. Meta i LinkedIn są osiągane przez konta połączone w OpenBase.one, e-maile tylko zahaszowane. Wymaga to uprawnienia do reklam, o które OpenBase.one jeszcze nie prosi; do tego czasu dane zostają w Ads z podanym powodem. Google Ads i TikTok Ads zostają w Ads.",
-  "releaseNotes": "Ads łączy się z Meta i LinkedIn wyłącznie przez konta połączone w OpenBase.one, nigdy przez klucze wpisane w aplikacji. Każda grupa odbiorców, wygrana transakcja i dzienny raport wydatków pokazuje, czy dotarły do sieci, z identyfikatorem sieci albo powodem, a nieudaną transakcję można wysłać ponownie bez podwójnego liczenia. Google Ads i TikTok Ads jasno mówią, że ich dane zostają w Ads."
+  "subtitle": "Planuj reklamy i sprawdzaj, które kliknięcia dają sprzedaż",
+  "description": "Wybierz odbiorców, przygotuj reklamy z materiałów firmy i sprawdź, które kliknięcia doprowadziły do sprzedaży. Możesz planować kampanie w Google Ads, LinkedIn, Meta i TikTok. Na razie dane pozostają w Ads. Przesłanie ich do Meta i LinkedIn wymaga uprawnień, o które OpenBase.one jeszcze nie prosi.",
+  "releaseNotes": "Zobaczysz powiązane konto oraz powód, dla którego grupa odbiorców, sprzedaż lub raport wydatków pozostały w Ads."
 }

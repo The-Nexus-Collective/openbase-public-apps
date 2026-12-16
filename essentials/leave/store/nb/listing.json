@@ -1,6 +1,6 @@
 {
   "name": "HR Fravær",
-  "subtitle": "Ferie og fravær etter loven i hvert land",
-  "description": "Ferie, sykdom og annet fravær for folkene deres, etter loven i landet til hver juridiske enhet: feriekontoer i dager eller timer, søknader gjennom Godkjenninger, en teamkalender som viser hvem som er borte uten å si hvorfor, varsler før dager utløper og en månedlig eksport til lønn. Tyskland og Polen først; for andre land bruker HR Fravær selskapets egne innstillinger og sier fra om det.",
-  "releaseNotes": "HR Fravær som eksperimentell app: starten på appen, med de felles reglene for landspakker."
+  "subtitle": "Søk om ferie og se hvem som er borte",
+  "description": "Sjekk hvor mye ferie du har igjen, søk om fri og få en påminnelse før feriedager utløper. Teamkalenderen viser hvem som er borte uten å vise grunnen. Appen har egne regler for Tyskland og Polen og bruker bedriftens innstillinger i andre land.",
+  "releaseNotes": "Før ferie i dager eller timer, send søknader til godkjenning og eksporter månedstall til lønn."
 }

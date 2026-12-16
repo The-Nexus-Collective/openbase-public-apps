@@ -1,6 +1,6 @@
 {
   "name": "OpenCRM",
-  "subtitle": "Organisationen, Personen, Deals und Aktivitäten-Chronik",
-  "description": "Die zentrale Datenbasis für die Kundenbeziehungen Ihres Unternehmens im B2B und B2C: Organisationen mit Lebenszyklus, Personen mit zeitlich datierten Rollen in Unternehmen, eigene Deal-Pipelines mit datiertem Phasen- und Betragsverlauf, Notizen, Aufgaben, 1:1-E-Mails, CSV- und Excel-Import mit Probelauf, Zusammenführung mit Herkunftsnachweis sowie DSGVO-Löschung über alle verbundenen Apps hinweg. Teilt organization@1, person@1, affiliation@1, deal@2 und activity@1 mit Ihrem Arbeitsbereich.",
-  "releaseNotes": "Erste Version von OpenCRM: Organisationen, Personen, datierte Rollen, anpassbare Pipelines und Phasen, Deals mit Verlauf, gemeinsame Aktivitäten-Chronik, Notizen, Aufgaben, gespeicherte Ansichten, 1:1-E-Mail, CSV-/Excel-Import, Zusammenführung und Löschung."
+  "subtitle": "Kunden betreuen und rechtzeitig nachfassen",
+  "description": "Wer hat zuletzt mit dem Kunden gesprochen und was wurde vereinbart? Beim Kontakt findest du E-Mails, Notizen und offene Aufgaben zusammen. Verfolge jedes Angebot vom ersten Gespräch bis zum Abschluss und lege die Schritte dafür selbst fest. Kontakte aus Excel oder CSV kannst du vor dem Import prüfen und doppelte Einträge zusammenführen.",
+  "releaseNotes": "Du kannst nachsehen, wie sich der Wert und der Stand eines Angebots verändert haben. Auch frühere Ansprechpartner einer Firma bleiben im Verlauf sichtbar."
 }

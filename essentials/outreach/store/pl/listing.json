@@ -1,6 +1,6 @@
 {
   "name": "Outreach",
-  "subtitle": "Sekwencje e-mail 1:1, pule skrzynek i dostarczalność",
-  "description": "Outreach to izolowany silnik wysyłki e-mail 1:1 w pakiecie OpenGTM. Synchronizuje domeny i skrzynki Google, Microsoft oraz Azure z InboxKit, wysyła wiadomości i odbiera odpowiedzi bezpośrednio przez Gmail REST i Microsoft Graph po HTTPS bez użycia AWS SES, opiera szkice na Playbooks, Pipeline i Brain, wymusza zgodność z CAN-SPAM i RFC-8058 oraz dodaje zakładkę Outreach do rekordów leadów i kont.",
-  "releaseNotes": "Outreach wysyła teraz samodzielnie. Po włączeniu autopilota aplikacja pisze każdą zaplanowaną wiadomość, czeka na zatwierdzenie w Pipeline (zatwierdzenie według waszych reguł zaufania też się liczy) i wysyła ją w godzinach pracy danego rynku, rozkładając wysyłkę na wszystkie skrzynki. Kolejne wiadomości wychodzą po ustawionej liczbie dni roboczych. Odpowiedzi, odbicia i wypisania są sprawdzane co 12 minut i kończą sekwencję. Można dodać cały rynek lub wybranych leadów naraz; osoby zablokowane, bez zgody lub już kontaktowane są pomijane. Nowe skrzynki zaczynają od 10 wiadomości dziennie i stopniowo dochodzą do celu, a przy niskim wyniku rozgrzewania lub rosnącej liczbie odbić zwalniają albo się zatrzymują. Administratorzy mogą wkleić wiele skrzynek naraz. Jeden przegląd pokazuje wysłane dziś wobec dziennej pojemności, kolejkę, stan każdej skrzynki i najnowsze odpowiedzi, w każdym języku."
+  "subtitle": "Wysyłaj osobiste wiadomości i planuj przypomnienia",
+  "description": "Wybierz odbiorców i sprawdź wiadomość przygotowaną dla każdej osoby. Po zatwierdzeniu w Pipeline maile trafiają do odbiorców w ich godzinach pracy. Ustaw, po ilu dniach roboczych wysłać kolejną wiadomość. Odpowiedź, rezygnacja lub błąd doręczenia zatrzymuje dalszą wysyłkę do tej osoby.",
+  "releaseNotes": "Możesz włączyć automatyczną wysyłkę zatwierdzonych wiadomości. W jednym miejscu zobaczysz kolejkę, aktywne skrzynki i odpowiedzi."
 }

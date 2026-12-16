@@ -1,6 +1,6 @@
 {
   "name": "Rankings",
-  "subtitle": "Synlighet i KI-svar og Google, sider og kalkulatorer",
-  "description": "Rankings stiller ekte KI-svarmotorer spørsmålene kjøperne dine stiller, og viser per marked og uke om merkevaren nevnes, lenkes som kilde, og hvem som nevnes i stedet. Perplexity spørres alltid; med egen DataForSEO-konto kommer Google-plasseringer (topp 20 til 100), Googles KI-oversikt og ChatGPT- og Gemini-appene i tillegg, innenfor en månedsgrense. Den publiserer også svarsider med FAQ-skjema, sitemap og llms.txt (page@1), reviderer URL-er og lager kalkulator-repoer.",
-  "releaseNotes": "KI-synlighet måles nå i stedet for å anslås. Rankings stiller hvert sporet spørsmål til Perplexity (direkte nettsøk) og lagrer svaret, kildene det oppgir og konkurrentene det nevner. Med DataForSEO-kontoen din sjekker den også Google-plasseringer per land og språk (topp 20 til 100), leser Googles KI-oversikt og spør ChatGPT- og Gemini-appene; en månedlig utgiftsgrense stopper betalte sjekker, og det innebygde nettsøket tar over, tydelig merket. Spørsmål legges til per marked, sjekkes hver mandag i små puljer og vises med utvikling i plassering og omtale, andel av stemmen mot konkurrenter og en ukentlig oppsummering i klartekst."
+  "subtitle": "Hvor ofte anbefaler KI merkevaren din?",
+  "description": "Legg inn spørsmålene kundene stiller. Se hver uke om Perplexity nevner merkevaren din, lenker til nettsiden eller anbefaler en konkurrent. Med egen DataForSEO-konto kan du også følge plasseringer og KI-oversikter i Google og svar fra ChatGPT og Gemini. Du kan sette en månedlig kostnadsgrense.",
+  "releaseNotes": "Ukesrapporten viser hvor ofte du og konkurrentene blir nevnt, med kilder for hvert svar."
 }

@@ -1,6 +1,6 @@
 {
   "name": "OpenCRM",
-  "subtitle": "Organizacje, osoby, szanse sprzedaży i wspólna oś aktywności",
-  "description": "Jedno źródło prawdy o relacjach z klientami B2B i B2C w Twojej firmie: organizacje z cyklem życia, osoby z datowanymi rolami w firmach, własne lejki sprzedażowe z historią etapów i kwot, notatki, zadania, poczta 1:1, import CSV i Excel z próbą na sucho, łączenie rekordów z zachowaniem pochodzenia oraz usuwanie RODO przekazywane do pozostałych aplikacji. Udostępnia kontrakty organization@1, person@1, affiliation@1, deal@2 i activity@1 w całej przestrzeni roboczej.",
-  "releaseNotes": "Pierwsza wersja OpenCRM: organizacje, osoby, datowane powiązania, własne lejki i etapy, szanse sprzedaży z historią, wspólna oś aktywności, notatki, zadania, zapisane widoki, poczta 1:1, import CSV/Excel, łączenie rekordów i usuwanie danych."
+  "subtitle": "Kontakty z klientami i kolejne kroki",
+  "description": "Kto ostatnio rozmawiał z klientem i co udało się ustalić? Przy każdym kontakcie znajdziesz e-maile, notatki i zadania. Ustal własne etapy sprzedaży i śledź każdą ofertę od pierwszej rozmowy do podpisania umowy. Przed importem z Excela lub pliku CSV możesz sprawdzić dane i scalić powtarzające się kontakty.",
+  "releaseNotes": "Sprawdzisz, jak zmieniały się kwota i etap sprzedaży oraz kto i kiedy pracował w danej firmie. Możesz też zapisywać własne widoki klientów."
 }

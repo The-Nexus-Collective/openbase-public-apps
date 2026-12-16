@@ -1,6 +1,6 @@
 {
   "name": "HR Zeiterfassung",
-  "subtitle": "Arbeitszeit, rechtssicher erfasst",
-  "description": "Arbeitszeit für jede Beschäftigung, in Deutschland und Polen nach deren eigenen Regeln: ein- und ausstempeln im Web und auf dem Handy oder ein Stundenzettel mit Beginn und Ende. Pausen und Höchstgrenzen warnen, sie sperren nie. Ausnahmen gehen an Freigaben, Sollstunden kommen aus HR Core und Abwesenheiten aus HR Abwesenheiten, das Überstundenkonto läuft je Ausgleichszeitraum, und jeder Monat schließt für die Lohnabrechnung mit Stunden je Zuschlagsfenster.",
-  "releaseNotes": "HR Zeiterfassung als experimentelle App für Deutschland und Polen: Stempeluhr und Stundenzettel mit Beginn und Ende, Länderregeln mit Hinweisen, die nie sperren, Freigabe von Ausnahmen über Freigaben, das Überstundenkonto mit Freizeitausgleich für HR Abwesenheiten, Monatsabschluss und Export für die Lohnabrechnung, Aufbewahrung je Land."
+  "subtitle": "Arbeitszeit, Pausen und Überstunden erfassen",
+  "description": "Stemple am Handy oder Computer ein und aus oder trage deine Zeiten später ein. Vergleiche deine Arbeitszeit mit dem Plan und sieh, wie viele Überstunden du hast. Für Deutschland und Polen weist dich die App auf fehlende Pausen und zu lange Schichten hin.",
+  "releaseNotes": "Du kannst Ausnahmen zur Freigabe einreichen und die Monatsstunden für die Lohnabrechnung exportieren."
 }

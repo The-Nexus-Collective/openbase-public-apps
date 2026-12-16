@@ -1,6 +1,6 @@
 {
   "name": "HR Time",
-  "subtitle": "Working time, recorded lawfully",
-  "description": "Working time for every employment, in Germany and Poland by their own rules: clock in and out on the web and the phone, or a timesheet with start and end. Breaks and limits warn, they never block. Exceptions go to Approvals, target hours come from HR Core and absences from HR Leave, the overtime account runs per settlement period, and each month closes for payroll with hours per premium window.",
-  "releaseNotes": "HR Time as an experimental app for Germany and Poland: clock and timesheet with start and end, country rules with warnings that never block, approvals of exceptions through Approvals, the overtime account with time off in lieu for HR Leave, the month close and the export for payroll, retention by country."
+  "subtitle": "Track working hours, breaks and overtime",
+  "description": "Clock in on your phone or computer, or enter your hours later. See how the hours you worked compare with your schedule and how much overtime you’ve earned. For Germany and Poland, the app flags missed breaks and long shifts so you can review them.",
+  "releaseNotes": "You can submit exceptions for approval and export monthly totals for payroll."
 }

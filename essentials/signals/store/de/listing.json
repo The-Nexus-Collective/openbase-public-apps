@@ -1,6 +1,6 @@
 {
   "name": "Signals",
-  "subtitle": "TAM-Wasserfall-Anreicherung, Kaufsignale und PLG-Intent",
-  "description": "Signals ist das Markt-, Account- und Produkt-Intent-Radar von OpenGTM. Die App reichert Zielkonten in gebündelten Wasserfällen aus Firmendaten-APIs, Live-Websites und Brain an, erkennt Community-, Foren-, Job- und Champion-Wechsel-Signale, empfängt Self-Service-PLG-Meilensteine sowie datenschutzmaskierte Session-Replay-Sprungmarken per Webhook und übergibt bewertete Konten und Social-Antwortentwürfe direkt an Pipeline.",
-  "releaseNotes": "Neu: Lead-Suche über Google Places je Markt und Botschaft, Website-Kontaktextraktion und E-Mail-Prüfung mit MillionVerifier. Signals leitet Suchbegriffe und Städte für jede aktive Botschaft aus Playbooks ab, prüft Domains über Pipeline, liest Kontakte von Unternehmenswebsites, verifiziert Adressen mit MillionVerifier (ersetzt Bouncer) und übergibt Leads samt Botschaft und Marktgrundlage. Apollo bleibt optional verfügbar."
+  "subtitle": "Erkennen, wann eine Firma Interesse zeigt",
+  "description": "Eine Firma sucht Personal, eine Ansprechpartnerin wechselt den Job oder ein Team probiert dein Produkt aus. Signals zeigt dir solche Veränderungen, damit du den richtigen Zeitpunkt für ein Gespräch findest. Suche Firmen in deiner Region, prüfe Kontaktdaten und gib interessante Kontakte an Pipeline weiter.",
+  "releaseNotes": "Du kannst jetzt über Google Places Firmen in deiner Nähe finden, auf ihren Websites nach Kontakten suchen und E-Mail-Adressen mit MillionVerifier prüfen."
 }

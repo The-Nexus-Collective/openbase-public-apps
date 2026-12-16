@@ -1,6 +1,6 @@
 {
   "name": "HR Vergütung",
-  "subtitle": "Gehaltsbänder, Position im Band und Stellenbewertung",
-  "description": "Gehaltsbänder je Stelle aus dem Stellenkatalog von HR Core, für einen Standort, eine Gesellschaft oder überall, und wo das Gehalt jeder Person im Band liegt, mit der Compa-Ratio, verglichen als Jahr in Vollzeit. Stellen werden auf den vier geschlechtsneutralen Kriterien der EU-Entgelttransparenzrichtlinie bewertet und zu gleichwertigen Entgeltgruppen zusammengefasst. Gehälter liest die App aus HR Core als du: Du siehst nur, was HR Core dich sehen lässt.",
-  "releaseNotes": "HR Vergütung als experimentelle App: Gehaltsbänder, Position im Band und die Stellenbewertung mit Entgeltgruppen."
+  "subtitle": "Gehälter für gleichwertige Arbeit vergleichen",
+  "description": "Lege für jede Stelle eine Gehaltsspanne fest und sieh, wo das jeweilige Gehalt darin liegt. Für den Vergleich rechnet die App Stundenlohn und Teilzeitgehalt auf ein Vollzeitjahr um. Bewerte verschiedene Stellen nach denselben Kriterien. Du siehst nur Gehälter, die du auch in HR Core einsehen darfst.",
+  "releaseNotes": "Du kannst Gehaltsspannen je Standort oder Unternehmen festlegen und gleichwertige Stellen gruppieren."
 }

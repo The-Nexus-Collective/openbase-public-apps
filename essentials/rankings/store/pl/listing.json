@@ -1,6 +1,6 @@
 {
   "name": "Rankings",
-  "subtitle": "Widoczność w odpowiedziach AI i Google, strony, kalkulatory",
-  "description": "Rankings zadaje prawdziwym silnikom odpowiedzi AI pytania klientów i pokazuje dla każdego rynku i tygodnia, czy marka jest wymieniana, linkowana jako źródło i kto jest wymieniany zamiast niej. Perplexity jest pytany zawsze; z własnym kontem DataForSEO dochodzą pozycje w Google (top 20–100), przegląd AI Google oraz aplikacje ChatGPT i Gemini, w limicie miesięcznym. Publikuje też strony odpowiedzi ze schematem FAQ, sitemap i llms.txt (page@1), audytuje URL-e i tworzy repozytoria kalkulatorów.",
-  "releaseNotes": "Widoczność w AI jest teraz mierzona, a nie szacowana. Rankings zadaje każde śledzone pytanie Perplexity (wyszukiwanie na żywo) i zapisuje odpowiedź, podane źródła i wymienionych konkurentów. Z Twoim kontem DataForSEO sprawdza też pozycje w Google według kraju i języka (top 20–100), odczytuje przegląd AI Google i pyta aplikacje ChatGPT i Gemini; miesięczny limit wydatków zatrzymuje płatne sprawdzenia, a wbudowana wyszukiwarka przejmuje je z wyraźnym oznaczeniem. Pytania dodaje się dla każdego rynku, są sprawdzane w każdy poniedziałek w małych partiach i pokazywane z trendem pozycji i wzmianek, udziałem w głosie wobec konkurencji oraz cotygodniowym podsumowaniem prostym językiem."
+  "subtitle": "Jak często AI poleca twoją markę?",
+  "description": "Wpisz pytania klientów. Co tydzień sprawdzaj, czy Perplexity wymienia twoją markę, podaje link do strony lub poleca konkurencję. Połącz własne konto DataForSEO, aby uwzględnić też pozycje i przeglądy AI w Google oraz odpowiedzi ChatGPT i Gemini. Możesz ustalić miesięczny limit wydatków.",
+  "releaseNotes": "Raport tygodniowy pokazuje, jak często pojawiają się twoja marka i konkurenci. Przy każdej odpowiedzi znajdziesz źródła."
 }

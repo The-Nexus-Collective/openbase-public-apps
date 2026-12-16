@@ -1,6 +1,6 @@
 {
   "name": "HR Offboarding",
-  "subtitle": "Hver fratredelse håndtert, i tide og fortrolig",
-  "description": "Offboarding for menneskene HR Core registrerer en fratredelse for: et bibliotek av steg, grupper og maler med ansvarlige og frister regnet fra fratredelsen, siste arbeidsdag eller oppsigelsen. Hver fratredelse får sitt eget løp, som bare HR ser til HR viser det til personen som slutter; ledere ser bare stegene som nevner dem. Påminnelser, en ukentlig oversikt og hver tekst på hvert språk.",
-  "releaseNotes": "HR Offboarding som eksperimentell app: fortrolige løp for fratredelsene i HR Core, maler, ansvarlige, frister og påminnelser."
+  "subtitle": "Planlegg overleveringen før en kollega slutter",
+  "description": "Avtal hvem som tar over oppgaver, tar imot utstyr og skriver attest. Sett frister ut fra siste arbeidsdag. HR bestemmer når den som slutter, får se planen. Ledere ser bare oppgavene de selv har fått.",
+  "releaseNotes": "Bruk maler, få påminnelser og se åpne oppgaver i en ukentlig oversikt."
 }
