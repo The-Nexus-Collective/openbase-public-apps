@@ -16,37 +16,92 @@ struct VaultsPane: View {
             }
         )
         NavigationSplitView {
-            List(selection: selection) {
-                ScopeSidebar()
-                Section(tr("vaults.title")) {
-                    ForEach(model.screen.vaults, id: \.id) { row in
-                        VaultLabel(row: row).tag(row.id)
-                            .contextMenu { VaultMenu(row: row) }
-                            .dropDestination(for: String.self) { payload, _ in model.dropped(payload, on: .vault(row.id)) }
+            // The account under the list, not an inset over it: an inset has no backdrop of its
+            // own, so the last rows showed through it.
+            VStack(spacing: 0) {
+                List(selection: selection) {
+                    ScopeSidebar()
+                    Section {
+                        ForEach(model.screen.vaults, id: \.id) { row in
+                            VaultLabel(row: row).tag(row.id)
+                                .contextMenu { VaultMenu(row: row) }
+                                .dropDestination(for: String.self) { payload, _ in model.dropped(payload, on: .vault(row.id)) }
+                        }
+                    } header: {
+                        HStack {
+                            Text(tr("vaults.title"))
+                            Spacer()
+                            Button { model.creatingVault = true } label: { Image(systemName: "plus") }
+                                .buttonStyle(.borderless)
+                                .help(tr("manage.newVault"))
+                                .accessibilityLabel(tr("manage.newVault"))
+                        }
+                    }
+                    TagSidebar()
+                    CategorySidebar()
+                    Section {
+                        ArchiveSidebar()
+                        RecentlyDeletedSidebar()
                     }
                 }
-                TagSidebar()
-                CategorySidebar()
-                Section {
-                    ArchiveSidebar()
-                    RecentlyDeletedSidebar()
-                }
+                AccountButton()
+                    .padding([.horizontal, .bottom], 8)
             }
-            .safeAreaInset(edge: .bottom) { NewVaultButton() }
-            .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 320)
+            .navigationSplitViewColumnWidth(min: 220, ideal: 250, max: 340)
         } content: {
             VaultContent(searching: searching)
                 .safeAreaInset(edge: .top, spacing: 0) { UnsyncedBanner() }
                 .safeAreaInset(edge: .bottom, spacing: 0) { BulkProgressBar() }
-                .navigationSplitViewColumnWidth(min: 260, ideal: 320, max: 460)
+                .navigationTitle(searching ? tr("vaults.searchAll") : model.placeTitle)
+                .navigationSubtitle(model.listsItems(searching: searching) ? tr("vaults.itemCount", count: model.screen.items.count) : "")
+                // What acts on the list sits over it, as in Mail: two capsules on macOS 26.
+                .toolbar {
+                    ToolbarItemGroup(placement: .primaryAction) {
+                        if model.screen.syncing { ProgressView().controlSize(.small) }
+                        Button { model.engine.refreshVaults() } label: { Label(tr("vaults.refresh"), systemImage: "arrow.clockwise") }
+                            .help(tr("vaults.refresh"))
+                            .disabled(model.screen.syncing)
+                        SortMenu()
+                            .help(tr("vaults.sortItems"))
+                    }
+                    ToolbarSpacing()
+                    ToolbarItem(placement: .primaryAction) {
+                        Menu {
+                            NewItemMenu(engine: model.engine)
+                        } label: {
+                            Label(tr("vaults.newItem"), systemImage: "plus")
+                        } primaryAction: {
+                            model.engine.newItem()
+                        }
+                        .help(tr("vaults.newItemHelp"))
+                        .disabled(!model.canAddItem)
+                    }
+                }
+                .navigationSplitViewColumnWidth(min: 300, ideal: 340, max: 480)
         } detail: {
-            let picked = model.pickedRows
-            if picked.count > 1 {
-                SelectionSummary(rows: picked)
-            } else if let item = model.screen.item {
-                ItemDetail(item: item)
-            } else {
-                ContentUnavailableView(tr("vaults.noItemSelected"), systemImage: "key")
+            Group {
+                let picked = model.pickedRows
+                if picked.count > 1 {
+                    SelectionSummary(rows: picked)
+                } else if let item = model.screen.item {
+                    ItemDetail(item: item)
+                } else {
+                    ContentUnavailableView(tr("vaults.noItemSelected"), systemImage: "key")
+                }
+            }
+            // What acts on the whole vault, after the item's own buttons and before the search.
+            .toolbar {
+                ToolbarSpacing()
+                ToolbarItemGroup(placement: .primaryAction) {
+                    Button { model.engine.manageVault(vault: model.screen.selected) } label: {
+                        Label(tr("manage.vaultSettings"), systemImage: "person.2.badge.gearshape")
+                    }
+                    .help(tr("manage.vaultSettingsHelp"))
+                    .disabled(!model.canManage)
+                    Button { model.lockAll() } label: { Label(tr("lock"), systemImage: "lock") }
+                        .help(tr("vaults.lockHelp"))
+                        .disabled(!model.canLockAll)
+                }
             }
         }
         .sheet(isPresented: Binding(
@@ -76,28 +131,68 @@ struct VaultsPane: View {
             isPresented: $model.vaultSearchPresented, placement: .toolbar, prompt: tr("vaults.searchAll")
         )
         .searchSuggestions { FilterSuggestions(query: query) }
-        .toolbar {
-            ToolbarItemGroup(placement: .primaryAction) {
-                if model.screen.syncing { ProgressView().controlSize(.small) }
-                Button { model.engine.refreshVaults() } label: { Label(tr("vaults.refresh"), systemImage: "arrow.clockwise") }
-                    .help(tr("vaults.refresh"))
-                    .disabled(model.screen.syncing)
-                SortMenu()
-                    .help(tr("vaults.sortItems"))
-                Menu {
-                    NewItemMenu(engine: model.engine)
-                } label: {
-                    Label(tr("vaults.newItem"), systemImage: "plus")
-                } primaryAction: {
-                    model.engine.newItem()
-                }
-                .help(tr("vaults.newItemHelp"))
-                .disabled(!model.canAddItem)
-                Button { model.lockAll() } label: { Label(tr("lock"), systemImage: "lock") }
-                    .help(tr("vaults.lockHelp"))
-                    .disabled(!model.canLockAll)
-            }
+    }
+}
+
+extension AppModel {
+    /// The place picked in the sidebar, as the list's title.
+    var placeTitle: String {
+        if trash != nil { return tr("recover.recentlyDeleted") }
+        if let watch { return watch.title }
+        switch screen.scope {
+        case .all: return tr("scopes.allItems")
+        case .favorites: return tr("scopes.favorites")
+        case .passkeys: return tr("scopes.passkeys")
+        case .archive: return tr("scopes.archive")
+        case .tag(let name): return screen.tags.first { $0.name == name }?.label ?? name
+        case .category(let name): return screen.categories.first { $0.name == name }.map { shown($0.label) } ?? name
+        case nil: return screen.vaults.first { $0.id == screen.selected }.map { shown($0.name) } ?? tr("vaults.title")
         }
+    }
+
+    /// Whether the list shows items, whose number goes under its title; not deleted ones,
+    /// Watchtower's findings or a vault that did not open.
+    func listsItems(searching: Bool) -> Bool {
+        if searching { return true }
+        if trash != nil || watch != nil { return false }
+        if screen.scope != nil { return true }
+        return screen.vaults.first { $0.id == screen.selected }?.status == .open
+    }
+}
+
+/// A gap between two groups of toolbar buttons; before macOS 26 they have no groups to part.
+/// ToolbarSpacer exists only in the macOS 26 SDK (Swift 6.2).
+struct ToolbarSpacing: ToolbarContent {
+    var body: some ToolbarContent {
+        #if compiler(>=6.2)
+        if #available(macOS 26, *) {
+            ToolbarSpacer(.fixed, placement: .primaryAction)
+        }
+        #endif
+    }
+}
+
+extension View {
+    /// A strip over the top or bottom of a column: floating glass on macOS 26, where the column
+    /// scrolls on under it, and the system's bar with a divider towards the content before.
+    @ViewBuilder func barBackground(divider edge: VerticalEdge? = nil) -> some View {
+        #if compiler(>=6.2)
+        if #available(macOS 26, *) {
+            glassEffect(.regular, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .padding(8)
+        } else {
+            oldBar(divider: edge)
+        }
+        #else
+        oldBar(divider: edge)
+        #endif
+    }
+
+    private func oldBar(divider edge: VerticalEdge?) -> some View {
+        background(.bar)
+            .overlay(alignment: edge == .top ? .top : .bottom) {
+                if edge != nil { Divider() }
+            }
     }
 }
 
@@ -522,12 +617,13 @@ struct MainDetailChrome: ViewModifier {
         if active {
             content
                 .toolbar {
-                    ToolbarItem {
+                    ToolbarItem(placement: .primaryAction) {
                         Button { model.engine.openHistory(vault: item.vault, item: item.id) } label: { Label(tr("item.history"), systemImage: "clock.arrow.circlepath") }
                             .help(tr("item.history"))
                     }
                     if item.editable {
-                        ToolbarItemGroup {
+                        ToolbarSpacing()
+                        ToolbarItemGroup(placement: .primaryAction) {
                             Button { model.engine.editItem(vault: item.vault, item: item.id) } label: { Label(tr("edit"), systemImage: "pencil") }
                                 .help(tr("item.editHelp"))
                                 .keyboardShortcut("e", modifiers: .command)

@@ -389,15 +389,6 @@ struct VaultManagement: ViewModifier {
             .sheet(isPresented: $model.creatingVault) {
                 NewVaultSheet()
             }
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    Button { model.engine.manageVault(vault: model.screen.selected) } label: {
-                        Label(tr("manage.vaultSettings"), systemImage: "person.2.badge.gearshape")
-                    }
-                    .help(tr("manage.vaultSettingsHelp"))
-                    .disabled(!model.canManage)
-                }
-            }
     }
 }
 
@@ -409,19 +400,6 @@ struct VaultMenu: View {
         Button(tr("manage.vaultSettingsEllipsis")) { model.engine.manageVault(vault: row.id) }
             .disabled(row.status != .open)
         Button(tr("manage.newVaultEllipsis")) { model.creatingVault = true }
-    }
-}
-
-struct NewVaultButton: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        Button { model.creatingVault = true } label: {
-            Label(tr("manage.newVault"), systemImage: "plus")
-        }
-        .buttonStyle(.borderless)
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

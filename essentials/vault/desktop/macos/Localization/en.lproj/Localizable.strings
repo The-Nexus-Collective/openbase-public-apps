@@ -812,6 +812,9 @@
 "signInAgain" = "Please sign in again.";
 "signInFailed" = "The sign-in failed. Try again.";
 "signOutLocalCleanupFailed" = "Vault could not clear all local workspace data on this Mac.";
+"vaults.itemCount.one" = "1 item";
+"vaults.itemCount.other" = "{n} items";
+"workspace.workspaces" = "Workspaces";
 "workspaceCleanupFailed" = "Vault could not clear all local data for a workspace you no longer have access to.";
 "signInNoBrowser" = "The browser could not be opened.";
 "signInNoWorkspace" = "You are not in a workspace yet. Create one in the browser or get invited.";

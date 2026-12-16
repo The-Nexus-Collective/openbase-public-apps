@@ -39,7 +39,8 @@
     "typeServer",
     "vault",
     "watch.sectionCount",
-    "watch.title"
+    "watch.title",
+    "workspace.workspaces"
   ],
   "nb": [
     "editor.type",

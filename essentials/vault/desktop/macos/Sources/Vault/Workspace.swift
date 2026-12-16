@@ -1,3 +1,4 @@
+import OpenbaseDesktopUI
 import SwiftUI
 import VaultText
 
@@ -19,36 +20,39 @@ struct WorkspacePane: View {
     }
 
     var body: some View {
-        HStack(spacing: 0) {
-            RailPane()
-            Divider()
-            Group {
-                switch model.screen.state {
-                case .loading:
-                    ProgressView().controlSize(.large).frame(maxWidth: .infinity, maxHeight: .infinity)
-                case .unavailable(let reason):
-                    ContentUnavailableView {
-                        Label(tr("workspace.unavailable"), systemImage: "exclamationmark.triangle")
-                    } description: {
-                        Text(shown(reason))
-                    } actions: {
-                        retry
-                    }
-                case .noProfile:
-                    ContentUnavailableView {
-                        Label(tr("workspace.setUpFirst"), systemImage: "lock.open")
-                    } description: {
-                        Text(tr("workspace.setUpDetail"))
-                    } actions: {
-                        retry
-                    }
-                case .locked, .unlocking:
-                    LockPane()
-                case .unlocked:
-                    VaultsPane()
+        Group {
+            switch model.screen.state {
+            case .loading:
+                ProgressView().controlSize(.large).frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .unavailable(let reason):
+                ContentUnavailableView {
+                    Label(tr("workspace.unavailable"), systemImage: "exclamationmark.triangle")
+                } description: {
+                    Text(shown(reason))
+                } actions: {
+                    retry
                 }
+            case .noProfile:
+                ContentUnavailableView {
+                    Label(tr("workspace.setUpFirst"), systemImage: "lock.open")
+                } description: {
+                    Text(tr("workspace.setUpDetail"))
+                } actions: {
+                    retry
+                }
+            case .locked, .unlocking:
+                LockPane()
+            case .unlocked:
+                VaultsPane()
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // Open, the account sits at the foot of the sidebar; until then in the same corner, so
+        // another workspace and signing out stay in reach of the lock screen.
+        .overlay(alignment: .bottomLeading) {
+            if model.screen.state != .unlocked {
+                AccountButton().frame(width: 260).padding(8)
+            }
         }
         .onChange(of: model.screen.state) { _, state in
             guard state == .unlocked else { return }
@@ -94,97 +98,93 @@ extension WorkspacePane {
     }
 }
 
-struct RailPane: View {
+/// You and the open workspace at the foot of the sidebar, as in Teams, Mail and Calendar. Its
+/// menu, drawn as the launcher's account menu (OpenbaseDesktopUI), switches workspaces, turns
+/// Touch ID on and off, opens the settings and signs out.
+struct AccountButton: View {
     @Environment(AppModel.self) private var model
-    @State private var accountShown = false
+    @Environment(\.openSettings) private var openSettings
+    @State private var menuShown = false
 
     var body: some View {
-        VStack(spacing: 10) {
-            ForEach(Array(model.account.workspaces.enumerated()), id: \.element.id) { index, workspace in
-                let selected = workspace.id == model.account.current
-                Button {
-                    model.changeWorkspace(to: workspace.id)
-                } label: {
-                    WorkspaceTile(name: workspace.name, color: tileColors[index % tileColors.count], selected: selected)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(workspace.name)
-                .accessibilityAddTraits(selected ? .isSelected : [])
-                .toolTip(workspace.name)
-            }
-            Spacer()
-            if let person = model.account.person {
-                Button { accountShown = true } label: {
-                    Image(systemName: "person.crop.circle.fill")
-                        .font(.system(size: 26))
+        if let person = model.account.person {
+            let workspaces = model.account.workspaces
+            let index = workspaces.firstIndex { $0.id == model.account.current }
+            AccountMenu(isPresented: $menuShown, entries: entries) {
+                HStack(spacing: 9) {
+                    Circle()
+                        .fill(Color(rgb: tileColor(person)).gradient)
+                        .frame(width: 28, height: 28)
+                        .overlay(Text(initials(person)).font(.system(size: 11, weight: .semibold)).foregroundStyle(.white))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(person).fontWeight(.semibold).lineLimit(1)
+                        if let index {
+                            HStack(spacing: 4) {
+                                WorkspaceMark(name: workspaces[index].name, color: tileColors[index % tileColors.count], size: 12)
+                                Text(workspaces[index].name).lineLimit(1)
+                            }
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        }
+                    }
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.caption2.weight(.semibold))
                         .foregroundStyle(.secondary)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(tr("workspace.accountMenu", ["person": person]))
-                .toolTip(person)
-                .popover(isPresented: $accountShown, arrowEdge: .trailing) {
-                    AccountPopover(person: person) { accountShown = false }
-                }
+                .padding(.horizontal, 8)
+                .frame(maxWidth: .infinity, minHeight: 44)
             }
+            .help(person)
+            .accessibilityLabel(tr("workspace.accountMenu", ["person": person]))
         }
-        .padding(.vertical, 12)
-        .frame(width: 64)
+    }
+
+    private func entries() -> [MenuEntry] {
+        var entries: [MenuEntry] = [.header(tr("workspace.workspaces"))]
+        for (index, workspace) in model.account.workspaces.enumerated() {
+            entries.append(.choice(
+                workspace.name,
+                chosen: workspace.id == model.account.current,
+                picture: AnyView(WorkspaceMark(name: workspace.name, color: tileColors[index % tileColors.count], size: 20))
+            ) { model.changeWorkspace(to: workspace.id) })
+        }
+        entries.append(.divider)
+        // Touch ID is turned on only for an open vault, which it then unlocks; off at any time.
+        let quickUnlock = model.screen.quickUnlock
+        if model.screen.touchId && model.biometrics && (quickUnlock || model.screen.state == .unlocked) {
+            entries.append(.choice(tr("lock.touchId"), chosen: quickUnlock, picture: AnyView(Image(systemName: "touchid"))) {
+                model.engine.setQuickUnlock(enabled: !quickUnlock)
+            })
+        }
+        entries.append(.item(tr("menu.settings")) { openSettings() })
+        entries += [.divider, .item(tr("account.signOut"), enabled: model.canRequestSignOut) { model.requestSignOut() }]
+        return entries
+    }
+
+    private func tileColor(_ person: String) -> UInt32 {
+        let seed = person.lowercased().utf8.reduce(UInt32(2_166_136_261)) { ($0 ^ UInt32($1)) &* 16_777_619 }
+        return tileColors[Int(seed % UInt32(tileColors.count))]
     }
 }
 
-struct AccountPopover: View {
-    @Environment(AppModel.self) private var model
-    let person: String
-    let done: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(person).font(.headline)
-                Text(model.workspaceName).font(.caption).foregroundStyle(.secondary)
-            }
-            if model.screen.touchId && model.biometrics {
-                Divider()
-                Toggle(tr("lock.touchId"), isOn: Binding(
-                    get: { model.screen.quickUnlock },
-                    set: { model.engine.setQuickUnlock(enabled: $0) }
-                ))
-                .disabled(!model.screen.quickUnlock && model.screen.state != .unlocked)
-            }
-            Divider()
-            Button(tr("account.signOut")) {
-                done()
-                model.requestSignOut()
-            }
-            .buttonStyle(.link)
-            .disabled(!model.canRequestSignOut)
-        }
-        .padding(16)
-        .frame(minWidth: 240, alignment: .leading)
-    }
+/// The initials of a name, at most two.
+func initials(_ name: String) -> String {
+    let letters = name.split(separator: " ").prefix(2).compactMap(\.first).map { String($0).uppercased() }.joined()
+    return letters.isEmpty ? "?" : letters
 }
 
-struct WorkspaceTile: View {
+/// A workspace's coloured square with its initials.
+struct WorkspaceMark: View {
     let name: String
     let color: UInt32
-    let selected: Bool
-
-    private var initials: String {
-        String(name.split(separator: " ").prefix(2).compactMap(\.first)).uppercased()
-    }
+    var size: CGFloat = 12
 
     var body: some View {
-        RoundedRectangle(cornerRadius: selected ? 12 : 14, style: .continuous)
+        RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
             .fill(Color(rgb: color).gradient)
-            .frame(width: 40, height: 40)
-            .overlay(Text(initials).font(.system(size: 15, weight: .bold)).foregroundStyle(.white))
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(selected ? 0.85 : 0), lineWidth: 2)
-                    .padding(-4)
-            )
-            .frame(width: 48, height: 48)
-            .contentShape(Rectangle())
-            .animation(.snappy(duration: 0.18), value: selected)
+            .frame(width: size, height: size)
+            .overlay(Text(initials(name)).font(.system(size: size * 0.45, weight: .bold)).foregroundStyle(.white))
+            .accessibilityHidden(true)
     }
 }

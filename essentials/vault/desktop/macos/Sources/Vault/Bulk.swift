@@ -230,7 +230,7 @@ struct BulkProgressBar: View {
             BulkProgress(bulk: bulk)
                 .frame(maxWidth: .infinity)
                 .padding(10)
-                .background(.bar)
+                .barBackground()
         }
     }
 }
