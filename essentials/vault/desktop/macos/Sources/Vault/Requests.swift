@@ -159,7 +159,12 @@ final class RequestPrompt: NSObject, NSWindowDelegate {
         _ = startUnlock(password: nil)
     }
 
-    private func startUnlock(password: String?) -> Bool {
+    func securityKey() {
+        guard model.canUnlockWithSecurityKey else { return }
+        _ = startUnlock(password: nil, hardware: true)
+    }
+
+    private func startUnlock(password: String?, hardware: Bool = false) -> Bool {
         guard done != nil, stillCurrent, !unlocking, model.screen.state == .locked,
               let workspace, workspace == model.account.current else { return false }
         unlocking = true
@@ -175,6 +180,15 @@ final class RequestPrompt: NSObject, NSWindowDelegate {
             } else {
                 self.stateChanged()
             }
+        }
+        if hardware {
+            let started = model.unlockWithHardwareKey(window: panel, stillCurrent: { [weak self] in
+                self?.done != nil && self?.stillCurrent == true
+            }, completion: completion, cancelled: { [weak self] in
+                self?.unlocking = false
+            })
+            if !started { unlocking = false }
+            return started
         }
         model.engine.unlockRequest(workspace: workspace, password: password, completion: completion)
         return true
@@ -243,6 +257,10 @@ struct RequestView: View {
                     .onSubmit { prompt.unlock() }
                 if let problem = model.screen.problem {
                     Text(shown(problem)).font(.callout).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+                }
+                if model.canUnlockWithSecurityKey {
+                    Button { prompt.securityKey() } label: { Label(tr("securityKey.unlock"), systemImage: "key") }
+                        .disabled(prompt.unlocking)
                 }
                 HStack {
                     if prompt.offersTouchId {

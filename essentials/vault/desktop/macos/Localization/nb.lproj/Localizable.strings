@@ -1087,3 +1087,12 @@
 "ssh.deny" = "Avslå";
 "ssh.everyApp" = "Godkjenn for alle apper";
 "ssh.reason" = "godkjenne en SSH-nøkkel for {app}";
+"securityKey.title" = "Sikkerhetsnøkkel";
+"securityKey.unlock" = "Lås opp med sikkerhetsnøkkel";
+"securityKey.add" = "Legg til sikkerhetsnøkkel";
+"securityKey.renew" = "Forny opplåsing med sikkerhetsnøkkel";
+"securityKey.remove" = "Fjern sikkerhetsnøkkel";
+"securityKey.needsPassword" = "Lås opp med hovedpassordet før du konfigurerer sikkerhetsnøkkelen.";
+"securityKey.failed" = "Vault kunne ikke bekrefte denne sikkerhetsnøkkelen. Du kan fortsatt låse opp med hovedpassordet.";
+"securityKey.saved" = "Sikkerhetsnøkkelen er klar på denne Macen.";
+"securityKey.removed" = "Sikkerhetsnøkkelen er fjernet fra denne Macen.";

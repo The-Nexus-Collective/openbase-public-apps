@@ -21,7 +21,7 @@ use crate::bridge::{
 use crate::browser::{BrowserIdentity, BrowserPerson};
 use crate::bulk::{Bulk, BulkAct};
 use crate::crypto::{Error, Identity, LockedProfile, public_key_fingerprint};
-use crate::device::{Access, Device, DeviceStore, Scope};
+use crate::device::{Access, Device, DeviceStore, Scope, SecurityKeyCredential};
 use crate::export::{ExportItem, ExportVault, csv_exportable, export_csv, export_onepux};
 use crate::field_kinds;
 use crate::history::{self, Removed, Slot, Version};
@@ -69,6 +69,23 @@ pub enum Command {
         workspace: String,
         password: Option<Zeroizing<String>>,
         completion: Box<dyn crate::bridge::RequestUnlockCompletion>,
+    },
+    EnrollSecurityKey {
+        workspace: String,
+        generation: u64,
+        credential: SecurityKeyCredential,
+        prf: Zeroizing<Vec<u8>>,
+    },
+    UnlockSecurityKey {
+        workspace: String,
+        generation: u64,
+        id: Vec<u8>,
+        prf: Zeroizing<Vec<u8>>,
+        completion: Option<Box<dyn crate::bridge::RequestUnlockCompletion>>,
+    },
+    RemoveSecurityKey {
+        workspace: String,
+        generation: u64,
     },
     SetQuickUnlock(bool),
     SetMacPassword(bool),
@@ -266,6 +283,9 @@ fn screen(state: LockState) -> ScreenView {
         quick_unlock: false,
         mac_password: false,
         password_due: None,
+        security_key: None,
+        security_key_due: None,
+        security_key_enrollable: false,
         problem: None,
         syncing: false,
         vaults: Vec::new(),
@@ -2354,6 +2374,13 @@ impl Core {
                     };
                 completion.completed(unlocked && self.shared.access_token().is_some());
             }
+            Command::EnrollSecurityKey { workspace, generation, credential, prf } => {
+                self.enroll_security_key(&workspace, generation, credential, &prf)
+            }
+            Command::UnlockSecurityKey { workspace, generation, id, prf, completion } => {
+                self.request_security_key_unlock(&workspace, generation, &id, &prf, completion)
+            }
+            Command::RemoveSecurityKey { workspace, generation } => self.remove_security_key(&workspace, generation),
             Command::SetQuickUnlock(enabled) => {
                 let binding = self.current.clone().and_then(|tenant| self.binding(&tenant));
                 let clock = Arc::clone(&self.clock);
@@ -3102,6 +3129,85 @@ impl Core {
         }
     }
 
+    fn enroll_security_key(&mut self, workspace: &str, generation: u64, credential: SecurityKeyCredential, prf: &[u8]) {
+        let setup = self.with_security_key_action(workspace, generation, |space, binding| {
+            let profile = profile(space.backend.as_ref())?;
+            let session = space.session.as_mut().ok_or_else(|| crypto_message(Error::Locked))?;
+            space.vaults.device.store_security_key(&space.scope, session, &profile, binding, (credential, prf)).map_err(crypto_message)
+        });
+        match setup {
+            Some(Ok(())) => self.say(msg("securityKey.saved")),
+            Some(Err(problem)) => self.say(problem),
+            None => {}
+        }
+    }
+
+    fn remove_security_key(&mut self, workspace: &str, generation: u64) {
+        let removed = self.with_security_key_action(workspace, generation, |space, _| {
+            space.session.as_mut().ok_or_else(|| crypto_message(Error::Locked))?.identity().map_err(crypto_message)?;
+            space.vaults.device.remove_security_key(&space.scope).map_err(crypto_message)
+        });
+        match removed {
+            Some(Ok(())) => self.say(msg("securityKey.removed")),
+            Some(Err(problem)) => self.say(problem),
+            None => {}
+        }
+    }
+
+    fn request_security_key_unlock(
+        &mut self,
+        workspace: &str,
+        generation: u64,
+        id: &[u8],
+        prf: &[u8],
+        completion: Option<Box<dyn crate::bridge::RequestUnlockCompletion>>,
+    ) {
+        let unlocked = self.security_key_unlock(workspace, generation, id, prf);
+        if let Some(completion) = completion {
+            completion.completed(unlocked && self.shared.access_token() == Some(generation));
+        }
+    }
+
+    fn with_security_key_action<T>(&mut self, workspace: &str, generation: u64, action: impl FnOnce(&mut Space, &str) -> T) -> Option<T> {
+        if self.current.as_deref() != Some(workspace) || self.shared.access_token() != Some(generation) {
+            return None;
+        }
+        let binding = self.binding(workspace)?;
+        if self.shared.access_token() != Some(generation) {
+            return None;
+        }
+        let space = self.spaces.get_mut(workspace)?;
+        Some(action(space, &binding))
+    }
+
+    fn security_key_unlock(&mut self, workspace: &str, generation: u64, id: &[u8], prf: &[u8]) -> bool {
+        if self.current.as_deref() != Some(workspace) || self.shared.access_token() != Some(generation) {
+            return false;
+        }
+        let Some((tenant, binding)) = self.begin() else { return false };
+        let clock = Arc::clone(&self.clock);
+        let Some(space) = self.spaces.get_mut(&tenant) else { return false };
+        let outcome = binding.ok_or_else(|| crypto_message(Error::NeedsPassword)).and_then(|binding| {
+            let profile = profile(space.backend.as_ref())?;
+            space.vaults.device.unlock_with_security_key(&space.scope, &profile, &binding, (id, prf), self.idle, clock).map_err(crypto_message)
+        });
+        if self.shared.access_token() != Some(generation) {
+            space.state = LockState::Locked;
+            return false;
+        }
+        match outcome {
+            Ok(session) => {
+                self.opened(&tenant, session);
+                true
+            }
+            Err(problem) => {
+                space.state = LockState::Locked;
+                space.problem = Some(problem);
+                false
+            }
+        }
+    }
+
     fn refresh_space(&mut self, tenant: &str, explicit: bool) -> bool {
         if self.initial_sync.contains_key(tenant) {
             return false;
@@ -3287,8 +3393,23 @@ impl Core {
             self.opened.iter().filter(|(t, ..)| *t == tenant).map(|(_, vault, id)| ItemRef { vault: vault.clone(), id: id.clone() }).collect();
         let checking = self.workspace_check.is_some();
         let locale = self.locale.clone();
+        let clock = Arc::clone(&self.clock);
+        let binding = self.desktop.sign_in_id(&tenant);
         let mut view = match self.space() {
-            Some(space) => space.view(touch_id, sort, &opened, locale.as_deref()),
+            Some(space) => {
+                let mut view = space.view(touch_id, sort, &opened, locale.as_deref());
+                if let Some(binding) = binding
+                    && let Ok(Some((key, due))) = space.vaults.device.security_key(&space.scope, &binding, clock.as_ref())
+                {
+                    view.security_key = Some(key);
+                    view.security_key_due = due.map(|due| match due {
+                        Due::Restarted => PasswordDue::Restarted,
+                        Due::Expired => PasswordDue::Expired,
+                    });
+                }
+                view.security_key_enrollable = space.session.as_ref().is_some_and(Session::used_password);
+                view
+            }
             None => screen(LockState::Loading),
         };
         view.syncing |= checking;

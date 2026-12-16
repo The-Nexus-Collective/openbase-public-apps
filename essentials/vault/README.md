@@ -233,6 +233,33 @@ After you lock Vault by hand, Touch ID waits for you to choose it. The Mac
 browser bridge requires a verified signed browser distribution; generic
 Chromium uses the extension’s master-password unlock instead.
 
+When the signed build supports it, you can register a physical security key
+in Vault → Settings → Security after unlocking with the master password.
+Use a FIDO2 key that supports the WebAuthn PRF extension, such as a
+compatible YubiKey. Choose **Unlock with security key** on Mac, including
+Quick Access, macOS AutoFill, and the Vault for Mac prompt that unlocks a
+paired Chrome extension. Touch ID and the master password still work;
+you don't need both the security key and Touch ID. Nothing is approved
+when the prompt is cancelled or the key doesn't match.
+
+Enrollment is local to this Mac and workspace sign-in. Vault stores a
+locally sealed unlock identity and public credential identifiers, never
+the hardware key's private material or the secret it returns. On a
+restart, changed workspace sign-in, or when the usual master-password
+interval runs out, use the master password and renew security-key unlock
+in Settings. Removing a key there removes only that Mac's Vault setup,
+not the key's other registrations.
+
+**Signed-build prerequisite:** external-key PRF requires macOS 26.4 or newer.
+The feature remains off in default builds. Before opting a signed build
+in with `OPENBASE_VAULT_SECURITY_KEY=1`, enable the Associated Domains
+capability in both Vault signing profiles and serve
+`desktop/packaging/macos/vault-webcredentials.json` at
+`https://app.openbase.one/.well-known/apple-app-site-association` with
+`application/json` and no redirect. Verify the signed app and AutoFill
+extension against a physical PRF-capable test key before rollout. The
+template does not change domain or signing settings by itself.
+
 Mac Vault's Lock menus and shortcut lock all workspaces. They are available
 whenever at least one workspace is unlocked, regardless of which is selected.
 

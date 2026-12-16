@@ -4,7 +4,7 @@ use std::time::Duration;
 use serde_json::Value;
 
 use crate::crypto::Error;
-use crate::device::{Device, DeviceStore, Scope, Slot};
+use crate::device::{Device, DeviceStore, Scope, SecurityKeyCredential, Slot};
 use crate::session::{DEFAULT_IDLE, DEFAULT_REQUIRE, Due, REQUIRE_OPTIONS, Session, require};
 use crate::session_tests::{BINDING, ManualClock, MemoryStore, Person, person, scope, session};
 
@@ -214,4 +214,74 @@ fn mac_password_follows_touch_id() {
     device.forget_unlock(&mac.w).unwrap();
     assert!(!device.mac_password(&mac.w).unwrap());
     assert_eq!(mac.due(DEFAULT_REQUIRE), None);
+}
+
+fn hardware_credential() -> SecurityKeyCredential {
+    SecurityKeyCredential { id: vec![1, 2, 3], salt: vec![9; 32] }
+}
+
+#[test]
+fn hardware_unlock_is_separate_from_touch_id() {
+    let mac = Mac::new();
+    mac.enable(DEFAULT_REQUIRE);
+    let device = mac.device(DEFAULT_REQUIRE);
+    let credential = hardware_credential();
+    let prf = [7; 32];
+    device.store_security_key(&mac.w, &mut mac.password(), &mac.me.profile, BINDING, (credential.clone(), &prf)).unwrap();
+    let mut session =
+        device.unlock_with_security_key(&mac.w, &mac.me.profile, BINDING, (&credential.id, &prf), DEFAULT_IDLE, mac.clock.clone()).unwrap();
+    assert_eq!(session.identity().unwrap().person_id(), "me");
+    device.remove_security_key(&mac.w).unwrap();
+    assert!(mac.quick(DEFAULT_REQUIRE).is_ok());
+}
+
+#[test]
+fn hardware_unlock_needs_the_registered_key_and_a_current_session() {
+    let mac = Mac::new();
+    let device = mac.device(DEFAULT_REQUIRE);
+    let credential = hardware_credential();
+    let prf = [7; 32];
+    device.store_security_key(&mac.w, &mut mac.password(), &mac.me.profile, BINDING, (credential.clone(), &prf)).unwrap();
+    assert_eq!(
+        device.unlock_with_security_key(&mac.w, &mac.me.profile, BINDING, (&[9], &prf), DEFAULT_IDLE, mac.clock.clone()).err(),
+        Some(Error::Crypto)
+    );
+    assert_eq!(
+        device.unlock_with_security_key(&mac.w, &mac.me.profile, BINDING, (&credential.id, &[8; 32]), DEFAULT_IDLE, mac.clock.clone()).err(),
+        Some(Error::Crypto)
+    );
+    assert_eq!(
+        device.unlock_with_security_key(&mac.w, &mac.me.profile, "signed-out", (&credential.id, &prf), DEFAULT_IDLE, mac.clock.clone()).err(),
+        Some(Error::NeedsPassword)
+    );
+    mac.clock.restart();
+    assert_eq!(
+        device.unlock_with_security_key(&mac.w, &mac.me.profile, BINDING, (&credential.id, &prf), DEFAULT_IDLE, mac.clock.clone()).err(),
+        Some(Error::NeedsPassword)
+    );
+}
+
+#[test]
+fn enrolling_a_hardware_key_requires_the_master_password() {
+    let mac = Mac::new();
+    mac.enable(DEFAULT_REQUIRE);
+    let mut quick = mac.quick(DEFAULT_REQUIRE).unwrap();
+    let device = mac.device(DEFAULT_REQUIRE);
+    assert_eq!(device.store_security_key(&mac.w, &mut quick, &mac.me.profile, BINDING, (hardware_credential(), &[7; 32])), Err(Error::NeedsPassword));
+    assert!(device.security_key(&mac.w, BINDING, mac.clock.as_ref()).unwrap().is_none());
+}
+
+#[test]
+fn a_hardware_key_expires_at_the_master_password_deadline() {
+    let mac = Mac::new();
+    let device = mac.device(DEFAULT_REQUIRE);
+    let credential = hardware_credential();
+    let prf = [7; 32];
+    device.store_security_key(&mac.w, &mut mac.password(), &mac.me.profile, BINDING, (credential.clone(), &prf)).unwrap();
+    mac.clock.advance(14 * DAY);
+    assert_eq!(device.security_key(&mac.w, BINDING, mac.clock.as_ref()).unwrap(), Some((credential.clone(), Some(Due::Expired))));
+    assert_eq!(
+        device.unlock_with_security_key(&mac.w, &mac.me.profile, BINDING, (&credential.id, &prf), DEFAULT_IDLE, mac.clock.clone()).err(),
+        Some(Error::NeedsPassword)
+    );
 }

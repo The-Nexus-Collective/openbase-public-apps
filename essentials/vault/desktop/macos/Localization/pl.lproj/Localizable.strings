@@ -1159,3 +1159,12 @@
 "ssh.deny" = "Odmów";
 "ssh.everyApp" = "Zatwierdź dla wszystkich aplikacji";
 "ssh.reason" = "zatwierdzić klucz SSH dla aplikacji {app}";
+"securityKey.title" = "Klucz sprzętowy";
+"securityKey.unlock" = "Odblokuj kluczem sprzętowym";
+"securityKey.add" = "Dodaj klucz sprzętowy";
+"securityKey.renew" = "Odnów odblokowanie kluczem sprzętowym";
+"securityKey.remove" = "Usuń klucz sprzętowy";
+"securityKey.needsPassword" = "Przed skonfigurowaniem klucza sprzętowego odblokuj Vault hasłem głównym.";
+"securityKey.failed" = "Vault nie mógł zweryfikować tego klucza. Nadal możesz odblokować Vault hasłem głównym.";
+"securityKey.saved" = "Klucz sprzętowy jest gotowy na tym Macu.";
+"securityKey.removed" = "Usunięto klucz sprzętowy z tego Maca.";

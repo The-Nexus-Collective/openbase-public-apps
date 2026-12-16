@@ -222,7 +222,7 @@ final class QuickAccess: NSObject, NSWindowDelegate {
         return model.account.current == unlocking.id
     }
 
-    var unlockBusy: Bool { unlockReady && model.screen.state == .unlocking }
+    var unlockBusy: Bool { unlockReady && (model.screen.state == .unlocking || model.hardwareKeyPending) }
 
     var canTouchId: Bool { unlockReady && model.screen.touchId && model.screen.quickUnlock && model.screen.passwordDue == nil }
 
@@ -230,6 +230,11 @@ final class QuickAccess: NSObject, NSWindowDelegate {
         guard !prompted, unlockReady, model.biometrics, canTouchId, model.screen.state == .locked else { return }
         prompted = true
         model.engine.quickUnlock()
+    }
+
+    func unlockWithHardwareKey() {
+        guard unlockReady, !unlockBusy else { return }
+        model.unlockWithHardwareKey(window: panel, stillCurrent: { [weak self] in self?.visible == true && self?.unlockReady == true })
     }
 
     func submitUnlock() {
@@ -532,6 +537,12 @@ struct QuickUnlockView: View {
                 if quick.canTouchId {
                     Button { model.engine.quickUnlock() } label: {
                         Label(tr("quick.unlockTouchId"), systemImage: "touchid")
+                    }
+                    .disabled(quick.unlockBusy)
+                }
+                if quick.unlockReady && model.canUnlockWithSecurityKey {
+                    Button { quick.unlockWithHardwareKey() } label: {
+                        Label(tr("securityKey.unlock"), systemImage: "key")
                     }
                     .disabled(quick.unlockBusy)
                 }

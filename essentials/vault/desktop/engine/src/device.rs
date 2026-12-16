@@ -5,7 +5,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
-use crate::crypto::{Ciphertext, Error, GrantContext, KeyGrant, LockedProfile, VaultKey, digest, public_key_fingerprint};
+use crate::crypto::{Ciphertext, Error, GrantContext, KEY_BYTES, KeyGrant, LockedProfile, VaultKey, digest, public_key_fingerprint};
 use crate::session::{Clock, DEFAULT_REQUIRE, Due, Session, Stamp};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -19,6 +19,7 @@ pub enum Slot {
     UnlockKey,
     Identity,
     Trust,
+    SecurityKey,
 }
 
 pub trait DeviceStore {
@@ -30,6 +31,26 @@ pub trait DeviceStore {
     fn write_key(&self, scope: &Scope, bytes: &[u8], _mac_password: bool) -> Result<(), Error> {
         self.write(scope, Slot::UnlockKey, bytes)
     }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct SecurityKeyCredential {
+    pub id: Vec<u8>,
+    pub salt: Vec<u8>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct HardwareUnlock {
+    credential: SecurityKeyCredential,
+    profile: String,
+    binding: String,
+    stamp: Stamp,
+    sealed: Ciphertext,
+}
+
+fn security_key_context(scope: &Scope, profile: &str, binding: &str, stamp: &Stamp, credential: &SecurityKeyCredential) -> Result<String, Error> {
+    serde_json::to_string(&("vault-device-hardware-v1", &scope.workspace, &scope.person, profile, binding, stamp, credential))
+        .map_err(|_| Error::Crypto)
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -163,6 +184,74 @@ impl<S: DeviceStore> Device<S> {
         Session::unseal(profile, &unlock_key, &sealed, &context, unlocked, idle, clock)
     }
 
+    fn hardware(&self, scope: &Scope) -> Result<Option<HardwareUnlock>, Error> {
+        self.store.read(scope, Slot::SecurityKey)?.map(|bytes| serde_json::from_slice(&bytes).map_err(|_| Error::Inconsistent)).transpose()
+    }
+
+    pub(crate) fn security_key_binding(&self, scope: &Scope) -> Result<Option<String>, Error> {
+        Ok(self.hardware(scope)?.map(|key| key.binding))
+    }
+
+    pub fn security_key(&self, scope: &Scope, binding: &str, clock: &dyn Clock) -> Result<Option<(SecurityKeyCredential, Option<Due>)>, Error> {
+        Ok(self.hardware(scope)?.filter(|key| key.binding == binding).map(|key| (key.credential, key.stamp.due(clock, self.require))))
+    }
+
+    pub fn store_security_key(
+        &self,
+        scope: &Scope,
+        session: &mut Session,
+        profile: &LockedProfile,
+        binding: &str,
+        enrollment: (SecurityKeyCredential, &[u8]),
+    ) -> Result<(), Error> {
+        let (credential, prf) = enrollment;
+        if self.read_only || binding.is_empty() || credential.id.is_empty() || credential.id.len() > 1024 || credential.salt.len() != KEY_BYTES {
+            return Err(Error::Crypto);
+        }
+        let unlock_key: &[u8; KEY_BYTES] = prf.try_into().map_err(|_| Error::Crypto)?;
+        let identity = session.identity()?;
+        if profile.person_id != scope.person || identity.person_id() != scope.person || identity.public_key() != profile.public_key {
+            return Err(Error::ProfileMismatch);
+        }
+        let profile = profile_stamp(profile)?;
+        let stamp = session.stamp(self.require);
+        let context = security_key_context(scope, &profile, binding, &stamp, &credential)?;
+        let sealed = session.seal_hardware_identity(unlock_key, &context)?;
+        let key = HardwareUnlock { credential, profile, binding: binding.into(), stamp, sealed };
+        self.store.write(scope, Slot::SecurityKey, &serde_json::to_vec(&key).map_err(|_| Error::Crypto)?)
+    }
+
+    pub fn unlock_with_security_key(
+        &self,
+        scope: &Scope,
+        profile: &LockedProfile,
+        binding: &str,
+        assertion: (&[u8], &[u8]),
+        idle: Duration,
+        clock: Arc<dyn Clock>,
+    ) -> Result<Session, Error> {
+        let key = self.hardware(scope)?.ok_or(Error::NeedsPassword)?;
+        if binding.is_empty() || key.binding != binding || key.stamp.due(clock.as_ref(), self.require).is_some() {
+            return Err(Error::NeedsPassword);
+        }
+        if profile.person_id != scope.person || profile_stamp(profile)? != key.profile {
+            return Err(Error::ProfileMismatch);
+        }
+        let (id, prf) = assertion;
+        if id != key.credential.id {
+            return Err(Error::Crypto);
+        }
+        let context = security_key_context(scope, &key.profile, binding, &key.stamp, &key.credential)?;
+        Session::unseal(profile, prf, &key.sealed, &context, key.stamp, idle, clock)
+    }
+
+    pub fn remove_security_key(&self, scope: &Scope) -> Result<(), Error> {
+        if self.read_only {
+            return Err(Error::InvalidSession);
+        }
+        self.store.delete(scope, Slot::SecurityKey)
+    }
+
     pub fn quick_unlock_enabled(&self, scope: &Scope) -> Result<bool, Error> {
         Ok(self.trust(scope)?.profile.is_some())
     }
@@ -195,6 +284,9 @@ impl<S: DeviceStore> Device<S> {
 
     pub fn check_sign_in(&self, scope: &Scope, binding: Option<&str>) -> Result<(), Error> {
         let trust = self.trust(scope)?;
+        if !self.read_only && self.hardware(scope)?.is_some_and(|key| Some(key.binding.as_str()) != binding) {
+            self.remove_security_key(scope)?;
+        }
         if binding.is_none() || trust.binding.as_deref() != binding {
             self.forget_unlock(scope)?;
         }

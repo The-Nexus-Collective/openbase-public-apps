@@ -253,6 +253,23 @@ struct SettingsView: View {
                 Toggle(tr("settings.holdOption"), isOn: $holdOption)
                 Toggle(tr("settings.alwaysShow"), isOn: $alwaysShow)
             }
+            if model.hardwareKeyAvailable {
+                Section(tr("securityKey.title")) {
+                    if model.screen.securityKey == nil || model.screen.securityKeyDue != nil {
+                        Button(model.screen.securityKey == nil ? tr("securityKey.add") : tr("securityKey.renew")) {
+                            model.enrollHardwareKey()
+                        }
+                        .disabled(!model.screen.securityKeyEnrollable || model.hardwareKeyPending)
+                        if !model.screen.securityKeyEnrollable {
+                            Text(tr("securityKey.needsPassword")).font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
+                    if model.screen.securityKey != nil {
+                        Button(tr("securityKey.remove"), role: .destructive) { model.removeHardwareKey() }
+                            .disabled(model.screen.state != .unlocked || model.hardwareKeyPending)
+                    }
+                }
+            }
         }
         .formStyle(.grouped)
         .frame(width: 560)

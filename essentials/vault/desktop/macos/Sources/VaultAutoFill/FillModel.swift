@@ -1,6 +1,8 @@
+import AppKit
 import Foundation
 import Security
 import VaultText
+import VaultHardwareKey
 
 enum Want {
     case password
@@ -77,6 +79,7 @@ final class FillModel: ObservableObject {
     let want: Want
     private let finish: (Outcome) -> Void
     private let autofill = makeAutoFill()
+    private let hardwareAuthorization = HardwareAuthorization()
     private var picker: FillPicker?
     private var done = false
 
@@ -99,6 +102,7 @@ final class FillModel: ObservableObject {
     }
 
     var account: FillAccount? { accounts.first { $0.workspace == workspace } }
+    var canUseSecurityKey: Bool { HardwareAuthorization.available && account?.securityKey != nil }
 
     var choosesWorkspace: Bool {
         switch request {
@@ -182,6 +186,26 @@ final class FillModel: ObservableObject {
         unlock(.touchId)
     }
 
+    func unlockWithSecurityKey() {
+        guard canUseSecurityKey, !done, stage == .unlock, let workspace,
+              let credential = account?.securityKey, let window = NSApp.keyWindow else { return }
+        stage = .working
+        problem = nil
+        Task { @MainActor in
+            do {
+                var response = try await hardwareAuthorization.assert(id: credential.id, salt: credential.salt, window: window)
+                defer { response.resetBytes(in: 0..<response.count) }
+                guard !done, self.workspace == workspace, stage == .working else { return }
+                stage = .unlock
+                unlock(.hardware(id: credential.id, prf: response))
+            } catch {
+                guard !done, self.workspace == workspace else { return }
+                stage = .unlock
+                if !HardwareAuthorization.cancelled(error) { problem = tr("securityKey.failed") }
+            }
+        }
+    }
+
     private func unlock(_ how: FillUnlock) {
         guard let autofill, let workspace, stage == .unlock else { return }
         stage = .working
@@ -218,6 +242,7 @@ final class FillModel: ObservableObject {
     }
 
     private func unlocked(_ result: Result<Box<Any>, FillError>) {
+        guard !done else { if let box = try? result.get(), let picker = box.value as? FillPicker { picker.close() }; return }
         switch result {
         case .success(let box):
             if let outcome = box.value as? Outcome {
@@ -333,6 +358,7 @@ final class FillModel: ObservableObject {
     private func complete(_ outcome: Outcome) {
         guard !done else { return }
         done = true
+        hardwareAuthorization.cancel()
         picker?.close()
         picker = nil
         rows = []

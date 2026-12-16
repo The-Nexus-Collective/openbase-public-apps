@@ -4,6 +4,7 @@ import Observation
 import Security
 import SwiftUI
 import VaultText
+import VaultHardwareKey
 
 @Observable
 @MainActor
@@ -48,6 +49,12 @@ final class AppModel {
     var deletingWindowItem: ItemWindowKey?
     var commitSigningShown = false
     var notice: String?
+    private(set) var hardwareKeyPending = false
+    @ObservationIgnored private let hardwareAuthorization = HardwareAuthorization()
+    var hardwareKeyAvailable: Bool { HardwareAuthorization.available }
+    var canUnlockWithSecurityKey: Bool {
+        hardwareKeyAvailable && screen.state == .locked && screen.securityKey != nil && screen.securityKeyDue == nil
+    }
     var hotKeys: [HotKey: Shortcut]
     var hotKeyProblems: [HotKey: String] = [:]
     static weak var shared: AppModel?
@@ -204,9 +211,69 @@ final class AppModel {
     }
 
     private func lockNow() {
+        hardwareAuthorization.cancel()
         engine.lock()
         RequestPrompt.denyPending()
         refresh()
+    }
+
+    func enrollHardwareKey(window: NSWindow? = nil) {
+        guard hardwareKeyAvailable, !hardwareKeyPending, screen.state == .unlocked,
+              screen.securityKeyEnrollable, let workspace = account.current, let window = window ?? NSApp.keyWindow else { return }
+        let generation = engine.accessGeneration()
+        let existing = screen.securityKey
+        hardwareKeyPending = true
+        Task { @MainActor in
+            defer { hardwareKeyPending = false }
+            do {
+                let proof: (id: Data, salt: Data, prf: Data)
+                if let existing {
+                    proof = (existing.id, existing.salt, try await hardwareAuthorization.assert(id: existing.id, salt: existing.salt, window: window))
+                } else {
+                    proof = try await hardwareAuthorization.register(window: window)
+                }
+                var bytes = proof.prf
+                defer { bytes.resetBytes(in: 0..<bytes.count) }
+                guard account.current == workspace, engine.accessIsCurrent(generation: generation), screen.state == .unlocked else { return }
+                engine.enrollSecurityKey(workspace: workspace, generation: generation, credential: SecurityKeyCredential(id: proof.id, salt: proof.salt), prf: bytes)
+            } catch {
+                if !HardwareAuthorization.cancelled(error) { say(tr("securityKey.failed")) }
+            }
+        }
+    }
+
+    func removeHardwareKey() {
+        guard !hardwareKeyPending, screen.state == .unlocked, let workspace = account.current else { return }
+        engine.removeSecurityKey(workspace: workspace, generation: engine.accessGeneration())
+    }
+
+    @discardableResult
+    func unlockWithHardwareKey(
+        window: NSWindow? = nil,
+        stillCurrent: @escaping @MainActor () -> Bool = { true },
+        completion: RequestUnlockCompletion? = nil,
+        cancelled: @escaping @MainActor () -> Void = {}
+    ) -> Bool {
+        guard canUnlockWithSecurityKey, !hardwareKeyPending, let workspace = account.current,
+              let credential = screen.securityKey, let window = window ?? NSApp.keyWindow else { return false }
+        let generation = engine.accessGeneration()
+        hardwareKeyPending = true
+        Task { @MainActor in
+            defer { hardwareKeyPending = false }
+            do {
+                var proof = try await hardwareAuthorization.assert(id: credential.id, salt: credential.salt, window: window)
+                defer { proof.resetBytes(in: 0..<proof.count) }
+                guard stillCurrent(), account.current == workspace, engine.accessIsCurrent(generation: generation), screen.state == .locked else {
+                    cancelled()
+                    return
+                }
+                engine.unlockSecurityKey(workspace: workspace, generation: generation, id: credential.id, prf: proof, completion: completion)
+            } catch {
+                if stillCurrent() && !HardwareAuthorization.cancelled(error) { say(tr("securityKey.failed")) }
+                cancelled()
+            }
+        }
+        return true
     }
 
     func hotKeyPressed(_ key: HotKey) {
@@ -398,6 +465,7 @@ final class AppModel {
         let account = engine.account()
         if self.account != account {
             if self.account.current != account.current {
+                hardwareAuthorization.cancel()
                 vaultQuery = ""
                 vaultSearchPresented = false
             }

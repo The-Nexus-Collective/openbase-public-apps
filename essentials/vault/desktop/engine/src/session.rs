@@ -221,6 +221,18 @@ impl Session {
         Ok((unlock_key, sealed))
     }
 
+    pub(crate) fn used_password(&self) -> bool {
+        matches!(self.origin, Origin::Password { .. })
+    }
+
+    pub(crate) fn seal_hardware_identity(&mut self, unlock_key: &[u8; KEY_BYTES], context: &str) -> Result<Ciphertext, Error> {
+        // Quick unlock cannot enroll a new authenticator or extend its deadline.
+        if !self.used_password() {
+            return Err(Error::NeedsPassword);
+        }
+        crypto::seal(self.unlocked()?.secret.as_ref(), unlock_key, context)
+    }
+
     fn unlocked(&mut self) -> Result<&Identity, Error> {
         if self.clock.now() >= self.deadline {
             self.lock();

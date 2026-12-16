@@ -73,6 +73,12 @@ struct UnlockSheet: View {
                     }
                     .disabled(busy)
                 }
+                if model.canUseSecurityKey {
+                    Button { model.unlockWithSecurityKey() } label: {
+                        Label(tr("securityKey.unlock"), systemImage: "key")
+                    }
+                    .disabled(busy)
+                }
                 if model.account != nil {
                     Button(tr("unlock"), action: unlock)
                         .keyboardShortcut(.defaultAction)

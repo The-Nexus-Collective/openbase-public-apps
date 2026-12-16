@@ -1087,3 +1087,12 @@
 "ssh.deny" = "Ablehnen";
 "ssh.everyApp" = "Für alle Apps zustimmen";
 "ssh.reason" = "einen SSH-Schlüssel für {app} freizugeben";
+"securityKey.title" = "Sicherheitsschlüssel";
+"securityKey.unlock" = "Mit Sicherheitsschlüssel entsperren";
+"securityKey.add" = "Sicherheitsschlüssel hinzufügen";
+"securityKey.renew" = "Entsperren mit Sicherheitsschlüssel erneuern";
+"securityKey.remove" = "Sicherheitsschlüssel entfernen";
+"securityKey.needsPassword" = "Entsperre Vault zuerst mit deinem Hauptpasswort, um den Sicherheitsschlüssel einzurichten.";
+"securityKey.failed" = "Vault konnte diesen Sicherheitsschlüssel nicht bestätigen. Du kannst weiterhin dein Hauptpasswort verwenden.";
+"securityKey.saved" = "Sicherheitsschlüssel auf diesem Mac eingerichtet.";
+"securityKey.removed" = "Sicherheitsschlüssel von diesem Mac entfernt.";

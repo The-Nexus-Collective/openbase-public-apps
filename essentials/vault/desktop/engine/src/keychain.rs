@@ -38,6 +38,7 @@ fn account(scope: &Scope, slot: Slot) -> String {
         Slot::UnlockKey => "unlock-key",
         Slot::Identity => "identity",
         Slot::Trust => "trust",
+        Slot::SecurityKey => "security-key",
     };
     format!("{}/{name}", scope.person)
 }

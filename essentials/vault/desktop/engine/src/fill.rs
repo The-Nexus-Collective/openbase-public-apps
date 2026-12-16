@@ -24,6 +24,7 @@ pub const FILL_IDLE: Duration = Duration::from_secs(60);
 pub enum Unlock {
     Password(Zeroizing<String>),
     TouchId,
+    Hardware { id: Vec<u8>, prf: Zeroizing<Vec<u8>> },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -95,6 +96,10 @@ pub fn unlock<S: DeviceStore>(device: &Device<S>, cached: &CachedProfile, unlock
         Unlock::TouchId => {
             let binding = device.binding(scope).map_err(failure)?.ok_or(Failure::NeedsPassword)?;
             device.quick_unlock(scope, &cached.profile, &binding, FILL_IDLE, clock).map_err(failure)
+        }
+        Unlock::Hardware { id, prf } => {
+            let binding = device.security_key_binding(scope).map_err(failure)?.ok_or(Failure::NeedsPassword)?;
+            device.unlock_with_security_key(scope, &cached.profile, &binding, (id, prf), FILL_IDLE, clock).map_err(failure)
         }
     }
 }

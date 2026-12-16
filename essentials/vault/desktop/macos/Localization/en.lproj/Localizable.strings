@@ -1087,3 +1087,12 @@
 "ssh.deny" = "Deny";
 "ssh.everyApp" = "Approve for all applications";
 "ssh.reason" = "approve an SSH key for {app}";
+"securityKey.title" = "Security key";
+"securityKey.unlock" = "Unlock with security key";
+"securityKey.add" = "Add security key";
+"securityKey.renew" = "Renew security-key unlock";
+"securityKey.remove" = "Remove security key";
+"securityKey.needsPassword" = "Unlock with your master password before setting up the security key.";
+"securityKey.failed" = "Vault could not confirm this security key. You can still unlock with your master password.";
+"securityKey.saved" = "Security key ready on this Mac.";
+"securityKey.removed" = "Security key removed from this Mac.";

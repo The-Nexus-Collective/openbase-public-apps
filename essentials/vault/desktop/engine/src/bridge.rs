@@ -10,6 +10,7 @@ use crate::admin::{self, Act};
 use crate::browser::{BrowserIdentity, BrowserPerson};
 use crate::bulk::BulkAct;
 use crate::core::{self, Command, Input, Recover, Shared, WindowAct};
+use crate::device::SecurityKeyCredential;
 use crate::generator::{self, Recipe};
 use crate::importer::ImportAct;
 use crate::sealing::{VAULT_COLORS, VAULT_ICONS};
@@ -386,6 +387,9 @@ pub struct ScreenView {
     pub quick_unlock: bool,
     pub mac_password: bool,
     pub password_due: Option<PasswordDue>,
+    pub security_key: Option<SecurityKeyCredential>,
+    pub security_key_due: Option<PasswordDue>,
+    pub security_key_enrollable: bool,
     pub problem: Option<String>,
     pub syncing: bool,
     pub vaults: Vec<VaultRow>,
@@ -842,6 +846,25 @@ impl Engine {
 
     pub fn unlock_request(&self, workspace: String, password: Option<String>, completion: Box<dyn RequestUnlockCompletion>) {
         self.send(Command::UnlockRequest { workspace, password: password.map(Zeroizing::new), completion });
+    }
+
+    pub fn enroll_security_key(&self, workspace: String, generation: u64, credential: SecurityKeyCredential, prf: Vec<u8>) {
+        self.send(Command::EnrollSecurityKey { workspace, generation, credential, prf: Zeroizing::new(prf) });
+    }
+
+    pub fn unlock_security_key(
+        &self,
+        workspace: String,
+        generation: u64,
+        id: Vec<u8>,
+        prf: Vec<u8>,
+        completion: Option<Box<dyn RequestUnlockCompletion>>,
+    ) {
+        self.send(Command::UnlockSecurityKey { workspace, generation, id, prf: Zeroizing::new(prf), completion });
+    }
+
+    pub fn remove_security_key(&self, workspace: String, generation: u64) {
+        self.send(Command::RemoveSecurityKey { workspace, generation });
     }
 
     pub fn set_quick_unlock(&self, enabled: bool) {

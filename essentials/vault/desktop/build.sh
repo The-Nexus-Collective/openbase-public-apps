@@ -103,6 +103,14 @@ if [ -n "${OPENBASE_SIGN_MAC_IDENTITY:-}" ]; then
   cp "$OPENBASE_SIGN_MAC_PROFILE_VAULT_AUTOFILL" "$appex/Contents/embedded.provisionprofile"
   sed -e "s/@TEAM@/$team/g" -e "s/@BUNDLE@/$bundle/g" "$here/macos/Vault.entitlements" >"$work/entitlements.plist"
   sed -e "s/@TEAM@/$team/g" -e "s/@BUNDLE@/$bundle/g" "$here/macos/VaultAutoFill.entitlements" >"$work/autofill.plist"
+  if [ "${OPENBASE_VAULT_SECURITY_KEY:-0}" = "1" ]; then
+    # Rollout is explicitly enabled only after both signing profiles and the
+    # public app-to-domain association are ready. The default does not change.
+    for entitlements in "$work/entitlements.plist" "$work/autofill.plist"; do
+      /usr/libexec/PlistBuddy -c 'Add :com.apple.developer.associated-domains array' "$entitlements"
+      /usr/libexec/PlistBuddy -c 'Add :com.apple.developer.associated-domains:0 string webcredentials:app.openbase.one' "$entitlements"
+    done
+  fi
   codesign --force --options runtime --timestamp --identifier one.openbase.vault.obv --sign "$OPENBASE_SIGN_MAC_IDENTITY" "$obv"
   codesign --force --options runtime --timestamp --entitlements "$work/autofill.plist" --sign "$OPENBASE_SIGN_MAC_IDENTITY" "$appex"
   codesign --force --options runtime --timestamp --identifier one.openbase.vault.browser-host --sign "$OPENBASE_SIGN_MAC_IDENTITY" "$host"

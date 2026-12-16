@@ -23,7 +23,10 @@ func sdkVersion() -> String? {
     return xcrun.terminationStatus == 0 && !text.isEmpty ? text : nil
 }
 
-let sdkFlags = sdkVersion().map { ["-Xlinker", "-platform_version", "-Xlinker", "macos", "-Xlinker", "14.0", "-Xlinker", $0] } ?? []
+let sdk = sdkVersion()
+let sdkParts = sdk?.split(separator: ".").compactMap { Int($0) } ?? []
+let nativeSecurityKeys = (sdkParts.first ?? 0) > 26 || (sdkParts.first == 26 && sdkParts.dropFirst().first ?? 0 >= 4)
+let sdkFlags = sdk.map { ["-Xlinker", "-platform_version", "-Xlinker", "macos", "-Xlinker", "14.0", "-Xlinker", $0] } ?? []
 
 /// The desktop SDK's SwiftUI package (the account menu every OpenBase.one Mac app draws alike):
 /// where OPENBASE_DESKTOP_SDK says, else in the OpenBase.one repository this app lies in.
@@ -37,9 +40,15 @@ let package = Package(
     targets: [
         .systemLibrary(name: "vault_engineFFI", path: "Sources/vault_engineFFI"),
         .target(name: "VaultText", path: "Sources/VaultText"),
+        .target(name: "VaultHardwareKey", path: "Sources/VaultHardwareKey",
+                swiftSettings: nativeSecurityKeys ? [.define("VAULT_NATIVE_SECURITY_KEY")] : [],
+                linkerSettings: [
+            .linkedFramework("Security"),
+            .linkedFramework("AuthenticationServices"),
+        ]),
         .executableTarget(
             name: "Vault",
-            dependencies: ["vault_engineFFI", "VaultText", .product(name: "OpenbaseDesktopUI", package: "swiftui")],
+            dependencies: ["vault_engineFFI", "VaultText", "VaultHardwareKey", .product(name: "OpenbaseDesktopUI", package: "swiftui")],
             path: "Sources/Vault",
             linkerSettings: [
                 .unsafeFlags(["-L", engineLib] + sdkFlags),
@@ -52,7 +61,7 @@ let package = Package(
         ),
         .executableTarget(
             name: "VaultAutoFill",
-            dependencies: ["vault_engineFFI", "VaultText"],
+            dependencies: ["vault_engineFFI", "VaultText", "VaultHardwareKey"],
             path: "Sources/VaultAutoFill",
             linkerSettings: [
                 .unsafeFlags(["-L", engineLib, "-Xlinker", "-e", "-Xlinker", "_NSExtensionMain"] + sdkFlags),

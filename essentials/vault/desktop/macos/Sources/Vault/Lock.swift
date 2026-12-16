@@ -8,7 +8,7 @@ struct LockPane: View {
     @FocusState private var focused: Bool
     @State private var prompted = false
 
-    private var busy: Bool { model.screen.state == .unlocking }
+    private var busy: Bool { model.screen.state == .unlocking || model.hardwareKeyPending }
 
     var body: some View {
         VStack(spacing: 16) {
@@ -52,6 +52,13 @@ struct LockPane: View {
             if model.screen.touchId && model.screen.quickUnlock && model.screen.passwordDue == nil {
                 Button { model.engine.quickUnlock() } label: {
                     Label(tr("lock.touchId"), systemImage: "touchid")
+                }
+                .controlSize(.large)
+                .disabled(busy)
+            }
+            if model.canUnlockWithSecurityKey {
+                Button { model.unlockWithHardwareKey() } label: {
+                    Label(tr("securityKey.unlock"), systemImage: "key")
                 }
                 .controlSize(.large)
                 .disabled(busy)

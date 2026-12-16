@@ -6,7 +6,7 @@ use zeroize::Zeroizing;
 
 use crate::backend::Server;
 use crate::core::now;
-use crate::device::Device;
+use crate::device::{Device, SecurityKeyCredential};
 use crate::fill::{self, Browse, Credential, Failure, Offline, Unlock, Want};
 use crate::local::Local;
 use crate::matching::{self, ServiceKind};
@@ -23,6 +23,7 @@ pub struct FillAccount {
     pub workspace: String,
     pub name: String,
     pub touch_id: bool,
+    pub security_key: Option<SecurityKeyCredential>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -41,6 +42,7 @@ pub struct ServiceId {
 pub enum FillUnlock {
     Password { password: String },
     TouchId,
+    Hardware { id: Vec<u8>, prf: Vec<u8> },
 }
 
 #[derive(uniffi::Record)]
@@ -162,6 +164,7 @@ fn unlock(unlock: FillUnlock) -> Unlock {
     match unlock {
         FillUnlock::Password { password } => Unlock::Password(Zeroizing::new(password)),
         FillUnlock::TouchId => Unlock::TouchId,
+        FillUnlock::Hardware { id, prf } => Unlock::Hardware { id, prf: Zeroizing::new(prf) },
     }
 }
 
@@ -271,7 +274,12 @@ impl AutoFill {
             .map(|(_, cached)| {
                 let device = self.device(&cached);
                 let ready = device.due(&cached.scope, self.clock.as_ref()).is_ok_and(|due| due.is_none());
+                let security_key = device.security_key_binding(&cached.scope).ok().flatten().and_then(|binding| {
+                    let (credential, due) = device.security_key(&cached.scope, &binding, self.clock.as_ref()).ok().flatten()?;
+                    due.is_none().then_some(credential)
+                });
                 FillAccount {
+                    security_key,
                     touch_id: ready && device.quick_unlock_enabled(&cached.scope).unwrap_or(false),
                     workspace: cached.scope.workspace,
                     name: cached.name,
