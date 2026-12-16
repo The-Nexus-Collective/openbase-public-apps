@@ -5,8 +5,8 @@
 #   android/build.sh <android|android-debug> <out-dir>
 #
 # `android` builds the Play Store bundle (.aab) and an installable .apk, both signed with the
-# upload key in OPENMAIL_ANDROID_KEYSTORE (or the debug key without it); `android-debug` a debug
-# .apk. See app/build.gradle.kts for their variables. OPENMAIL_ANDROID_ABIS limits the ABIs
+# upload key in MAIL_ANDROID_KEYSTORE (or the debug key without it); `android-debug` a debug
+# .apk. See app/build.gradle.kts for their variables. MAIL_ANDROID_ABIS limits the ABIs
 # (default "arm64-v8a x86_64").
 #
 # Needs: cargo, python3 (or $PYTHON), a JDK 17 or newer, the Android SDK (ANDROID_HOME) with an
@@ -29,7 +29,7 @@ host="$(uname -s | tr '[:upper:]' '[:lower:]')-x86_64"
 toolchain="$ndk/toolchains/llvm/prebuilt/$host/bin"
 # The app's minSdk: the engine links against this API level.
 api=29
-export OPENMAIL_ANDROID_BUILD="${OPENMAIL_ANDROID_BUILD:-$(date -u +%y%m%d%H%M | cut -c1-9)}"
+export MAIL_ANDROID_BUILD="${MAIL_ANDROID_BUILD:-$(date -u +%y%m%d%H%M | cut -c1-9)}"
 
 "$ios/sdk.sh"
 engine="$ios/engine"
@@ -60,7 +60,7 @@ android_engine() {
     --library "$lib" --language kotlin --no-format --out-dir "$generated")
   mkdir -p "$app/java"
   cp -R "$generated/uniffi" "$app/java/"
-  for abi in ${OPENMAIL_ANDROID_ABIS:-arm64-v8a x86_64}; do
+  for abi in ${MAIL_ANDROID_ABIS:-arm64-v8a x86_64}; do
     t="$(triple "$abi")"
     upper="$(echo "$t" | tr '[:lower:]-' '[:upper:]_')"
     env "CARGO_TARGET_${upper}_LINKER=$toolchain/$t$api-clang" \
@@ -80,13 +80,13 @@ case "$target" in
   android-debug)
     android_engine debug
     ./gradlew --no-daemon assembleDebug
-    cp app/build/outputs/apk/debug/app-debug.apk "$out/$stem-$OPENMAIL_ANDROID_BUILD-android-debug.apk"
+    cp app/build/outputs/apk/debug/app-debug.apk "$out/$stem-$MAIL_ANDROID_BUILD-android-debug.apk"
     ;;
   android)
     android_engine release
     ./gradlew --no-daemon bundleRelease assembleRelease
-    cp app/build/outputs/bundle/release/app-release.aab "$out/$stem-$OPENMAIL_ANDROID_BUILD-android.aab"
-    cp app/build/outputs/apk/release/app-release.apk "$out/$stem-$OPENMAIL_ANDROID_BUILD-android.apk"
+    cp app/build/outputs/bundle/release/app-release.aab "$out/$stem-$MAIL_ANDROID_BUILD-android.aab"
+    cp app/build/outputs/apk/release/app-release.apk "$out/$stem-$MAIL_ANDROID_BUILD-android.apk"
     ;;
   *)
     echo "unknown target $target" >&2

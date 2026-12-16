@@ -29,7 +29,7 @@ import uniffi.openmail_engine.PushDevice
  * Push straight from OpenBase.one through Firebase (device kind `fcm`): only Mail's
  * notifications reach this app. The messages carry data only, and the app draws them, grouped by
  * what the server groups them by; a tap opens the mail. Without the build's Firebase project
- * (`OPENMAIL_ANDROID_FIREBASE_*`) there is no push.
+ * (`MAIL_ANDROID_FIREBASE_*`) there is no push.
  */
 object Push {
     const val MAIL = "mail"

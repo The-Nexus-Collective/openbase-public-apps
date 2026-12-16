@@ -2,15 +2,15 @@
 // and Mac apps (../../ios/engine). `../build.sh` builds the engine for each ABI into
 // src/main/jniLibs, generates its Kotlin bindings into src/main/java/uniffi and sets:
 //
-//   OPENMAIL_ANDROID_ID         application id (one.openbase.mail)
-//   OPENMAIL_ANDROID_BUILD      version code; the version name stays as it is here
+//   MAIL_ANDROID_ID             application id (one.openbase.mail)
+//   MAIL_ANDROID_BUILD          version code; the version name stays as it is here
 //   OPENBASE_ORIGIN             another server than openbase.one (empty: the default)
-//   OPENMAIL_ANDROID_FIREBASE_APP_ID, _API_KEY, _PROJECT_ID, _SENDER_ID
+//   MAIL_ANDROID_FIREBASE_APP_ID, _API_KEY, _PROJECT_ID, _SENDER_ID
 //                               Mail's app in the Firebase project OpenBase.one pushes through
 //                               (FCM_SERVICE_ACCOUNT on the server); without them the app has no push
-//   OPENMAIL_ANDROID_KEYSTORE   upload keystore for release builds, with
-//                               OPENMAIL_ANDROID_KEYSTORE_PASSWORD, OPENMAIL_ANDROID_KEY_ALIAS
-//                               and OPENMAIL_ANDROID_KEY_PASSWORD; without it a release is signed
+//   MAIL_ANDROID_KEYSTORE       upload keystore for release builds, with
+//                               MAIL_ANDROID_KEYSTORE_PASSWORD, MAIL_ANDROID_KEY_ALIAS
+//                               and MAIL_ANDROID_KEY_PASSWORD; without it a release is signed
 //                               with the debug key, for trying it on a device
 plugins {
     id("com.android.application")
@@ -29,26 +29,26 @@ android {
     }
 
     defaultConfig {
-        applicationId = env("OPENMAIL_ANDROID_ID") ?: "one.openbase.mail"
+        applicationId = env("MAIL_ANDROID_ID") ?: "one.openbase.mail"
         minSdk = 29
         targetSdk = 36
-        versionCode = env("OPENMAIL_ANDROID_BUILD")?.toInt() ?: 1
+        versionCode = env("MAIL_ANDROID_BUILD")?.toInt() ?: 1
         versionName = "1.0"
         buildConfigField("String", "OPENBASE_ORIGIN", "\"${env("OPENBASE_ORIGIN") ?: ""}\"")
         for (field in listOf("APP_ID", "API_KEY", "PROJECT_ID", "SENDER_ID")) {
-            buildConfigField("String", "FIREBASE_$field", "\"${env("OPENMAIL_ANDROID_FIREBASE_$field") ?: ""}\"")
+            buildConfigField("String", "FIREBASE_$field", "\"${env("MAIL_ANDROID_FIREBASE_$field") ?: ""}\"")
         }
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
 
     signingConfigs {
         create("upload") {
-            val store = env("OPENMAIL_ANDROID_KEYSTORE")
+            val store = env("MAIL_ANDROID_KEYSTORE")
             if (store != null) {
                 storeFile = file(store)
-                storePassword = env("OPENMAIL_ANDROID_KEYSTORE_PASSWORD")
-                keyAlias = env("OPENMAIL_ANDROID_KEY_ALIAS")
-                keyPassword = env("OPENMAIL_ANDROID_KEY_PASSWORD")
+                storePassword = env("MAIL_ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = env("MAIL_ANDROID_KEY_ALIAS")
+                keyPassword = env("MAIL_ANDROID_KEY_PASSWORD")
             }
         }
     }
@@ -58,7 +58,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = if (env("OPENMAIL_ANDROID_KEYSTORE") != null) signingConfigs.getByName("upload") else signingConfigs.getByName("debug")
+            signingConfig = if (env("MAIL_ANDROID_KEYSTORE") != null) signingConfigs.getByName("upload") else signingConfigs.getByName("debug")
         }
     }
 
