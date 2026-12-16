@@ -3,15 +3,15 @@
 // into src/main/jniLibs, generates its Kotlin bindings into src/main/java/uniffi, copies WebRTC's
 // Java half to libs/libwebrtc.jar and sets:
 //
-//   OPENTEAMS_ANDROID_ID        application id (one.openbase.openteams)
-//   OPENTEAMS_ANDROID_BUILD     version code; the version name stays as it is here
+//   TEAMS_ANDROID_ID            application id (one.openbase.teams)
+//   TEAMS_ANDROID_BUILD         version code; the version name stays as it is here
 //   OPENBASE_ORIGIN             another server than openbase.one (empty: the default)
-//   OPENTEAMS_ANDROID_FIREBASE_APP_ID, _API_KEY, _PROJECT_ID, _SENDER_ID
+//   TEAMS_ANDROID_FIREBASE_APP_ID, _API_KEY, _PROJECT_ID, _SENDER_ID
 //                               the Firebase project OpenBase.one pushes through (FCM_SERVICE_ACCOUNT
 //                               on the server); without them the app has no push
-//   OPENTEAMS_ANDROID_KEYSTORE  upload keystore for release builds, with
-//                               OPENTEAMS_ANDROID_KEYSTORE_PASSWORD, OPENTEAMS_ANDROID_KEY_ALIAS
-//                               and OPENTEAMS_ANDROID_KEY_PASSWORD; without it a release is signed
+//   TEAMS_ANDROID_KEYSTORE      upload keystore for release builds, with
+//                               TEAMS_ANDROID_KEYSTORE_PASSWORD, TEAMS_ANDROID_KEY_ALIAS
+//                               and TEAMS_ANDROID_KEY_PASSWORD; without it a release is signed
 //                               with the debug key, for trying it on a device
 plugins {
     id("com.android.application")
@@ -30,26 +30,26 @@ android {
     }
 
     defaultConfig {
-        applicationId = env("OPENTEAMS_ANDROID_ID") ?: "one.openbase.openteams"
+        applicationId = env("TEAMS_ANDROID_ID") ?: "one.openbase.teams"
         minSdk = 29
         targetSdk = 36
-        versionCode = env("OPENTEAMS_ANDROID_BUILD")?.toInt() ?: 1
+        versionCode = env("TEAMS_ANDROID_BUILD")?.toInt() ?: 1
         versionName = "1.0"
         buildConfigField("String", "OPENBASE_ORIGIN", "\"${env("OPENBASE_ORIGIN") ?: ""}\"")
         for (field in listOf("APP_ID", "API_KEY", "PROJECT_ID", "SENDER_ID")) {
-            buildConfigField("String", "FIREBASE_$field", "\"${env("OPENTEAMS_ANDROID_FIREBASE_$field") ?: ""}\"")
+            buildConfigField("String", "FIREBASE_$field", "\"${env("TEAMS_ANDROID_FIREBASE_$field") ?: ""}\"")
         }
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
 
     signingConfigs {
         create("upload") {
-            val store = env("OPENTEAMS_ANDROID_KEYSTORE")
+            val store = env("TEAMS_ANDROID_KEYSTORE")
             if (store != null) {
                 storeFile = file(store)
-                storePassword = env("OPENTEAMS_ANDROID_KEYSTORE_PASSWORD")
-                keyAlias = env("OPENTEAMS_ANDROID_KEY_ALIAS")
-                keyPassword = env("OPENTEAMS_ANDROID_KEY_PASSWORD")
+                storePassword = env("TEAMS_ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = env("TEAMS_ANDROID_KEY_ALIAS")
+                keyPassword = env("TEAMS_ANDROID_KEY_PASSWORD")
             }
         }
     }
@@ -59,7 +59,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = if (env("OPENTEAMS_ANDROID_KEYSTORE") != null) signingConfigs.getByName("upload") else signingConfigs.getByName("debug")
+            signingConfig = if (env("TEAMS_ANDROID_KEYSTORE") != null) signingConfigs.getByName("upload") else signingConfigs.getByName("debug")
         }
     }
 

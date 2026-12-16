@@ -32,7 +32,7 @@ import uniffi.openteams_engine.PushDevice
  * notifications reach this app. The messages carry data only, and the app draws them: a
  * message as a notification of its conversation, a huddle's call on the full screen with the
  * ringtone, taken away when the server says the call ended. Without the build's Firebase
- * project (`OPENTEAMS_ANDROID_FIREBASE_*`) there is no push.
+ * project (`TEAMS_ANDROID_FIREBASE_*`) there is no push.
  */
 object Push {
     const val MESSAGES = "messages"

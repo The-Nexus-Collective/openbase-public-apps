@@ -245,7 +245,7 @@ other apps (`ACTION_SEND`), and light, dark or as the system. What differs from 
   of the Android Keystore that never leaves the device (`KeystoreSecrets.kt`). The app is not
   backed up, so neither the account nor the store goes to another device.
 - **Push straight from OpenBase.one through Firebase** (device kind `fcm`, `Push.kt`), for the
-  Firebase project the build names (`OPENTEAMS_ANDROID_FIREBASE_*`; without it, no push). The
+  Firebase project the build names (`TEAMS_ANDROID_FIREBASE_*`; without it, no push). The
   messages carry data only and the app draws them: a message as a notification of its
   conversation (gone once the conversation is open), a huddle's call with the system's call
   style, on the full screen while locked, with *Answer* (`answer_call`) and *Decline*
@@ -264,13 +264,13 @@ other apps (`ACTION_SEND`), and light, dark or as the system. What differs from 
 Run it in the emulator with the sample workspace:
 
 ```sh
-OPENTEAMS_ANDROID_ABIS=arm64-v8a ../android/build.sh android-debug out
+TEAMS_ANDROID_ABIS=arm64-v8a ../android/build.sh android-debug out
 adb install -r out/openteams-*-android-debug.apk
-adb shell am start -n one.openbase.openteams/.MainActivity --ez demo true
+adb shell am start -n one.openbase.teams/one.openbase.openteams.MainActivity --ez demo true
 ```
 
 `../android/build.sh android out` builds the Play Store bundle and an installable APK, signed with
-the upload key in `OPENTEAMS_ANDROID_KEYSTORE` (the debug key without one).
+the upload key in `TEAMS_ANDROID_KEYSTORE` (the debug key without one).
 
 The demo tour in the simulator (`screens.sh ios-simulator`) keeps screenshots and writes the time
 from start to first frame and the late frames while it scrolls through the open conversation to `tour.txt`.
@@ -316,9 +316,11 @@ The iPhone and Android files and the build artifacts follow it too (`teams-<buil
 `teams-<build>-android.aab`, the artifacts `teams-ios`, `teams-android`, `teams-<target>`).
 The iPhone app has the same bundle id, the one its record in App Store Connect was made with, so
 its App Group is `group.one.openbase.teams` and its share extension `one.openbase.teams.share`.
-The rest keeps the earlier name, so installs, push and links keep working: the web app's slug
-(`openteams`), the Android id (`one.openbase.openteams`), the data folders and the code's own
-names (folders, targets, namespaces).
+So has the Android app (`one.openbase.teams`), a Google Play app of its own; the earlier
+`one.openbase.openteams` stays a separate app there, since a Play app's package never changes.
+The rest keeps the earlier name, so push and links keep working: the web app's slug
+(`openteams`), the data folders and the code's own names (folders, targets, the Kotlin
+namespace `one.openbase.openteams`).
 
 ## Run it
 
