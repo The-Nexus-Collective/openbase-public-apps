@@ -110,12 +110,15 @@ async function itemsById(ctx: Context, ids: string[]) {
 }
 const memberIds = (v: Awaited<ReturnType<typeof vaultFor>>) => [...new Set([v.owner, ...(v.editors ?? []), ...(v.viewers ?? [])])]
 type Row = Record<string, unknown>
-function batch<T>(value: unknown, keys: string[], id: string, check: (row: Row) => void): T[] {
+function batch<T>(value: unknown, keys: string[], id: string, check: (row: Row) => void, optional?: string): T[] {
   if (!Array.isArray(value) || value.length < 1 || value.length > MAX_BATCH) invalid(`Send 1 to ${MAX_BATCH} items per batch`)
   const seen = new Set<unknown>()
   let chars = 0
   for (const row of value as Row[]) {
-    if (!row || typeof row !== 'object' || Object.keys(row).sort().join(',') !== [...keys].sort().join(',') || seen.has(row[id])) invalid()
+    if (!row || typeof row !== 'object' || Array.isArray(row) || seen.has(row[id])) invalid()
+    const expected = optional && Object.hasOwn(row, optional) ? [...keys, optional] : keys
+    if (Object.keys(row).sort().join(',') !== [...expected].sort().join(',')) invalid()
+    if (optional && Object.hasOwn(row, optional)) chars += encrypted(row[optional] as string, 'item').length
     seen.add(row[id])
     chars += encrypted(row.payload as string, 'item').length
     check(row)
@@ -240,6 +243,7 @@ const saveItem = defineAction(app, {
     editor(ctx, source)
     const previous = await ctx.db.collection('items').get(input.movedFrom)
     if (!previous || previous.vault !== source.id || previous.version !== input.movedFromVersion) conflict()
+    if (previous.attachmentRecord) throw new OpenBaseError(409, 'attachment_move_unsupported', 'This entry cannot be moved with its attachment yet')
     linkId = previous.linkId || previous.id
   }
   const ops: Operation[] = [{ op: 'update', collection: 'vaults', id: vault.id, expectedVersion: vault.version, patch: {} }]
@@ -252,6 +256,62 @@ const saveItem = defineAction(app, {
   }
   return ctx.db.atomic({ operations: ops }) as Promise<Responses['saveItem']>
 })
+async function attachmentItem(ctx: Context, vaultId: string, itemId: string, expectedVersion?: number) {
+  const vault = await vaultFor(ctx, vaultId)
+  const item = await ctx.db.collection('items').get(itemId)
+  if (!item || item.vault !== vault.id || (expectedVersion !== undefined && item.version !== expectedVersion)) conflict()
+  return { vault, item }
+}
+
+const getAttachment = defineAction(app, {
+  description: 'Read an encrypted attachment descriptor for a current Vault entry. The original filename, type and content require local unlocking.', effect: 'read',
+  input: requests.getAttachment,
+}, async (input, ctx): Promise<Responses['getAttachment']> => {
+  const { item } = await attachmentItem(ctx, input.vault, input.item)
+  if (!item.attachmentRecord || !item.attachmentDescriptor) return null
+  const record = await ctx.db.collection('attachments').get(item.attachmentRecord)
+  if (!record || record.item !== item.id) conflict()
+  return { id: record.id, blob: record.blob, keyVersion: item.keyVersion, descriptor: item.attachmentDescriptor }
+})
+
+const prepareAttachment = defineAction(app, {
+  description: 'Verify current Vault edit access before uploading a locally encrypted attachment.', effect: 'read',
+  input: requests.prepareAttachment,
+}, async (input, ctx): Promise<Responses['prepareAttachment']> => {
+  const { vault, item } = await attachmentItem(ctx, input.vault, input.item, input.expectedItemVersion)
+  editor(ctx, vault)
+  if (item.attachmentRecord) conflict()
+  return { keyVersion: vault.keyVersion }
+})
+
+const saveAttachment = defineAction(app, {
+  description: 'Attach one locally encrypted file to a current Vault entry. Only the unlocked Vault client should call this with opaque storage and descriptor data.', effect: 'write',
+  input: requests.saveAttachment,
+}, async (input, ctx): Promise<Responses['saveAttachment']> => {
+  const { vault, item } = await attachmentItem(ctx, input.vault, input.item, input.expectedItemVersion)
+  editor(ctx, vault)
+  if (item.attachmentRecord || input.keyVersion !== vault.keyVersion || item.keyVersion !== input.keyVersion) conflict()
+  encrypted(input.descriptor, 'item')
+  encrypted(input.payload, 'item')
+  if (input.blob.name !== 'vault-attachment.bin' || input.blob.contentType !== 'application/octet-stream' || input.blob.size < 40 || input.blob.size > 10 * 1024 * 1024 + 40) invalid()
+  const files = ctx.db.collection('attachments')
+  const record = await files.insert({ item: item.id, blob: input.blob })
+  const results = await ctx.db.atomic({ operations: [
+    { op: 'update', collection: 'vaults', id: vault.id, expectedVersion: vault.version, patch: {} },
+    { op: 'update', collection: 'items', id: item.id, expectedVersion: item.version, patch: {
+      payload: input.payload, attachmentRecord: record.id, attachmentDescriptor: input.descriptor,
+    } },
+  ] }).catch(async (error: unknown) => {
+    // The failed save never exposes the descriptor or changes the entry.
+    // The new ciphertext-only holder is ours; its Trash policy releases the blob.
+    await files.delete(record.id).catch(() => undefined)
+    throw error
+  })
+  return { ...results as Pick<Responses['saveAttachment'], 'results'>, attachment: {
+    id: record.id, blob: record.blob, keyVersion: item.keyVersion, descriptor: input.descriptor,
+  } }
+})
+
 const importItems = defineAction(app, {
   description: 'Insert up to 90 locally encrypted items in one batch, for imports. Owners and editors only; refuses stale versions and pending key rotation. Requires the unlocked Vault screen to encrypt locally; assistants must guide users there, never request secrets or invent encrypted inputs.', effect: 'write',
   input: requests.importItems,
@@ -437,12 +497,15 @@ const rotateItems = defineAction(app, {
   const vault = await vaultFor(ctx, input.vault)
   owner(ctx, vault)
   if (!vault.pendingKeyVersion || input.keyVersion !== vault.pendingKeyVersion) conflict()
-  const rows = batch<RotateRow>(input.items, ['id', 'expectedItemVersion', 'payload'], 'id', (row) => { if (typeof row.id !== 'string' || !Number.isSafeInteger(row.expectedItemVersion)) invalid() })
+  const rows = batch<RotateRow>(input.items, ['id', 'expectedItemVersion', 'payload'], 'id', (row) => { if (typeof row.id !== 'string' || !Number.isSafeInteger(row.expectedItemVersion)) invalid() }, 'attachmentDescriptor')
   const records = await itemsById(ctx, rows.map((row) => row.id as string))
-  records.forEach((item, i) => { if (!item || item.vault !== vault.id || item.keyVersion !== vault.keyVersion || item.version !== rows[i]!.expectedItemVersion) conflict() })
+  records.forEach((item, i) => {
+    if (!item || item.vault !== vault.id || item.keyVersion !== vault.keyVersion || item.version !== rows[i]!.expectedItemVersion) conflict()
+    if (!!item.attachmentRecord !== !!rows[i]!.attachmentDescriptor) throw new OpenBaseError(409, 'attachment_rotation_required', 'Continue the rotation in Web Vault to re-encrypt its attachments')
+  })
   const { results } = await ctx.db.atomic({ operations: [
     { op: 'update', collection: 'vaults', id: vault.id, expectedVersion: vault.version, patch: {} },
-    ...records.map((item, i): Operation => ({ op: 'update', collection: 'items', id: item!.id, expectedVersion: item!.version, patch: { payload: rows[i]!.payload, keyVersion: input.keyVersion, contentModifiedAt: item!.contentModifiedAt || item!.updatedAt || item!.createdAt } })),
+    ...records.map((item, i): Operation => ({ op: 'update', collection: 'items', id: item!.id, expectedVersion: item!.version, patch: { payload: rows[i]!.payload, keyVersion: input.keyVersion, contentModifiedAt: item!.contentModifiedAt || item!.updatedAt || item!.createdAt, ...(rows[i]!.attachmentDescriptor ? { attachmentDescriptor: rows[i]!.attachmentDescriptor } : {}) } })),
   ] })
   return { results: slim(results as Row[]) as Batch['results'] }
 })
@@ -559,5 +622,5 @@ const revokeShare = defineAction(app, {
   return { revoked: true }
 })
 
-export const actions = { setupProfile, getProfile, getPreferences, savePreferences, getPublicKey, createVault, listVaults, listItems, resolveItemLink, saveItem, importItems, updateItems, deleteItem, listDeletedItems, restoreItem, itemHistory, grantAccess, revokeAccess, changeRole, startRotation, rotateItems, finishRotation, relabelVault, abortRotation, rotationStatus, shareItem, listShares, revokeShare }
+export const actions = { setupProfile, getProfile, getPreferences, savePreferences, getPublicKey, createVault, listVaults, listItems, resolveItemLink, saveItem, getAttachment, prepareAttachment, saveAttachment, importItems, updateItems, deleteItem, listDeletedItems, restoreItem, itemHistory, grantAccess, revokeAccess, changeRole, startRotation, rotateItems, finishRotation, relabelVault, abortRotation, rotationStatus, shareItem, listShares, revokeShare }
 export default createWorker(app, { actions })

@@ -21,6 +21,8 @@ import { nameVaults } from '../naming'
 import { batches } from '../batches'
 import { EMPTY, MAX_ITEM_TEXT, withArchived, withIgnoredAlerts, withoutPasskey, type Contents, type Field, type ItemSection, type FillRule } from '../item'
 import { WatchBanners } from '../watch-banners'
+import { AttachmentPanel } from '../attachment-panel'
+import { openAttachmentDescriptor, sealAttachmentDescriptor } from '../attachments'
 import { appendField, changeField, FIELD_TYPES, mergeTags, newField, placeField, removeField, sortIds, tidySections, type FieldType } from '../fields'
 import { confirmOwnerPin } from '../owner-pins'
 import { fieldStillPresent, HIDDEN_SECRET, isPrivateField, isRevealed, toggledReveal, type FieldTarget, type Reveal } from '../secret-ui'
@@ -541,7 +543,12 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
     const tooLarge = todo.find(({ content }) => new TextEncoder().encode(JSON.stringify(content)).length > MAX_ITEM_TEXT)
     if (tooLarge) throw new VaultNotice('deleteTooLargeFirst', { title: tooLarge.content.title })
     const encrypted = function* () {
-      for (const { record, content } of todo) yield { id: record.id, expectedItemVersion: record.version, payload: encrypt(key, content, { vaultId: vault.keyId, itemId: record.keyId, keyVersion: pendingVersion, revision: record.version + 1 }) }
+      for (const { record, content } of todo) {
+        const attachmentDescriptor = record.attachmentDescriptor && session
+          ? sealAttachmentDescriptor(key, record.keyId, openAttachmentDescriptor(session.vault(vault.keyId, record.keyVersion), record.keyId, record.attachmentDescriptor))
+          : undefined
+        yield { id: record.id, expectedItemVersion: record.version, payload: encrypt(key, content, { vaultId: vault.keyId, itemId: record.keyId, keyVersion: pendingVersion, revision: record.version + 1 }), ...(attachmentDescriptor ? { attachmentDescriptor } : {}) }
+      }
     }
     let done = 0, version = vault.version
     setProgress({ done: 0, total: todo.length })
@@ -714,6 +721,15 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
           <Line label={t('username')} value={draft.passkey.userName} />
           <Line label={t('passkeyCreated')} value={new Date(draft.passkey.created).toLocaleDateString(locale)} />
         </Stack></Section>}
+        {session && v && openRow && !openRow.damaged && <AttachmentPanel key={openRow.record.id} item={openRow.record} vault={v} content={openRow.content} session={session} generation={generation} canEdit={canEdit} t={t} onSaved={(vault, item) => {
+          if (!alive()) return
+          setDetails((d) => d?.vault.id === vault.id && d.vault.version <= vault.version ? { ...d, vault } : d)
+          setRows((before) => {
+            const row = before.get(item.id)
+            return !row || row.record.version > item.version ? before : new Map(before).set(item.id, { ...row, record: item })
+          })
+          setEditing((current) => current && current !== 'new' && current.id === item.id && current.version <= item.version ? item : current)
+        }} />}
         {links.map((link, i) => {
           const href = website(link.url)?.href
           return <Line key={`url-${i}`} label={link.label || t('website')} value={link.url}>

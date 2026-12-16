@@ -224,6 +224,14 @@
           "type": "string",
           "required": true,
           "maxLength": 36
+        },
+        "attachmentRecord": {
+          "type": "string",
+          "maxLength": 36
+        },
+        "attachmentDescriptor": {
+          "type": "string",
+          "maxLength": 4096
         }
       },
       "access": {
@@ -243,7 +251,8 @@
           "keyId"
         ]
       ],
-      "writes": "actions"
+      "writes": "actions",
+      "trash": {}
     },
     "preferences": {
       "label": "Vault preferences",
@@ -345,6 +354,47 @@
         "inherit": [
           "vault"
         ]
+      },
+      "writes": "actions"
+    },
+    "attachments": {
+      "label": "Encrypted attachments",
+      "classification": "personal",
+      "fields": {
+        "item": {
+          "type": "ref",
+          "collection": "items",
+          "required": true,
+          "onDelete": "restrict"
+        },
+        "blob": {
+          "type": "file",
+          "required": true,
+          "accept": [
+            "application/octet-stream"
+          ],
+          "maxSizeMb": 11,
+          "sessionOnly": true
+        }
+      },
+      "access": {
+        "read": [
+          "app"
+        ],
+        "write": [
+          "app"
+        ],
+        "inherit": [
+          "item"
+        ]
+      },
+      "unique": [
+        [
+          "item"
+        ]
+      ],
+      "trash": {
+        "purgeAfterDays": 1
       },
       "writes": "actions"
     }
@@ -457,6 +507,18 @@
     "revokeShare": {
       "effect": "write",
       "description": "Owner or editor revokes every open link of a share and deletes and purges its encrypted snapshot immediately."
+    },
+    "getAttachment": {
+      "effect": "read",
+      "description": "Read only the encrypted file reference and descriptor of a current entry the caller can read."
+    },
+    "prepareAttachment": {
+      "effect": "read",
+      "description": "Verify current owner or editor rights before the unlocked app uploads an encrypted file."
+    },
+    "saveAttachment": {
+      "effect": "write",
+      "description": "Attach a client-encrypted file and encrypted descriptor to a current Vault entry under optimistic revision and key checks."
     }
   },
   "rules": [
@@ -593,6 +655,17 @@
         "listShares",
         "revokeShare",
         "revokeAccess"
+      ]
+    },
+    {
+      "id": "R12",
+      "text": "Files, names and media types are encrypted on the unlocked device. Only current entry readers can use session-bound downloads; even staged uploads do not get bearer links. Only current editors attach; Vault key rotation rewraps the descriptor in the same item revision.",
+      "enforcedBy": [
+        "attachments.access",
+        "prepareAttachment",
+        "saveAttachment",
+        "getAttachment",
+        "rotateItems"
       ]
     }
   ],
@@ -963,6 +1036,41 @@
       "given": "An editor shared an item by a view-once link",
       "when": "Someone outside the workspace opens the link, reads before pressing Show, presses Show, reads the share and decrypts it with the key from the link; then a second browser opens the same link",
       "then": "The first read waits for Show, after Show the reader gets the encrypted share without the member-only item identifier and nothing else of the vault, the key from the link decrypts it, and the second browser finds the link ended"
+    },
+    {
+      "id": "S29",
+      "rule": "R12",
+      "expect": "allowed",
+      "covers": [
+        "prepareAttachment",
+        "saveAttachment"
+      ],
+      "given": "The owner has a text entry in a shared vault",
+      "when": "The owner attaches a locally sealed file",
+      "then": "The entry text is preserved and the file is linked to the saved revision"
+    },
+    {
+      "id": "S30",
+      "rule": "R12",
+      "expect": "refused",
+      "covers": [
+        "prepareAttachment"
+      ],
+      "given": "A viewer can read a shared Vault entry",
+      "when": "The viewer asks to attach a file",
+      "then": "The request is refused without changing the entry"
+    },
+    {
+      "id": "S31",
+      "rule": "R12",
+      "expect": "refused",
+      "covers": [
+        "getAttachment",
+        "revokeAccess"
+      ],
+      "given": "A person previously had access to a shared attachment",
+      "when": "The owner revokes access",
+      "then": "Subsequent descriptor and file requests are refused"
     }
   ],
   "answers": {
@@ -971,13 +1079,14 @@
     "membership": "Proposed: explicit member invitations, owner/editor/viewer permissions. Org-chart membership alone grants no key.",
     "recovery": "Proposed first version: no administrator reset capable of decrypting a personal vault; loss of master password and unlocked devices makes personal data unrecoverable. Another authorized owner may re-grant shared access after a separately designed identity-reset flow; reset is out of first-version scope.",
     "security": "Local encryption and per-recipient key wrapping are required, but crypto suite, key verification protocol, lock lifecycle and secure inputs must be resolved and reviewed before use. The platform serving the client, workspace admins and builder keys with publish scope remain trusted code suppliers; a second approver or signed releases for Vault are out of first-version scope.",
-    "limits": "Passkeys are stored as part of logins, sealed like other secrets; they are created and used only in Vault for Mac's AutoFill, never in the web Vault. Attachments, offline mode and automatic org-chart provisioning are excluded; Vault for Chrome fills and copies from vaults it unlocks in the browser. No plaintext assistant access.",
+    "limits": "One encrypted attachment up to 10 MiB per entry, managed via Web Vault; attachments are not included in copied entries or one-time snapshots. Vault clients retain their existing encrypted passkey and notes workflows. No automatic org-chart provisioning or plaintext assistant access.",
     "verification": "In addition to platform action scenarios: crypto known-answer/tamper tests, wrong-password behavior, recipient isolation, key-substitution detection, no-plaintext network/log/storage checks, lock/background/restart and real-device tests are required. A model design gate passing does not verify these.",
     "access": "Items and key grants inherit member rights from the vault. The schema requires nonempty base grants, so the only base principal is app; no app-identity triggers or public actions are planned. No unconditional creator/recipient grant may survive vault revocation.",
     "implementation": "User authorized extending OpenBase.one for the full native vault. Local extension adds secureInput/foreground shell capabilities, masked native inputs, and server-only db.atomic with version checks. Cipher context uses immutable client-generated keyId identifiers because record IDs are assigned by the platform. Vaults have no item limit (target 5,000); items up to 7 KiB, including optional TOTP secrets, extra URLs, tags and labelled custom fields; up to 20 members.",
     "nativeVersions": "Use OpenBase.one’s built-in record.version for concurrency and item authenticated context. Every item write atomically advances the parent vault version with an empty patch; item live events refresh clients. No duplicated revision counters are stored.",
     "batches": "User requires no per-vault item limit, for 1Password migration. Atomic writes allow 100 operations and 1 MiB, so imports and rotations run in batches of at most 90 items and 800k characters. Rotation state (pending key version and pending grants) lives on the server so the owner can resume after interruption. Changes to many items at once, such as renaming or deleting a tag, use the same batches through updateItems; each batch commits atomically, so an interrupted change leaves every item either changed or untouched and running it again finishes it.",
-    "deletion": "Deleting an item moves it to Recently Deleted, where the vault's owner and editors restore it. The platform keeps deleted records and their history; there is no permanent deletion and no automatic purge. Restores and earlier versions work only under the vault's current key: a rotation does not re-encrypt deleted items or old versions, so the key a removed member held protects nothing that can come back. Archiving an item is a flag sealed inside its contents, so the server cannot tell an archived item from any other: it stays in its vault, readable by every member, and the clients leave it out of search, All Items, Quick Access, filling and Watchtower until an owner or editor restores it."
+    "deletion": "Deleting an item moves it to Recently Deleted, where the vault's owner and editors restore it. The platform keeps deleted records and their history; there is no permanent deletion and no automatic purge. Restores and earlier versions work only under the vault's current key: a rotation does not re-encrypt deleted items or old versions, so the key a removed member held protects nothing that can come back. Archiving an item is a flag sealed inside its contents, so the server cannot tell an archived item from any other: it stays in its vault, readable by every member, and the clients leave it out of search, All Items, Quick Access, filling and Watchtower until an owner or editor restores it.",
+    "attachments": "The requester approved local encryption, the session-only opt-in and a gesture-bound device-only save. Object storage holds ciphertext and operational metadata only. Revocation does not recall previously obtained copies or keys; managed backups age out on the provider cycle."
   },
   "confirmed": true
 }

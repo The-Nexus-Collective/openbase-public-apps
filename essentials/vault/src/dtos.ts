@@ -20,6 +20,9 @@ export const requests = {
   listItems: { vault: required(), after: f.string({ maxLength: 1000 }), limit: f.number({ integer: true, min: 1, max: 500 }) },
   resolveItemLink: { item: required() },
   saveItem: { vault: required(), expectedVersion: versionField(), keyId: required(), keyVersion: versionField(), payload: ciphertext('item'), item: f.string(), expectedItemVersion: f.number({ integer: true, min: 1 }), movedFrom: f.string(), movedFromVault: f.string(), movedFromVersion: f.number({ integer: true, min: 1 }) },
+  getAttachment: { vault: required(), item: required() },
+  prepareAttachment: { vault: required(), item: required(), expectedItemVersion: versionField() },
+  saveAttachment: { vault: required(), item: required(), expectedItemVersion: versionField(), keyVersion: versionField(), payload: ciphertext('item'), descriptor: f.string({ required: true, maxLength: 4096 }), blob: f.file({ required: true }) },
   importItems: { vault: required(), expectedVersion: versionField(), keyVersion: versionField(), items: f.json({ required: true, description: 'Array of { keyId: client UUID, payload: serialized authenticated ciphertext envelope }, 1 to 90 rows. Requires an unlocked local client.' }) },
   updateItems: { vault: required(), expectedVersion: versionField(), keyVersion: versionField(), items: f.json({ required: true, description: 'Array of { id: item record UUID, keyId: its client UUID, expectedItemVersion: its current version, payload: serialized authenticated ciphertext envelope for the next revision }, 1 to 90 rows. Requires an unlocked local client.' }) },
   deleteItem: { vault: required(), expectedVersion: versionField(), item: required(), expectedItemVersion: versionField() },
@@ -45,12 +48,13 @@ export type Request<A extends ActionName> = InputOfFields<(typeof requests)[A]>
 
 export type ImportRow = { keyId: string; payload: string }
 export type UpdateRow = { id: string; keyId: string; expectedItemVersion: number; payload: string }
-export type RotateRow = { id: string; expectedItemVersion: number; payload: string }
+export type RotateRow = { id: string; expectedItemVersion: number; payload: string; attachmentDescriptor?: string }
 export type GrantRow = { recipient: string; wrappedKey: string }
 
 type Collections = typeof app.collections
 export type VaultRecord = RecordOf<Collections['vaults']>
 export type ItemRecord = RecordOf<Collections['items']>
+export type AttachmentRecord = Pick<RecordOf<Collections['attachments']>, 'id' | 'blob'> & { keyVersion: number; descriptor: string }
 export type GrantRecord = RecordOf<Collections['keyGrants']>
 export type ProfileRecord = RecordOf<Collections['profiles']>
 export type PublicKeyRecord = RecordOf<Collections['publicKeys']>
@@ -91,6 +95,9 @@ export type Responses = {
   listItems: ItemsPage
   resolveItemLink: { vault: string; item: string } | null,
   saveItem: { results: [VaultRecord, ItemRecord] }
+  getAttachment: AttachmentRecord | null
+  prepareAttachment: { keyVersion: number }
+  saveAttachment: { attachment: AttachmentRecord; results: [VaultRecord, ItemRecord] }
   importItems: Batch & { inTrash?: number }
   updateItems: Batch
   deleteItem: { results: [VaultRecord, Removed] }

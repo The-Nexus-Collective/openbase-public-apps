@@ -56,6 +56,34 @@ Editing a hidden multiline field lets you replace it without showing the
 saved value. Item history shows when one-time codes and passkeys were present
 without revealing their seeds or private keys.
 
+In Web Vault, save a Secure Note with a title, then choose **Attach file**
+on the saved entry. A single file up to 10 MiB can be attached whether or not
+the entry contains text. Adding a file keeps the existing text, and editing
+the text keeps the file. Open the entry and choose **Download file** to save
+a local copy. The Mac app and Chrome extension keep existing item text
+accessible but do not display the attachment. Copying an entry or sharing a
+one-time snapshot does not include its file; moving an entry with a file is
+not supported yet.
+
+Vault encrypts the file on the unlocked device with a new per-file key. Its
+original name, media type and key are sealed into the item record under the
+vault key. The OpenBase file service receives an opaque binary filename and
+ciphertext only, including during upload staging. Object storage holds the
+ciphertext; record data and its historical copies hold the sealed descriptor.
+The workspace service can see operational information such as encrypted
+size, file and item IDs and upload timestamps. No plaintext is uploaded,
+indexed or previewed. Backups and versions may retain ciphertext until their
+respective retention cycles expire; live record purge does not erase
+managed backups immediately. Unclaimed uploads are cleaned up by the file
+service after a day. Deleting an item hides its attachment until the item is
+restored.
+
+Vault rechecks current access on reads and writes. It does not issue reusable download links for the attachment. Revoking a member blocks
+new downloads, but cannot take back an earlier copy or key. During web key
+rotation, the attachment descriptor is re-encrypted with its item; changing
+the wrapping key does not require opening the blob. A downloaded file is
+outside Vault and has the protections of its chosen local destination.
+
 Web Watchtower does not flag localhost or private network addresses as
 unsecured websites. Its warning still applies to public sites saved with
 HTTP. After Web Vault confirms key rotation completed, it locks the retired

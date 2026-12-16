@@ -11,6 +11,7 @@ export class VaultNotice extends Error {
 const SERVER = {
   conflict: 'actionConflict', forbidden: 'actionForbidden', not_found: 'actionNotFound',
   rotation_required: 'actionRotateFirst', unauthorized: 'actionSignIn', limit: 'actionLimit', invalid: 'actionInvalid',
+  attachment_move_unsupported: 'attachmentMoveBlocked', attachment_rotation_required: 'attachmentRotateInWeb',
 } satisfies Record<string, Key>
 
 const DETAILS = {

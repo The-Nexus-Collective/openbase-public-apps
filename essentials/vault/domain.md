@@ -44,6 +44,8 @@ Client-encrypted personal and shared team vaults for logins, secure notes and ot
 - **batches**: User requires no per-vault item limit, for 1Password migration. Atomic writes allow 100 operations and 1 MiB, so imports and rotations run in batches of at most 90 items and 800k characters. Rotation state (pending key version and pending grants) lives on the server so the owner can resume after interruption. Changes to many items at once, such as renaming or deleting a tag, use the same batches through updateItems; each batch commits atomically, so an interrupted change leaves every item either changed or untouched and running it again finishes it.
 - **deletion**: Deleting an item moves it to Recently Deleted, where the vault's owner and editors restore it. The platform keeps deleted records and their history; there is no permanent deletion and no automatic purge. Restores and earlier versions work only under the vault's current key: a rotation does not re-encrypt deleted items or old versions, so the key a removed member held protects nothing that can come back. Archiving an item is a flag sealed inside its contents, so the server cannot tell an archived item from any other: it stays in its vault, readable by every member, and the clients leave it out of search, All Items, Quick Access, filling and Watchtower until an owner or editor restores it.
 
+- **R12** An owner or editor may attach one locally sealed file to an existing entry without changing its text. A random file key, original name and media type are wrapped by the vault key in the entry revision, separately from the ciphertext in the file service. The attachment record inherits its live entry's rights; a viewer can download but not attach. The session-only file field refuses bearer links even for staged uploads. Removing access or deleting the entry blocks subsequent reads, not earlier downloaded copies. Rotating the vault key must rewrap the descriptor in the same revision as the entry.
+
 ## Scenarios
 
 Tests name the scenario they prove, e.g. `it('[S1] …')`.
@@ -236,3 +238,24 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When Someone outside the workspace opens the link, reads before pressing Show, presses Show, reads the share and decrypts it with the key from the link; then a second browser opens the same link
 - Then The first read waits for Show, after Show the reader gets the encrypted share without the member-only item identifier and nothing else of the vault, the key from the link decrypts it, and the second browser finds the link ended
 - Covers: shareItem
+
+### S29 (R12)
+
+- Given An owner has a text entry in a shared vault
+- When The owner uploads a sealed file and attaches it to the entry
+- Then The entry's text is unchanged and the encrypted attachment is linked to the saved revision
+- Covers: prepareAttachment, saveAttachment
+
+### S30 (R12) - refused
+
+- Given A viewer can read a shared Vault entry
+- When The viewer asks to attach a file
+- Then Vault refuses the write without changing the entry
+- Covers: prepareAttachment
+
+### S31 (R12) - refused
+
+- Given A person previously had access to a shared attachment
+- When The owner revokes the person's access
+- Then Subsequent descriptor and file requests are refused
+- Covers: getAttachment, revokeAccess

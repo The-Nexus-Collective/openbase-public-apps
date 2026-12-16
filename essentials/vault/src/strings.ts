@@ -1,4 +1,13 @@
 const en = {
+  attachmentMoveBlocked: 'Moving an entry with an attachment is not supported yet.',
+  attachmentRotateInWeb: 'Continue rotation in Web Vault to re-encrypt its attachments.',
+  attachment: 'Attachment',
+  attachmentChoose: 'Choose a file (up to 10 MiB)',
+  attachmentAdd: 'Attach file',
+  attachmentDownload: 'Download file',
+  attachmentTooLarge: 'The file must be 10 MiB or smaller.',
+  attachmentReadFailed: 'Vault could not open this attachment.',
+  attachmentWriteFailed: 'Vault could not attach the file. Refresh the entry and try again.',
   vault: 'Vault',
   vaults: 'Vaults',
   importNav: 'Import',
@@ -675,6 +684,15 @@ const en = {
 export type Key = keyof typeof en
 
 const de: Record<Key, string> = {
+  attachmentMoveBlocked: 'Einträge mit Anhang können noch nicht verschoben werden.',
+  attachmentRotateInWeb: 'Setze die Schlüsselrotation in Web Vault fort, um Anhänge neu zu verschlüsseln.',
+  attachment: 'Anhang',
+  attachmentChoose: 'Datei auswählen (bis zu 10 MiB)',
+  attachmentAdd: 'Datei anhängen',
+  attachmentDownload: 'Datei herunterladen',
+  attachmentTooLarge: 'Die Datei darf höchstens 10 MiB groß sein.',
+  attachmentReadFailed: 'Vault konnte diesen Anhang nicht öffnen.',
+  attachmentWriteFailed: 'Vault konnte die Datei nicht anhängen. Aktualisiere den Eintrag und versuche es erneut.',
   vault: 'Vault',
   vaults: 'Tresore',
   importNav: 'Importieren',
@@ -1349,6 +1367,15 @@ const de: Record<Key, string> = {
 }
 
 const pl: Record<Key, string> = {
+  attachmentMoveBlocked: 'Nie można jeszcze przenosić wpisów z załącznikami.',
+  attachmentRotateInWeb: 'Kontynuuj rotację w przeglądarkowej wersji Vault, aby ponownie zaszyfrować załączniki.',
+  attachment: 'Załącznik',
+  attachmentChoose: 'Wybierz plik (do 10 MiB)',
+  attachmentAdd: 'Załącz plik',
+  attachmentDownload: 'Pobierz plik',
+  attachmentTooLarge: 'Plik nie może mieć więcej niż 10 MiB.',
+  attachmentReadFailed: 'Vault nie mógł otworzyć tego załącznika.',
+  attachmentWriteFailed: 'Vault nie mógł załączyć pliku. Odśwież wpis i spróbuj ponownie.',
   vault: 'Vault',
   vaults: 'Sejfy',
   importNav: 'Import',
@@ -2023,6 +2050,15 @@ const pl: Record<Key, string> = {
 }
 
 const nb: Record<Key, string> = {
+  attachmentMoveBlocked: 'Oppføringer med vedlegg kan ikke flyttes ennå.',
+  attachmentRotateInWeb: 'Fortsett nøkkelrotasjonen i Web Vault for å kryptere vedleggene på nytt.',
+  attachment: 'Vedlegg',
+  attachmentChoose: 'Velg en fil (opptil 10 MiB)',
+  attachmentAdd: 'Legg ved fil',
+  attachmentDownload: 'Last ned fil',
+  attachmentTooLarge: 'Filen kan ikke være større enn 10 MiB.',
+  attachmentReadFailed: 'Vault kunne ikke åpne dette vedlegget.',
+  attachmentWriteFailed: 'Vault kunne ikke legge ved filen. Oppdater oppføringen og prøv igjen.',
   vault: 'Vault',
   vaults: 'Hvelv',
   importNav: 'Importer',

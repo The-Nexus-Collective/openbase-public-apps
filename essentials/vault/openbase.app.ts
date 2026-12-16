@@ -68,13 +68,32 @@ export const items = defineCollection({
   access: {"read": ["app"], "write": ["app"], "inherit": ["vault"]},
   unique: [["vault", "keyId"]],
   writes: 'actions',
+  // Keep the existing manual restore behavior; no automatic purge period.
+  trash: {},
   fields: {
     vault: f.ref("vaults", {"required": true}),
     linkId: f.string({ maxLength: 36 }),
     contentModifiedAt: f.string({ maxLength: 40 }),
+    attachmentRecord: f.string({ maxLength: 36 }),
+    attachmentDescriptor: f.string({ maxLength: 4096 }),
     payload: f.string({"required": true, "maxLength": 10000}),
     keyVersion: f.number({"required": true, "integer": true, "min": 1}),
     keyId: f.string({"required": true, "maxLength": 36}),
+  },
+})
+
+export const attachments = defineCollection({
+  label: 'Encrypted attachments', titles: { de: 'Verschlüsselte Anhänge', pl: 'Zaszyfrowane załączniki', nb: 'Krypterte vedlegg' },
+  classification: 'personal',
+  access: { read: ['app'], write: ['app'], inherit: ['item'] },
+  unique: [['item']],
+  writes: 'actions',
+  trash: { purgeAfterDays: 1 },
+  fields: {
+    item: f.ref('items', { required: true, onDelete: 'restrict' }),
+    // The true plaintext limit is 10 MiB. The file service sees the larger
+    // envelope (nonce + authentication tag), not the original file.
+    blob: f.file({ required: true, accept: ['application/octet-stream'], maxSizeMb: 11, sessionOnly: true }),
   },
 })
 
@@ -110,4 +129,4 @@ export const shares = defineCollection({
   },
 })
 
-export default defineApp({ name: 'Vault', description: 'Personal and shared encrypted vaults', icon: 'lock', color: 'blue', collections: { profiles, publicKeys, vaults, keyGrants, items, preferences, shares }, desktop: { name: 'Vault', program: true, targets: ['macos-universal'] }, clients: [{ id: 'chrome', name: 'Vault for Chrome', redirectUris: ['https://ckphgbcdlfdeknoepoemikedjbnffpfn.chromiumapp.org/'] }] })
+export default defineApp({ name: 'Vault', description: 'Personal and shared encrypted vaults', icon: 'lock', color: 'blue', collections: { profiles, publicKeys, vaults, keyGrants, items, attachments, preferences, shares }, desktop: { name: 'Vault', program: true, targets: ['macos-universal'] }, clients: [{ id: 'chrome', name: 'Vault for Chrome', redirectUris: ['https://ckphgbcdlfdeknoepoemikedjbnffpfn.chromiumapp.org/'] }] })
