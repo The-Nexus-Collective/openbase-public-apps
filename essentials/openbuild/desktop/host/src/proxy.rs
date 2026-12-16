@@ -374,20 +374,8 @@ fn begin_turn(ws: &Workspace, base: &str, auth: &str, chat: &str, body: &[u8]) -
     if project.is_none()
         && let Err(e) = clone_into(ws, &turn, &dir)
     {
-        log::warn!("clone: {e}");
         finish(ws, false, Some("clone_failed"));
-        return Err((
-            502,
-            fill(
-                t(
-                    "The app could not be fetched to this computer ({}). Try again in a moment.",
-                    "Nie udało się pobrać aplikacji na ten komputer ({}). Spróbuj ponownie za chwilę.",
-                    "Die App ließ sich nicht auf diesen Computer holen ({}). Versuch es gleich noch einmal.",
-                    "Appen kunne ikke hentes til denne datamaskinen ({}). Prøv igjen om litt.",
-                ),
-                &[&e],
-            ),
-        ));
+        return Err((502, e.message()));
     }
     Ok(())
 }
@@ -407,14 +395,58 @@ fn chat_folder(ws: &Workspace, base: &str, auth: &str, chat: &str) -> Option<Pat
     value["data"]["location"]["directory"].as_str().map(PathBuf::from)
 }
 
+#[derive(Debug)]
+enum SetupError {
+    Install,
+    Fetch(String),
+}
+
+impl From<std::io::Error> for SetupError {
+    fn from(error: std::io::Error) -> Self {
+        Self::Fetch(error.to_string())
+    }
+}
+
+impl SetupError {
+    fn message(&self) -> String {
+        match self {
+            Self::Install => t(
+                "OpenBuild could not finish setting up the app on this computer. Try again in this chat. You do not need to create the app again.",
+                "OpenBuild nie mógł dokończyć konfiguracji aplikacji na tym komputerze. Spróbuj ponownie na tym czacie. Nie musisz tworzyć aplikacji od nowa.",
+                "OpenBuild konnte die App auf diesem Computer nicht fertig einrichten. Versuche es in diesem Chat erneut. Du musst die App nicht neu anlegen.",
+                "OpenBuild kunne ikke fullføre oppsettet av appen på denne datamaskinen. Prøv igjen i denne chatten. Du trenger ikke å opprette appen på nytt.",
+            )
+            .into(),
+            Self::Fetch(reason) => fill(
+                t(
+                    "The app could not be fetched to this computer ({}). Try again in a moment.",
+                    "Nie udało się pobrać aplikacji na ten komputer ({}). Spróbuj ponownie za chwilę.",
+                    "Die App ließ sich nicht auf diesen Computer holen ({}). Versuch es gleich noch einmal.",
+                    "Appen kunne ikke hentes til denne datamaskinen ({}). Prøv igjen om litt.",
+                ),
+                &[reason],
+            ),
+        }
+    }
+}
+
+/// A first message already created the remote app. A retry in this chat must target it even if setup fails.
+fn remember_app(dir: &Path, slug: &str) -> std::io::Result<()> {
+    if apps::read_marker(dir).as_deref() != Some(slug) {
+        std::fs::File::create_new(dir.join(apps::MARKER))?.write_all(slug.as_bytes())?;
+    }
+    Ok(())
+}
+
 /// Fetches a new app into its (empty) folder with the CLI, which reaches the platform through
 /// this proxy, then names the platform itself in openbase.json, which the app's repository keeps.
-fn clone_into(ws: &Workspace, turn: &Turn, dir: &Path) -> std::io::Result<()> {
+fn clone_into(ws: &Workspace, turn: &Turn, dir: &Path) -> Result<(), SetupError> {
+    remember_app(dir, &turn.app.slug)?;
     let staging = ws.state.join("clone");
     let _ = std::fs::remove_dir_all(&staging);
     let env = ws.env.lock().unwrap().clone();
     let (program, args) = ws.cli.split_first().ok_or_else(|| std::io::Error::other("no CLI"))?;
-    // stdout is the bridge's line protocol with the plugin: the CLI's output goes to the log.
+    // stdout is the bridge's line protocol with the plugin. CLI output can contain local paths.
     let out = std::process::Command::new(program)
         .args(args)
         .args(["clone", &turn.app.slug, "--dir"])
@@ -422,13 +454,11 @@ fn clone_into(ws: &Workspace, turn: &Turn, dir: &Path) -> std::io::Result<()> {
         .current_dir(&ws.root)
         .envs(env.iter().map(|(k, v)| (k.as_str(), v.as_str())))
         .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
         .output()?;
-    let (stdout, stderr) = (String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
-    for line in stdout.lines().chain(stderr.lines()).filter(|l| !l.trim().is_empty()) {
-        log::info!("clone: {line}");
-    }
     if !out.status.success() {
-        return Err(std::io::Error::other(clone_failure(&stderr).unwrap_or_else(|| format!("openbase clone: {}", out.status))));
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        return Err(clone_failure(&stderr).unwrap_or_else(|| SetupError::Fetch(format!("openbase clone: {}", out.status))));
     }
     for entry in std::fs::read_dir(&staging)? {
         let entry = entry?;
@@ -443,11 +473,14 @@ fn clone_into(ws: &Workspace, turn: &Turn, dir: &Path) -> std::io::Result<()> {
 }
 
 /// What the CLI said last before it gave up, which is its reason.
-fn clone_failure(stderr: &str) -> Option<String> {
+fn clone_failure(stderr: &str) -> Option<SetupError> {
     let lines: Vec<&str> = stderr.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    if lines.last()?.starts_with("npm install failed") {
+        return Some(SetupError::Install);
+    }
     let start = lines.len().saturating_sub(3);
     let reason = lines[start..].join(" ");
-    (!reason.is_empty()).then(|| reason.chars().take(400).collect())
+    Some(SetupError::Fetch(reason.chars().take(400).collect()))
 }
 
 /// openbase.json names the platform the app lives on, not this run's proxy.
@@ -704,12 +737,31 @@ mod tests {
     #[test]
     fn a_failed_clone_names_its_reason() {
         let stderr = "Cloning into 'x'...\nfatal: unable to access 'http://127.0.0.1:4100/git/acme/a.git/': Failed to connect\n\n";
-        assert_eq!(
-            clone_failure(stderr).as_deref(),
-            Some("Cloning into 'x'... fatal: unable to access 'http://127.0.0.1:4100/git/acme/a.git/': Failed to connect")
-        );
-        assert_eq!(clone_failure("  \n"), None);
-        assert_eq!(clone_failure(&"x".repeat(1000)).map(|r| r.len()), Some(400));
+        let Some(SetupError::Fetch(reason)) = clone_failure(stderr) else { panic!("missing fetch failure") };
+        assert!(reason.contains("Failed to connect"));
+        assert!(clone_failure("  \n").is_none());
+        assert!(matches!(clone_failure(&"x".repeat(1000)), Some(SetupError::Fetch(reason)) if reason.len() == 400));
+    }
+
+    #[test]
+    fn install_failure_hides_the_local_path_and_empty_repository_warning() {
+        let stderr = "Cloning into 'C:/Users/example/clone'...\r\nwarning: You appear to have cloned an empty repository.\r\nnpm install failed\r\n";
+        let failure = clone_failure(stderr).unwrap();
+        assert!(matches!(failure, SetupError::Install));
+        let message = failure.message();
+        assert!(!message.contains("C:/") && !message.contains("repository") && !message.contains("npm"));
+    }
+
+    #[test]
+    fn retry_after_failed_setup_keeps_the_app_of_the_first_message() {
+        let dir = std::env::temp_dir().join(format!("openbuild-retry-{}", turns::uuid()));
+        std::fs::create_dir(&dir).unwrap();
+        remember_app(&dir, "directory").unwrap();
+        assert_eq!(apps::folder_of(&dir), apps::Folder::App("directory".into()));
+        remember_app(&dir, "directory").unwrap();
+        assert!(remember_app(&dir, "another").is_err());
+        assert_eq!(apps::read_marker(&dir).as_deref(), Some("directory"));
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

@@ -220,10 +220,28 @@ case "$target" in
     cp -R "$stage/node/node-$node_version-win-x64/." "$res/node/"
     archive="$(fetch "$mingit_url" "$mingit_sha")"
     unzip -q "$archive" -d "$res/git"
+    # Unsigned monorepo test builds exercise the proposed CLI before it is on /sdk/cli.tgz.
+    repo="$here/../../.."
+    if [ "$version" = 0.0.0 ] && [ -z "${OPENBUILD_CLI_URL:-}" ] && [ -f "$repo/packages/cli/package.json" ]; then
+      mkdir -p "$stage/packages/cli"
+      cp "$repo/tsconfig.base.json" "$stage/"
+      cp -R "$repo/packages/cli/"{package.json,tsconfig.build.json,src,scripts} "$stage/packages/cli/"
+      cp -R "$repo/packages/app-template" "$stage/packages/"
+      (
+        cd "$stage/packages/cli"
+        npm install --ignore-scripts --no-audit --no-fund
+        node node_modules/typescript/bin/tsc -p tsconfig.build.json
+        node scripts/copy-template.mjs
+        npm pack --silent
+      )
+      cli_url="$(node -p 'require("node:url").pathToFileURL(process.argv[1]).href' "$stage"/packages/cli/*.tgz)"
+    fi
     cli "$res/cli" "$res/node/npm.cmd"
 
     app windows-x64 x64 win
     unpacked="$electron/dist/win-unpacked"
+    bundle_dir="$unpacked/resources/openbuild"
+    "$bundle_dir/node/node.exe" "$here/check-setup.mjs" "$bundle_dir"
     sign() {
       [ -n "${OPENBASE_SIGN_WIN_CERT:-}" ] || return 0
       signtool sign /sha1 "$OPENBASE_SIGN_WIN_CERT" /fd sha256 /td sha256 /tr "${OPENBASE_SIGN_WIN_TIMESTAMP:-http://timestamp.digicert.com}" /d "$name" "$1"
