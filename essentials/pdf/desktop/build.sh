@@ -121,7 +121,8 @@ case "$target" in
     fi
     ;;
   windows-x64)
-    cargo build --release -p openbase-pdf --target x86_64-pc-windows-msvc
+    # The C runtime goes into the program: a Windows without the Visual C++ Redistributable has no VCRUNTIME140.dll.
+    RUSTFLAGS="${RUSTFLAGS:-} -C target-feature=+crt-static" cargo build --release -p openbase-pdf --target x86_64-pc-windows-msvc
     sign() {
       [ -n "${OPENBASE_SIGN_WIN_CERT:-}" ] || return 0
       signtool sign /sha1 "$OPENBASE_SIGN_WIN_CERT" /fd sha256 /td sha256 /tr "${OPENBASE_SIGN_WIN_TIMESTAMP:-http://timestamp.digicert.com}" /d "$name" "$1"
