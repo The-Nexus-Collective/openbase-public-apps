@@ -114,6 +114,29 @@ describe.skipIf(!isOpenBaseTestRun())('Vault file attachments', () => {
     await expect(vaultActions(guestClient())('prepareAttachment', { vault: vault.id, item: item.id, expectedItemVersion: item.version })).rejects.toThrow()
   })
 
+  it('cuts off both file sessions when a vault is deleted and restores them only for the owner', async () => {
+    const fixture = await entry()
+    const { attachment, results: [vault, item] } = await attach(fixture)
+    const req = { vault: vault.id, item: item.id }
+    const viewer = guestClient()
+    expect((await viewer.files.download(attachment.blob.id)).size).toBe(attachment.blob.size)
+    const deletion = await fixture.act('deleteSharedVault', { vault: vault.id, expectedVersion: vault.version, confirmed: true })
+    expect(deletion.state).toBe('deleted')
+    await Promise.all([
+      expect(fixture.act('getAttachment', req)).rejects.toThrow(),
+      expect(viewer.action('getAttachment', req)).rejects.toThrow(),
+      expect(fixture.api.files.download(attachment.blob.id)).rejects.toThrow(),
+      expect(viewer.files.download(attachment.blob.id)).rejects.toThrow(),
+    ])
+    await fixture.act('restoreSharedVault', { vault: vault.id, expectedVersion: deletion.version })
+    const restored = await fixture.act('getAttachment', req)
+    expect(restored).toEqual(attachment)
+    const cipher = await fixture.api.files.download(attachment.blob.id)
+    const metadata = openAttachmentDescriptor(fixture.key, item.keyId, attachment.descriptor)
+    expect(openAttachment(new Uint8Array(await cipher.arrayBuffer()), metadata, fixture.context)).toEqual(bytes)
+    await expect(viewer.files.download(attachment.blob.id)).rejects.toThrow()
+  })
+
   it('[S31] stops serving the descriptor and file after the member is removed', async () => {
     const fixture = await entry()
     const { vault, item, act } = fixture

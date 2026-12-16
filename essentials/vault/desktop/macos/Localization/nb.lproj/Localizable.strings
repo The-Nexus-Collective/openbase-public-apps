@@ -1097,3 +1097,16 @@
 "manage.description" = "Beskrivelse";
 "vaultDetailsTooLarge" = "Hvelvnavnet og beskrivelsen er for lange til sammen. Forkort dem og prøv igjen.";
 "manage.accessShortcut" = "Administrer tilgang";
+"manage.deleteVault" = "Slett hvelv …";
+"manage.deleteVaultTitle" = "Slette {name}?";
+"manage.deleteVaultExplain" = "Elementer, historikk og vedlegg fjernes for alle, og delingslenker slutter å virke. Bare du kan gjenopprette hvelvet i 30 dager. Nedlastede eller frakoblede kopier kan ikke trekkes tilbake.";
+"manage.deletePersonalDisabled" = "Personlige hvelv kan ikke slettes.";
+"manage.deleteOwnerOnly" = "Bare eieren kan slette dette hvelvet.";
+"manage.deleteRotationPaused" = "Fullfør nøkkelrotasjonen før du sletter hvelvet.";
+"recover.sharedVaults" = "Delte hvelv";
+"recover.vaultUntil" = "Kan gjenopprettes til {date}";
+"recover.vaultOwnerOnly" = "Gjenoppretting gir ikke medlemmer tilgang igjen og gjenoppretter ikke delingslenker.";
+"recover.vaultPreparing" = "Vault fjerner gamle delingslenker før sletting.";
+"recover.resumeVaultRemoval" = "Fortsett slettingen";
+"sharedVaultDeleted" = "Delt hvelv slettet.";
+"sharedVaultRestored" = "Delt hvelv gjenopprettet bare for deg.";

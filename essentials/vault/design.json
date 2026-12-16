@@ -412,6 +412,18 @@
       "effect": "write",
       "description": "Create a vault owned by the caller, with their encrypted key grant: their one personal vault, which never has other members, or a vault they may share."
     },
+    "listVaultRecovery": {
+      "effect": "read",
+      "description": "List only the owner’s encrypted pending and recoverable shared vaults."
+    },
+    "deleteSharedVault": {
+      "effect": "write",
+      "description": "The owner explicitly confirms taking a shared vault offline for everyone."
+    },
+    "restoreSharedVault": {
+      "effect": "write",
+      "description": "The owner restores a shared vault within 30 days, without restoring access or links."
+    },
     "listVaults": {
       "effect": "read",
       "description": "List only accessible vault metadata and encrypted names; return no decrypted secrets."
@@ -666,6 +678,15 @@
         "saveAttachment",
         "getAttachment",
         "rotateItems"
+      ]
+    },
+    {
+      "id": "R13",
+      "text": "Only the owner deletes a shared vault; only the owner can recover it for 30 days, without restoring memberships or item links.",
+      "enforcedBy": [
+        "deleteSharedVault",
+        "listVaultRecovery",
+        "restoreSharedVault"
       ]
     }
   ],
@@ -1071,6 +1092,19 @@
       "given": "A person previously had access to a shared attachment",
       "when": "The owner revokes access",
       "then": "Subsequent descriptor and file requests are refused"
+    },
+    {
+      "id": "S32",
+      "rule": "R13",
+      "expect": "allowed",
+      "covers": [
+        "deleteSharedVault",
+        "listVaultRecovery",
+        "restoreSharedVault"
+      ],
+      "given": "A shared vault has items, item trash, other members and an item link",
+      "when": "The owner confirms deletion and later restores the vault",
+      "then": "Only the owner recovers it; no online access for old members or links"
     }
   ],
   "answers": {
@@ -1085,7 +1119,7 @@
     "implementation": "User authorized extending OpenBase.one for the full native vault. Local extension adds secureInput/foreground shell capabilities, masked native inputs, and server-only db.atomic with version checks. Cipher context uses immutable client-generated keyId identifiers because record IDs are assigned by the platform. Vaults have no item limit (target 5,000); items up to 7 KiB, including optional TOTP secrets, extra URLs, tags and labelled custom fields; up to 20 members.",
     "nativeVersions": "Use OpenBase.one’s built-in record.version for concurrency and item authenticated context. Every item write atomically advances the parent vault version with an empty patch; item live events refresh clients. No duplicated revision counters are stored.",
     "batches": "User requires no per-vault item limit, for 1Password migration. Atomic writes allow 100 operations and 1 MiB, so imports and rotations run in batches of at most 90 items and 800k characters. Rotation state (pending key version and pending grants) lives on the server so the owner can resume after interruption. Changes to many items at once, such as renaming or deleting a tag, use the same batches through updateItems; each batch commits atomically, so an interrupted change leaves every item either changed or untouched and running it again finishes it.",
-    "deletion": "Deleting an item moves it to Recently Deleted, where the vault's owner and editors restore it. The platform keeps deleted records and their history; there is no permanent deletion and no automatic purge. Restores and earlier versions work only under the vault's current key: a rotation does not re-encrypt deleted items or old versions, so the key a removed member held protects nothing that can come back. Archiving an item is a flag sealed inside its contents, so the server cannot tell an archived item from any other: it stays in its vault, readable by every member, and the clients leave it out of search, All Items, Quick Access, filling and Watchtower until an owner or editor restores it.",
+    "deletion": "Deleting an item moves it to Recently Deleted, where the vault's owner and editors restore it. The platform keeps deleted records and their history; individual items have no permanent deletion control or automatic purge outside whole-vault deletion. Restores and earlier versions work only under the vault's current key: a rotation does not re-encrypt deleted items or old versions, so the key a removed member held protects nothing that can come back. Archiving an item is a flag sealed inside its contents, so the server cannot tell an archived item from any other: it stays in its vault, readable by every member, and the clients leave it out of search, All Items, Quick Access, filling and Watchtower until an owner or editor restores it.",
     "attachments": "The requester approved local encryption, the session-only opt-in and a gesture-bound device-only save. Object storage holds ciphertext and operational metadata only. Revocation does not recall previously obtained copies or keys; managed backups age out on the provider cycle."
   },
   "confirmed": true

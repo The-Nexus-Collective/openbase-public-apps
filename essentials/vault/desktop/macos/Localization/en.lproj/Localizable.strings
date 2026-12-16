@@ -1097,3 +1097,16 @@
 "manage.description" = "Description";
 "vaultDetailsTooLarge" = "The vault name and description are too long together. Shorten them and try again.";
 "manage.accessShortcut" = "Manage Access";
+"manage.deleteVault" = "Delete Vault…";
+"manage.deleteVaultTitle" = "Delete {name}?";
+"manage.deleteVaultExplain" = "Items, history and attachments will be removed for everyone, and shared links will stop working. Only you can restore this vault for 30 days. This cannot recall downloaded or offline copies.";
+"manage.deletePersonalDisabled" = "Personal vaults can’t be deleted.";
+"manage.deleteOwnerOnly" = "Only the owner can delete this vault.";
+"manage.deleteRotationPaused" = "Finish key rotation before deleting this vault.";
+"recover.sharedVaults" = "Shared vaults";
+"recover.vaultUntil" = "Restore until {date}";
+"recover.vaultOwnerOnly" = "Restoring won’t restore members or shared links.";
+"recover.vaultPreparing" = "Vault is removing old sharing links before deletion.";
+"recover.resumeVaultRemoval" = "Continue Removal";
+"sharedVaultDeleted" = "Shared vault deleted.";
+"sharedVaultRestored" = "Shared vault restored for you only.";

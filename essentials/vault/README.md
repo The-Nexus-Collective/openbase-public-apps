@@ -112,6 +112,16 @@ existing vault label. Older clients that predate descriptions can read the
 name and icon, but may discard the description when editing the label or
 rotating keys; update those clients before making either change.
 
+On Mac, only the owner can choose **Delete Vault** for a shared vault;
+the Personal vault cannot be deleted. Canceling the confirmation leaves it
+unchanged. Vault blocks new access and removes existing share links before
+finishing deletion. If it pauses while removing links, the owner can
+continue from **Recently Deleted**. After deletion, only the owner can
+restore the vault from there, for 30 days. This restores the encrypted
+contents but not old memberships or links. If others held the old key,
+rotate it before sharing again. Vault schedules permanent cleanup after
+the recovery window. Downloaded and offline copies cannot be recalled.
+
 In Web Vault, owners and editors can share a single item by link from the item
 view: choose an expiry from 1 hour to 30 days, optionally limit the link to one
 view, and optionally include the item's one-time password. The browser seals a

@@ -31,7 +31,7 @@ struct DeletedList: View {
     var body: some View {
         if trash.loading {
             ProgressView(tr("recover.loading")).frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if trash.rows.isEmpty {
+        } else if trash.rows.isEmpty && trash.vaults.isEmpty {
             ContentUnavailableView(
                 tr("recover.empty"),
                 systemImage: "trash",
@@ -39,17 +39,56 @@ struct DeletedList: View {
             )
         } else {
             List {
-                Section {
-                    ForEach(trash.rows, id: \.self) { row in
-                        DeletedRowView(row: row)
+                if !trash.vaults.isEmpty {
+                    Section(tr("recover.sharedVaults")) {
+                        ForEach(trash.vaults, id: \.id) { row in
+                            VaultRecoveryRowView(row: row)
+                        }
                     }
-                } footer: {
-                    Text(tr("recover.footer"))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                }
+                if !trash.rows.isEmpty {
+                    Section {
+                        ForEach(trash.rows, id: \.self) { row in
+                            DeletedRowView(row: row)
+                        }
+                    } footer: {
+                        Text(tr("recover.footer"))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
         }
+    }
+}
+
+struct VaultRecoveryRowView: View {
+    @Environment(AppModel.self) private var model
+    let row: VaultRecoveryRow
+
+    var body: some View {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(shown(row.name)).lineLimit(1)
+                if let until = row.recoverUntil {
+                    Text(tr("recover.vaultUntil", ["date": stamp(until)]))
+                        .font(.caption).foregroundStyle(.secondary)
+                    Text(tr("recover.vaultOwnerOnly"))
+                        .font(.caption).foregroundStyle(.secondary)
+                } else {
+                    Text(tr("recover.vaultPreparing"))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Spacer()
+            if let until = row.recoverUntil {
+                Button(tr("recover.restore")) { model.engine.restoreSharedVault(vault: row.id, version: row.version) }
+                    .disabled(parseStamp(until).map { $0 <= Date() } ?? true)
+            } else {
+                Button(tr("recover.resumeVaultRemoval")) { model.engine.continueSharedVaultRemoval(vault: row.id, version: row.version) }
+            }
+        }
+        .padding(.vertical, 2)
     }
 }
 

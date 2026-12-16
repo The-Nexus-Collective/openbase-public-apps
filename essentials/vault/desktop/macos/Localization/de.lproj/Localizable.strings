@@ -1097,3 +1097,16 @@
 "manage.description" = "Beschreibung";
 "vaultDetailsTooLarge" = "Tresorname und Beschreibung sind zusammen zu lang. Kürze sie und versuche es erneut.";
 "manage.accessShortcut" = "Zugriff verwalten";
+"manage.deleteVault" = "Tresor löschen …";
+"manage.deleteVaultTitle" = "{name} löschen?";
+"manage.deleteVaultExplain" = "Einträge, Verlauf und Anhänge werden für alle entfernt, und Freigabelinks funktionieren nicht mehr. Nur du kannst diesen Tresor 30 Tage lang wiederherstellen. Heruntergeladene oder Offline-Kopien bleiben davon unberührt.";
+"manage.deletePersonalDisabled" = "Persönliche Tresore können nicht gelöscht werden.";
+"manage.deleteOwnerOnly" = "Nur der Eigentümer kann diesen Tresor löschen.";
+"manage.deleteRotationPaused" = "Schließe den Schlüsselwechsel ab, bevor du den Tresor löschst.";
+"recover.sharedVaults" = "Geteilte Tresore";
+"recover.vaultUntil" = "Wiederherstellbar bis {date}";
+"recover.vaultOwnerOnly" = "Mitglieder und Freigabelinks werden nicht wiederhergestellt.";
+"recover.vaultPreparing" = "Vor dem Löschen entfernt Vault alte Freigabelinks.";
+"recover.resumeVaultRemoval" = "Löschen fortsetzen";
+"sharedVaultDeleted" = "Geteilter Tresor gelöscht.";
+"sharedVaultRestored" = "Geteilter Tresor nur für dich wiederhergestellt.";

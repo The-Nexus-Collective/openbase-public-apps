@@ -1,5 +1,5 @@
 import { boundedDeleted, boundedHistory, HISTORY_SCAN_LIMIT } from '../src/recovery-limits'
-import { createWorker, defineAction, OpenBaseError, pageSize, type ActionContext, type AtomicRecordOperation } from '@openbase/app-sdk/server'
+import { createWorker, defineAction, defineTrigger, OpenBaseError, pageSize, type ActionContext, type AtomicRecordOperation } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
 import { encrypted, invalid, publicKey, uuid } from './envelopes'
 import { MAX_BATCH, MAX_BATCH_CHARS } from '../src/batches'
@@ -16,10 +16,15 @@ const ISO_DATETIME = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,3})?
 function forbidden(): never { throw new OpenBaseError(403, 'forbidden', 'You do not have permission for this operation') }
 function conflict(): never { throw new OpenBaseError(409, 'conflict', 'The vault changed. Refresh and try again.') }
 
-async function vaultFor(ctx: Context, id: string, expectedVersion?: number) {
+async function vaultRecord(ctx: Context, id: string, expectedVersion?: number) {
   const vault = await ctx.db.collection('vaults').get(id)
   if (!vault) throw new OpenBaseError(404, 'not_found', 'Vault not found')
   if (expectedVersion !== undefined && expectedVersion !== vault.version) conflict()
+  return vault
+}
+async function vaultFor(ctx: Context, id: string, expectedVersion?: number) {
+  const vault = await vaultRecord(ctx, id, expectedVersion)
+  if (vault.deletionPending) throw new OpenBaseError(409, 'vault_deletion_pending', 'Finish removing this vault in Vault for Mac')
   return vault
 }
 function owner(ctx: Context, vault: Awaited<ReturnType<typeof vaultFor>>) {
@@ -177,7 +182,8 @@ const savePreferences = defineAction(app, {
   return data
 })
 const getPublicKey = defineAction(app, { description: 'Read a workspace member public key for fingerprint verification before sharing.', effect: 'read', input: requests.getPublicKey }, (input, ctx): Promise<Responses['getPublicKey']> => enrolled(ctx, input.person))
-const listVaults = defineAction(app, { description: 'List your accessible vaults. Names require local unlocking in the Vault app. The assistant cannot encrypt, decrypt, create vaults from names, or handle passwords or keys. Guide users to the Vault screen for setup, unlock, creation, item edits, sharing and rotation. There is NO master-password reset or recovery, including by administrators or support.', effect: 'read', input: requests.listVaults }, async (_input, ctx): Promise<Responses['listVaults']> => ctx.db.collection('vaults').list({ limit: 500 }))
+const listVaults = defineAction(app, { description: 'List your accessible vaults. Names require local unlocking in the Vault app. The assistant cannot encrypt, decrypt, create vaults from names, or handle passwords or keys. Guide users to the Vault screen for setup, unlock, creation, item edits, sharing and rotation. There is NO master-password reset or recovery, including by administrators or support.', effect: 'read', input: requests.listVaults }, async (_input, ctx): Promise<Responses['listVaults']> =>
+  (await ctx.db.collection('vaults').list({ limit: 500 })).filter((vault) => !vault.deletionPending))
 const createVault = defineAction(app, {
   description: 'Create a vault with a locally encrypted name and a key encrypted for you: your one personal vault, which is never shared, or a vault you may share. Requires the unlocked Vault screen to encrypt locally; assistants must guide users there, never request secrets or invent encrypted inputs.', effect: 'write',
   input: requests.createVault,
@@ -216,7 +222,7 @@ const resolveItemLink = defineAction(app, {
   const items = ctx.db.collection('items')
   const visible = async (item: { id: string; vault: string }) => {
     const vault = await ctx.db.collection('vaults').get(item.vault)
-    return vault && memberIds(vault).includes(ctx.user.id) ? { vault: vault.id, item: item.id } : null
+    return vault && !vault.deletionPending && memberIds(vault).includes(ctx.user.id) ? { vault: vault.id, item: item.id } : null
   }
   const exact = await items.get(input.item)
   if (exact) {
@@ -622,5 +628,151 @@ const revokeShare = defineAction(app, {
   return { revoked: true }
 })
 
-export const actions = { setupProfile, getProfile, getPreferences, savePreferences, getPublicKey, createVault, listVaults, listItems, resolveItemLink, saveItem, getAttachment, prepareAttachment, saveAttachment, importItems, updateItems, deleteItem, listDeletedItems, restoreItem, itemHistory, grantAccess, revokeAccess, changeRole, startRotation, rotateItems, finishRotation, relabelVault, abortRotation, rotationStatus, shareItem, listShares, revokeShare }
-export default createWorker(app, { actions })
+const VAULT_RECOVERY_MS = 30 * 24 * 60 * 60 * 1000
+const listVaultRecovery = defineAction(app, {
+  description: 'Owner only: list encrypted labels of your shared vaults awaiting deletion or still in their 30-day recovery period. Only an unlocked Vault client may decrypt labels.',
+  effect: 'read',
+  input: requests.listVaultRecovery,
+}, async (input, ctx): Promise<Responses['listVaultRecovery']> => {
+  const vaults = ctx.db.collection('vaults')
+  const limit = pageSize(ctx, 40)
+  const offset = input.offset ?? 0
+  const filter = { owner: ctx.user.id, kind: 'shared' }
+  const [pending, removed] = await Promise.all([
+    vaults.list({ where: { ...filter, deletionPending: true }, limit, offset }),
+    vaults.list({ where: filter, deleted: true, limit, offset }),
+  ])
+  const now = Date.now()
+  return {
+    vaults: [...pending, ...removed].flatMap((vault) => {
+      if (!vault.recoveryGrant || (!vault.deletionPending && (!vault.recoveryUntil || Date.parse(vault.recoveryUntil) <= now))) return []
+      return [{
+        id: vault.id, version: vault.version, keyId: vault.keyId, keyVersion: vault.keyVersion,
+        encryptedName: vault.encryptedName, wrappedKey: vault.recoveryGrant, recoverUntil: vault.recoveryUntil ?? null,
+      }]
+    }),
+    next: pending.length === limit || removed.length === limit ? offset + limit : null,
+  }
+})
+
+const deleteSharedVault = defineAction(app, {
+  title: 'Delete shared vault for everyone',
+  description: 'Owner only. Do not call without explicit user confirmation for this exact shared vault. The prompt must explain loss of everyone’s online access, share links and 30-day owner-only recovery. Prefer the Mac Vault confirmation.',
+  effect: 'write',
+  input: requests.deleteSharedVault,
+}, async (input, ctx): Promise<Responses['deleteSharedVault']> => {
+  if (ctx.user.agent || ctx.user.app) forbidden()
+  if (input.confirmed !== true) invalid('Confirm this shared vault removal in Vault for Mac')
+  const vaults = ctx.db.collection('vaults')
+  let vault = await vaultRecord(ctx, input.vault, input.expectedVersion)
+  owner(ctx, vault)
+  if (vault.kind !== 'shared') invalid('The personal vault cannot be deleted')
+  if (vault.pendingKeyVersion) invalid('Finish the current key rotation before deleting the vault')
+  if (!vault.deletionPending) {
+    const ownGrant = (await ctx.db.collection('keyGrants').list({
+      where: { vault: vault.id, recipient: ctx.user.id, keyVersion: vault.keyVersion }, limit: 1,
+    }))[0]
+    if (!ownGrant || ownGrant.sender !== ctx.user.id) conflict()
+    // Freeze first. Every ordinary writer uses the vault's version or the
+    // pending gate. The membership cut also closes attachment reads on old clients.
+    vault = await vaults.update(vault.id, {
+      deletionPending: true, editors: [], viewers: [],
+      rotationRequired: vault.rotationRequired || memberIds(vault).length > 1,
+      recoveryGrant: ownGrant.wrappedKey,
+    }, { expectedVersion: vault.version })
+  }
+  // Visitors hold link-scoped shares, not a vault grant. Drain them before
+  // committing removal. Reviving the vault can never revive these snapshots.
+  const shares = ctx.db.collection('shares')
+  const limit = pageSize(ctx, 40)
+  const batch = await shares.list({ where: { vault: vault.id }, limit })
+  if (batch.length) {
+    await ctx.db.atomic({
+      checks: [{ collection: 'vaults', id: vault.id, expectedVersion: vault.version }],
+      operations: batch.map((share) => ({ op: 'delete', collection: 'shares', id: share.id, expectedVersion: share.version })),
+    })
+  }
+  if (batch.length === limit) return { state: 'preparing', version: vault.version }
+  const recoverUntil = new Date(Date.now() + VAULT_RECOVERY_MS).toISOString()
+  await ctx.db.atomic({ operations: [
+    { op: 'update', collection: 'vaults', id: vault.id, expectedVersion: vault.version, patch: { deletionPending: false, recoveryUntil: recoverUntil } },
+    { op: 'delete', collection: 'vaults', id: vault.id, expectedVersion: vault.version + 1 },
+    { op: 'insert', collection: 'vaultPurgeJobs', data: { owner: ctx.user.id, vault: vault.id, due: recoverUntil, started: false } },
+  ] })
+  return { state: 'deleted', version: vault.version + 2 }
+})
+
+const restoreSharedVault = defineAction(app, {
+  description: 'Owner only: restore a deleted shared vault during its 30-day recovery period, without re-granting access or restoring old sharing links.',
+  effect: 'write',
+  input: requests.restoreSharedVault,
+}, async (input, ctx): Promise<Responses['restoreSharedVault']> => {
+  const vault = (await ctx.db.collection('vaults').list({
+    where: { id: input.vault, owner: ctx.user.id, kind: 'shared' }, deleted: true, limit: 1,
+  }))[0]
+  if (!vault || !vault.recoveryUntil || Date.parse(vault.recoveryUntil) <= Date.now()) {
+    throw new OpenBaseError(404, 'not_found', 'This vault is not available for recovery')
+  }
+  if (vault.version !== input.expectedVersion) conflict()
+  const job = (await ctx.db.collection('vaultPurgeJobs').list({ where: { owner: ctx.user.id, vault: vault.id }, limit: 1 }))[0]
+  if (!job || job.started || Date.parse(job.due) <= Date.now()) conflict()
+  await ctx.db.atomic({ operations: [
+    { op: 'delete', collection: 'vaultPurgeJobs', id: job.id, expectedVersion: job.version },
+    { op: 'restore', collection: 'vaults', id: vault.id, expectedVersion: vault.version },
+    { op: 'update', collection: 'vaults', id: vault.id, expectedVersion: vault.version + 1, patch: { recoveryUntil: null, recoveryGrant: null } },
+  ] })
+  return { restored: true }
+})
+
+// The platform purges complete inherited trees within its transaction
+// limit. For a larger vault this maintenance job clears child trees in
+// bounded chunks. It runs only after the recovery deadline and does not
+// need an app role on the Vault parent or access to a recovery grant.
+export async function purgeRetiredVaultChunk(ctx: Context, id: string): Promise<boolean> {
+  const queue = ctx.db.collection('vaultPurgeJobs')
+  const job = await queue.get(id)
+  if (!job || Date.parse(job.due) > Date.now()) return false
+  if (!job.started) await queue.update(job.id, { started: true }, { expectedVersion: job.version })
+
+  const limit = pageSize(ctx, 10)
+  let changed = false
+  // Item purge includes its inherited file holder and revision history.
+  const descendants = [ctx.db.collection('shares'), ctx.db.collection('items'), ctx.db.collection('keyGrants')]
+  for (const records of descendants) {
+    const where = { vault: job.vault }
+    const [live, deleted] = await Promise.all([records.list({ where, limit }), records.list({ where, limit, deleted: true })])
+    for (const row of live) await records.delete(row.id)
+    for (const row of [...live, ...deleted]) {
+      await records.purge(row.id).catch((error: unknown) => {
+        if (!(error instanceof OpenBaseError && error.status === 404)) throw error
+      })
+    }
+    changed ||= live.length + deleted.length > 0
+  }
+  if (!changed) await queue.delete(job.id)
+  return changed
+}
+
+const purgeVaultBatch = defineTrigger(app, { on: { timer: true }, as: 'app', description: 'Clear a bounded batch of records from a retired Vault after its recovery period.' }, async (event, ctx) => {
+  if (event.kind !== 'timer' || !Array.isArray(event.data)) return
+  const [id, ...remaining] = event.data.filter((value): value is string => typeof value === 'string').slice(0, 40)
+  if (!id) return
+  try {
+    if (await purgeRetiredVaultChunk(ctx, id)) remaining.push(id)
+  } finally {
+    // At most one timer and one bounded batch per invocation; other vaults
+    // are not held behind a large or temporarily failing purge.
+    if (remaining.length) await ctx.timers.set({
+      trigger: 'purgeVaultBatch', key: 'vault-recovery', at: new Date(Date.now() + 10_000).toISOString(), data: remaining,
+    })
+  }
+})
+
+const sweepRetiredVaults = defineTrigger(app, { on: { schedule: 'hourly', minute: 17 }, as: 'app', description: 'Schedule bounded cleanup of Vault records whose recovery windows have ended.' }, async (_event, ctx) => {
+  const now = new Date(Date.now()).toISOString()
+  const jobs = await ctx.db.collection('vaultPurgeJobs').list({ where: { due: { lte: now } }, limit: pageSize(ctx, 40) })
+  if (jobs.length) await ctx.timers.set({ trigger: 'purgeVaultBatch', key: 'vault-recovery', at: now, data: jobs.map((job) => job.id) })
+})
+
+export const actions = { listVaultRecovery, deleteSharedVault, restoreSharedVault, setupProfile, getProfile, getPreferences, savePreferences, getPublicKey, createVault, listVaults, listItems, resolveItemLink, saveItem, getAttachment, prepareAttachment, saveAttachment, importItems, updateItems, deleteItem, listDeletedItems, restoreItem, itemHistory, grantAccess, revokeAccess, changeRole, startRotation, rotateItems, finishRotation, relabelVault, abortRotation, rotationStatus, shareItem, listShares, revokeShare }
+export default createWorker(app, { actions, triggers: { purgeVaultBatch, sweepRetiredVaults } })

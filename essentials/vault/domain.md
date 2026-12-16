@@ -42,7 +42,7 @@ Client-encrypted personal and shared team vaults for logins, secure notes and ot
 - **implementation**: User authorized extending OpenBase.one for the full native vault. Local extension adds secureInput/foreground shell capabilities, masked native inputs, and server-only db.atomic with version checks. Cipher context uses immutable client-generated keyId identifiers because record IDs are assigned by the platform. Vaults have no item limit (target 5,000); items up to 7 KiB, including optional TOTP secrets, extra URLs, tags and labelled custom fields; up to 20 members.
 - **nativeVersions**: Use OpenBase.one’s built-in record.version for concurrency and item authenticated context. Every item write atomically advances the parent vault version with an empty patch; item live events refresh clients. No duplicated revision counters are stored.
 - **batches**: User requires no per-vault item limit, for 1Password migration. Atomic writes allow 100 operations and 1 MiB, so imports and rotations run in batches of at most 90 items and 800k characters. Rotation state (pending key version and pending grants) lives on the server so the owner can resume after interruption. Changes to many items at once, such as renaming or deleting a tag, use the same batches through updateItems; each batch commits atomically, so an interrupted change leaves every item either changed or untouched and running it again finishes it.
-- **deletion**: Deleting an item moves it to Recently Deleted, where the vault's owner and editors restore it. The platform keeps deleted records and their history; there is no permanent deletion and no automatic purge. Restores and earlier versions work only under the vault's current key: a rotation does not re-encrypt deleted items or old versions, so the key a removed member held protects nothing that can come back. Archiving an item is a flag sealed inside its contents, so the server cannot tell an archived item from any other: it stays in its vault, readable by every member, and the clients leave it out of search, All Items, Quick Access, filling and Watchtower until an owner or editor restores it.
+- **deletion**: Deleting an item moves it to Recently Deleted, where the vault's owner and editors restore it. The platform keeps deleted records and their history; individual items have no permanent deletion control or automatic purge outside whole-vault deletion. Restores and earlier versions work only under the vault's current key: a rotation does not re-encrypt deleted items or old versions, so the key a removed member held protects nothing that can come back. Archiving an item is a flag sealed inside its contents, so the server cannot tell an archived item from any other: it stays in its vault, readable by every member, and the clients leave it out of search, All Items, Quick Access, filling and Watchtower until an owner or editor restores it.
 
 - **R12** An owner or editor may attach one locally sealed file to an existing entry without changing its text. A random file key, original name and media type are wrapped by the vault key in the entry revision, separately from the ciphertext in the file service. The attachment record inherits its live entry's rights; a viewer can download but not attach. The session-only file field refuses bearer links even for staged uploads. Removing access or deleting the entry blocks subsequent reads, not earlier downloaded copies. Rotating the vault key must rewrap the descriptor in the same revision as the entry.
 
@@ -259,3 +259,21 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When The owner revokes the person's access
 - Then Subsequent descriptor and file requests are refused
 - Covers: getAttachment, revokeAccess
+
+
+### R13: Recoverable shared-vault deletion
+
+Only the owner can explicitly confirm deletion of a shared vault. The
+Personal vault is not deletable. While Vault is removing old share links,
+ordinary writes are frozen. Once committed, deletion removes online
+access to the vault and its items, attachments and history for everyone.
+Only the owner can recover it during the next 30 days. Recovery does not
+restore other people's access or old share links. Previously downloaded
+and offline copies cannot be recalled.
+
+### S32 (R13)
+
+- Given A shared vault has items, item trash, other members and an item link
+- When The owner confirms deletion and later restores the vault
+- Then Online access stops, only the owner can recover the items during the recovery window, and neither memberships nor old links return
+- Covers: deleteSharedVault, listVaultRecovery, restoreSharedVault

@@ -177,7 +177,47 @@ pub struct Written {
     pub version: u64,
 }
 
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecoverableVault {
+    pub id: String,
+    pub version: u64,
+    pub key_id: String,
+    pub key_version: u64,
+    pub encrypted_name: String,
+    pub wrapped_key: String,
+    pub recover_until: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct RecoverableVaults {
+    pub vaults: Vec<RecoverableVault>,
+    pub next: Option<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DeletionState {
+    Preparing,
+    Deleted,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct SharedVaultDeletion {
+    pub state: DeletionState,
+    pub version: u64,
+}
+
 pub trait VaultBackend: Send + Sync {
+    fn list_vault_recovery(&self, _offset: u32) -> Result<RecoverableVaults> {
+        Ok(RecoverableVaults { vaults: Vec::new(), next: None })
+    }
+    fn delete_shared_vault(&self, _vault: &str, _expected_version: u64) -> Result<SharedVaultDeletion> {
+        Err(ApiError::NotFound)
+    }
+    fn restore_shared_vault(&self, _vault: &str, _expected_version: u64) -> Result<()> {
+        Err(ApiError::NotFound)
+    }
     fn get_profile(&self) -> Result<Option<LockedProfile>>;
     fn get_public_key(&self, person: &str) -> Result<String>;
     fn list_vaults(&self) -> Result<Vec<VaultRecord>>;
@@ -261,6 +301,28 @@ fn input(value: &impl Serialize) -> Result<Value> {
 }
 
 impl<A: Actions> VaultBackend for Server<A> {
+    fn list_vault_recovery(&self, offset: u32) -> Result<RecoverableVaults> {
+        match self.client.read("listVaultRecovery", &json!({ "offset": offset })) {
+            Ok(value) => parse(value),
+            // Old Vault servers do not expose this action.
+            Err(ApiError::NotFound) => Ok(RecoverableVaults { vaults: Vec::new(), next: None }),
+            Err(error) => Err(error),
+        }
+    }
+
+    fn delete_shared_vault(&self, vault: &str, expected_version: u64) -> Result<SharedVaultDeletion> {
+        parse(self.client.action(
+            "deleteSharedVault",
+            &json!({
+                "vault": vault, "expectedVersion": expected_version, "confirmed": true,
+            }),
+        )?)
+    }
+
+    fn restore_shared_vault(&self, vault: &str, expected_version: u64) -> Result<()> {
+        self.client.action("restoreSharedVault", &json!({ "vault": vault, "expectedVersion": expected_version })).map(drop)
+    }
+
     fn get_profile(&self) -> Result<Option<LockedProfile>> {
         parse(self.client.read("getProfile", &json!({}))?)
     }

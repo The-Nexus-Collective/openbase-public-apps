@@ -27,6 +27,18 @@ final class AppModel {
     var watch: WatchFilter?
     var manage: ManageView?
     var creatingVault = false
+    var vaultToDelete: VaultRemovalTarget?
+
+    func deletionTarget(for vault: String) -> VaultRemovalTarget? {
+        guard screen.state == .unlocked, let workspace = account.current,
+              let row = screen.vaults.first(where: { $0.id == vault && $0.canDelete }) else { return nil }
+        return VaultRemovalTarget(workspace: workspace, row: row)
+    }
+
+    func deleteVault(_ target: VaultRemovalTarget) {
+        guard screen.state == .unlocked, account.current == target.workspace else { return }
+        engine.deleteSharedVault(vault: target.row.id, version: target.row.version)
+    }
     var editingVaultDetails = false
     var importing: ImportView?
     var importShown = false
@@ -212,6 +224,7 @@ final class AppModel {
     }
 
     private func lockNow() {
+        vaultToDelete = nil
         hardwareAuthorization.cancel()
         engine.lock()
         RequestPrompt.denyPending()

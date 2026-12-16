@@ -67,6 +67,8 @@ pub struct VaultView {
     pub name: String,
     pub avatar: VaultAvatar,
     pub owner: bool,
+    pub shared: bool,
+    pub version: u64,
     pub editable: bool,
     pub rotating: bool,
 }
@@ -307,7 +309,7 @@ impl<S: DeviceStore> Vaults<S> {
         self.accept(session, held, &items)
     }
 
-    fn lose(&mut self, session: &mut Session, vault: &str) -> VaultError {
+    pub(crate) fn lose(&mut self, session: &mut Session, vault: &str) -> VaultError {
         let name = self.open.remove(vault).map_or_else(|| msg("thisVault"), |opened| opened.name);
         match self.store.vault(&self.scope, vault) {
             Ok(Some(held)) => {
@@ -433,6 +435,8 @@ impl<S: DeviceStore> Vaults<S> {
                 name: opened.name.clone(),
                 avatar: opened.avatar.clone(),
                 owner: &opened.held.vault.owner == me,
+                shared: opened.held.vault.kind == "shared",
+                version: opened.held.vault.version,
                 editable: editable(&opened.held.vault, me),
                 rotating: opened.held.vault.rotation_required || opened.held.vault.pending_key_version.is_some(),
             })

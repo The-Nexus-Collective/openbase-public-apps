@@ -124,8 +124,9 @@ mod webauthn_tests;
 uniffi::setup_scaffolding!();
 
 pub use crate::backend::{
-    Actions, CreateVault, DeletedRecord, GrantAccess, GrantRecord, ImportRow, ItemRecord, ItemsPage, NextGrant, RestoreItem, RotateItem, SaveItem,
-    Server, VaultBackend, VaultGrants, VaultRecord, VersionRecord, Written,
+    Actions, CreateVault, DeletedRecord, DeletionState, GrantAccess, GrantRecord, ImportRow, ItemRecord, ItemsPage, NextGrant, RecoverableVault,
+    RecoverableVaults, RestoreItem, RotateItem, SaveItem, Server, SharedVaultDeletion, VaultBackend, VaultGrants, VaultRecord, VersionRecord,
+    Written,
 };
 pub use crate::browser::{BrowserIdentity, BrowserPerson};
 pub use crate::crypto::{

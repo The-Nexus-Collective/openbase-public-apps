@@ -106,6 +106,70 @@ fn label(name: &str, label: &VaultLabel) -> Result<VaultLabel, VaultError> {
 }
 
 impl<S: DeviceStore> Vaults<S> {
+    /// Display names are opened with the owner's self-grant, not with any
+    /// cached vault key that might still exist after the server-side removal.
+    pub fn vault_recovery(&mut self, session: &mut Session) -> Result<Vec<crate::bridge::VaultRecoveryRow>, VaultError> {
+        session.touch()?;
+        let identity = session.identity()?;
+        let mut out = Vec::new();
+        let mut offset = 0;
+        loop {
+            let page = self.backend.list_vault_recovery(offset).map_err(VaultError::Api)?;
+            for row in page.vaults {
+                let name = (|| {
+                    let context =
+                        GrantContext { vault_id: row.key_id.clone(), key_version: row.key_version, recipient_id: identity.person_id().into() };
+                    let grant = serde_json::from_str(&row.wrapped_key).ok()?;
+                    let key = identity.accept(&grant, identity.public_key(), &context).ok()?;
+                    let label = serde_json::from_str(&row.encrypted_name).ok()?;
+                    let clear = key.decrypt(&label, &name_context(&row.key_id, row.key_version)).ok()?;
+                    crate::sealing::read_label(&clear, &row.key_id).map(|label| label.name)
+                })();
+                out.push(crate::bridge::VaultRecoveryRow {
+                    id: row.id,
+                    name: name.unwrap_or_else(|| crate::text::msg("thisVault")),
+                    version: row.version,
+                    recover_until: row.recover_until,
+                });
+            }
+            match page.next {
+                None => return Ok(out),
+                Some(next) if next > offset => offset = next,
+                Some(_) => return Err(Error::Inconsistent.into()),
+            }
+        }
+    }
+
+    pub fn retire_shared_vault(
+        &mut self,
+        session: &mut Session,
+        vault: &str,
+        version: u64,
+        pending: bool,
+    ) -> Result<crate::backend::SharedVaultDeletion, VaultError> {
+        session.touch()?;
+        if !pending {
+            let record = &self.owned(vault)?.held.vault;
+            if record.kind != "shared" {
+                return Err(refused("personalNeverShared"));
+            }
+            if record.version != version {
+                return Err(refused("vaultChanged"));
+            }
+        }
+        let outcome = self.backend.delete_shared_vault(vault, version).map_err(VaultError::Api)?;
+        if let error @ VaultError::Store(_) = self.lose(session, vault) {
+            return Err(error);
+        }
+        Ok(outcome)
+    }
+
+    pub fn recover_shared_vault(&mut self, session: &mut Session, vault: &str, version: u64) -> Result<(), VaultError> {
+        session.touch()?;
+        self.backend.restore_shared_vault(vault, version).map_err(VaultError::Api)?;
+        self.reload(session, vault)
+    }
+
     pub fn settings(&mut self, session: &mut Session, vault: &str) -> Option<Settings> {
         if session.locked() {
             return None;

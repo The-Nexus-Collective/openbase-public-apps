@@ -16,6 +16,9 @@ export const requests = {
   savePreferences: { sortBy: f.enum(['title', 'modified', 'created', 'recent'] as const, { required: true }), ascending: f.boolean({ required: true }), idleMinutes: f.number({ required: true, integer: true, min: 1, max: 240 }), recent: f.string({ maxLength: 10000 }) },
   getPublicKey: { person: required() },
   listVaults: {},
+  listVaultRecovery: { offset: f.number({ integer: true, min: 0 }) },
+  deleteSharedVault: { vault: required(), expectedVersion: versionField(), confirmed: f.boolean({ required: true }) },
+  restoreSharedVault: { vault: required(), expectedVersion: versionField() },
   createVault: { kind: f.enum(['personal', 'shared'] as const, { required: true }), keyId: required(), encryptedName: ciphertext('item'), wrappedKey: ciphertext('grant') },
   listItems: { vault: required(), after: f.string({ maxLength: 1000 }), limit: f.number({ integer: true, min: 1, max: 500 }) },
   resolveItemLink: { item: required() },
@@ -61,6 +64,16 @@ export type PublicKeyRecord = RecordOf<Collections['publicKeys']>
 export type ShareRecord = RecordOf<Collections['shares']>
 export type DeletedItem = ItemRecord & { deletedAt: string; deletedBy?: string | null }
 
+export type VaultRecovery = {
+  id: string
+  version: number
+  keyId: string
+  keyVersion: number
+  encryptedName: string
+  wrappedKey: string
+  recoverUntil: string | null
+}
+
 export type Removed = { deleted: boolean }
 export type Changed = { id: string; version: number; keyId?: string }
 export type Batch = { results: [Changed, ...Changed[]] }
@@ -91,6 +104,9 @@ export type Responses = {
   savePreferences: Preferences
   getPublicKey: PublicKeyRecord
   listVaults: VaultRecord[]
+  listVaultRecovery: { vaults: VaultRecovery[]; next: number | null }
+  deleteSharedVault: { state: 'preparing' | 'deleted'; version: number }
+  restoreSharedVault: { restored: true }
   createVault: { results: [VaultRecord, GrantRecord] }
   listItems: ItemsPage
   resolveItemLink: { vault: string; item: string } | null,

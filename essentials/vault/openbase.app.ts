@@ -33,6 +33,7 @@ export const vaults = defineCollection({
   access: {"owner": "owner", "read": ["owner", "field:editors", "field:viewers"], "write": ["owner", "field:editors"]},
   unique: [["keyId"], ["personalOwner"]],
   writes: 'actions',
+  trash: { purgeAfterDays: 30 },
   fields: {
     owner: f.person({"required": true}),
     kind: f.enum(["personal", "shared"] as const, {"required": true}),
@@ -40,10 +41,32 @@ export const vaults = defineCollection({
     editors: f.people({}),
     viewers: f.people({}),
     encryptedName: f.string({"required": true, "maxLength": 4096}),
+    deletionPending: f.boolean({}),
+    recoveryUntil: f.string({ maxLength: 40, access: { read: ['owner'] } }),
+    recoveryGrant: f.string({ maxLength: 4096, access: { read: ['owner'] } }),
     keyVersion: f.number({"required": true, "integer": true, "min": 1}),
     rotationRequired: f.boolean({"required": true}),
     pendingKeyVersion: f.number({"integer": true, "min": 1}),
     keyId: f.string({"required": true, "maxLength": 36}),
+  },
+})
+
+// Stores only the cleanup deadline and opaque vault ID. No key material
+// or name is available to the maintenance actor through this collection.
+export const vaultPurgeJobs = defineCollection({
+  label: 'Vault cleanup',
+  titles: { de: 'Tresorbereinigung', pl: 'Czyszczenie sejfów', nb: 'Hvelvopprydding' },
+  classification: 'personal',
+  access: { owner: 'owner', read: ['owner', 'app'], write: ['owner', 'app'] },
+  unique: [['vault']],
+  writes: 'actions',
+  trash: { purgeAfterDays: 1 },
+  fields: {
+    owner: f.person({ required: true }),
+    // Not a ref: the platform can purge a small tree before this job runs.
+    vault: f.string({ required: true, maxLength: 36 }),
+    due: f.string({ required: true, maxLength: 40 }),
+    started: f.boolean({}),
   },
 })
 
@@ -129,4 +152,4 @@ export const shares = defineCollection({
   },
 })
 
-export default defineApp({ name: 'Vault', description: 'Personal and shared encrypted vaults', icon: 'lock', color: 'blue', collections: { profiles, publicKeys, vaults, keyGrants, items, attachments, preferences, shares }, desktop: { name: 'Vault', program: true, targets: ['macos-universal'] }, clients: [{ id: 'chrome', name: 'Vault for Chrome', redirectUris: ['https://ckphgbcdlfdeknoepoemikedjbnffpfn.chromiumapp.org/'] }] })
+export default defineApp({ name: 'Vault', description: 'Personal and shared encrypted vaults', icon: 'lock', color: 'blue', collections: { profiles, publicKeys, vaults, vaultPurgeJobs, keyGrants, items, attachments, preferences, shares }, desktop: { name: 'Vault', program: true, targets: ['macos-universal'] }, clients: [{ id: 'chrome', name: 'Vault for Chrome', redirectUris: ['https://ckphgbcdlfdeknoepoemikedjbnffpfn.chromiumapp.org/'] }] })

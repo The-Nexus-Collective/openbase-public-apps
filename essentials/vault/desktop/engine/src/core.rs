@@ -143,6 +143,8 @@ pub enum Recover {
     ShowDeleted,
     HideDeleted,
     RestoreDeleted(String, String),
+    DeleteSharedVault(String, u64, bool),
+    RestoreSharedVault(String, u64),
     OpenHistory(String, String),
     CloseHistory,
     RestoreVersion(u64),
@@ -165,11 +167,11 @@ struct ItemWindow {
     shown: Vec<Field>,
 }
 
-#[derive(Clone, Copy)]
 pub enum WorkspaceJob {
     Bulk,
     Import,
     Manage,
+    RetireVault(String, u64),
 }
 
 pub enum WorkspaceCheck {
@@ -709,6 +711,7 @@ impl Actions for Client {
 
 struct Trash {
     rows: Vec<(String, Removed)>,
+    vaults: Vec<crate::bridge::VaultRecoveryRow>,
     loading: bool,
 }
 
@@ -916,7 +919,17 @@ impl Space {
             Ok(Access::NeedsVerification { owner, .. } | Access::KeyChanged { owner, .. }) => msg_with("sharedBy", &[("owner", &self.owner(owner))]),
             _ => msg("vaultNotOpened"),
         };
-        VaultRow { id: id.into(), name, picture: None, can_relabel: false, status: self.status(outcome), editable: false, rotating: false }
+        VaultRow {
+            id: id.into(),
+            name,
+            picture: None,
+            can_relabel: false,
+            can_delete: false,
+            version: 0,
+            status: self.status(outcome),
+            editable: false,
+            rotating: false,
+        }
     }
 
     fn record(&mut self, report: Report) {
@@ -966,8 +979,15 @@ impl Space {
             }
         }
         rows.sort_by(|a, b| b.1.deleted_at.cmp(&a.1.deleted_at));
+        let vaults = match self.vaults.vault_recovery(session) {
+            Ok(vaults) => vaults,
+            Err(error) => {
+                problem = Some(message(&error));
+                Vec::new()
+            }
+        };
         self.learn(rows.iter().filter_map(|(_, r)| r.deleted_by.clone()).collect());
-        self.trash = Some(Trash { rows, loading: false });
+        self.trash = Some(Trash { rows, vaults, loading: false });
         problem.map_or(Ok(()), Err)
     }
 
@@ -1015,7 +1035,7 @@ impl Space {
                 }
             })
             .collect();
-        Some(TrashView { rows, loading: trash.loading })
+        Some(TrashView { rows, vaults: trash.vaults.clone(), loading: trash.loading })
     }
 
     fn open_history(&mut self, vault: String, item: String) -> Result<(), String> {
@@ -1269,6 +1289,8 @@ impl Space {
                 name: v.name,
                 picture: Some(PictureView { color: v.avatar.color, icon: v.avatar.icon }),
                 can_relabel: v.owner && !v.rotating,
+                can_delete: v.owner && v.shared && !v.rotating,
+                version: v.version,
                 status: VaultStatus::Open,
                 editable: v.editable,
                 rotating: v.rotating,
@@ -2283,6 +2305,7 @@ impl Core {
                     WorkspaceJob::Bulk => self.bulk_in(&tenant, BulkAct::Step),
                     WorkspaceJob::Import => self.import_in(&tenant, ImportAct::Step),
                     WorkspaceJob::Manage => self.manage_in(&tenant, Act::Step),
+                    WorkspaceJob::RetireVault(vault, version) => self.retire_vault_in(&tenant, vault, version, true),
                 }
             }
             Input::InitialSync(tenant, request, result) => self.initial_sync_ready(&tenant, request, result),
@@ -2573,6 +2596,27 @@ impl Core {
                 Some(Err(e)) => self.say(e),
                 None => {}
             },
+            Recover::DeleteSharedVault(vault, version, pending) => {
+                if let Some(tenant) = self.current.clone() {
+                    self.retire_vault_in(&tenant, vault, version, pending);
+                }
+            }
+            Recover::RestoreSharedVault(vault, version) => {
+                let outcome = self.space().and_then(|space| {
+                    let session = space.session.as_mut()?;
+                    Some(space.vaults.recover_shared_vault(session, &vault, version).map_err(|e| message(&e)))
+                });
+                if let Some(result) = outcome {
+                    self.show_deleted();
+                    match result {
+                        Ok(()) => {
+                            self.say(msg("sharedVaultRestored"));
+                            self.offer_current();
+                        }
+                        Err(e) => self.say(e),
+                    }
+                }
+            }
             Recover::OpenHistory(vault, item) => {
                 if let Some(Err(e)) = self.space().map(|space| space.open_history(vault, item)) {
                     self.say(e);
@@ -2622,10 +2666,47 @@ impl Core {
         }
     }
 
+    fn retire_vault_in(&mut self, tenant: &str, vault: String, version: u64, pending: bool) {
+        let foreground = self.current.as_deref() == Some(tenant);
+        let Some(space) = self.spaces.get_mut(tenant) else { return };
+        let Some(session) = space.session.as_mut() else { return };
+        let outcome = space.vaults.retire_shared_vault(session, &vault, version, pending).map_err(|e| message(&e));
+        if outcome.is_ok() {
+            space.admin = Admin::default();
+            space.reopen();
+        } else if !pending {
+            // A lost response can follow a committed server-side
+            // preparation. Refresh before showing the old vault again.
+            let _ = space.sync();
+        }
+        let no_longer_open = !space.vaults.open.contains_key(&vault);
+        if !pending || outcome.is_err() {
+            self.offer_identities(tenant);
+        }
+        match outcome {
+            Ok(outcome) if outcome.state == crate::backend::DeletionState::Preparing => {
+                // Yield to lock/workspace events between batches. If the
+                // session closes, Recently Deleted can resume the same job.
+                self.continue_job(tenant, WorkspaceJob::RetireVault(vault, outcome.version));
+            }
+            Ok(_) if foreground => {
+                self.show_deleted();
+                self.say(msg("sharedVaultDeleted"));
+            }
+            Err(e) if foreground => {
+                if pending || no_longer_open {
+                    self.show_deleted();
+                }
+                self.say(e);
+            }
+            _ => {}
+        }
+    }
+
     fn show_deleted(&mut self) {
         let Some(space) = self.space() else { return };
         space.touch();
-        space.trash = Some(Trash { rows: Vec::new(), loading: true });
+        space.trash = Some(Trash { rows: Vec::new(), vaults: Vec::new(), loading: true });
         self.publish();
         if let Some(Err(e)) = self.space().map(Space::show_deleted) {
             self.say(e);

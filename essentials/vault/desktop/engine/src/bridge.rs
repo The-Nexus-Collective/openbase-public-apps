@@ -80,6 +80,8 @@ pub struct VaultRow {
     pub name: String,
     pub picture: Option<PictureView>,
     pub can_relabel: bool,
+    pub can_delete: bool,
+    pub version: u64,
     pub status: VaultStatus,
     pub editable: bool,
     pub rotating: bool,
@@ -630,8 +632,17 @@ pub struct DeletedRow {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct VaultRecoveryRow {
+    pub id: String,
+    pub name: String,
+    pub version: u64,
+    pub recover_until: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct TrashView {
     pub rows: Vec<DeletedRow>,
+    pub vaults: Vec<VaultRecoveryRow>,
     pub loading: bool,
 }
 
@@ -1140,6 +1151,18 @@ impl Engine {
 
     pub fn restore_deleted(&self, vault: String, item: String) {
         self.send(Command::Recover(Recover::RestoreDeleted(vault, item)));
+    }
+
+    pub fn delete_shared_vault(&self, vault: String, version: u64) {
+        self.send(Command::Recover(Recover::DeleteSharedVault(vault, version, false)));
+    }
+
+    pub fn continue_shared_vault_removal(&self, vault: String, version: u64) {
+        self.send(Command::Recover(Recover::DeleteSharedVault(vault, version, true)));
+    }
+
+    pub fn restore_shared_vault(&self, vault: String, version: u64) {
+        self.send(Command::Recover(Recover::RestoreSharedVault(vault, version)));
     }
 
     pub fn history(&self) -> Option<HistoryView> {

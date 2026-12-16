@@ -1169,3 +1169,16 @@
 "manage.description" = "Opis";
 "vaultDetailsTooLarge" = "Nazwa i opis sejfu są łącznie zbyt długie. Skróć je i spróbuj ponownie.";
 "manage.accessShortcut" = "Zarządzaj dostępem";
+"manage.deleteVault" = "Usuń sejf…";
+"manage.deleteVaultTitle" = "Usunąć {name}?";
+"manage.deleteVaultExplain" = "Wpisy, historia i załączniki zostaną usunięte dla wszystkich, a linki udostępniania przestaną działać. Tylko Ty możesz przywrócić sejf przez 30 dni. Pobrane pliki i kopie offline nie zostaną usunięte z urządzeń.";
+"manage.deletePersonalDisabled" = "Sejfów osobistych nie można usuwać.";
+"manage.deleteOwnerOnly" = "Tylko właściciel może usunąć ten sejf.";
+"manage.deleteRotationPaused" = "Przed usunięciem sejfu zakończ zmianę klucza.";
+"recover.sharedVaults" = "Udostępnione sejfy";
+"recover.vaultUntil" = "Można przywrócić do {date}";
+"recover.vaultOwnerOnly" = "Przywrócenie nie przywraca dostępu członkom ani nie włącza dawnych linków.";
+"recover.vaultPreparing" = "Vault usuwa stare linki przed usunięciem sejfu.";
+"recover.resumeVaultRemoval" = "Kontynuuj usuwanie";
+"sharedVaultDeleted" = "Udostępniony sejf został usunięty.";
+"sharedVaultRestored" = "Udostępniony sejf został przywrócony tylko dla Ciebie.";

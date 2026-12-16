@@ -206,6 +206,7 @@ struct EditVaultSheet: View {
 struct VaultSettingsSheet: View {
     @Environment(AppModel.self) private var model
     let view: ManageView
+    @State private var removingVault: VaultRemovalTarget?
     @State private var removing: MemberRow?
 
     private var settled: Bool { view.rotation == .settled }
@@ -229,6 +230,18 @@ struct VaultSettingsSheet: View {
                     Section { Label(shown(problem), systemImage: "exclamationmark.triangle").foregroundStyle(.red) }
                 }
                 RotationSection(view: view)
+                Section {
+                    if !view.shared {
+                        Text(tr("manage.deletePersonalDisabled")).foregroundStyle(.secondary)
+                    } else if !view.owner {
+                        Text(tr("manage.deleteOwnerOnly")).foregroundStyle(.secondary)
+                    } else if !settled {
+                        Text(tr("manage.deleteRotationPaused")).foregroundStyle(.secondary)
+                    } else {
+                        Button(tr("manage.deleteVault"), role: .destructive) { removingVault = model.deletionTarget(for: view.vault) }
+                            .disabled(view.busy)
+                    }
+                }
                 if view.owner && settled {
                     Section {
                         Button(tr("manage.editVault")) { model.editingVaultDetails = true }
@@ -284,6 +297,7 @@ struct VaultSettingsSheet: View {
         }
         .frame(width: 520, height: 600)
         .interactiveDismissDisabled(view.rotationIsRunning)
+        .confirmVaultRemoval($removingVault)
         .confirmationDialog(removing.map { tr("manage.removeNamed", ["name": shown($0.name)]) } ?? tr("manage.removeThisPerson"), isPresented: Binding(
             get: { removing != nil },
             set: { if !$0 { removing = nil } }
@@ -462,6 +476,7 @@ struct VaultManagement: ViewModifier {
             .sheet(isPresented: $model.creatingVault) {
                 NewVaultSheet()
             }
+            .confirmVaultRemoval($model.vaultToDelete)
     }
 }
 
@@ -478,10 +493,45 @@ struct VaultMenu: View {
         }
         Button(tr("manage.accessShortcut")) { model.openVaultAccess(vault: row.id) }
             .disabled(!model.canManage(vault: row.id))
+        if row.canDelete {
+            Divider()
+            Button(tr("manage.deleteVault"), role: .destructive) { model.vaultToDelete = model.deletionTarget(for: row.id) }
+        }
+    }
+}
+
+struct VaultRemovalTarget {
+    let workspace: String
+    let row: VaultRow
+}
+
+private struct VaultRemovalConfirmation: ViewModifier {
+    @Environment(AppModel.self) private var model
+    @Binding var target: VaultRemovalTarget?
+
+    func body(content: Content) -> some View {
+        content.alert(
+            tr("manage.deleteVaultTitle", ["name": shown(target?.row.name ?? "")]),
+            isPresented: Binding(
+                get: { target != nil },
+                set: { value in if !value { target = nil } }
+            ),
+            presenting: target
+        ) { target in
+            Button(tr("cancel"), role: .cancel) {}
+                .keyboardShortcut(.defaultAction)
+            Button(tr("delete"), role: .destructive) { model.deleteVault(target) }
+        } message: { _ in
+            Text(tr("manage.deleteVaultExplain"))
+        }
     }
 }
 
 extension View {
+    fileprivate func confirmVaultRemoval(_ target: Binding<VaultRemovalTarget?>) -> some View {
+        modifier(VaultRemovalConfirmation(target: target))
+    }
+
     func vaultManagement() -> some View {
         modifier(VaultManagement())
     }

@@ -6,6 +6,7 @@ import app from '../openbase.app'
 import { Identity, VaultKey, type LockedProfile } from '../src/crypto/vault'
 import { buildShareSnapshot, openShare, sealShare } from '../src/crypto/share'
 import { EMPTY } from '../src/item'
+import type { Responses } from '../src/dtos'
 import { readDeleted, readVersions, restoredPayload, restoredVersion } from '../src/recover'
 import { readOpened, sealOpened } from '../src/recent'
 import { testIdentity, testProfile } from './identity'
@@ -720,4 +721,63 @@ export function vaultScenarios(makeClient: (as: 'employee' | 'colleague' | 'memb
     const listed = await bob.action<{ items: Array<{ id: string; opened: number; maxOpens: number | null }> }>('listShares', { vault: t.vault.id, item: item.keyId })
     expect(listed.items.find((s) => s.id === created.share.id)).toMatchObject({ opened: 1, maxOpens: 1 })
   })
+  it('[S32] soft-deletes a populated shared vault and lets only the owner recover it without old access', async () => {
+    const t = await team()
+    const live = await save(t, alice, { title: 'Retained note' })
+    const removed = await save(t, alice, { title: 'Already in the item trash' })
+    await remove(t, removed)
+    const snapshotKey = crypto.randomUUID()
+    const { payload } = await sealShare(buildShareSnapshot({ ...EMPTY, kind: 'note', title: 'Shared fixture' }), snapshotKey)
+    const expiresAt = new Date(Date.now() + 3_600_000).toISOString()
+    const share = await bob.action<Responses['shareItem']>('shareItem', { vault: t.vault.id, item: live.keyId, keyId: snapshotKey, payload, expiresAt, maxOpens: 1 })
+    for (let n = 0; n < TEST_PAGE_SIZE; n++) {
+      const keyId = crypto.randomUUID()
+      const other = await sealShare(buildShareSnapshot({ ...EMPTY, kind: 'note', title: 'Second fixture' }), keyId)
+      await bob.action<Responses['shareItem']>('shareItem', { vault: t.vault.id, item: live.keyId, keyId, payload: other.payload, expiresAt })
+    }
+    await refresh(t)
+    const visitor = createTestClient(app, { as: 'visitor', link: share.url })
+    expect(await visitor.openLink()).toBe('opened')
+    expect(await visitor.collection('shares').get(share.share.id)).not.toBeNull()
+
+    const request = { vault: t.vault.id, expectedVersion: t.vault.version, confirmed: true }
+    await Promise.all([
+      expect(alice.action('deleteSharedVault', { ...request, confirmed: false })).rejects.toThrow(),
+      expect(alice.action('deleteSharedVault', { ...request, expectedVersion: t.vault.version - 1 })).rejects.toThrow(),
+      expect(alice.action('deleteSharedVault', { vault: privateVault.id, expectedVersion: privateVault.version, confirmed: true })).rejects.toThrow(/personal/i),
+      expect(bob.action('deleteSharedVault', request)).rejects.toThrow(),
+      expect(admin.action('deleteSharedVault', request)).rejects.toThrow(),
+      expect(createTestClient(app, { as: 'employee', agent: 'agent' }).action('deleteSharedVault', request)).rejects.toThrow(),
+    ])
+    expect((await allItems(alice, t.vault.id)).items.map((item) => item.id)).toContain(live.id)
+    const pending = await alice.action<Responses['deleteSharedVault']>('deleteSharedVault', request)
+    expect(pending.state).toBe('preparing')
+    expect((await alice.action<Responses['listVaultRecovery']>('listVaultRecovery')).vaults).toContainEqual(
+      expect.objectContaining({ id: request.vault, version: pending.version, recoverUntil: null }),
+    )
+    await expect(alice.action('listItems', { vault: t.vault.id })).rejects.toThrow()
+    await expect(bob.action('listItems', { vault: t.vault.id })).rejects.toThrow()
+    const result = await alice.action<Responses['deleteSharedVault']>('deleteSharedVault', { ...request, expectedVersion: pending.version })
+    expect(result.state).toBe('deleted')
+    expect(await alice.collection('vaults').get(t.vault.id)).toBeNull()
+    await expect(bob.action('listItems', { vault: t.vault.id })).rejects.toThrow()
+    await expect(viewer.action('listItems', { vault: t.vault.id })).rejects.toThrow()
+    const after = await visitor.collection('shares').get(share.share.id).catch(() => null)
+    expect(after).toBeNull()
+    const recovery = await alice.action<Responses['listVaultRecovery']>('listVaultRecovery')
+    const row = recovery.vaults.find((v) => v.id === t.vault.id)!
+    expect(row.version).toBe(result.version)
+    expect(Date.parse(row.recoverUntil!) - Date.now()).toBeGreaterThan(29 * 86_400_000)
+    expect((await bob.action<Responses['listVaultRecovery']>('listVaultRecovery')).vaults).toEqual([])
+    await expect(bob.action('restoreSharedVault', { vault: row.id, expectedVersion: row.version })).rejects.toThrow()
+    await expect(alice.action('restoreSharedVault', { vault: row.id, expectedVersion: row.version - 1 })).rejects.toThrow()
+    await alice.action('restoreSharedVault', { vault: row.id, expectedVersion: row.version })
+    const restored = await allItems(alice, t.vault.id)
+    expect(restored.vault).toMatchObject({ editors: [], viewers: [], rotationRequired: true })
+    expect(restored.items.map((item) => item.id)).toContain(live.id)
+    expect((await alice.action<{ items: Deleted[] }>('listDeletedItems', { vault: row.id })).items.map((item) => item.id)).toContain(removed.id)
+    await expect(bob.action('listItems', { vault: row.id })).rejects.toThrow()
+    await expect(visitor.collection('shares').get(share.share.id).catch(() => null)).resolves.toBeNull()
+  })
+
 }
