@@ -4,7 +4,7 @@ import { Banner, Button, Command, Dialog, EmptyState, Filter, FilterBar, Menu, P
 import app from '../../openbase.app'
 import { CATEGORIES, GROUP_BYS, NONE, TASK_GROUPS, type Cycle, type Label, type Module, type OrderKey, type Space, type Stage, type TaskList, type TaskType } from '../../shared/project'
 import { useT, type Key } from '../i18n'
-import { attempt, CATEGORY_KEYS, LAYOUTS, listOf, PROPS, priorityOptions, stageOptions, taskQuery, useEstimates, useLastView, useOpened, useVisit, viewState, OPEN_SPACES, type Display, type Filters, type Layout, type Scope, type ViewState } from '../project'
+import { attempt, groupEstimate, groupList, CATEGORY_KEYS, LAYOUTS, listOf, PROPS, priorityOptions, stageOptions, taskQuery, useEstimates, useLastView, useOpened, useVisit, viewState, OPEN_SPACES, type Display, type Filters, type Layout, type Scope, type ViewState } from '../project'
 import { AnalyticsDialog } from './analytics'
 import { EMPTY_TASK, NewTaskDialog, type NewTask } from './drafts'
 import { BoardLayout, CalendarLayout, DisplayPanel, firstRead, ListLayout, TimelineLayout, usualDirection, type Context } from './layouts'
@@ -27,12 +27,14 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
   const [openId, setOpenId] = useState<string | null>(null)
   const [creating, setCreating] = useState<NewTask | null>(null)
   const last = useLastView<ViewState>(`space:${id}`)
+  const [estimate, setEstimate] = useState('')
   const [applied, setApplied] = useState('')
   const [active, setActive] = useState<string | null>(null)
   const saved = useSavedViews(id || null).data?.views
   useEffect(() => {
     if (!last.ready || applied === id || (params.view && !saved)) return
     const chosen = params.view ? saved?.find((v) => v.id === params.view) : undefined
+    setEstimate('')
     setView(viewState(chosen ? (chosen.state as Partial<ViewState>) : last.saved))
     setActive(chosen?.id ?? null)
     setApplied(id)
@@ -49,19 +51,19 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
     if (!reading) return
     let stopped = false
     const timer = setTimeout(async () => {
-      const at = { query: taskQuery(id, view), display: view.display }
+      const at = { query: taskQuery(id, view, estimate), display: view.display }
       for (const layout of LAYOUTS) {
         if (stopped) return
         if (layout === view.display.layout) continue
-        const { name, input } = firstRead(at, layout)
-        await prefetchReadAction(app, name, input).catch(() => undefined)
+        const read = firstRead(at, layout)
+        if (read) await prefetchReadAction(app, read.name, read.input).catch(() => undefined)
       }
     }, PREFETCH_AFTER_MS)
     return () => {
       stopped = true
       clearTimeout(timer)
     }
-  }, [reading])
+  }, [reading, estimate])
   const stages = useCollection(app, 'stages', { where: { space: id }, orderBy: { field: 'position', direction: 'asc' }, limit: 50 }).items as unknown as Stage[]
   const labels = useCollection(app, 'labels', { orderBy: { field: 'name', direction: 'asc' }, limit: 500 }).items as unknown as Label[]
   const cycles = useCollection(app, 'cycles', { where: { space: id, archived: null }, orderBy: { field: 'start', direction: 'desc' }, limit: 100 }).items as unknown as Cycle[]
@@ -116,6 +118,7 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
     { key: 'created', label: t('created') },
     { key: 'updated', label: t('updated') },
   ]
+  const estimateOptions = [...estimates.map((e) => ({ value: e.id, label: e.name })), { value: NONE, label: t('noEstimate') }]
   const filterMenu: MenuEntry[] = [
     { id: 'scope', label: t('show'), items: [...TASK_GROUPS, 'archived' as const].map((g) => ({ id: `scope:${g}`, label: t(SCOPE_KEYS[g]), checked: d.scope === g })) },
     ...lists.map((l) => ({ id: l.key, label: l.label, items: l.options.map((o) => ({ id: `${l.key}:${o.value}`, label: o.label, checked: listOf(f[l.key]).includes(o.value) })) })),
@@ -137,7 +140,7 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
     const current = listOf(f[k])
     setFilters({ [k]: current.includes(value) ? current.filter((x) => x !== value) : [...current, value] })
   }
-  const filtered = Boolean(d.scope || f.type || lists.some((l) => listOf(f[l.key]).length) || ranges.some((r) => f[r.key] !== null))
+  const filtered = Boolean(d.scope || f.type || estimate || lists.some((l) => listOf(f[l.key]).length) || ranges.some((r) => f[r.key] !== null))
   const barShown = searching ?? Boolean(f.search || filtered)
   const shownProps = PROPS.filter((p) => (p !== 'estimate' || space.estimates) && (p !== 'cycle' || space.cycles) && (p !== 'modules' || space.modules))
   const displayPanel = <DisplayPanel display={d} shown={d} groupable={groupable} props={shownProps} onChange={setDisplay} />
@@ -150,21 +153,18 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
     estimates,
     types,
     display: d,
-    query: taskQuery(space.id, view),
+    query: taskQuery(space.id, view, estimate),
     openId,
     onOpen: setOpenId,
     onCreate: (patch) => setCreating({ ...EMPTY_TASK, ...patch }),
-    onShowGroup: (by, value) =>
-      setView((v) => ({
-        display: { ...v.display, layout: 'list', by: 'none', scope: v.display.scope || 'all' },
-        filters: {
-          ...v.filters,
-          ...(by === 'stage' ? { stage: value } : by === 'priority' ? { priority: value } : by === 'assignee' ? { assignee: value } : by === 'author' && value !== NONE ? { author: value } : by === 'label' && value !== NONE ? { label: value } : by === 'cycle' && value !== NONE ? { cycle: value } : by === 'module' && value !== NONE ? { module: value } : {}),
-        },
-      })),
+    onShowGroup: (column, lane) => {
+      setEstimate(groupEstimate(column, lane))
+      setSearching(true)
+      setView((v) => groupList(v, column, lane))
+    },
   }
   const exportAs = async (format: 'csv' | 'json') => {
-    const out = await exportTasks.run({ ...taskQuery(space.id, view), format }).catch((err: unknown) => void attempt(Promise.reject(err), t))
+    const out = await exportTasks.run({ ...taskQuery(space.id, view, estimate), format }).catch((err: unknown) => void attempt(Promise.reject(err), t))
     if (!out) return
     const file = out as { name: string; type: string; content: string }
     const target = await saveFileDialog({ name: file.name })
@@ -186,6 +186,7 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
       actions={
         <>
           <ViewsMenu space={space.id} state={view} active={active} onApply={(v) => {
+            setEstimate('')
             setActive(v?.id ?? null)
             if (v) setView(viewState(v.state as Partial<ViewState>))
           }} />
@@ -234,10 +235,16 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
         <Command key={l} label={t(LAYOUT_KEYS[l])} icon={LAYOUT_ICONS[l]} group={t('display')} disabled={d.layout === l} onRun={() => setDisplay({ layout: l })} />
       ))}
       {space.archived ? <Banner tone="warning">{t('spaceArchived')}</Banner> : null}
+      {!barShown && d.layout === 'board' ? (
+        <FilterBar>
+          <Filter id="assignee" label={t('assignees')} multiple searchable value={listOf(f.assignee)} options={[...memberOptions, { value: NONE, label: t('noAssignee') }]} onChange={(v) => setFilters({ assignee: Array.isArray(v) ? v : [] })} />
+        </FilterBar>
+      ) : null}
       {barShown ? (
-        <FilterBar collapseAfter={0} actions={<Button size="sm" variant="ghost" icon="eye-off" label={t('hideFilters')} onPress={() => setSearching(false)} />} search={f.search} searchPlaceholder={t('searchTasks')} onSearchChange={(search) => setFilters({ search })} onClear={() => setView((v) => ({ display: { ...v.display, scope: '' }, filters: { ...viewState(null).filters, search: v.filters.search } }))}>
+        <FilterBar collapseAfter={1} actions={<Button size="sm" variant="ghost" icon="eye-off" label={t('hideFilters')} onPress={() => setSearching(false)} />} search={f.search} searchPlaceholder={t('searchTasks')} onSearchChange={(search) => setFilters({ search })} onClear={() => { setEstimate(''); setView((v) => ({ display: { ...v.display, scope: '' }, filters: { ...viewState(null).filters, search: v.filters.search } })) }}>
           {d.scope ? <Filter id="scope" label={t('show')} value={d.scope} options={[...TASK_GROUPS, 'archived' as const].map((g) => ({ value: g, label: t(SCOPE_KEYS[g]) }))} onChange={(v) => setDisplay({ scope: String(v ?? '') as Scope })} /> : null}
-          {lists.map((l) => (listOf(f[l.key]).length ? <Filter key={l.key} id={l.key} label={l.label} multiple searchable={l.options.length > 8} value={listOf(f[l.key])} options={l.options} onChange={(v) => setFilters({ [l.key]: Array.isArray(v) ? v : typeof v === 'string' && v ? [v] : [] })} /> : null))}
+          {lists.map((l) => (listOf(f[l.key]).length || l.key === 'assignee' ? <Filter key={l.key} id={l.key} label={l.label} multiple searchable={l.key === 'assignee' || l.options.length > 8} value={listOf(f[l.key])} options={l.options} onChange={(v) => setFilters({ [l.key]: Array.isArray(v) ? v : typeof v === 'string' && v ? [v] : [] })} /> : null))}
+          {estimate ? <Filter id="estimate" label={t('estimate')} value={estimate} options={estimateOptions} onChange={(v) => setEstimate(String(v ?? ''))} /> : null}
           {f.type ? <Filter id="type" label={t('type')} value={f.type} options={types.map((x) => ({ value: x.id, label: x.name }))} onChange={(v) => setFilters({ type: String(v ?? '') })} /> : null}
           {ranges.map((r) => (f[r.key] !== null ? <Filter key={r.key} id={r.key} label={r.label} kind="date-range" value={f[r.key] ?? {}} onChange={(v) => setFilters({ [r.key]: v && typeof v === 'object' && !Array.isArray(v) ? { from: v.from, to: v.to } : null })} /> : null))}
         </FilterBar>
@@ -245,7 +252,7 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
       {applied !== id ? null : d.layout === 'board' ? <BoardLayout ctx={ctx} /> : null}
       {applied === id && (d.layout === 'list' || d.layout === 'spreadsheet') ? (
         <ListLayout
-          key={d.layout}
+          key={JSON.stringify([d.layout, d.by, ctx.query])}
           ctx={ctx}
           me={me}
           spreadsheet={d.layout === 'spreadsheet'}

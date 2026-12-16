@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { createTestClient, TEST_PEOPLE } from '@openbase/app-sdk/testing'
 import app from '../openbase.app'
+import { assignmentQuery, assignmentTotals } from '../src/assignment-totals'
 import { rankBetween, type TaskTemplate, type TaskField, type TaskType, type Activity, type KeyedTask, type Module, type ModuleDetail, type ModuleSummary, type SavedView, type Board, type Cycle, type CycleDetail, type CycleList, type WorkspaceCycles, type Estimate, type Member, type PrivateSpace, type Space, type Stage, type Task, type TaskDetail, type TaskList, type RequestList, type Analytics, type AnalyticsOverview, type AnalyticsTrend, NONE } from '../shared/project'
 
 type Failure = { status?: number; code?: string; message?: string }
@@ -396,6 +397,52 @@ describe('tasks', () => {
     expect(old.task.closedAt).toBeTruthy()
   })
 
+  it('counts priorities for the selected person across open states and skips archived tasks', async () => {
+    const s = await space(employee())
+    const make = (title: string, priority: number, stage: string, person = COLLEAGUE) =>
+      task(employee(), { space: s.id, title, priority, stage: stageNamed(s, stage).id, assignees: [person] })
+    const [old] = await Promise.all([
+      make('Old', 3, 'Done'),
+      make('Active', 4, 'In progress'),
+      make('Waiting', 1, 'Backlog'),
+      make('Finished', 4, 'Done'),
+      make('Other', 2, 'To do', EMPLOYEE),
+    ])
+    await employee().action('archiveTask', { id: old.id, archived: true })
+    const query = assignmentQuery(COLLEAGUE)
+    const groups = await employee().collection('tasks').balance({ ...query, where: { ...query.where, space: s.id } })
+    const totals = assignmentTotals(groups)
+    expect(totals.priorities).toEqual([0, 1, 0, 0, 1])
+    expect(totals.assigned).toBe(3)
+    expect(totals.states.done).toBe(1)
+  })
+
+  it('[S17] board search matches a task number or key alongside title matches', async () => {
+    const s = await bare(employee())
+    const first = await task(employee(), { space: s.id, title: 'Review', priority: 3 })
+    const number = first.key.split('-')[1]!
+    const second = await task(employee(), { space: s.id, title: `Release ${number}` })
+    const search = async (title: string, priority?: number) => {
+      const result = await employee().action('board', { space: s.id, title, priority }) as Board
+      return result.columns.flatMap((column) => column.tasks.map((item) => item.key)).sort()
+    }
+    expect(await search(number)).toEqual([first.key, second.key].sort())
+    expect(await search(number, 3)).toEqual([first.key])
+    expect(await search(first.key.toLowerCase())).toEqual([first.key])
+    expect(await search(`ZZ-${number}`)).toEqual([])
+  })
+
+  it('[S17] a full key identifies one space and respects the dated filter', async () => {
+    const s = await bare(employee())
+    const first = await task(employee(), { space: s.id, title: 'Review' })
+    const second = await task(employee(), { space: s.id, title: 'Prepare', due: '2030-01-01' })
+    const found = await employee().action('findTasks', { title: first.key }) as TaskList
+    expect(found.tasks.map((item) => item.key)).toEqual([first.key])
+    const dated = async (title: string) => (await employee().action('listTasks', { space: s.id, title, dated: true }) as TaskList).total
+    expect(await dated(first.key)).toBe(0)
+    expect(await dated(second.key)).toBe(1)
+  })
+
   it('[S17] the list filters by state, assignee, priority and label and orders by priority', async () => {
     const [s, label] = await Promise.all([space(employee()), employee().collection('labels').insert({ name: `ui-${newKey()}` })])
     await Promise.all([
@@ -593,6 +640,84 @@ describe('tasks', () => {
       [EMPLOYEE, 'assignees', TEST_PEOPLE.member.name, null],
       [EMPLOYEE, 'archived', null, 'true'],
     ])
+  })
+
+  it('[S48] stage columns and lanes keep the exact set for single and multiple stage filters', async () => {
+    const s = await space(employee())
+    const todo = stageNamed(s, 'To do').id
+    const started = stageNamed(s, 'In progress').id
+    const [a, b] = await Promise.all([
+      task(employee(), { space: s.id, title: 'One', stage: todo }),
+      task(employee(), { space: s.id, title: 'Two', stage: started }),
+      task(employee(), { space: s.id, title: 'Outside', stage: stageNamed(s, 'In review').id }),
+    ])
+    const read = async (stage: string | string[], by: string, sub = 'none') =>
+      await employee().action('board', { space: s.id, stage, by, sub, empty: true }) as Board
+    const ids = (board: Board) => (board.lanes?.flatMap((l) => l.columns) ?? board.columns).flatMap((c) => c.tasks.map((t) => t.task.id)).sort()
+    const one = await read(todo, 'stage')
+    expect(ids(one)).toEqual(ids(await read(todo, 'none')))
+    expect(ids(one)).toEqual([a.id])
+    expect(one.columns.find((c) => c.id === started)).toMatchObject({ total: 0, tasks: [] })
+    const both = [todo, started]
+    expect(ids(await read(both, 'none', 'stage'))).toEqual([a.id, b.id].sort())
+    expect(ids(await read(both, 'stage'))).toEqual(ids(await read(both, 'none')))
+  })
+
+  it('can include unassigned tasks alongside a full selection of 50 people', async () => {
+    const s = await bare(employee())
+    const [mine, free] = await Promise.all([
+      task(employee(), { space: s.id, title: 'Selected', assignees: [MEMBER] }),
+      task(employee(), { space: s.id, title: 'Available' }),
+      task(employee(), { space: s.id, title: 'Excluded', assignees: [EMPLOYEE] }),
+    ])
+    const people = Array.from({ length: 49 }, (_, i) => `00000000-0000-4000-8000-0000000000${50 + i}`)
+    const result = await employee().action('listTasks', { space: s.id, assignee: [...people, MEMBER], unassigned: true }) as TaskList
+    expect(result.tasks.map((t) => t.key).sort()).toEqual([mine.key, free.key].sort())
+  })
+
+  it('[S48] a board can include selected people and unassigned tasks together', async () => {
+    const s = await bare(employee())
+    const [a, b, free] = await Promise.all([
+      task(employee(), { space: s.id, title: 'A', assignees: [COLLEAGUE] }),
+      task(employee(), { space: s.id, title: 'B', assignees: [MEMBER] }),
+      task(employee(), { space: s.id, title: 'Free' }),
+      task(employee(), { space: s.id, title: 'Other', assignees: [EMPLOYEE] }),
+    ])
+    const keys = async (assignee?: string[], unassigned = true, by = 'none') => {
+      const result = await employee().action('board', { space: s.id, by, assignee, unassigned }) as Board
+      return result.columns.flatMap((c) => c.tasks.map((t) => t.key)).sort()
+    }
+    expect(await keys([COLLEAGUE])).toEqual([a.key, free.key].sort())
+    expect(await keys([COLLEAGUE, MEMBER], true, 'assignee')).toEqual([a.key, b.key, free.key].sort())
+    expect(await keys([MEMBER], false)).toEqual([b.key])
+    expect(await keys()).toEqual([free.key])
+  })
+
+  it.each([
+    { filter: 'low', priority: 1 },
+    { filter: 'high', priority: 3 },
+    { filter: 'no priority', priority: 0 },
+    { filter: 'low and high', priority: [1, 3] },
+    { filter: 'cleared', priority: undefined },
+  ])('[S48] grouping by priority preserves the task IDs for the $filter filter', async ({ priority }) => {
+    const s = await bare(employee())
+    const tasks = await Promise.all([
+      task(employee(), { space: s.id, title: 'Low', priority: 1 }),
+      task(employee(), { space: s.id, title: 'High', priority: 3 }),
+      task(employee(), { space: s.id, title: 'Unset' }),
+    ])
+    const read = async (by: string, sub?: string) => (await employee().action('board', { space: s.id, priority, by, sub, empty: true })) as Board
+    const [before, grouped, lanes] = await Promise.all([read('stage'), read('priority'), read('none', 'priority')])
+    const ids = (b: Board) => (b.lanes?.flatMap((lane) => lane.columns) ?? b.columns).flatMap((c) => c.tasks.map((t) => t.task.id)).sort()
+    const selected = priority == null ? tasks : tasks.filter(({ task }) => [priority].flat().includes(task.priority))
+    expect(ids(before)).toEqual(selected.map((t) => t.id).sort())
+    expect(ids(grouped)).toEqual(ids(before))
+    expect(ids(lanes)).toEqual(ids(before))
+    expect(grouped.columns.map((c) => c.id)).toEqual(['4', '3', '2', '1', '0'])
+    for (const column of grouped.columns) {
+      expect(column.total).toBe(column.tasks.length)
+      expect(column.tasks.every(({ task }) => String(task.priority) === column.id)).toBe(true)
+    }
   })
 
   it('[S48] the board groups tasks by priority, assignee or label with lanes, hides empty groups on request, and lists filter by due dates, dated and top-level tasks or the subtasks of one', async () => {
@@ -1400,6 +1525,26 @@ describe('comments and subscribers', () => {
 })
 
 describe('estimates', () => {
+  it('[S48] estimate rows and list pages include the same IDs, including unestimated tasks', async () => {
+    const s = await bare(employee())
+    await employee().action('setEstimates', { space: s.id, kind: 'points', values: ['1', '2'] })
+    const points = await pointsOf(s.id)
+    const [a, b, free] = await Promise.all([
+      task(employee(), { space: s.id, title: 'A', estimate: points['1'] }),
+      task(employee(), { space: s.id, title: 'B', estimate: points['1'] }),
+      task(employee(), { space: s.id, title: 'Free' }),
+      task(employee(), { space: s.id, title: 'Other', estimate: points['2'] }),
+    ])
+    const query = { space: s.id, stage: a.task.stage, priority: 0 }
+    const board = await employee().action('board', { ...query, sub: 'estimate' }) as Board
+    const lane = board.lanes?.find((l) => l.id === points['1'])
+    const page = async (estimate: string, offset: number) => (await employee().action('listTasks', { ...query, estimate, offset, limit: 1 }) as TaskList).tasks.map((t) => t.task.id)
+    const ids = [...await page(points['1']!, 0), ...await page(points['1']!, 1)].sort()
+    expect(ids).toEqual([a.id, b.id].sort())
+    expect(ids).toEqual(lane?.columns.flatMap((c) => c.tasks.map((t) => t.task.id)).sort())
+    expect(await page(NONE, 0)).toEqual([free.id])
+  })
+
   const values = async (s: Made) => ((await employee().collection('estimates').list({ where: { space: s.id }, orderBy: { field: 'position', direction: 'asc' } })) as unknown as Estimate[]).map((e) => [e.name, e.points ?? null])
   const estimateOf = async (id: string) => ((await employee().collection('tasks').get(id)) as unknown as Task).estimate ?? null
 

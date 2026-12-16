@@ -2390,12 +2390,14 @@
       "id": "S17",
       "rule": "R16",
       "covers": [
+        "board",
+        "findTasks",
         "listTasks"
       ],
       "expect": "allowed",
       "given": "tasks with different priorities, an assignee, a label and one in the backlog",
-      "when": "the list is filtered by state, assignee, no assignee, priority and label, and ordered by priority",
-      "then": "each filter returns only the matching tasks and the highest priority comes first"
+      "when": "tasks are searched by title, number or full key, filtered by state, assignee, no assignee, priority and label, or ordered by priority",
+      "then": "search includes title matches and exact task numbers or keys, other filters still apply and priority order puts the highest first"
     },
     {
       "id": "S18",
@@ -2800,7 +2802,7 @@
       "expect": "allowed",
       "given": "a space with tasks of different priorities, assignees, labels and dates, a subtask and a backlog task",
       "when": "the board is grouped by priority with and without empty groups, by assignee, by priority in lanes by label, by stage for the backlog, and the list is filtered by due dates, dates, top level and no assignee",
-      "then": "each group holds its tasks, a task with two assignees is in both, empty groups show only when asked, lanes split by label, and each list filter keeps only its tasks"
+      "then": "grouping by priority in columns or lanes preserves the filtered task IDs, a task with two assignees is in both groups, empty groups show only when asked, lanes split by label, and each list filter keeps only its tasks"
     },
     {
       "id": "S49",

@@ -93,18 +93,36 @@ export function viewState(saved: Partial<ViewState> | null | undefined): ViewSta
   return { display: { ...display, layout: LAYOUTS.includes(display.layout) ? display.layout : 'board' }, filters: { ...NO_FILTERS, ...saved?.filters } }
 }
 
+export type TaskGroupFilter = { by: GroupBy; id: string }
+
+export function groupList(view: ViewState, column: TaskGroupFilter, lane?: TaskGroupFilter | null): ViewState {
+  const filters = { ...view.filters }
+  for (const group of [column, lane]) {
+    if (!group || group.by === 'none' || group.by === 'estimate') continue
+    if (group.id !== NONE || group.by === 'assignee') filters[group.by] = group.id
+  }
+  return { display: { ...view.display, layout: 'list', by: 'none', sub: 'none', scope: view.display.scope || 'all' }, filters }
+}
+
 const multi = (key: string, list: string[]) => (!list.length ? {} : { [key]: list.length === 1 ? list[0] : list })
 const range = (r: Range | undefined, from: string, to: string) => ({ ...(r?.from ? { [from]: r.from } : {}), ...(r?.to ? { [to]: r.to } : {}) })
 
-export function taskQuery(space: string, v: ViewState): Record<string, unknown> {
+export function groupEstimate(column: TaskGroupFilter, lane?: TaskGroupFilter | null) {
+  return [column, lane].find((g) => g?.by === 'estimate')?.id ?? ''
+}
+
+export function taskQuery(space: string, v: ViewState, estimate = ''): Record<string, unknown> {
   const { display: d, filters: f } = v
+  const assignees = listOf(f.assignee)
   return {
     space,
     ...(d.scope === 'archived' ? { archived: true, group: 'all' } : d.scope ? { group: d.scope } : {}),
     ...(f.search.trim() ? { title: f.search.trim() } : {}),
     ...multi('stage', listOf(f.stage)),
+    ...(estimate ? { estimate } : {}),
     ...multi('state', listOf(f.state)),
-    ...(listOf(f.assignee).includes(NONE) ? { unassigned: true } : multi('assignee', listOf(f.assignee))),
+    ...multi('assignee', assignees.filter((id) => id !== NONE)),
+    ...(assignees.includes(NONE) ? { unassigned: true } : {}),
     ...multi('author', listOf(f.author)),
     ...multi('mention', listOf(f.mention)),
     ...(listOf(f.priority).length ? { priority: listOf(f.priority).length === 1 ? Number(listOf(f.priority)[0]) : listOf(f.priority).map(Number) } : {}),

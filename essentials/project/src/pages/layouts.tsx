@@ -1,12 +1,14 @@
 import { Fragment, useState, type ReactNode } from 'react'
-import { useAction, useCollection, usePeople, useReadAction } from '@openbase/app-sdk/react'
+import { useAction, usePeople, useReadAction } from '@openbase/app-sdk/react'
 import { Board, Button, Calendar, Disclosure, EmptyState, List, ListItem, Menu, notify, Popover, Section, Select, SelectionBar, Stack, Switch, Table, Text, Timeline, Toggle, type BoardCard, type ListItemProperty, type MenuEntry, type TableColumn, type TableRow, type TimelineScale } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import { NONE, ORDER_KEYS, PRIORITIES, type Board as BoardData, type BoardColumn, type Cycle, type Estimate, type GroupBy, type KeyedTask, type TaskCounts, type Label, type Module, type OrderKey, type Relation, type Space, type Stage, type Task, type TaskList, type TaskType } from '../../shared/project'
+import { NONE, ORDER_KEYS, PRIORITIES, type Board as BoardData, type BoardColumn, type Cycle, type Estimate, type GroupBy, type KeyedTask, type TaskCounts, type Label, type Module, type OrderKey, type Space, type Stage, type Task, type TaskType } from '../../shared/project'
 import { useT, type Key, type T } from '../i18n'
+import { calendarQuery, PAGE, SPAN, pageRequest, useTaskPages } from '../task-pages'
+import { LinkPage, sourceBatches, visibleLinks, type LinkPages } from '../timeline-links'
 import type { NewTask } from './drafts'
 import { useDeleteTask } from './task'
-import { attempt, CATEGORY_STATES, CATEGORY_TONES, estimateText, priorityLevels, priorityOptions, stageOptions, stageStates, type Display, type Layout, type Prop } from '../project'
+import { attempt, CATEGORY_STATES, CATEGORY_TONES, estimateText, priorityLevels, priorityOptions, stageOptions, stageStates, type Display, type TaskGroupFilter, type Layout, type Prop } from '../project'
 
 export type Context = {
   space: Space
@@ -20,7 +22,7 @@ export type Context = {
   query: Record<string, unknown>
   openId: string | null
   onOpen: (id: string) => void
-  onShowGroup: (by: GroupBy, id: string) => void
+  onShowGroup: (column: TaskGroupFilter, lane?: TaskGroupFilter | null) => void
   onCreate: (patch: Partial<NewTask>) => void
   within?: { by: 'cycle' | 'module'; id: string }
 }
@@ -30,17 +32,18 @@ const shows = (d: Display, p: Prop) => d.props.includes(p)
 type Reading = Pick<Context, 'query' | 'display'>
 const boardInput = ({ query, display: d }: Reading, limit = BOARD_ROWS) => ({ ...query, by: d.by, ...(d.sub !== 'none' ? { sub: d.sub } : {}), empty: d.empty, limit })
 const groupsInput = ({ query, display: d }: Reading, limit = GROUP_ROWS) => ({ ...query, by: d.by, empty: d.empty, limit })
-const listInput = ({ query }: Reading, limit: number, offset: number) => ({ ...query, limit, offset })
-const calendarInput = ({ query }: Reading, range: { from: string; to: string }) => ({ ...query, dueFrom: range.from, dueBy: range.to, limit: SPAN, orderBy: 'due' })
-const timelineInput = ({ query }: Reading) => ({ ...query, limit: SPAN, orderBy: query.orderBy ?? 'rank' })
+const timelineInput = ({ query }: Reading) => ({ ...query, orderBy: query.orderBy ?? 'rank' })
 const today = () => new Date().toISOString().slice(0, 10)
 
-export function firstRead(at: Reading, layout: Layout): { name: string; input: Record<string, unknown> } {
+export function firstRead(at: Reading, layout: Layout): { name: string; input: Record<string, unknown> } | null {
   if (layout === 'board') return { name: 'board', input: boardInput(at) }
   if (layout === 'list' && at.display.by !== 'none') return { name: 'board', input: groupsInput(at) }
-  if (layout === 'list' || layout === 'spreadsheet') return { name: 'listTasks', input: listInput(at, PAGE, 0) }
-  if (layout === 'calendar') return { name: 'listTasks', input: calendarInput(at, monthAround(today())) }
-  return { name: 'listTasks', input: timelineInput(at) }
+  if (layout === 'list' || layout === 'spreadsheet') return { name: 'listTasks', input: pageRequest(at.query, PAGE, 0) }
+  if (layout === 'calendar') {
+    const query = calendarQuery(at.query, monthAround(today()))
+    return query && { name: 'listTasks', input: pageRequest(query, SPAN, 0) }
+  }
+  return { name: 'listTasks', input: pageRequest(timelineInput(at), SPAN, 0) }
 }
 
 function groupTitle(by: GroupBy, c: { id: string; name: string }, t: T): string {
@@ -177,7 +180,7 @@ export function BoardLayout({ ctx }: { ctx: Context }) {
         const found = columns.flatMap((c) => c.tasks).find((x) => x.task.id === cardId)
         edits.run(cardId, actionId, found?.task, undefined, found?.key)
       }}
-      onLoadMore={(columnId) => (rows < MAX_ROWS ? setRows(Math.min(rows + BOARD_ROWS, MAX_ROWS)) : ctx.onShowGroup(d.by, columnId))}
+      onLoadMore={(columnId) => (rows < MAX_ROWS ? setRows(Math.min(rows + BOARD_ROWS, MAX_ROWS)) : ctx.onShowGroup({ by: d.by, id: columnId }, lane))}
     />
   )
   if (!data.data) return null
@@ -374,7 +377,7 @@ function treeOrder(top: KeyedTask[], open: string[], kids: KeyedTask[]): Array<{
 }
 
 function Subtasks({ space, parent, render }: { space: string; parent: string; render: (task: KeyedTask) => ReactNode }) {
-  const read = useReadAction<TaskList>(app, 'listTasks', { space, parent, group: 'all', limit: 200 }, { collections: ['tasks'] })
+  const read = useTaskPages({ space, parent, group: 'all' }, SPAN, Infinity)
   return <>{(read.data?.tasks ?? []).map(render)}</>
 }
 
@@ -383,7 +386,6 @@ export function ListLayout({ ctx, me, spreadsheet, onColumns, onSort }: { ctx: C
   const [page, setPage] = useState(1)
   const d = ctx.display
   const grouped = !spreadsheet && d.by !== 'none'
-  const limit = spreadsheet ? PAGE : page * PAGE
   const { columns, row, cellValue } = useRows(ctx)
   const edits = useRowEdits(ctx)
   const chips = useChips(ctx)
@@ -392,10 +394,10 @@ export function ListLayout({ ctx, me, spreadsheet, onColumns, onSort }: { ctx: C
   const [collapsed, setCollapsed] = useState<string[]>([])
   const [groupRows, setGroupRows] = useState(GROUP_ROWS)
   const touches = (change: { record?: Record<string, unknown> }) => !change.record || change.record.space === ctx.space.id
-  const list = useReadAction<TaskList>(app, 'listTasks', grouped ? null : listInput(ctx, limit, spreadsheet ? (page - 1) * PAGE : 0), { collections: ['tasks'], touches })
+  const list = useTaskPages(grouped ? null : ctx.query, PAGE, spreadsheet ? 1 : page, spreadsheet ? page - 1 : 0)
   const [unfolded, setUnfolded] = useState<string[]>([])
   const unfold = (id: string, on: boolean, depth: number) => (depth >= NEST_MAX ? ctx.onOpen(id) : setUnfolded(on ? [...unfolded, id] : unfolded.filter((x) => x !== id)))
-  const kids = useReadAction<TaskList>(app, 'listTasks', spreadsheet && unfolded.length ? { space: ctx.space.id, parent: unfolded.slice(0, 50), group: 'all', limit: 500 } : null, { collections: ['tasks'], touches })
+  const kids = useTaskPages(spreadsheet && unfolded.length ? { space: ctx.space.id, parent: unfolded, group: 'all' } : null, SPAN, Infinity)
   const groups = useReadAction<BoardData>(app, 'board', grouped ? groupsInput(ctx, groupRows) : null, { collections: ['tasks', 'stages'], touches })
   const [picked, setPicked] = useState<string[]>([])
   const shown = [...(list.data?.tasks ?? []), ...(groups.data?.columns ?? []).flatMap((c) => c.tasks)]
@@ -481,8 +483,8 @@ export function ListLayout({ ctx, me, spreadsheet, onColumns, onSort }: { ctx: C
         {bar}
         {edits.dialog}
         {rows(list.data.tasks, add({}))}
-        {list.data.total > list.data.tasks.length ? (
-          <Button variant="ghost" onPress={() => setPage(page + 1)}>
+        {list.more ? (
+          <Button variant="ghost" disabled={list.loading} onPress={() => list.failed ? list.retry() : setPage(page + 1)}>
             {t('showMore')}
           </Button>
         ) : null}
@@ -494,7 +496,7 @@ export function ListLayout({ ctx, me, spreadsheet, onColumns, onSort }: { ctx: C
       <Stack gap="md">
         {bar}
         {edits.dialog}
-        {table(list.data.tasks, { caption: t('tasks', { n: list.data.total }), page, pageSize: PAGE, pageSizes: [PAGE], total: list.data.total, onPageChange: (p: { page: number }) => setPage(p.page) })}
+        {table(list.data.tasks, { caption: t('tasks', { n: list.data.total }), page, pageSize: PAGE, pageSizes: [PAGE], total: list.data.total, onPageChange: (p: { page: number }) => { setUnfolded([]); setPage(p.page) } })}
       </Stack>
     ) : null
   return (
@@ -514,7 +516,7 @@ export function ListLayout({ ctx, me, spreadsheet, onColumns, onSort }: { ctx: C
         >
           {(c.tasks.length > 0 || !ctx.space.archived) && rows(c.tasks, d.by === 'author' ? undefined : add(groupPatch(d.by, c.id)))}
           {c.total > c.tasks.length ? (
-            <Button size="sm" variant="ghost" icon="chevron-down" onPress={() => (groupRows < MAX_ROWS ? setGroupRows(Math.min(groupRows + GROUP_ROWS, MAX_ROWS)) : ctx.onShowGroup(d.by, c.id))}>
+            <Button size="sm" variant="ghost" icon="chevron-down" onPress={() => (groupRows < MAX_ROWS ? setGroupRows(Math.min(groupRows + GROUP_ROWS, MAX_ROWS)) : ctx.onShowGroup({ by: d.by, id: c.id }))}>
               {groupRows < MAX_ROWS ? t('loadMore') : t('showAll')}
             </Button>
           ) : null}
@@ -524,11 +526,9 @@ export function ListLayout({ ctx, me, spreadsheet, onColumns, onSort }: { ctx: C
   )
 }
 
-const PAGE = 50
 const GROUP_ROWS = 25
 const BOARD_ROWS = 50
 const MAX_ROWS = 100
-const SPAN = 200
 const SORTABLE: readonly OrderKey[] = ['priority', 'createdAt', 'updatedAt', 'start', 'due']
 
 function monthAround(day: string): { from: string; to: string } {
@@ -548,8 +548,9 @@ export function CalendarLayout({ ctx }: { ctx: Context }) {
   const { t } = useT()
   const [range, setRange] = useState(() => monthAround(today()))
   const update = useAction(app, 'updateTask')
-  const list = useReadAction<TaskList>(app, 'listTasks', calendarInput(ctx, range), { collections: ['tasks'], touches: (change) => !change.record || change.record.space === ctx.space.id })
-  const tasks = list.data?.tasks ?? []
+  const query = calendarQuery(ctx.query, range)
+  const list = useTaskPages(query, SPAN, Infinity)
+  const tasks = query ? (list.data?.tasks ?? []).filter(({ task }) => task.due && task.due >= query.dueFrom && task.due <= query.dueBy) : []
   return (
     <Calendar
       view="month"
@@ -570,24 +571,13 @@ export function CalendarLayout({ ctx }: { ctx: Context }) {
   )
 }
 
-const IN_MAX = 50
-
-function useBlocking(ids: string[]) {
-  return useCollection(app, 'relations', ids.length ? { where: { task: { in: ids }, kind: 'blocks' }, limit: 500 } : { where: { task: '' }, limit: 1 }).items as unknown as Relation[]
-}
-
-function useBlocks(ids: string[]): Array<{ from: string; to: string }> {
-  const shown = new Set(ids)
-  const found = [useBlocking(ids.slice(0, IN_MAX)), useBlocking(ids.slice(IN_MAX, 2 * IN_MAX)), useBlocking(ids.slice(2 * IN_MAX, 3 * IN_MAX)), useBlocking(ids.slice(3 * IN_MAX, 4 * IN_MAX))].flat()
-  return found.filter((r) => shown.has(r.other)).map((r) => ({ from: r.task, to: r.other }))
-}
-
 export function TimelineLayout({ ctx }: { ctx: Context }) {
   const { t } = useT()
   const update = useAction(app, 'updateTask')
   const relate = useAction(app, 'relate')
   const [scale, setScale] = useState<TimelineScale>('month')
-  const list = useReadAction<TaskList>(app, 'listTasks', timelineInput(ctx), { collections: ['tasks'], touches: (change) => !change.record || change.record.space === ctx.space.id })
+  const list = useTaskPages(timelineInput(ctx), SPAN, Infinity)
+  const [pages, setPages] = useState<LinkPages>(() => new Map())
   const authors = usePeople(app, { ids: ctx.display.by === 'author' ? [...new Set((list.data?.tasks ?? []).flatMap((x) => (x.task.author ? [x.task.author] : [])))] : [] })
   const stageById = new Map(ctx.stages.map((s) => [s.id, s]))
   const group = (task: Task): string | undefined => {
@@ -602,7 +592,7 @@ export function TimelineLayout({ ctx }: { ctx: Context }) {
     return undefined
   }
   const shownIds = (list.data?.tasks ?? []).map((x) => x.task.id)
-  const links = useBlocks(shownIds)
+  const links = visibleLinks(shownIds, pages)
   const stageOrder = new Map(ctx.stages.map((s, i) => [s.id, i]))
   const rank = (task: Task): number => (ctx.display.by === 'stage' ? (stageOrder.get(task.stage) ?? stageOrder.size) : ctx.display.by === 'priority' ? -task.priority : 0)
   return (
@@ -610,6 +600,8 @@ export function TimelineLayout({ ctx }: { ctx: Context }) {
       <Text size="sm" tone="muted">
         {list.data ? t('tasks', { n: list.data.total }) : '\u00a0'}
       </Text>
+      {sourceBatches(shownIds).map((ids) => <LinkPage key={ids.join(',')} ids={ids} update={setPages} />)}
+      {list.failed ? <Button variant="ghost" onPress={list.retry}>{t('loadMore')}</Button> : null}
       <Timeline
         label={ctx.space.name}
         fill
