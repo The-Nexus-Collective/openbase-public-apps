@@ -33,6 +33,15 @@ pub enum Command {
     Apps {
         tenant: String,
     },
+    CanDictate {
+        tenant: String,
+    },
+    Transcribe {
+        tenant: String,
+        audio: String,
+        #[serde(rename = "durationMs")]
+        duration_ms: u32,
+    },
     /// The folder of an app, made and opened as a project when it has none yet.
     OpenApp {
         tenant: String,
@@ -86,6 +95,8 @@ impl Command {
             self,
             Command::RefreshWorkspaces
                 | Command::Apps { .. }
+                | Command::CanDictate { .. }
+                | Command::Transcribe { .. }
                 | Command::Icon { .. }
                 | Command::OpenApp { .. }
                 | Command::Manage { .. }

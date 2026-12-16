@@ -176,7 +176,7 @@ function createOpenBuild(bridge: OpenBuildBridge) {
 
   const routeKey = () => {
     const route = layout.route()
-    return route.type === "session" ? route.sessionId : route.type
+    return route.type === "session" ? route.sessionId : route.type === "draft" ? route.draftID : route.type
   }
 
   const [chats] = createResource(
@@ -343,6 +343,7 @@ function createOpenBuild(bridge: OpenBuildBridge) {
     remove,
     workspaces,
     current,
+    routeKey,
     select,
     ready,
     server,

@@ -3,6 +3,8 @@ import { Button } from "@opencode/ui/button"
 import { Icon } from "@opencode/ui/icon"
 import { Loader } from "@opencode/ui/loader"
 import { useOpenBuild, type AppEntry, type OpenBuild } from "./context"
+import { spaced } from "./dictation"
+import { Microphone } from "./microphone"
 import { AppMark, appStatus, StatusBadge } from "./look"
 import { buildRefusal, t } from "./text"
 
@@ -39,7 +41,9 @@ export function OpenBuildHome() {
               </Centered>
             </Match>
             <Match when={true}>
-              <Overview build={b()} />
+              <Show when={b().current()?.tenant} keyed>
+                {(_tenant) => <Overview build={b()} />}
+              </Show>
             </Match>
           </Switch>
         )}
@@ -55,13 +59,14 @@ function Centered(props: ParentProps) {
 function Overview(props: { build: OpenBuild }) {
   const [text, setText] = createSignal("")
   const [starting, setStarting] = createSignal(false)
+  const [dictating, setDictating] = createSignal(false)
   let field!: HTMLTextAreaElement
   const listing = () => props.build.apps()
   const canStart = () => listing()?.build.canStart ?? true
   const apps = () => [...props.build.entries().building, ...props.build.entries().published].filter((entry) => entry.app)
 
   const start = async () => {
-    if (starting() || !text().trim()) return
+    if (dictating() || starting() || !text().trim()) return
     setStarting(true)
     try {
       await props.build.newApp(text())
@@ -109,14 +114,26 @@ function Overview(props: { build: OpenBuild }) {
                 }
               }}
             />
-            <div class="flex items-center gap-2 px-3 pb-3">
-              <Button variant="ghost-muted" size="small" icon="window-cursor" onClick={rebuild}>
+            <div class="flex flex-wrap items-center gap-2 px-3 pb-3">
+              <Button variant="ghost-muted" size="small" icon="window-cursor" disabled={dictating()} onClick={rebuild}>
                 {t("home.rebuild")}
               </Button>
-              <div class="flex-1" />
-              <Button variant={starting() ? "loading" : "contrast"} disabled={!text().trim() || starting()} onClick={() => void start()}>
-                {t("home.start")}
-              </Button>
+              <div class="ms-auto flex items-center gap-2">
+                <Show when={!starting()}>
+                  <Microphone
+                    busy={setDictating}
+                    insert={(words) => {
+                      const { selectionStart, selectionEnd, value } = field
+                      field.setRangeText(spaced(words, value, selectionStart, selectionEnd), selectionStart, selectionEnd, "end")
+                      setText(field.value)
+                      field.focus()
+                    }}
+                  />
+                </Show>
+                <Button variant={starting() ? "loading" : "contrast"} disabled={!text().trim() || starting() || dictating()} onClick={() => void start()}>
+                  {t("home.start")}
+                </Button>
+              </div>
             </div>
           </div>
           <p class="mt-3 flex items-center gap-1.5 text-[12px] text-v2-text-text-faint">

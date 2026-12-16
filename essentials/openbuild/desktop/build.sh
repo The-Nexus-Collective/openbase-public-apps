@@ -168,6 +168,15 @@ case "$target" in
     mkdir -p "$stage/dmg"
     node "$here/universal.mjs" "$electron" "$stage/$name-x64.app" "$stage/$name-arm64.app" "$stage/dmg/$name.app"
     app="$stage/dmg/$name.app"
+    # macOS displays the permission prompt in the system language before the first recording.
+    for locale in en de pl nb; do
+      strings="$app/Contents/Resources/$locale.lproj"
+      mkdir -p "$strings"
+      catalog="$locale"
+      if [ "$locale" = nb ]; then catalog=no; fi
+      bun -e 'const {default: t} = await import(process.argv[1]); console.log("\"NSMicrophoneUsageDescription\" = " + JSON.stringify(t["voice.usage"]) + ";")' \
+        "$here/plugin/i18n/$catalog.ts" >>"$strings/InfoPlist.strings"
+    done
 
     if [ -n "${OPENBASE_SIGN_MAC_IDENTITY:-}" ]; then
       identity="$OPENBASE_SIGN_MAC_IDENTITY" timestamp=--timestamp

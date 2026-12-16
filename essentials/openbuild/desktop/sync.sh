@@ -88,6 +88,16 @@ header="$ui/src/session/header/session-header-actions.tsx"
 edit "$header" 1 's/^(import \{ useSessionLayout \} from "\@\/session\/session-layout"\n)/$1import { openBuildTechnical } from "\@opencode\/gui-plugins\/openbase\/view"\n/m'
 edit "$header" 1 's/reviewVisible: true,/reviewVisible: openBuildTechnical(),/'
 
+# Dictation edits the same draft as typing, preserving mentions and attachments. A build still needs Send.
+editor="$ui/src/composer/editor/editor.tsx"
+interaction="$ui/src/composer/editor/interaction.ts"
+edit "$interaction" 1 's/^(import )/import { spaced } from "\@\/openbuild\/dictation"\n$1/'
+edit "$interaction" 1 's/^(  const draft = createComposerEditorActions\(input\.store\)\n)/$1  const [dictating, setDictating] = createSignal(false)\n/m'
+edit "$interaction" 1 's/^    canSubmit\(\) \{\n/    setDictating,\n    dictationScope: () => draft.state,\n    insertDictation(text: string) {\n      const value = draft.state.prompt.map((part) => ("content" in part ? part.content : "")).join("")\n      draft.addText(spaced(text, value, draft.state.cursor ?? value.length))\n      dispatch(DRAFT_EDITED)\n      restoreFocus()\n    },\n    canSubmit() {\n      if (dictating()) return false\n/m'
+edit "$interaction" 1 's/^(    submit\(options\?.*\) \{\n)/$1      if (dictating()) return\n/m'
+edit "$editor" 1 's/^(import )/import { Microphone } from "\@\/openbuild\/microphone"\n$1/'
+edit "$editor" 1 's/^(              <ComposerEditorSubmitButton\n)/              <Show when={mode() === "normal" \&\& !props.disabled \&\& !props.readOnly \&\& !view.draftOnly \&\& historyHeight() === undefined}>\n                <Microphone scope={props.controller.dictationScope()} busy={props.controller.setDictating} insert={props.controller.insertDictation} \/>\n              <\/Show>\n$1/m'
+
 # One agent, one model: both are OpenBuild's.
 edit "$ui/src/composer/model.ts" 1 's/agents\.visible && agents\.options\.length > 0/false as boolean \&\& agents.visible/'
 edit "$ui/src/composer/editor/editor.tsx" 1 's/<Show when=\{props\.modelControlsVisible \?\? true\}>/<Show when={false}>/'

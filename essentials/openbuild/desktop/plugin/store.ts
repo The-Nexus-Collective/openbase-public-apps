@@ -22,6 +22,8 @@ export type OpenBuildBridge = {
   newApp(tenant: string): Promise<{ directory: string }>
   openApp(tenant: string, slug: string): Promise<{ directory: string }>
   apps(tenant: string): Promise<AppListing>
+  canDictate(tenant: string): Promise<boolean>
+  transcribe(tenant: string, audio: string, durationMs: number): Promise<typeof import("./contract").Dictation.Type>
   icon(tenant: string, sha: string): Promise<string>
   /** A one-time address that opens the app or website on OpenBase.one in the system browser, signed in. */
   manage(tenant: string, slug: string, path?: string): Promise<string>

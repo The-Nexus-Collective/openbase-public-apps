@@ -4,7 +4,7 @@ import { createInterface } from "node:readline"
 import { Option, Schema } from "effect"
 import { powerSaveBlocker } from "electron"
 import type { Plugin } from "@opencode/plugin/gui/main"
-import { AppListing, BridgePerson, BridgeWorkspace, Directory, GoLiveResult, OpenBase, Removal, SiteDetail, type BridgeState } from "./contract"
+import { AppListing, BridgePerson, BridgeWorkspace, Dictation, Directory, GoLiveResult, OpenBase, Removal, SiteDetail, type BridgeState } from "./contract"
 
 const StateLine = Schema.Struct({
   type: Schema.Literal("state"),
@@ -27,7 +27,8 @@ const Line = Schema.fromJsonString(Schema.Union([StateLine, ReplyLine]))
 
 type Command =
   | { readonly op: "signIn" | "addWorkspace" | "refreshWorkspaces" | "signOut" }
-  | { readonly op: "start" | "stop" | "newApp" | "openFolder" | "apps"; readonly tenant: string }
+  | { readonly op: "start" | "stop" | "newApp" | "openFolder" | "apps" | "canDictate"; readonly tenant: string }
+  | { readonly op: "transcribe"; readonly tenant: string; readonly audio: string; readonly durationMs: number }
   | { readonly op: "openApp" | "siteDetail"; readonly tenant: string; readonly slug: string }
   | { readonly op: "manage"; readonly tenant: string; readonly slug: string; readonly path?: string }
   | {
@@ -89,6 +90,9 @@ const setup: Plugin.MainSetup = (ctx) => {
     newApp: (input) => call({ op: "newApp", tenant: input.tenant }).then((value) => Schema.decodeUnknownSync(Directory)(value)),
     openFolder: (input) => call({ op: "openFolder", tenant: input.tenant }).then(() => undefined),
     apps: (input) => call({ op: "apps", tenant: input.tenant }).then((value) => Schema.decodeUnknownSync(AppListing)(value)),
+    canDictate: (input) => call({ op: "canDictate", tenant: input.tenant }).then(Schema.decodeUnknownSync(Schema.Boolean)),
+    transcribe: (input) =>
+      call({ op: "transcribe", tenant: input.tenant, audio: input.audio, durationMs: input.durationMs }).then(Schema.decodeUnknownSync(Dictation)),
     openApp: (input) =>
       call({ op: "openApp", tenant: input.tenant, slug: input.slug }).then((value) => Schema.decodeUnknownSync(Directory)(value)),
     manage: (input) =>

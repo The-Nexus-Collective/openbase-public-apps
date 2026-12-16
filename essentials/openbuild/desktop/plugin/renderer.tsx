@@ -89,6 +89,8 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     newApp: (tenant) => bridge.newApp({ tenant }),
     openApp: (tenant, slug) => bridge.openApp({ tenant, slug }),
     apps: (tenant) => bridge.apps({ tenant }),
+    canDictate: (tenant) => bridge.canDictate({ tenant }),
+    transcribe: (tenant, audio, durationMs) => bridge.transcribe({ tenant, audio, durationMs }),
     icon: (tenant, sha) => bridge.icon({ tenant, sha }),
     manage: (tenant, slug, path) => bridge.manage({ tenant, slug, path }),
     siteDetail: (tenant, slug) => bridge.siteDetail({ tenant, slug }),

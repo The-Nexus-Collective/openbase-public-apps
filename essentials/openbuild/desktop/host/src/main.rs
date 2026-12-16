@@ -10,6 +10,7 @@
 
 mod apps;
 mod config;
+mod dictation;
 mod guard;
 mod http;
 mod protocol;
@@ -284,6 +285,8 @@ impl Bridge {
                 let listing = apps::list(&self.desktop, &tenant, &root).map_err(|e| turns::refusal(&e))?;
                 serde_json::to_value(listing).map_err(|e| e.to_string())
             }
+            Command::CanDictate { tenant } => dictation::available(&self.desktop, &tenant),
+            Command::Transcribe { tenant, audio, duration_ms } => Ok(dictation::transcribe(&self.desktop, &tenant, &audio, duration_ms)),
             Command::OpenApp { tenant, slug } => {
                 let ws = self.workspace(&tenant)?;
                 let dir = apps::folder_for(&ws.root, &slug).map_err(|e| e.to_string())?;

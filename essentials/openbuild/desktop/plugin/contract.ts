@@ -41,6 +41,11 @@ export type BridgeState = typeof BridgeState.Type
 
 const Tenant = Schema.Struct({ tenant: Schema.NonEmptyString })
 
+export const Dictation = Schema.Union([
+  Schema.Struct({ text: Schema.NonEmptyString }),
+  Schema.Struct({ error: Schema.Literals(["unavailable", "silent", "failed"]) }),
+])
+
 export const Directory = Schema.Struct({ directory: Schema.String })
 
 export const AppColor = Schema.Literals(["blue", "green", "orange", "red", "purple", "teal", "amber", "pink", "slate"])
@@ -136,6 +141,11 @@ export const OpenBase = Ipc.define({
     newApp: { input: Tenant, output: Directory },
     openFolder: { input: Tenant },
     apps: { input: Tenant, output: AppListing },
+    canDictate: { input: Tenant, output: Schema.Boolean },
+    transcribe: {
+      input: Schema.Struct({ tenant: Schema.NonEmptyString, audio: Schema.NonEmptyString, durationMs: Schema.Number }),
+      output: Dictation,
+    },
     openApp: { input: Schema.Struct({ tenant: Schema.NonEmptyString, slug: Schema.NonEmptyString }), output: Directory },
     icon: { input: Schema.Struct({ tenant: Schema.NonEmptyString, sha: Schema.String }), output: Schema.String },
     manage: {
