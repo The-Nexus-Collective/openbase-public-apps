@@ -5,7 +5,8 @@
  * so writing reader lists never starts another round of upkeep.
  */
 export const DERIVED_FIELDS: Record<'employments' | 'employees', readonly string[]> = {
-  employments: ['teamHr', 'exitHr', 'readerApps', 'viewers', 'account'],
+  // state: moved only by transitions, which raise no update, and whoever moves it follows the employment up itself.
+  employments: ['teamHr', 'exitHr', 'readerApps', 'viewers', 'account', 'state'],
   // managers: written only by refreshManagers, which follows them up itself (reader lists, documents, the directory).
   // state: moved only by transitions, which the person's trigger never hears; whoever moves it refreshes the managers.
   // retentionStep, retentionNoticeOn: written only by the daily run's retention follow-up (followRetention), which needs no upkeep.
@@ -66,4 +67,22 @@ export function fingerprintOf(collection: keyof typeof DERIVED_FIELDS, record: R
     b = Math.imul(b ^ c, 0x85ebca6b) >>> 0
   }
   return `${a.toString(16).padStart(8, '0')}${b.toString(16).padStart(8, '0')}`
+}
+
+/**
+ * The note a new record's own follow-up writes before it starts: the update
+ * runs its own writes raise find it and stop, while a retry of that follow-up
+ * still runs. Hex never holds `~`, so it never equals a fingerprint.
+ */
+export function followingNote(fingerprint: string): string {
+  return `~${fingerprint.slice(1)}`
+}
+
+/** The note after a follow-up's own fill: a current note stays current, a following note stays following, any other stays as it is. */
+export function noteAfterFill(collection: keyof typeof DERIVED_FIELDS, record: Record<string, unknown>, fill: Record<string, unknown>): string | null {
+  const now = fingerprintOf(collection, record)
+  const next = fingerprintOf(collection, { ...record, ...fill })
+  if (record.syncedOf === now) return next
+  if (record.syncedOf === followingNote(now)) return followingNote(next)
+  return null
 }

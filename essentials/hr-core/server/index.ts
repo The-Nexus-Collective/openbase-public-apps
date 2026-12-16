@@ -6,7 +6,7 @@ import { sendDisabilityReportReminder } from './sgb9-report'
 import { fileHoldList, saveFileHold, sendFileReminders } from './file-holds'
 import { copyRequestList, saveCopyRequest, sendCopyRequestReminders } from './copy-requests'
 import { dokExport } from './dok-export'
-import { fingerprintOf, followedFingerprint } from '../shared/synced'
+import { fingerprintOf, followedFingerprint, followingNote } from '../shared/synced'
 import { defaultLegalEntity, listAll, type Ctx, type Rec } from './model'
 import { daysOf, personDaysOf, refreshZones, zoneTurnedDay } from './zones'
 import { hrImport } from './import'
@@ -40,18 +40,26 @@ import { deleteEstablishment, deleteWorksCouncil, refreshCouncils, representatio
  * then notes what it followed up on. HR Core's own writes of reader lists
  * then find nothing new and stop, instead of starting another full round.
  * A change someone else made while `follow` ran is not noted: its own run
- * follows it.
+ * follows it. A new record (`created`) not followed yet is noted as being
+ * followed first (`followingNote`): the update runs its own writes raise while
+ * it runs find that note and stop, instead of following the same record a
+ * second time alongside it; a retry of its own run still follows it. Update
+ * runs treat that note as followed, so it stays when the run is done.
  */
-async function followUp<K extends 'employments' | 'employees'>(ctx: Ctx, collection: K, id: string, follow: (before: Rec<K>) => Promise<void>): Promise<void> {
-  const before = (await ctx.db.collection(collection).get(id)) as Rec<K> | null
-  if (!before) return
-  if (before.syncedOf === fingerprintOf(collection, before as unknown as Record<string, unknown>)) return
-  await follow(before)
+async function followUp<K extends 'employments' | 'employees'>(ctx: Ctx, collection: K, id: string, follow: (before: Rec<K>) => Promise<void>, created = false): Promise<void> {
+  const read = (await ctx.db.collection(collection).get(id)) as Rec<K> | null
+  if (!read) return
+  const noted = fingerprintOf(collection, read as unknown as Record<string, unknown>)
+  const following = followingNote(noted)
+  if (read.syncedOf === noted || (!created && read.syncedOf === following)) return
   const named: 'employments' | 'employees' = collection
+  const before = created && read.syncedOf !== following ? ((await ctx.db.collection(named).update(id, { syncedOf: following })) as unknown as Rec<K>) : read
+  await follow(before)
   const after = await ctx.db.collection(named).get(id)
   if (!after) return
   const now = followedFingerprint(collection, before as unknown as Record<string, unknown>, after as unknown as Record<string, unknown>)
-  if (now && after.syncedOf !== now) await ctx.db.collection(named).update(id, { syncedOf: now })
+  // A new record's note stays `following` once it is done: update runs treat it as followed, and only a retry of its own run would follow again.
+  if (now && after.syncedOf !== now && after.syncedOf !== followingNote(now)) await ctx.db.collection(named).update(id, { syncedOf: now })
 }
 
 const employmentCreated = defineTrigger(
@@ -61,7 +69,7 @@ const employmentCreated = defineTrigger(
     if (event.kind !== 'record') return
     // The personnel file's categories exist before HR files the first document.
     const categories = await ensureCategories(ctx)
-    await followUp(ctx, 'employments', event.recordId, (before) => afterEmploymentChange(ctx, event.recordId, before, { categories }))
+    await followUp(ctx, 'employments', event.recordId, (before) => afterEmploymentChange(ctx, event.recordId, before, { categories }), true)
   },
 )
 

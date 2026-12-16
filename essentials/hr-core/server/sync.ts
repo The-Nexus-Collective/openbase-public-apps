@@ -4,6 +4,7 @@ import { dueReminders, fixedTermExit, probationOutcome, type ReminderKind } from
 import { employeeSteps, employeeTarget, isGone, employmentSteps, employmentTarget, managerChains, type EmployeeState, type EmploymentState } from '../shared/hr'
 import { addDays, dateIn } from '../shared/dates'
 import { PRIVATE_DATES, type ReminderDate } from '../shared/reminders'
+import { noteAfterFill } from '../shared/synced'
 import { hrOfDocument, readersOf, writeAccess } from './documents'
 import { payManagersOf, refreshPayReaders, type PayReaders } from './pay'
 import { forgetHrTeams, conflict, covers, grantOf, listAll, nextPersonnelNumber, patchAll, placeOf, readerGrant, type Check, type Ctx, type Patch, type Rec } from './model'
@@ -438,6 +439,12 @@ export async function afterEmploymentChange(ctx: Ctx, id: string, read?: Rec<'em
   await refreshManagers(ctx, { ...known, entities, locations: zoned.locations, people: moved ? people.map((p) => (p.id === moved.id ? moved : p)) : people, employments })
 }
 
+/** Filling in the number keeps the employment's note as it was (followed, or being followed), so its update starts no second follow-up. */
+function keptNote(e: Rec<'employments'>, personnelNumber: string): { syncedOf?: string } {
+  const note = noteAfterFill('employments', e as unknown as Record<string, unknown>, { personnelNumber })
+  return note ? { syncedOf: note } : {}
+}
+
 /**
  * Gives a hire without a personnel number the next one of its legal entity,
  * when that numbers automatically. Hires by HR of the whole workspace are
@@ -455,7 +462,7 @@ export async function numberEmployment(ctx: Ctx, e: Rec<'employments'>, read?: R
       const { results } = await ctx.db.atomic({
         operations: [
           { op: 'update', collection: 'legalEntities', id: entity.id, patch: { nextPersonnelNumber: numbering.next }, expectedVersion: entity.version },
-          { op: 'update', collection: 'employments', id: e.id, patch: { personnelNumber: numbering.number }, expectedVersion: e.version },
+          { op: 'update', collection: 'employments', id: e.id, patch: { personnelNumber: numbering.number, ...keptNote(e, numbering.number) }, expectedVersion: e.version },
         ],
       })
       return { employment: results[1] as unknown as Rec<'employments'>, entity: results[0] as unknown as Rec<'legalEntities'> }

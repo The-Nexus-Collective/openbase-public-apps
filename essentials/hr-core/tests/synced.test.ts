@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fingerprintOf, followedFingerprint } from '../shared/synced'
+import { fingerprintOf, followedFingerprint, followingNote, noteAfterFill } from '../shared/synced'
 
 describe('follow-up fingerprint', () => {
   const employment = { id: 'e1', version: 3, employee: 'p1', legalEntity: 'l1', startDate: '2026-01-01', team: 't1', teamHr: ['a'], readerApps: [], account: 'x', syncedOf: 'old' }
@@ -7,6 +7,19 @@ describe('follow-up fingerprint', () => {
   it('ignores the reader lists HR Core derives, and record metadata', () => {
     const same = { ...employment, version: 4, teamHr: ['a', 'b'], exitHr: ['c'], viewers: ['d'], readerApps: ['app'], account: 'y', syncedOf: 'new', updatedAt: 'later' }
     expect(fingerprintOf('employments', same)).toBe(fingerprintOf('employments', employment))
+  })
+
+  it('ignores an employment’s state, which only transitions move and which raise no update', () => {
+    expect(fingerprintOf('employments', { ...employment, state: 'active' })).toBe(fingerprintOf('employments', { ...employment, state: 'hired' }))
+  })
+
+  it('keeps a note through the follow-up’s own number: followed stays followed, being followed stays being followed', () => {
+    const fp = fingerprintOf('employments', employment)
+    const numbered = fingerprintOf('employments', { ...employment, personnelNumber: 'P-7' })
+    expect(followingNote(fp)).toHaveLength(fp.length)
+    expect(noteAfterFill('employments', { ...employment, syncedOf: fp }, { personnelNumber: 'P-7' })).toBe(numbered)
+    expect(noteAfterFill('employments', { ...employment, syncedOf: followingNote(fp) }, { personnelNumber: 'P-7' })).toBe(followingNote(numbered))
+    expect(noteAfterFill('employments', employment, { personnelNumber: 'P-7' })).toBeNull()
   })
 
   it('changes with any field of the record itself, whatever the key order', () => {
