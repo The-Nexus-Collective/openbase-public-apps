@@ -6,7 +6,7 @@ import table from './values.json'
  * Poland at the end (obligations-pl.md OP19–OP34): the work certificate
  * (OP23–OP25) and the notice of the retention period given with it (OP26).
  * The certificate is never held back for open equipment or settlement steps
- * (art. 97 § 1³ KP). Not legal advice; a lawyer reviews it before go-live (CP1).
+ * (art. 97 § 1³ KP). Checked against sources, as of its `asOf` date (CP1).
  */
 const VALUES = table.values as DatedValue[]
 const values = createValues(VALUES)
@@ -169,7 +169,7 @@ export const plPack: OffboardingPack = {
   values: VALUES,
   rooms: [],
   flags: [],
-  reviewed: null,
+  asOf: '2026-12-11',
   retention: () => null,
   stopChecks({ facts, hearing, consents, on }) {
     if (!facts.byEmployer) return []

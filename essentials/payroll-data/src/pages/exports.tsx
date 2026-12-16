@@ -28,7 +28,7 @@ export function ExportsPage() {
   const navigate = useNavigate()
   const listed = useReadAction<{ items: Entity[] }>(app, 'legalEntityList', payroll ? {} : null, { collections: ['settings'] })
   // An advisor, also a guest, does not read HR Core: their legal entities come from the teams naming them.
-  const entities: Entity[] = payroll ? (listed.data?.items ?? []) : advisorOf.map((a) => ({ ref: a.legalEntity, name: a.name, country: a.country, timeZone: a.timeZone, rules: 'no-rules', categories: [], employerFields: [], locations: [] }) as Entity)
+  const entities: Entity[] = payroll ? (listed.data?.items ?? []) : advisorOf.map((a) => ({ ref: a.legalEntity, name: a.name, country: a.country, timeZone: a.timeZone, rules: 'no-rules', asOf: null, categories: [], employerFields: [], locations: [] }) as Entity)
   const [chosen, setChosen] = useState<string | null>(null)
   const entity = entities.find((e) => e.ref === chosen) ?? startEntity(entities, payrollOf)
   const months = monthChoices(entity?.timeZone)

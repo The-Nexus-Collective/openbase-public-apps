@@ -2,5 +2,5 @@
   "name": "HR Lohndaten",
   "subtitle": "Monatsdaten für die Lohnabrechnung vorbereiten",
   "description": "Stelle Arbeitszeiten, Abwesenheiten und Personaldaten für die Lohnabrechnung in Deutschland und Polen zusammen. Prüfe die Angaben für jede Person mit einer Checkliste und exportiere die Dateien für dein Lohnbüro. Dessen Software berechnet Lohn, Steuern und Beiträge.",
-  "releaseNotes": "Du kannst jede Gesellschaft einzeln einrichten. Die Prüfregeln für Deutschland und Polen wurden noch nicht anwaltlich geprüft."
+  "releaseNotes": "Du kannst jede Gesellschaft einzeln einrichten. Die Prüfregeln für Deutschland und Polen zeigen zu jeder Regel ihre Quelle und ihren Stand."
 }

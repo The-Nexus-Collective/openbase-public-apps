@@ -13,7 +13,7 @@ export type Obligation = {
   reason?: string
 }
 
-/** One case a lawyer can read without code: the facts, the input of one pack function, and what it must answer. */
+/** One case HR can read without code: the facts, the input of one pack function, and what it must answer. */
 export type Scenario = {
   id: string
   obligations: readonly string[]
@@ -23,7 +23,7 @@ export type Scenario = {
   input: Readonly<Record<string, unknown>>
   /** Matched as a subset: only what is given must be equal. */
   expect: unknown
-  /** A case the lawyer review added; changing its expectation needs a new review entry. */
+  /** A case taken from a worked example with its source; changing its expectation needs a new entry. */
   golden?: { by: string; on: string }
 }
 

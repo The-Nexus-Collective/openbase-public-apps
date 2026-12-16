@@ -8,14 +8,14 @@ export const countryRules = defineAction(
   app,
   {
     description:
-      'Which leave law applies to a legal entity’s country: `reviewed` (a country pack a lawyer reviewed), `not-reviewed` (a pack that applies but is not reviewed yet), `no-rules` (a country without a pack: only the company’s own settings apply, nothing is checked against the law) or `no-country` (the legal entity has no country in HR Core).',
+      'Which leave law applies to a legal entity’s country: `active` (a country pack applies; `asOf` is the day its rules were last checked against their sources), `no-rules` (a country without a pack: only the company’s own settings apply, nothing is checked against the law) or `no-country` (the legal entity has no country in HR Core).',
     effect: 'read',
     api: true,
     input: { country: f.string({ maxLength: 10, label: 'Country', description: 'ISO 3166-1 code of the legal entity, e.g. DE or PL.' }) },
-    output: { state: f.string({ required: true }), country: f.string(), firstDay: f.date() },
+    output: { state: f.string({ required: true }), country: f.string(), firstDay: f.date(), asOf: f.date() },
   },
   async (input) => {
     const pack = leavePackFor(input.country)
-    return { state: rulesState(pack, input.country), country: pack.country, firstDay: pack.country ? pack.firstDay : null }
+    return { state: rulesState(pack, input.country), country: pack.country, firstDay: pack.country ? pack.firstDay : null, asOf: pack.asOf }
   },
 )

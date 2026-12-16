@@ -26,8 +26,8 @@ import table from './values.json'
 /**
  * Leave's Polish pack (docs/designs/hr-bundle/country-rule-packs.md, 2.2; obligations-pl.md PL1–PL44, PQ1–PQ16).
  * Leave is kept in hours (PQ1); the statutory part is 20 or 26 days by leave seniority, scaled by FTE (PQ2,
- * PQ3); nothing expires (PQ4); statutory reductions apply by law, HR confirming (PQ7). Not legal advice: a
- * Polish employment lawyer reviews it before the first customer goes live (PQ16, CP1).
+ * PQ3); nothing expires (PQ4); statutory reductions apply by law, HR confirming (PQ7). Checked against
+ * sources, as of its `asOf` date (PQ16, CP1).
  */
 
 const VALUES = table.values as DatedValue[]
@@ -80,7 +80,7 @@ const baseOn = (facts: Facts, on: Day) => {
 /** Art. 154 § 2: the base scaled by FTE, a part day rounded up to a full day (PL7). */
 const yearlyDays = (facts: Facts, base: number, on: Day) => Math.ceil(round(base * fteOn(facts, on), 6))
 
-/** Each period of the year with its FTE, in started months (L3, as the lawyer confirms). */
+/** Each period of the year with its FTE, in started months (L3). */
 function periods(facts: Facts, span: Span): { span: Span; fte: number }[] {
   const out: { span: Span; fte: number }[] = []
   for (const w of facts.workingTime) {
@@ -239,8 +239,8 @@ function permitBreaks({ spans, on }: { facts: Facts; spans: readonly Span[]; on:
 
 /**
  * PL17, art. 19 of the act on vocational rehabilitation: 10 working days a calendar year for a moderate or severe
- * degree, from one year after the recognition (HR Core's `since`); in hours by the daily norm and the FTE. Not
- * checked by a lawyer: the year it starts owes the whole 10 days, part-time scales by the FTE, and art. 19 (2) (more
+ * degree, from one year after the recognition (HR Core's `since`); in hours by the daily norm and the FTE. Our
+ * reading: the year it starts owes the whole 10 days, part-time scales by the FTE, and art. 19 (2) (more
  * than 26 days of leave, or other extra leave) is not seen by Leave: HR then books a `disability` adjustment, which
  * Leave takes as HR's decision.
  */
@@ -404,7 +404,7 @@ export const plPack: LeavePack = {
   seniorityPausedBy: { types: ['unpaid'], thresholdYears: 10 },
   // Art. 167¹ KP: during notice the employer may send the person on leave, up to the pro rata share and overdue days (PL14).
   noticeShare: true,
-  reviewed: null,
+  asOf: '2026-12-08',
   types: TYPES,
   rules: [
     'pl.PL1.annual',

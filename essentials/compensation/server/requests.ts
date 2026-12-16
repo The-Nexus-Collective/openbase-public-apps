@@ -34,7 +34,7 @@ export const askPayInfo = defineAction(
   {
     title: 'Ask for pay information',
     description:
-      'A request for pay information (Art. 7 Directive 2023/970; in Germany § 10 EntgTranspG): the person asks for their own pay level and the comparison figures by sex for people doing the same work or work of equal value, optionally naming a comparison job. HR records a request a representative, the equality body or the works council passes on with the person’s consent (`employee`, `channel`). The due day follows the country pack: the shortest period that may apply. In Germany a new request within two years of an answered one needs a reason HR gives. Not legal advice.',
+      'A request for pay information (Art. 7 Directive 2023/970; in Germany § 10 EntgTranspG): the person asks for their own pay level and the comparison figures by sex for people doing the same work or work of equal value, optionally naming a comparison job. HR records a request a representative, the equality body or the works council passes on with the person’s consent (`employee`, `channel`). The due day follows the country pack: the shortest period that may apply. In Germany a new request within two years of an answered one needs a reason HR gives.',
     effect: 'write',
     input: {
       question: f.text({ maxLength: 2000, label: 'Question' }),

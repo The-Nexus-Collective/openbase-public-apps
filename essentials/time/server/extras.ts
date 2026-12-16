@@ -140,7 +140,7 @@ export const workingTimeRules = defineAction(
     return {
       rules: {
         country: c.pack.country,
-        reviewed: c.pack.reviewed !== null,
+        asOf: c.pack.asOf,
         breaks: breaks.rules,
         breaksPaid: breaks.paid,
         breakDeductedUpTo: breaks.deductMax,

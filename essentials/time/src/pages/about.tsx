@@ -6,15 +6,21 @@ import { today } from '../../shared/day'
 import type { LegalEntity } from '../../shared/hr'
 import { settingsOn } from '../../shared/settings'
 import type { Key } from '../../shared/strings'
-import { useT } from '../i18n'
+import { formatDate, useT } from '../i18n'
 import { Table } from '../table'
 
-type Entity = LegalEntity & { timeZone: string; rules: 'reviewed' | 'not-reviewed' | 'no-rules' | 'no-country' }
-const RULES_TEXT: Record<Entity['rules'], Key> = { reviewed: 'rulesReviewed', 'not-reviewed': 'rulesNotReviewed', 'no-rules': 'rulesNone', 'no-country': 'rulesNoCountry' }
+export type RulesState = { rules: 'active' | 'no-rules' | 'no-country'; asOf: string | null }
+type Entity = LegalEntity & RulesState & { timeZone: string }
+const RULES_TEXT: Record<Exclude<RulesState['rules'], 'active'>, Key> = { 'no-rules': 'rulesNone', 'no-country': 'rulesNoCountry' }
+
+/** Whether country rules apply to a legal entity, with the day they were last checked against their sources. */
+export function rulesText(t: ReturnType<typeof useT>['t'], locale: string, e: RulesState): string {
+  return e.rules === 'active' ? t('rulesActive', { date: formatDate(e.asOf, locale) }) : t(RULES_TEXT[e.rules])
+}
 
 /** What Time records and who sees it, per legal entity with the agreements it follows (G11, G12): for everyone, works councils included. */
 function AboutContent() {
-  const { t } = useT()
+  const { t, locale } = useT()
   const listed = useReadAction<{ items: Entity[] }>(app, 'legalEntityList', {}, { collections: ['settings'] })
   const { items: rows } = useCollection(app, 'settings', { limit: 500 })
   const entities = listed.data?.items ?? []
@@ -41,7 +47,7 @@ function AboutContent() {
               return {
                 id: e.ref,
                 name: e.name,
-                rules: t(RULES_TEXT[e.rules]),
+                rules: rulesText(t, locale, e),
                 live: settingsOn(rows, e.ref, day).livePresence ? t('yes') : t('no'),
                 // A German setting: a legal entity in another country has no such choice.
                 breaks: e.country !== 'DE' ? '–' : values['de.time.autoBreaks'] === true ? t('yes') : t('no'),

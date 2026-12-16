@@ -1,5 +1,5 @@
 {
-  "summary": "HR Compensation (M4, OPEN-281; decisions C1–C18 of docs/designs/hr-bundle/compensation/checklist.md, Till 2026-12-10) keeps salary bands per job of HR Core's job catalog (job@1) and shows where each person's pay sits in the band, and evaluates jobs on the four gender-neutral criteria of Art. 4(4) Directive 2023/970 into pay categories of equal value. It never stores pay: it reads base pay and working time from HR Core as the HR person using it, so it shows exactly the pay HR Core lets them read (C7). Pay is compared as a year at full time (C17); a band in another currency is not converted (C9). Review cycles (OPEN-282) collect proposals up HR Core's manager chain within a budget, are signed off in the Approvals app where wanted and written back to HR Core through its keyed write actions (C5, C6, C18). Statements and the pay transparency duties follow (OPEN-283). Pay transparency (OPEN-283): country packs for the EU (Directive 2023/970, marked as Directive only until transposed), Germany (EntgTranspG) and Poland (Kodeks pracy) with dated values and sources show which duties each legal entity has (C16); HR publishes the pay criteria per legal entity to every member and may let its employees see the bands and their own position (C12); the bands are held as pay-range@1 for apps HR names (C13). Not reviewed by a lawyer.",
+  "summary": "HR Compensation (M4, OPEN-281; decisions C1–C18 of docs/designs/hr-bundle/compensation/checklist.md, Till 2026-12-10) keeps salary bands per job of HR Core's job catalog (job@1) and shows where each person's pay sits in the band, and evaluates jobs on the four gender-neutral criteria of Art. 4(4) Directive 2023/970 into pay categories of equal value. It never stores pay: it reads base pay and working time from HR Core as the HR person using it, so it shows exactly the pay HR Core lets them read (C7). Pay is compared as a year at full time (C17); a band in another currency is not converted (C9). Review cycles (OPEN-282) collect proposals up HR Core's manager chain within a budget, are signed off in the Approvals app where wanted and written back to HR Core through its keyed write actions (C5, C6, C18). Statements and the pay transparency duties follow (OPEN-283). Pay transparency (OPEN-283): country packs for the EU (Directive 2023/970, marked as Directive only until transposed), Germany (EntgTranspG) and Poland (Kodeks pracy) with dated values and sources show which duties each legal entity has (C16); HR publishes the pay criteria per legal entity to every member and may let its employees see the bands and their own position (C12); the bands are held as pay-range@1 for apps HR names (C13). Each duty shows its source and the day its pack was last checked against its sources.",
   "collections": {
     "bands": {
       "label": "Salary bands",
@@ -2715,7 +2715,7 @@
     },
     {
       "id": "R18",
-      "text": "Compensation keeps its own country packs (C16): an EU base with the values of Directive 2023/970, each marked as Directive, not national law, until a member state transposes it, and the German (EntgTranspG) and Polish (Kodeks pracy) packs with today's national law, each value dated with its source. For each legal entity HR sees the duties of its country's pack and the EU base on the company's day, by the headcount of running employments: criteria, progression (a country may lift it below 50), the yearly notice, information requests (Germany: over 200, three months, the median of at least six of the other sex), the report (yearly from 250, every three years from 150, from 100 later), the joint assessment at 5 %, Poland's pay regulation and applicant pay information. Not reviewed by a lawyer; the page says so.",
+      "text": "Compensation keeps its own country packs (C16): an EU base with the values of Directive 2023/970, each marked as Directive, not national law, until a member state transposes it, and the German (EntgTranspG) and Polish (Kodeks pracy) packs with today's national law, each value dated with its source. For each legal entity HR sees the duties of its country's pack and the EU base on the company's day, by the headcount of running employments: criteria, progression (a country may lift it below 50), the yearly notice, information requests (Germany: over 200, three months, the median of at least six of the other sex), the report (yearly from 250, every three years from 150, from 100 later), the joint assessment at 5 %, Poland's pay regulation and applicant pay information. The page shows each duty's source and as-of date and says once that the country rules are not legal advice for an individual case.",
       "enforcedBy": [
         "transparencyData"
       ]
@@ -2815,7 +2815,7 @@
     },
     {
       "id": "R27",
-      "text": "HR computes the gender pay gap report of a legal entity for a year as themselves (C15, C4): everyone employed on the last day of the year, or today while it runs, whose pay they read in HR Core, in the legal entity's currency; base pay a year at full time and other pay of the year (recurring components for a year, one-time payments of the year, no target bonus), scaled to full time. Gender comes from HR Core's personal details and is never kept. Indicators (a)–(f) and (g) per category (the confirmed pay category, else the grade, else the job); figures of a group with fewer women or men than the pack's minimum are not shown. Computing again replaces a draft, never a confirmed report. Not legal advice. The mean and median gaps of all pay are also shown on the hourly pay level (Art. 3(1)(b)): pay of the year per hour of a full-time year where the person works (the full-time week of their working time, else of the location or legal entity, × 52).",
+      "text": "HR computes the gender pay gap report of a legal entity for a year as themselves (C15, C4): everyone employed on the last day of the year, or today while it runs, whose pay they read in HR Core, in the legal entity's currency; base pay a year at full time and other pay of the year (recurring components for a year, one-time payments of the year, no target bonus), scaled to full time. Gender comes from HR Core's personal details and is never kept. Indicators (a)–(f) and (g) per category (the confirmed pay category, else the grade, else the job); figures of a group with fewer women or men than the pack's minimum are not shown. Computing again replaces a draft, never a confirmed report. The mean and median gaps of all pay are also shown on the hourly pay level (Art. 3(1)(b)): pay of the year per hour of a full-time year where the person works (the full-time week of their working time, else of the location or legal entity, × 52).",
       "enforcedBy": [
         "runGapReport",
         "gapReports.indicators",
@@ -2851,7 +2851,7 @@
     },
     {
       "id": "R30",
-      "text": "For the German information right people count per establishment (§ 12(1) EntgTranspG): Compensation reads the establishments, the collective agreement binding and whether a works council is in office from HR Core (establishment@1, location@1.establishment, legal-entity@1), where HR keeps them once for every app; locations in no establishment and people without a location count as one more, and a legal entity without establishments is one. The right applies where the largest establishment has more than 200 people; bound by or applying a collective agreement with a works council, requests go through the works council (§ 14), and with a works council its committee may inspect the pay list (§ 13). Not legal advice.",
+      "text": "For the German information right people count per establishment (§ 12(1) EntgTranspG): Compensation reads the establishments, the collective agreement binding and whether a works council is in office from HR Core (establishment@1, location@1.establishment, legal-entity@1), where HR keeps them once for every app; locations in no establishment and people without a location count as one more, and a legal entity without establishments is one. The right applies where the largest establishment has more than 200 people; bound by or applying a collective agreement with a works council, requests go through the works council (§ 14), and with a works council its committee may inspect the pay list (§ 13).",
       "enforcedBy": [
         "transparencyData",
         "draftAnswer"
@@ -2859,7 +2859,7 @@
     },
     {
       "id": "R31",
-      "text": "Where a legal entity is bound by or applies a collective agreement and the person's establishment has a works council in office (works-council@1 in HR Core), requests go to the works council (§ 14(1) EntgTranspG): required where the person's establishment has more than 200 people, chosen elsewhere (Art. 7(1) Directive). Only the person and the works council's members read it, never HR. A member passes it on to HR without the name, with the comparison job and the sex of the person asking; HR answers without the person's own pay; a member passes the answer back and the person is told. Without the route the person asks HR directly; so does an executive (§ 5(3) BetrVG, employment@1.executive in HR Core), whom the works council does not represent, and it is not told (§ 13(4)). Not legal advice.",
+      "text": "Where a legal entity is bound by or applies a collective agreement and the person's establishment has a works council in office (works-council@1 in HR Core), requests go to the works council (§ 14(1) EntgTranspG): required where the person's establishment has more than 200 people, chosen elsewhere (Art. 7(1) Directive). Only the person and the works council's members read it, never HR. A member passes it on to HR without the name, with the comparison job and the sex of the person asking; HR answers without the person's own pay; a member passes the answer back and the person is told. Without the route the person asks HR directly; so does an executive (§ 5(3) BetrVG, employment@1.executive in HR Core), whom the works council does not represent, and it is not told (§ 13(4)).",
       "enforcedBy": [
         "askPayInfo",
         "forwardCouncilRequest",
@@ -2871,7 +2871,7 @@
     },
     {
       "id": "R32",
-      "text": "HR makes the pay list of a legal entity with a works council for its committee (§ 13(2), (3) EntgTranspG): one row per running employment without names, by job and sex, with base pay of the year, each recurring component by kind, one-time payments and the gross total; read as the HR person, kept nowhere, exported for handing over. Not legal advice.",
+      "text": "HR makes the pay list of a legal entity with a works council for its committee (§ 13(2), (3) EntgTranspG): one row per running employment without names, by job and sex, with base pay of the year, each recurring component by kind, one-time payments and the gross total; read as the HR person, kept nowhere, exported for handing over.",
       "enforcedBy": [
         "payList"
       ]
@@ -3736,7 +3736,7 @@
       "expect": "allowed",
       "given": "A report of 40 people, 2 not counted, smallest group 6, threshold 5 %",
       "when": "the method is written in German and in English",
-      "then": "it names the legal entity, the people counted, the smallest group, the threshold and who was consulted, says it is not legal advice, and escapes the legal entity's name"
+      "then": "it names the legal entity, the people counted, the smallest group, the threshold and who was consulted, names its legal basis, and escapes the legal entity's name"
     },
     {
       "id": "S67",

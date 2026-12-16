@@ -1,6 +1,6 @@
 /**
  * Which pay transparency duties a legal entity has on a day, from its country's packs (C16) and its headcount. A
- * reading of the law to show HR what applies and why, never legal advice: not reviewed by a lawyer.
+ * reading of the law to show HR what applies and why, each duty with its source and the as-of date of its pack.
  */
 import type { DatedValue, Values } from '../rules/core'
 
@@ -10,7 +10,7 @@ export type DutyKey = (typeof DUTIES)[number]
 /** yes: applies; no: does not; option: the country may lift it; voluntary: may be done; onRequest: when a union asks. */
 export type Applies = 'yes' | 'no' | 'option' | 'voluntary' | 'onRequest'
 
-export type Duty = { key: DutyKey; applies: Applies; params: Record<string, string | number>; basis: DatedValue['basis']; source: string; url: string | null; note: string | null }
+export type Duty = { key: DutyKey; applies: Applies; params: Record<string, string | number>; basis: DatedValue['basis']; source: string; url: string | null; note: string | null; country: string }
 
 const rowOf = (rows: readonly DatedValue[], key: string, day: string): DatedValue | null =>
   rows.find((r) => r.key === key && r.validFrom <= day && (r.validUntil === null || day <= r.validUntil)) ?? null
@@ -24,7 +24,7 @@ export function dutiesFor(country: string | null, headcount: number, day: string
   const add = (key: DutyKey, applies: Applies, valueKey: string, params: Record<string, string | number> = {}) => {
     const r = rowOf(rows, valueKey, day)
     if (!r) return
-    out.push({ key, applies, params, basis: r.basis, source: r.source, url: r.url ?? null, note: r.note ?? null })
+    out.push({ key, applies, params, basis: r.basis, source: r.source, url: r.url ?? null, note: r.note ?? null, country: r.country })
   }
   const has = (key: string) => Boolean(rowOf(rows, key, day))
   const get = <T extends number | boolean | string[]>(key: string): T => values.get<T>(key, day)

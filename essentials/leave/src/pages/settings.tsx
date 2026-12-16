@@ -7,7 +7,7 @@ import { COLOURS, type TypeDef } from '../../shared/catalog'
 import { localDay } from '../../shared/day'
 import type { Key } from '../../shared/strings'
 import { Help, SetupChecklist, type SetupStep } from '../help'
-import { attempt, countryName, formatNumber, typeName, useAccess, useT, useZones } from '../i18n'
+import { attempt, countryName, formatDate, formatNumber, typeName, useAccess, useT, useZones } from '../i18n'
 
 type Entity = { ref: string; name: string }
 
@@ -71,11 +71,11 @@ function NewType({ open, onClose }: { open: boolean; onClose: () => void }) {
 
 /** The types people ask for: built-in, statutory from the country pack and the company's own, archived ones behind a tick. */
 function Types() {
-  const { t } = useT()
+  const { t, locale } = useT()
   const [open, setOpen] = useState(false)
   const [showArchived, setShowArchived] = useState(false)
   const save = useAction(app, 'saveType')
-  const listed = useReadAction<{ types: TypeDef[] }>(app, 'listTypes', {}, { collections: ['types'] })
+  const listed = useReadAction<{ types: TypeDef[]; rules: { country: string; asOf: string }[] }>(app, 'listTypes', {}, { collections: ['types'] })
   const entityOptions = useEntities().map((e) => ({ value: e.ref, label: e.name }))
   const all = listed.data?.types ?? []
   const types = all.filter((x) => showArchived || !x.archived)
@@ -150,6 +150,16 @@ function Types() {
           set(row.key, c.key === 'on' ? { active: c.value } : c.key === 'half' ? { halfDays: c.value } : { shown: c.value })
         }}
       />
+      {(listed.data?.rules.length ?? 0) > 0 && (
+        <Stack gap="xs">
+          <Text size="sm" tone="muted">
+            {listed.data!.rules.map((r) => t('rulesAsOf', { country: countryName(r.country, locale), date: formatDate(r.asOf, locale) })).join(' · ')}
+          </Text>
+          <Text size="sm" tone="muted">
+            {t('rulesNotAdvice')}
+          </Text>
+        </Stack>
+      )}
       <NewType open={open} onClose={() => setOpen(false)} />
     </Section>
   )

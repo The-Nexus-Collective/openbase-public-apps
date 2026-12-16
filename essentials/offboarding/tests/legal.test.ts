@@ -16,7 +16,7 @@ describe('legal steps of the country packs (O10, §16, §17)', () => {
     expect((tpl!.steps as { key: string }[]).map((s) => s.key)).toEqual(['de-OD18-claim', 'de-OD21-jobSeeking', 'de-OD27-immigration', 'de-OD28-checkups', 'de-OD29-property', 'de-payroll-deregistration', 'common-finalMeeting', 'common-accounts', 'common-reference', 'common-exitInterview', 'common-handOverWork', 'common-returnProperty', 'de-leaveCertificate'])
     expect(first.steps).toBe(13)
     const rules = await hr.action<{ items: { country: string; state: string; added: boolean; template: string | null; steps: number; documents: string[] }[] }>('countryRules', {})
-    expect(rules.items).toEqual(expect.arrayContaining([{ country: 'DE', state: 'not-reviewed', added: true, template: first.template, steps: 13, documents: ['de.leaveCertificate'] }]))
+    expect(rules.items).toEqual(expect.arrayContaining([{ country: 'DE', state: 'active', asOf: '2026-12-08', added: true, template: first.template, steps: 13, documents: ['de.leaveCertificate'] }]))
   })
 
   it('[S38] a German template keeps the legal steps that apply to every exit, or names a reason for leaving one out', async () => {

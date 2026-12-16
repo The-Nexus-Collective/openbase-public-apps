@@ -2190,7 +2190,7 @@
   "actions": {
     "countryRules": {
       "effect": "read",
-      "description": "Which leave law applies to a legal entity’s country: `reviewed` (a country pack a lawyer reviewed), `not-reviewed` (a pack that applies but is not reviewed yet), `no-rules` (a country without a pack: only the company’s own settings apply, nothing is checked against the law) or `no-country` (the legal entity has no country in HR Core)."
+      "description": "Which leave law applies to a legal entity’s country: `active` (a country pack applies; `asOf` is the day its rules were last checked against their sources), `no-rules` (a country without a pack: only the company’s own settings apply, nothing is checked against the law) or `no-country` (the legal entity has no country in HR Core)."
     },
     "account": {
       "effect": "read",
@@ -2282,7 +2282,7 @@
     },
     "listTypes": {
       "effect": "read",
-      "description": "Every absence type of a legal entity’s country, with the company’s choices: built-in, statutory (from the country pack) and the company’s own; key, payroll category, what it takes, approval, away, health, shown, half days, on or off."
+      "description": "Every absence type of a legal entity’s country, with the company’s choices: built-in, statutory (from the country pack) and the company’s own; key, payroll category, what it takes, approval, away, health, shown, half days, on or off. Also `rules`: each country with rules and the day they were last checked against their sources (`asOf`)."
     },
     "legalEntities": {
       "effect": "read",
@@ -2346,7 +2346,7 @@
     },
     "findings": {
       "effect": "read",
-      "description": "What HR for leave should look at, from the country rules and the core: legal entities without country rules or not reviewed by a lawyer, sick notes expected and not received, open statutory reductions, deadlines and hints the pack reports for each year (expiring and overdue days, a missing unbroken part, the leave plan), and who was not told about expiring days. One employment, or every one HR Core lets the caller read."
+      "description": "What HR for leave should look at, from the country rules and the core: legal entities without country rules or without a country, sick notes expected and not received, open statutory reductions, deadlines and hints the pack reports for each year (expiring and overdue days, a missing unbroken part, the leave plan), and who was not told about expiring days. One employment, or every one HR Core lets the caller read."
     },
     "saveBirth": {
       "effect": "write",
@@ -2493,7 +2493,7 @@
   "rules": [
     {
       "id": "R1",
-      "text": "The law of an employment comes from the pack of its legal entity's country; any other country gets the neutral pack, which has no legal values. HR sees whether country rules apply, whether a lawyer reviewed them, or that none apply. When HR Core gives no country (the legal entity has none, or Leave may not read it as itself), Leave counts nothing for it rather than count with no country's rules: nothing is booked, requests are refused, the screens and findings say why, and HR is told once a leave year per person (OPEN-225).",
+      "text": "The law of an employment comes from the pack of its legal entity's country; any other country gets the neutral pack, which has no legal values. HR sees whether country rules apply, with the day they were last checked against their sources (as of), or that none apply; the types settings say once that the country rules show the law as of that day with its source and are not legal advice for an individual case. When HR Core gives no country (the legal entity has none, or Leave may not read it as itself), Leave counts nothing for it rather than count with no country's rules: nothing is booked, requests are refused, the screens and findings say why, and HR is told once a leave year per person (OPEN-225).",
       "enforcedBy": [
         "countryRules",
         "account",
@@ -2887,7 +2887,7 @@
     },
     {
       "id": "R46",
-      "text": "In Poland, when a person whose employment HR Core says needs a work permit has been away from work longer than the dated period (2 months, approved absences joined day to day; work elsewhere does not count), HR for leave hears once to check whether the voivode must be told, with the deadline (7 days, OP15). Leave does not decide that the authority must be told: whether vacation and sickness count as stopping work is HR's call. Only the yes or no about the permit is read, never its kind. Not checked by a lawyer.",
+      "text": "In Poland, when a person whose employment HR Core says needs a work permit has been away from work longer than the dated period (2 months, approved absences joined day to day; work elsewhere does not count), HR for leave hears once to check whether the voivode must be told, with the deadline (7 days, OP15). Leave does not decide that the authority must be told: whether vacation and sickness count as stopping work is HR's call. Only the yes or no about the permit is read, never its kind.",
       "enforcedBy": [
         "recalculate",
         "notices.access"
@@ -2902,7 +2902,7 @@
     },
     {
       "id": "R48",
-      "text": "The extra leave for a disability (DE § 208 SGB IX, LD20; PL art. 19 of the act on vocational rehabilitation, PL17) is booked by the app on the statutory part for the last and the current leave year, from HR Core's employment@1 extraLeave (yes or no and since when, never the degree): Germany five working days at a five-day week, as many as the person works days a week, a twelfth per full month where the status covers part of the year, half a day or more rounded up; Poland 10 working days in hours by the daily norm and FTE. Only the difference is booked; where HR Core does not answer or says no, what is booked stays. HR's own disability adjustment in a year is HR's decision and the app takes its own back. Managers see the days of the account, not why: label, rule, values used and reason are the person's, HR's and the app's. Not checked by a lawyer.",
+      "text": "The extra leave for a disability (DE § 208 SGB IX, LD20; PL art. 19 of the act on vocational rehabilitation, PL17) is booked by the app on the statutory part for the last and the current leave year, from HR Core's employment@1 extraLeave (yes or no and since when, never the degree): Germany five working days at a five-day week, as many as the person works days a week, a twelfth per full month where the status covers part of the year, half a day or more rounded up; Poland 10 working days in hours by the daily norm and FTE. Only the difference is booked; where HR Core does not answer or says no, what is booked stays. HR's own disability adjustment in a year is HR's decision and the app takes its own back. Managers see the days of the account, not why: label, rule, values used and reason are the person's, HR's and the app's.",
       "enforcedBy": [
         "recalculate",
         "adjustAccount",
@@ -2983,7 +2983,7 @@
       "expect": "allowed",
       "given": "a pack for one country and the neutral pack",
       "when": "Leave picks the rules for legal entities in that country, in another country and without a country",
-      "then": "the first gets its country's pack (not reviewed until a lawyer did), the others the neutral pack, and HR is told which"
+      "then": "the first gets its country's pack with its as-of date, the others the neutral pack, and HR is told which"
     },
     {
       "id": "S2",
@@ -3283,7 +3283,7 @@
       "expect": "allowed",
       "given": "a German employee with 30 contractual days and days left of 2026",
       "when": "HR recalculates the account twice",
-      "then": "2027 has 20 statutory and 10 contractual days; one notice for 2026 is kept as evidence and not sent twice; colleagues read none; HR sees the rules are not reviewed yet"
+      "then": "2027 has 20 statutory and 10 contractual days; one notice for 2026 is kept as evidence and not sent twice; colleagues read none; HR sees no notice about the country rules"
     },
     {
       "id": "S27",

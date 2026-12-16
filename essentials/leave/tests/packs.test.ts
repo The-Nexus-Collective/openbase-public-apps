@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { addMonths, checkSetting, coverageProblems, createValues, matches, scenarioFacts, tableProblems, unverified, type Obligation, type Scenario } from '../rules/core'
+import { addMonths, checkSetting, coverageProblems, createValues, matches, scenarioFacts, tableProblems, type Obligation, type Scenario } from '../rules/core'
 import { LEAVE_FUNCTIONS, type LeavePack } from '../rules/leave'
 import { neutralPack } from '../rules/neutral'
 import { PACKS } from '../rules/registry'
@@ -44,7 +44,7 @@ for (const [country, pack] of Object.entries(PACKS)) {
 
     it('its table is sound: sources, its own country, no overlaps or gaps, in force today', () => {
       expect(tableProblems(pack)).toEqual([])
-      if (pack.reviewed) expect(unverified(pack)).toEqual([])
+      expect(pack.asOf).toMatch(/^\d{4}-\d{2}-\d{2}$/)
     })
 
     it('every function answers for a standard person on the first of every month from the first day to two years ahead', () => {

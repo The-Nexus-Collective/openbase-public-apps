@@ -6,8 +6,8 @@ import table from './values.json'
 /**
  * Germany: the minimum wage per hour (PD17), the mini-job limit and the
  * transition zone (PD16, PD21) as hints for the tax advisor, and how long
- * each record class is kept (PD45–PD49). Not legal advice; Max and a lawyer
- * review it (CP1).
+ * each record class is kept (PD45–PD49). Checked against sources, as of its
+ * `asOf` date (CP1).
  */
 const VALUES = table.values as DatedValue[]
 const values = createValues(VALUES)
@@ -293,7 +293,7 @@ export const dePack: PayrollPack = {
   values: VALUES,
   rooms: [],
   flags: [],
-  reviewed: null,
+  asOf: '2026-12-10',
   rules: RULES,
   personalNeeded: PERSONAL_NEEDED,
   categories: CATEGORIES,

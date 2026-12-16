@@ -88,7 +88,7 @@ describe('legal steps from the country packs (O10, §13, §14)', () => {
     expect(legalOf(d, 'de.OD10.minorExam')).toMatchObject({ state: 'skipped', reason: 'does-not-apply:minor' })
     expect(legalOf(d, 'de.OD9.checkups')).toMatchObject({ state: 'open' })
     const rules = await hr.action<{ items: { country: string; state: string; added: boolean; template: string | null; steps: number; documents: string[] }[] }>('countryRules', {})
-    expect(rules.items).toEqual(expect.arrayContaining([expect.objectContaining({ country: 'DE', state: 'not-reviewed', added: true, template: seeded.template, steps: (await countryPack('DE')).steps.length })]))
+    expect(rules.items).toEqual(expect.arrayContaining([expect.objectContaining({ country: 'DE', state: 'active', asOf: '2026-12-08', added: true, template: seeded.template, steps: (await countryPack('DE')).steps.length })]))
     await settle()
   })
 

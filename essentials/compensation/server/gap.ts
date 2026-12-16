@@ -485,7 +485,7 @@ export const pairwiseCheck = defineAction(
   app,
   {
     title: 'Compare pay pair by pair',
-    description: 'The pairwise view of a legal entity as HR reads pay today (BAG 23 October 2025, 8 AZR 300/24: one colleague of the other sex doing work of equal value and paid more suffices for the presumption): each woman and man with the colleagues of the other sex in the same category (confirmed pay category, else grade, else job) paid more, a year at full time with other pay, and the largest difference. Computed as the HR person and kept nowhere (C4). HR (compensation) with HR Core’s pay and personal-details rights. Not legal advice.',
+    description: 'The pairwise view of a legal entity as HR reads pay today (BAG 23 October 2025, 8 AZR 300/24: one colleague of the other sex doing work of equal value and paid more suffices for the presumption): each woman and man with the colleagues of the other sex in the same category (confirmed pay category, else grade, else job) paid more, a year at full time with other pay, and the largest difference. Computed as the HR person and kept nowhere (C4). HR (compensation) with HR Core’s pay and personal-details rights.',
     effect: 'read',
     input: { legalEntity: f.string({ required: true, maxLength: 300, label: 'Legal entity', description: 'A legal-entity@1 ref.' }) },
   },

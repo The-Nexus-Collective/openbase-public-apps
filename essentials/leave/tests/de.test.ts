@@ -12,7 +12,7 @@ describe('Germany', () => {
     await hr.action('recalculate', { employment: c.eEmployee })
     await settle()
     const acc = await as('employee').action<{ rules: string; lines: { year: number; part: string; granted: number }[] }>('account', {})
-    expect(acc.rules).toBe('not-reviewed')
+    expect(acc.rules).toBe('active')
     expect(acc.lines.find((l) => l.year === 2027 && l.part === 'statutory')?.granted).toBe(20)
     expect(acc.lines.find((l) => l.year === 2027 && l.part === 'contractual')?.granted).toBe(10)
     const notices = (await hr.collection('notices').list({ where: { employment: c.eEmployee, rule: 'de.LD6.notice', year: 2026 }, limit: 5 })) as { to: string; content: { parts: unknown[] } }[]
@@ -26,7 +26,7 @@ describe('Germany', () => {
     // people, and a notice another file left about the colleague (no-country's to HR, say) is theirs to read.
     expect(await as('colleague').collection('notices').list({ where: { employment: c.eEmployee }, limit: 5 })).toEqual([])
     const found = await hr.action<{ findings: { rule: string }[] }>('findings', { employment: c.eEmployee })
-    expect(found.findings.map((f) => f.rule)).toContain('core.rules.not-reviewed')
+    expect(found.findings.map((f) => f.rule).filter((r) => r.startsWith('core.rules.'))).toEqual([])
   })
 
   it('[S27] a setting outside the law’s room is refused; inside it is taken (§ 5 (1) EFZG)', async () => {

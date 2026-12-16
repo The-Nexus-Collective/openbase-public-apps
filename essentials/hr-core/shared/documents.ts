@@ -58,8 +58,7 @@ export type CategorySettings = { person: PersonAccess; managers: boolean; health
 /**
  * Defaults of the system categories. Retention stays empty: such documents
  * go when HR reduces the person to the small record (the legal entity's
- * period). Statutory periods per category are for a lawyer to confirm
- * before a workspace relies on them.
+ * period). A period per category is a default HR sets and can change.
  */
 export const SYSTEM_DEFAULTS: Record<SystemCategory, Omit<CategorySettings, 'expiryNoticeDays'>> = {
   contract: { person: 'read', managers: false, health: false, retentionYears: null, retentionFrom: 'exit' },

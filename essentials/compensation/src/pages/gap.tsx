@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useAction, useClient, usePeople, useReadAction } from '@openbase/app-sdk/react'
-import { Badge, Banner, Button, Dialog, EmptyState, FileLink, Form, Page, Section, Select, Skeleton, Stack, Switch, Table, Text, TextField, notify, saveFileDialog } from '@openbase/app-sdk/ui'
+import { Banner, Button, Dialog, EmptyState, FileLink, Form, Page, Section, Select, Skeleton, Stack, Switch, Table, Text, TextField, notify, saveFileDialog } from '@openbase/app-sdk/ui'
 import type { FileRef } from '@openbase/app-sdk'
 import app from '../../openbase.app'
 import { firstRead, type CategoryFigures, type Indicators } from '../../shared/gap'
@@ -327,7 +327,6 @@ function FindingDialog({ finding, onClose }: { finding: Finding | null; onClose:
           </Stack>
           <TextField label={t('assessmentEvaluation')} multiline value={form.evaluation} onChange={set('evaluation')} />
           <TextField label={t('assessmentSentOn')} description={t('assessmentSentHint')} type="date" value={form.assessmentSentOn} onChange={set('assessmentSentOn')} />
-          <Badge tone="neutral">{t('notLegalAdvice')}</Badge>
         </Stack>
       </Form>
     </Dialog>

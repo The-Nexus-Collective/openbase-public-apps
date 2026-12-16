@@ -99,5 +99,4 @@ export function formatValue(t: T, value: Value, unit: string, locale: string, ke
   return String(value)
 }
 
-export const RULES_TEXT = { reviewed: 'rulesReviewed', 'not-reviewed': 'rulesNotReviewed', 'no-rules': 'rulesNone', 'no-country': 'rulesNoCountry' } as const satisfies Record<string, Key>
-export type RulesState = keyof typeof RULES_TEXT
+export type RulesState = 'active' | 'no-rules' | 'no-country'

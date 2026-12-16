@@ -114,7 +114,7 @@ export function tableProblems(pack: Pick<PackBase, 'country' | 'firstDay' | 'val
   return out
 }
 
-/** Rows whose source was not checked: the review list of a pack, which must be empty once a lawyer reviewed it. */
+/** Rows whose source was not checked against the primary text yet: the work list of a pack's next source check. */
 export function unverified(pack: Pick<PackBase, 'values'>): DatedValue[] {
   return pack.values.filter((r) => r.checked === 'not-verified')
 }

@@ -14,7 +14,7 @@ async function polishRun() {
   return hr.action<Detail>('getRun', { run: run!.id })
 }
 
-describe('what the lawyer review found (OPEN-286)', () => {
+describe('what the legal check against sources found (OPEN-286)', () => {
   it('[S73] HR stops a legal step blocking "Dismissal sent" only with a reason; the run keeps the change in its history for HR (O10)', async () => {
     const d = await polishRun()
     const notice = d.steps.find((s) => s.legal === 'pl.OP19.notice')!

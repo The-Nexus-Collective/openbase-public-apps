@@ -6,14 +6,15 @@ import pl from './pl/values.json'
 /**
  * Compensation's country packs (C16), as HR Time keeps its own: an EU base with the Directive 2023/970 values, marked
  * "directive" while a member state has not transposed them, and the German and Polish packs with today's national
- * law. A legal entity reads its country's pack and the EU base. Not reviewed by a lawyer.
+ * law. A legal entity reads its country's pack and the EU base. Every row carries its source; `asOf` is the day the
+ * pack was last checked against its sources.
  */
-export type CompPack = { country: string; firstDay: string; values: readonly DatedValue[] }
+export type CompPack = { country: string; firstDay: string; asOf: string; values: readonly DatedValue[] }
 
 export const PACKS: Record<string, CompPack> = {
-  EU: { country: 'EU', firstDay: '2026-06-07', values: eu.values as DatedValue[] },
-  DE: { country: 'DE', firstDay: '2017-07-06', values: de.values as DatedValue[] },
-  PL: { country: 'PL', firstDay: '2017-01-01', values: pl.values as DatedValue[] },
+  EU: { country: 'EU', firstDay: '2026-06-07', asOf: '2026-12-10', values: eu.values as DatedValue[] },
+  DE: { country: 'DE', firstDay: '2017-07-06', asOf: '2026-12-10', values: de.values as DatedValue[] },
+  PL: { country: 'PL', firstDay: '2017-01-01', asOf: '2026-12-10', values: pl.values as DatedValue[] },
 }
 
 /** The packs that apply to a legal entity of a country: its own, if there is one, and the EU base. */

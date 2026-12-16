@@ -2,5 +2,5 @@
   "name": "HR Lønnsdata",
   "subtitle": "Klargjør månedens lønnsgrunnlag",
   "description": "Samle arbeidstimer, fravær og personalopplysninger til lønnskjøring i Tyskland og Polen. Gå gjennom en sjekkliste for hver ansatt og eksporter filene til lønnskontoret. Lønnssystemet deres beregner lønn, skatt og avgifter.",
-  "releaseNotes": "Du kan tilpasse innstillingene for hvert selskap. Reglene for Tyskland og Polen er ennå ikke gjennomgått av en jurist."
+  "releaseNotes": "Du kan tilpasse innstillingene for hvert selskap. Reglene for Tyskland og Polen viser kilden og datoen de gjelder per for hver regel."
 }

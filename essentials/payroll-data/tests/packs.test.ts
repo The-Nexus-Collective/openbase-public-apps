@@ -79,14 +79,16 @@ describe('country packs', () => {
     expect(packFor(PACKS, neutralPack, null)).toBe(neutralPack)
   })
 
-  it('until a lawyer reviewed them, HR sees that the rules are not reviewed (CP1)', () => {
-    expect(rulesState(PACKS.DE!, 'DE')).toBe('not-reviewed')
-    expect(rulesState(PACKS.PL!, 'PL')).toBe('not-reviewed')
+  it('HR sees that country rules apply, with the day they were last checked against their sources (CP1)', () => {
+    expect(rulesState(PACKS.DE!, 'DE')).toBe('active')
+    expect(rulesState(PACKS.PL!, 'PL')).toBe('active')
+    expect(PACKS.DE!.asOf).toBe('2026-12-10')
+    expect(PACKS.PL!.asOf).toBe('2026-12-10')
     expect(rulesState(neutralPack, 'NL')).toBe('no-rules')
     expect(rulesState(neutralPack, null)).toBe('no-country')
   })
 
-  it('the rows a lawyer must look at first are listed', () => {
+  it('the rows whose source was not read in the primary text are listed for the next source check', () => {
     // The yearly declaration on other jobs is practice, not law; the FP and FGŚP ages may have moved to the 2025 labour market act.
     expect(unverified(PACKS.DE!).map((r) => r.key).sort()).toEqual(['de.minijob.declarationRenewMonths', 'de.records.taxVouchersYears'])
     expect(unverified(PACKS.PL!).map((r) => r.key).sort()).toEqual(['pl.funds.exemptAgeMen', 'pl.funds.exemptAgeWomen', 'pl.sick.employerDaysOver50'])

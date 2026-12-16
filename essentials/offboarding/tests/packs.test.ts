@@ -35,7 +35,7 @@ function run(pack: OffboardingPack, s: Scenario): unknown {
   if (s.fn === 'documents') {
     const doc = pack.documents.find((d) => d.kind === (s.input as { kind: string }).kind)
     if (!doc) throw new Error('no such document')
-    // Where each field comes from, as `from:key`, so a lawyer reads the source of every line.
+    // Where each field comes from, as `from:key`, so a reader sees the source of every line.
     return { category: doc.category, part: doc.part, fields: Object.fromEntries(doc.fields.map((f) => [f.key, 'key' in f.source ? `${f.source.from}:${f.source.key}` : f.source.from])) }
   }
   throw new Error(`no function ${s.fn}`)
@@ -72,8 +72,9 @@ describe('country packs (O10)', () => {
         expect(new Set(pack.steps.map((x) => x.code)).size).toBe(pack.steps.length)
       })
 
-      it('is shown as not reviewed until a lawyer reviewed it (CP1)', () => {
-        expect(rulesState(pack, code)).toBe('not-reviewed')
+      it('is shown as active with the day it was last checked against its sources (CP1)', () => {
+        expect(rulesState(pack, code)).toBe('active')
+        expect(pack.asOf).toMatch(/^\d{4}-\d{2}-\d{2}$/)
       })
     })
   }

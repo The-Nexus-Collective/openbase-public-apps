@@ -1,17 +1,16 @@
 import { useState } from 'react'
 import { useReadAction } from '@openbase/app-sdk/react'
-import { Banner, Button, Dialog, EmptyState, Select, Stack, Table, Text, TextField } from '@openbase/app-sdk/ui'
+import { Button, Dialog, EmptyState, Select, Stack, Table, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import type { Value } from '../../rules/core'
 import { categoryKey, lawSourceKey, type Key } from '../../shared/strings'
 import { Help } from '../help'
-import { formatDate, formatValue, useRoles, useT } from '../i18n'
+import { countryName, formatDate, formatValue, useRoles, useT } from '../i18n'
 import type { Entity } from './home'
 
-type Row = { key: string; value: Value; unit: string; validFrom: string; validUntil: string | null; source: string; url: string | null; checked: string; note: string | null }
+type Row = { key: string; value: Value; unit: string; validFrom: string; validUntil: string | null; source: string; url: string | null; note: string | null }
 
 const valueKey = (key: string) => `value_${key.replace(/[.-]/g, '_')}` as Key
-const checkedKey = (checked: string) => `checked_${checked.replace(/-/g, '_')}` as Key
 
 /**
  * The law values of a country in force on a day, with their sources: what the checks and hints read. Pure information,
@@ -23,7 +22,7 @@ export function RulesDialog({ entities, onClose }: { entities: readonly Entity[]
   const [country, setCountry] = useState(() => (entities.find((e) => e.country === 'PL' || e.country === 'DE')?.country ?? 'DE'))
   // Empty asks for today as the server counts it, in the company's zone; the answer names the day.
   const [typed, setOn] = useState<string | null>(null)
-  const res = useReadAction<{ items: Row[]; reviewed: boolean; unverified: number; on: string }>(app, 'lawValues', payroll ? { country, ...(typed ? { on: typed } : {}) } : null, { collections: [] })
+  const res = useReadAction<{ items: Row[]; asOf: string | null; on: string }>(app, 'lawValues', payroll ? { country, ...(typed ? { on: typed } : {}) } : null, { collections: [] })
   const on = typed ?? res.data?.on ?? ''
   const items = res.data?.items ?? []
   const categories = entities.find((e) => e.country === country)?.categories ?? []
@@ -39,13 +38,9 @@ export function RulesDialog({ entities, onClose }: { entities: readonly Entity[]
         <Stack direction="horizontal" wrap gap="md">
           <Select label={t('country')} value={country} options={[{ value: 'DE', label: t('countryDE') }, { value: 'PL', label: t('countryPL') }]} onChange={setCountry} />
           <TextField label={t('on')} type="date" value={on} onChange={setOn} />
-          <Help terms={['countryRules', 'reviewed', 'category']} />
+          <Help terms={['countryRules', 'category']} />
         </Stack>
-        {res.data && !res.data.reviewed && (
-          <Banner tone="warning" title={t('notReviewedTitle')}>
-            {t('unverifiedRows', { n: res.data.unverified })}
-          </Banner>
-        )}
+        {res.data?.asOf && <Text tone="muted">{t('rulesAsOf', { country: countryName(country, locale), date: formatDate(res.data.asOf, locale) })}</Text>}
         {items.length ? (
           <Table
             columns={[
@@ -53,7 +48,6 @@ export function RulesDialog({ entities, onClose }: { entities: readonly Entity[]
               { key: 'value', label: t('value'), width: 'sm' },
               { key: 'since', label: t('validFrom'), width: 'sm' },
               { key: 'source', label: t('source') },
-              { key: 'checked', label: t('checked'), width: 'sm' },
             ]}
             rows={items.map((r) => ({
               id: `${r.key}:${r.validFrom}`,
@@ -61,14 +55,13 @@ export function RulesDialog({ entities, onClose }: { entities: readonly Entity[]
               value: formatValue(t, r.value, r.unit, locale, r.key),
               since: formatDate(r.validFrom, locale),
               source: t(lawSourceKey(r.key, r.validFrom)),
-              checked: t(checkedKey(r.checked)),
             }))}
           />
         ) : (
           <EmptyState icon="globe" title={t('noValues')} description={t('noValuesHint')} />
         )}
         {categories.length > 0 && <Text tone="muted">{t('categoriesOf', { list: categories.map((c) => t(categoryKey(c))).join(', ') })}</Text>}
-        <Text tone="muted">{t('notLegalAdvice')}</Text>
+        <Text tone="muted">{t('rulesNotAdvice')}</Text>
       </Stack>
     </Dialog>
   )

@@ -20,7 +20,7 @@ export type ExitType = (typeof EXIT_TYPES)[number]
 export const PL_EXIT_MODES = ['agreement', 'notice-by-employer', 'notice-by-employee', 'without-notice-fault', 'without-notice-employer', 'without-notice-employee', 'term-expiry', 'expiry', 'transfer'] as const
 export type PlExitMode = (typeof PL_EXIT_MODES)[number]
 
-/** The legal basis HR Core proposes for each mode; HR checks and changes it (a lawyer reviews the PL pack before go-live). */
+/** The legal basis HR Core proposes for each mode; HR checks and changes it. */
 export const PL_EXIT_BASIS: Record<PlExitMode, string> = {
   agreement: 'art. 30 § 1 pkt 1 KP',
   'notice-by-employer': 'art. 30 § 1 pkt 2 KP',

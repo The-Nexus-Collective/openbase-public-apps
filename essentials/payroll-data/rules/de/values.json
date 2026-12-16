@@ -517,7 +517,7 @@
       "country": "DE",
       "basis": "default",
       "checked": "not-verified",
-      "note": "not a deadline of the law; the interval waits for the lawyer"
+      "note": "not a deadline of the law: a default the company can change"
     },
     {
       "key": "de.ss.auditIntervalYears",

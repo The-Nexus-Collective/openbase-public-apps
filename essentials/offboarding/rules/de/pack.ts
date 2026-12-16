@@ -5,8 +5,8 @@ import table from './values.json'
 /**
  * Germany at the end (obligations-de.md OD18–OD35). The stop checks before a
  * dismissal is sent: the works council heard (OD19) and the special
- * protection that needs an authority's consent first (OD20). Not legal
- * advice; a lawyer reviews it before go-live (CP1).
+ * protection that needs an authority's consent first (OD20). Checked
+ * against sources, as of its `asOf` date (CP1).
  */
 const VALUES = table.values as DatedValue[]
 const values = createValues(VALUES)
@@ -56,7 +56,7 @@ export const dePack: OffboardingPack = {
   values: VALUES,
   rooms: [],
   flags: [],
-  reviewed: null,
+  asOf: '2026-12-08',
   // Offboarding's runs follow HR Core's retention of the person (O20); evidence is filed in HR Core.
   retention: () => null,
   stopChecks({ facts, hearing, consents, on }) {

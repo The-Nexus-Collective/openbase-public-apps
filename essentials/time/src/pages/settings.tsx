@@ -10,18 +10,17 @@ import type { Key } from '../../shared/strings'
 import { DEFAULTS, settingsOn, type Settings } from '../../shared/settings'
 import { attempt, countryName, formatDate, useAccess, useT } from '../i18n'
 import { Help } from '../help'
-import { AboutButton } from './about'
+import { AboutButton, rulesText, type RulesState } from './about'
 import { HrScopes } from './scopes'
 import { Connections } from './connections'
 import { SetupChecklist } from './setup-checklist'
 import { Table } from '../table'
 
 
-type Entity = LegalEntity & { timeZone: string; rules: 'reviewed' | 'not-reviewed' | 'no-rules' | 'no-country'; settable: Settable[] }
+type Entity = LegalEntity & RulesState & { timeZone: string; settable: Settable[] }
 type Window = { from: string; to: string }
 type LawValue = number | boolean | string | Window
 
-const RULES_TEXT: Record<Entity['rules'], Key> = { reviewed: 'rulesReviewed', 'not-reviewed': 'rulesNotReviewed', 'no-rules': 'rulesNone', 'no-country': 'rulesNoCountry' }
 const settingKey = (key: string) => `set_${key.replace(/\./g, '_')}` as Key
 const basisKey = (b: SettingBasis) => `basis_${b.replace(/-/g, '_')}` as Key
 
@@ -165,7 +164,7 @@ export function SettingsPage({ params }: { params?: Record<string, string> }) {
       id: e.ref,
       name: e.name,
       country: e.country ? countryName(e.country, locale) : t('noCountry'),
-      rules: t(RULES_TEXT[e.rules]),
+      rules: rulesText(t, locale, e),
       closeDay: String(s.closeDay),
       editDays: String(s.editDays),
       splitHours: String(s.splitHours),
@@ -217,6 +216,11 @@ export function SettingsPage({ params }: { params?: Record<string, string> }) {
               />
             ) : (
               <EmptyState icon="settings" title={t('noEntities')} description={t('noEntitiesHint')} />
+            )}
+            {entities.some((e) => e.rules === 'active') && (
+              <Text size="sm" tone="muted">
+                {t('rulesNotAdvice')}
+              </Text>
             )}
           </Section>
         )}

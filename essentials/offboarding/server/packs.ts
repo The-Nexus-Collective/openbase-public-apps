@@ -114,7 +114,7 @@ export const countryRules = defineAction(
   app,
   {
     description:
-      'The countries with a template of their own (DE, PL): whether a lawyer reviewed their legal steps (until then HR sees that they are not reviewed, CP1), whether the legal steps are in the library, the template the country made, how many steps it holds (before it exists: how many it would hold) and its exit documents.',
+      'The countries with a template of their own (DE, PL): the day their legal steps were last checked against their sources (`asOf`, CP1), whether the legal steps are in the library, the template the country made, how many steps it holds (before it exists: how many it would hold) and its exit documents.',
     effect: 'read',
     input: {},
     output: { items: f.json({ required: true }) },
@@ -129,7 +129,7 @@ export const countryRules = defineAction(
         const first = library.find((s) => s.legal === pack.steps[0]?.code && s.country === country)?.id
         const template = templateOfPack(templates, country, first)
         const steps = template ? ((template.steps ?? []) as unknown[]).length : pack.steps.length + pack.handovers.length + COMMON_STEPS.length + pack.documents.length
-        return { country, state: rulesState(pack, country), added: pack.steps.every((s) => have.has(s.code)), template: template?.id ?? null, steps, documents: pack.documents.map((d) => d.kind) }
+        return { country, state: rulesState(pack, country), asOf: pack.asOf, added: pack.steps.every((s) => have.has(s.code)), template: template?.id ?? null, steps, documents: pack.documents.map((d) => d.kind) }
       }),
     }
   },

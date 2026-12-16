@@ -9,15 +9,15 @@ import type { Key } from '../../shared/strings'
 import type { Values } from '../../rules/fields'
 import { changedOf, FieldsForm } from '../fields'
 import { Help, PayrollOnly } from '../help'
-import { attempt, countryName, formatDate, RULES_TEXT, useHrNames, useRoles, useT, type HrNameOf } from '../i18n'
+import { attempt, countryName, formatDate, useHrNames, useRoles, useT, type HrNameOf } from '../i18n'
 import { missingEmployer, SetupChecklist } from '../setup'
-import { ReviewBanner, type Entity } from './home'
+import type { Entity } from './home'
 import { RulesButton } from './rules'
 
 const relKey = (r: string) => `relationship_${r.replace(/-/g, '_')}` as Key
 const variableKey = (v: VariableItems) => `variable_${v.replace(/-/g, '_')}` as Key
 const prorationKey = (p: Proration) => `proration_${p.replace(/-/g, '_')}` as Key
-const RULES_SHORT = { reviewed: 'rulesShort_reviewed', 'not-reviewed': 'rulesShort_notReviewed', 'no-rules': 'rulesShort_none', 'no-country': 'rulesShort_noCountry' } as const satisfies Record<keyof typeof RULES_TEXT, Key>
+const RULES_SHORT = { 'no-rules': 'rulesShort_none', 'no-country': 'rulesShort_noCountry' } as const satisfies Record<Exclude<Entity['rules'], 'active'>, Key>
 const tableKey = (x: string) => `table_${x.replace(/-/g, '_')}` as Key
 const kindKey = (k: string) => `componentKind_${k === 'other' ? 'otherValue' : k.replace(/-/g, '_')}` as Key
 
@@ -361,7 +361,6 @@ export function SettingsPage({ params }: { params?: Record<string, string> }) {
     >
       <Stack gap="lg">
         {admin && !setupLoading && !setupDone && <SetupChecklist entities={entities} settingsRows={rows} employerOf={employerOf} hasTeams={teams.length > 0} onOpen={(kind, entity) => setOpen({ kind, entity })} />}
-        {area === 'entities' && <ReviewBanner entities={entities} />}
         {area === 'entities' && (
           <Section title={t('legalEntities')} description={t('legalEntitiesHint')} actions={<Help terms={['countryRules', 'payDay', 'fourEyes', 'variableItems', 'proRata', 'employerNumbers', 'advisorClient']} />}>
             {entities.length ? (
@@ -387,7 +386,7 @@ export function SettingsPage({ params }: { params?: Record<string, string> }) {
                     id: e.ref,
                     name: e.name,
                     country: e.country ? countryName(e.country, locale) : t('noCountry'),
-                    rules: t(RULES_SHORT[e.rules]),
+                    rules: e.rules === 'active' ? t('rulesShort_active', { date: formatDate(e.asOf, locale) }) : t(RULES_SHORT[e.rules]),
                     payDay: s.payDay ? String(s.payDay) : '—',
                     fourEyes: s.fourEyes,
                     variable: t(variableKey(s.variableItems)),

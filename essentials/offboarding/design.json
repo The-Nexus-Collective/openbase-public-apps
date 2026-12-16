@@ -1160,7 +1160,7 @@
     },
     "countryRules": {
       "effect": "read",
-      "description": "The countries with a template of their own: whether a lawyer reviewed their legal steps, whether those are in the library, the template, how many steps it holds and its exit documents."
+      "description": "The countries with a template of their own: the day their legal steps were last checked against their sources, whether those are in the library, the template, how many steps it holds and its exit documents."
     },
     "askReference": {
       "effect": "write",
@@ -2057,7 +2057,7 @@
       "expect": "refused",
       "given": "no German pack in the library",
       "when": "an employee and then HR add the German pack, HR adds a Dutch one, then the German one again",
-      "then": "the employee and the Dutch pack are refused; the template for Germany has the legal steps, the hand-over, the final meeting, accounts and exit interview, and the leave certificate; adding again updates the same template; the country rules show Germany not reviewed and added, with that template, its 13 steps and the leave certificate"
+      "then": "the employee and the Dutch pack are refused; the template for Germany has the legal steps, the hand-over, the final meeting, accounts and exit interview, and the leave certificate; adding again updates the same template; the country rules show Germany added, with the day its rules were last checked against their sources, with that template, its 13 steps and the leave certificate"
     },
     {
       "id": "S38",

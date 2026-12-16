@@ -1,9 +1,9 @@
 import { defineAction } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
-import { checkSetting, createValues, isDay, round, SETTING_BASES, yearOf, type Value } from '../rules/core'
+import { checkSetting, countryCode, createValues, isDay, round, SETTING_BASES, yearOf, type Value } from '../rules/core'
 import { CATEGORIES } from '../rules/leave'
-import { leavePackFor } from '../rules/registry'
+import { leavePackFor, PACKS } from '../rules/registry'
 import { ANNUAL, APPROVAL_MODES, BUILTIN_TYPES, COLOURS, COUNTS, DRAW_ORDERS, inCountry, isCompanyKey, PARTS, ROUNDINGS, type DrawOrder } from '../shared/catalog'
 import { queueSync, typesOf } from './absences'
 import { accountLines, stateOf } from './account'
@@ -478,13 +478,18 @@ export const absenceApps = defineAction(
 export const listTypes = defineAction(
   app,
   {
-    description: 'Every absence type of a legal entity’s country, with the company’s choices: built-in, statutory (from the country pack) and the company’s own; key, payroll category, what it takes, approval, away, health, shown, half days, on or off.',
+    description: 'Every absence type of a legal entity’s country, with the company’s choices: built-in, statutory (from the country pack) and the company’s own; key, payroll category, what it takes, approval, away, health, shown, half days, on or off. Also `rules`: each country with rules and the day they were last checked against their sources (`asOf`).',
     effect: 'read',
     api: true,
     input: { country: f.string({ maxLength: 10, label: 'Country' }) },
-    output: { types: f.json({ required: true }) },
+    output: { types: f.json({ required: true }), rules: f.json({ required: true }) },
   },
-  async (input, ctx) => ({ types: (await typesOf(ctx, input.country ?? null)).filter((t) => inCountry(t, input.country ?? null)) }),
+  async (input, ctx) => ({
+    types: (await typesOf(ctx, input.country ?? null)).filter((t) => inCountry(t, input.country ?? null)),
+    rules: Object.values(PACKS)
+      .filter((p) => !input.country || p.country === countryCode(input.country))
+      .map((p) => ({ country: p.country, asOf: p.asOf })),
+  }),
 )
 
 export const setLeavePlan = defineAction(

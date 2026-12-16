@@ -22,7 +22,7 @@ export type DisabilityFacts = {
  * from the day it was recognised. Poland: a moderate or severe degree, from
  * one year after it was recognised (art. 19 of the act on vocational
  * rehabilitation). Both only while the decision is valid; nowhere else.
- * Readings for the lawyer to confirm.
+ * Our reading of the law, with its source.
  */
 export function extraLeaveOf(country: string | null | undefined, d: DisabilityFacts | null, on: string): { entitled: boolean; since: string | null } {
   const none = { entitled: false, since: null }

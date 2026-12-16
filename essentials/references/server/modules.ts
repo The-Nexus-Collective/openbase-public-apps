@@ -14,10 +14,10 @@ export const listModules = defineAction(
   {
     title: 'Text modules',
     description:
-      'The text modules by section and language (O23, OPEN-268): the German pack’s graded ones per assessment section and grade and its choices per other section, with their dated version, and HR’s own modules and sections, for every legal entity or one. Whether a lawyer reviewed the pack (CP1). HR (references) only.',
+      'The text modules by section and language (O23, OPEN-268): the German pack’s graded ones per assessment section and grade and its choices per other section, with their dated version, and HR’s own modules and sections, for every legal entity or one. `asOf` is the day the pack was last checked against its sources (CP1). HR (references) only.',
     effect: 'read',
     input: {},
-    output: { pack: f.json({ required: true }), choices: f.json({ required: true }), own: f.json({ required: true }), sections: f.json({ required: true }), reviewed: f.boolean({ required: true }), version: f.string({ required: true }) },
+    output: { pack: f.json({ required: true }), choices: f.json({ required: true }), own: f.json({ required: true }), sections: f.json({ required: true }), asOf: f.date({ required: true }), version: f.string({ required: true }) },
   },
   async (_input, ctx) => {
     await requireHr(ctx)
@@ -29,7 +29,7 @@ export const listModules = defineAction(
       choices: de.choices.map((c) => ({ ...c, key: choiceKey(de, c) })),
       own,
       sections: sections.sort((a, b) => SECTIONS.indexOf(a.after) - SECTIONS.indexOf(b.after) || a.name.localeCompare(b.name)),
-      reviewed: Boolean(de.reviewed),
+      asOf: de.asOf,
       version: de.version,
     }
   },

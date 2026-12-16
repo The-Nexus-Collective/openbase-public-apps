@@ -59,13 +59,13 @@ describe('settings per legal entity', () => {
 })
 
 describe('legal entities and country rules', () => {
-  it('[S7] HR sees each legal entity with its country, rules not yet reviewed and its payroll categories', async () => {
+  it('[S7] HR sees each legal entity with its country, the as-of date of its rules and its payroll categories', async () => {
     const { de, pl, nl } = await entities()
     const { items } = await hr.action<{ items: { ref: string; country: string; rules: string; categories: string[] }[] }>('legalEntityList', {})
     expect(items).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ ref: de, country: 'DE', rules: 'not-reviewed', categories: expect.arrayContaining(['de.mini-job', 'de.midijob']) }),
-        expect.objectContaining({ ref: pl, country: 'PL', rules: 'not-reviewed', categories: ['pl.employment', 'pl.mandate', 'pl.specific-task'] }),
+        expect.objectContaining({ ref: de, country: 'DE', rules: 'active', asOf: '2026-12-10', categories: expect.arrayContaining(['de.mini-job', 'de.midijob']) }),
+        expect.objectContaining({ ref: pl, country: 'PL', rules: 'active', asOf: '2026-12-10', categories: ['pl.employment', 'pl.mandate', 'pl.specific-task'] }),
         expect.objectContaining({ ref: nl, country: 'NL', rules: 'no-rules', categories: [] }),
       ]),
     )
@@ -78,13 +78,13 @@ describe('legal entities and country rules', () => {
   })
 
   it('[S9] the law values are read by day: the minimum wage of 2026 and of 2027, each with its source', async () => {
-    type Out = { items: { key: string; value: unknown; source: string; checked: string }[]; reviewed: boolean; unverified: number }
+    type Out = { items: { key: string; value: unknown; source: string; checked: string }[]; asOf: string }
     const y2026 = await hr.action<Out>('lawValues', { country: 'DE', on: '2026-06-01' })
     const y2027 = await hr.action<Out>('lawValues', { country: 'DE', on: '2027-06-01' })
     const wage = (o: Out) => o.items.find((i) => i.key === 'de.pay.minimumWage')
     expect(wage(y2026)).toMatchObject({ value: { amount: 13.9, currency: 'EUR' }, source: expect.stringContaining('MiLoV5'), checked: 'primary' })
     expect(wage(y2027)).toMatchObject({ value: { amount: 14.6, currency: 'EUR' } })
-    expect(y2026).toMatchObject({ reviewed: false, unverified: 2 })
+    expect(y2026).toMatchObject({ asOf: '2026-12-10' })
     const pl = await hr.action<Out>('lawValues', { country: 'PL', on: '2027-01-01' })
     expect(pl.items.find((i) => i.key === 'pl.pay.minimumWage')).toMatchObject({ value: { amount: 4950, currency: 'PLN' } })
   })

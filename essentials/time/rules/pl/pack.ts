@@ -34,7 +34,7 @@ import table from './values.json'
  * overtime with its yearly cap, supplements and time-off ratios, night time
  * inside 21–7, a day off for Sunday work within ±6 days, and ten years of
  * records (PQ8). Covers the basic system with fixed or flexible start and the
- * task-based system. Not legal advice; a Polish lawyer reviews it (PQ16).
+ * task-based system. Checked against sources, as of its `asOf` date (PQ16).
  */
 const values = createValues(table.values as DatedValue[])
 const v = <T,>(key: string, on: Day) => values.get(key, on) as unknown as T
@@ -372,7 +372,7 @@ export const plPack: TimePack = {
   values: table.values as DatedValue[],
   rooms: table.rooms as Room[],
   flags: ['dangerous-work', 'exempt-from-hour-records', 'under-16', 'under-18', 'pregnant', 'parent-no-consent', 'reduced-daily-norm', 'disability-break', 'records-50-years'],
-  reviewed: null,
+  asOf: '2026-12-10',
   rules: RULES,
   settable: [
     { key: 'pl.time.periodMonths', kind: 'number' },

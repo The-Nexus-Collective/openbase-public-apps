@@ -144,7 +144,7 @@ export const saveSettings = defineAction(
 export const legalEntityList = defineAction(
   app,
   {
-    description: 'The legal entities HR Core shares with the caller, each with its name, country, the time zone its days count in, whether country rules apply (reviewed, not reviewed, no rules, no country) and the values those rules let a company set.',
+    description: 'The legal entities HR Core shares with the caller, each with its name, country, the time zone its days count in, whether country rules apply (active, no rules, no country) with the day they were last checked against their sources (`asOf`) and the values those rules let a company set.',
     effect: 'read',
     input: {},
     output: { items: f.json({ required: true }) },
@@ -154,7 +154,7 @@ export const legalEntityList = defineAction(
     return {
       items: entities.map((e) => {
         const pack = timePackFor(e.country)
-        return { ...e, timeZone: zones.ofLegalEntity(e.ref), rules: rulesState(pack, e.country), settable: pack.settable }
+        return { ...e, timeZone: zones.ofLegalEntity(e.ref), rules: rulesState(pack, e.country), asOf: pack.asOf, settable: pack.settable }
       }),
     }
   },

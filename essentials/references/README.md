@@ -110,6 +110,6 @@ HR (references) every reference; the manager the ones they assess while they
 are drafted; the person their issued references' text. The assessment and the
 draft only HR and the manager drafting.
 
-The module texts are not reviewed by a lawyer yet (CP1); HR sees that in
-Settings and on every reference being built. Screens speak English, German, Polish and Norwegian; the
+The module texts are checked against sources, as of 2026-12-15 (CP1); HR
+sees the source and that date in Settings, under the text modules. Screens speak English, German, Polish and Norwegian; the
 reference's own text is German or English.

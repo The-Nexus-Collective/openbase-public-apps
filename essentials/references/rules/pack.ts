@@ -19,7 +19,8 @@ export type Phrase = { key: string; language: TextLanguage; text: string }
 export type ModulePack = {
   country: string
   version: string
-  reviewed: string | null
+  /** The day the modules were last checked against their sources: the "as of" date HR sees with them. */
+  asOf: string
   source: string
   modules: PackModule[]
   choices: PackChoice[]

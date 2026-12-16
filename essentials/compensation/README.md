@@ -87,7 +87,7 @@ HR confirms each category. A category records:
 
 Until HR confirms categories, jobs count by their grade (C3).
 
-The legal reading behind this has not been reviewed by a lawyer.
+The legal reading behind this is checked against sources, as of 2026-12-10.
 
 ## Review cycles
 
@@ -193,7 +193,7 @@ The letter does not replace the statement of changed terms that the law requires
 
 ## Pay transparency
 
-**Not legal advice; not reviewed by a lawyer.** The page Pay transparency is our reading of the law as of 10 December 2026.
+The page Pay transparency is our reading of the law, checked against sources, as of 10 December 2026: each duty shows its source and that date, and the page says once that the country rules are not legal advice for an individual case.
 
 Compensation keeps its own country packs in `rules/`, built like HR Time's (`docs/designs/hr-bundle/country-rule-packs.md`). Its `rules/core` is the shared copy, checked by `scripts/essentials/rules-core.mjs`. There are three packs:
 

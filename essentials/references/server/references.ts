@@ -280,14 +280,14 @@ export const draftSections = defineAction(
       'The sections of a reference in order as HR builds it (OPEN-268): for each, whether it applies, the modules it offers with their text filled in, the ones picked (or the default while HR picked none), the grade of an assessment section and the text it gives. The manager drafting it and HR (references).',
     effect: 'read',
     input: { id: f.string({ required: true, maxLength: 80 }) },
-    output: { sections: f.json({ required: true }), missing: f.json({ required: true }), reviewed: f.boolean({ required: true }), version: f.string({ required: true }) },
+    output: { sections: f.json({ required: true }), missing: f.json({ required: true }), version: f.string({ required: true }) },
   },
   async (input, ctx) => {
     const r = await requireRef(ctx, input.id)
     if (!(await mayDraft(ctx, r))) throw notFound('Reference')
     const own = await ownOf(ctx)
     const out = plan(r as never, own.modules, own.sections)
-    return { sections: out.sections, missing: out.missing, reviewed: Boolean(PACK.reviewed), version: PACK.version }
+    return { sections: out.sections, missing: out.missing, version: PACK.version }
   },
 )
 

@@ -7,7 +7,7 @@ import table from './values.json'
  * Poland: the minimum wage per month for employment contracts, by FTE, and
  * per hour for mandate contracts (PL78, PL79), and how long each record class
  * is kept (PL32, PL91). The accounting office computes pay, ZUS and PIT
- * (P1, P9). Not legal advice; the Polish lawyer reviews it (CP1, PQ16).
+ * (P1, P9). Checked against sources, as of its `asOf` date (CP1, PQ16).
  */
 const VALUES = table.values as DatedValue[]
 const values = createValues(VALUES)
@@ -169,7 +169,7 @@ export const plPack: PayrollPack = {
   values: VALUES,
   rooms: [],
   flags: ['records-50-years'],
-  reviewed: null,
+  asOf: '2026-12-10',
   rules: RULES,
   personalNeeded: PERSONAL_NEEDED,
   // Polish working-time records (art. 149 KP) cover everyone and are Time's own; no minimum-wage duty to answer here.

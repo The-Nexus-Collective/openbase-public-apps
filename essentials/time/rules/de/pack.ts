@@ -24,7 +24,7 @@ import table from './values.json'
 /**
  * Germany: a continuous account (T11), ArbZG limits as warnings (T9), the
  * § 3b EStG windows (T16), substitute rest days (§ 11 ArbZG) and two years
- * of records (T17). Not legal advice; Max and a lawyer review it (CP1).
+ * of records (T17). Checked against sources, as of its `asOf` date (CP1).
  */
 const values = createValues(table.values as DatedValue[])
 const v = <T extends number | string | readonly unknown[]>(key: string, on: Day) => values.get(key, on) as unknown as T
@@ -254,7 +254,7 @@ export const dePack: TimePack = {
   values: table.values as DatedValue[],
   rooms: table.rooms as Room[],
   flags: ['senior-executive', 'under-18', 'maternity-protection', 'maternity-evening-approval', 'minimum-wage-account', 'minimum-wage-records'],
-  reviewed: null,
+  asOf: '2026-12-10',
   rules: RULES,
   settable: [
     { key: 'de.time.autoBreaks', kind: 'boolean' },

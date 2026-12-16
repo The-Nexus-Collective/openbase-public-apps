@@ -2,7 +2,7 @@ import { addDays, addMonths, weekday } from './dates'
 
 /**
  * How long HR Core keeps a person's data after they left (proposal Q15 in the
- * parity checklist, to be confirmed by a lawyer): the full record until the
+ * parity checklist; a default HR can change): the full record until the
  * retention period of the legal entity has passed after the end of the exit
  * year (default 3 years, the standard limitation period of § 195 BGB), then
  * a small record (name, employment periods, personnel number) until ten years

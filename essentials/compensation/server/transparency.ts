@@ -1,7 +1,7 @@
 import { defineAction } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
-import { rowsFor, valuesFor } from '../rules/registry'
+import { PACKS, rowsFor, valuesFor } from '../rules/registry'
 import { dutiesFor } from '../shared/duties'
 import { positionIn } from '../shared/pay'
 import { isShown, showingOf, shownBand } from './bands'
@@ -14,7 +14,7 @@ export const transparencyData = defineAction(
   app,
   {
     description:
-      'Pay transparency as the caller may see it: for every member the pay criteria each legal entity published; for HR (compensation) also every legal entity with its country, headcount of running employments and the duties that apply today from its country packs (C16) with their source and whether they are law or only the Directive, the criteria drafts and the apps that read pay ranges. Not reviewed by a lawyer.',
+      'Pay transparency as the caller may see it: for every member the pay criteria each legal entity published; for HR (compensation) also every legal entity with its country, headcount of running employments and the duties that apply today from its country packs (C16) with their source and whether they are law or only the Directive, the criteria drafts and the apps that read pay ranges. Each duty carries `asOf`, the day its pack was last checked against its sources.',
     effect: 'read',
     input: {},
   },
@@ -42,7 +42,7 @@ export const transparencyData = defineAction(
         const groups = establishments.get(e.ref) ?? []
         // From HR Core: the establishments, the collective agreement binding and whether a works council is in office.
         const context = { largestEstablishment: Math.max(0, ...groups.map((g) => g.headcount)), tariff: e.collectiveBinding, worksCouncil: e.worksCouncil }
-        return { ref: e.ref, name: e.name, country: e.country, headcount, collectiveBinding: e.collectiveBinding, worksCouncil: e.worksCouncil, establishments: groups.map((g) => ({ ...g, worksCouncil: inOffice(e.ref, g.id) })), locations: places.locations.filter((l) => l.legalEntity === e.ref).map((l) => ({ ref: l.ref, name: l.name })), duties: dutiesFor(e.country, headcount, day, valuesFor(e.country), rowsFor(e.country), context) }
+        return { ref: e.ref, name: e.name, country: e.country, headcount, collectiveBinding: e.collectiveBinding, worksCouncil: e.worksCouncil, establishments: groups.map((g) => ({ ...g, worksCouncil: inOffice(e.ref, g.id) })), locations: places.locations.filter((l) => l.legalEntity === e.ref).map((l) => ({ ref: l.ref, name: l.name })), duties: dutiesFor(e.country, headcount, day, valuesFor(e.country), rowsFor(e.country), context).map((x) => ({ ...x, asOf: PACKS[x.country]?.asOf ?? null })) }
       }),
       policies,
       // Where the employer answers requests itself (§ 14(2) EntgTranspG), for the settings.

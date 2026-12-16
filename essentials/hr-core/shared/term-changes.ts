@@ -7,7 +7,7 @@ import type { StatementItem } from './statement'
  * a change of the laws, collective or works agreements the statement only
  * refers to (§ 3 sentence 2 NachwG), which HR Core never sees as a change of
  * the person's terms; a pay-scale raise under the agreement the employment
- * names counts as one of those. Readings for the lawyer to confirm.
+ * names counts as one of those. Our reading of the law, with its source.
  */
 export const TERM_CHANGE_COUNTRIES = ['DE', 'PL'] as const
 

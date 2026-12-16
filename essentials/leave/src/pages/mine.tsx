@@ -96,11 +96,8 @@ export function RequestDialog({ open, account, person, editing, onClose }: { ope
 
 export function RulesBanner({ account }: { account: Account }) {
   const { t, locale } = useT()
-  const { hr } = useAccess()
-  // Whether a lawyer reviewed the rules is HR's to know; an employee cannot act on it.
-  if (account.rules === 'reviewed' || (account.rules === 'not-reviewed' && !hr)) return null
-  const tone = account.rules === 'not-reviewed' ? 'info' : 'warning'
-  return <Banner tone={tone} title={t(`rules_${account.rules}` as Key, { country: countryName(account.country, locale) })} />
+  if (account.rules === 'active') return null
+  return <Banner tone="warning" title={t(`rules_${account.rules}` as Key, { country: countryName(account.country, locale) })} />
 }
 
 type FreeDay = { date: string; kind: 'holiday' | 'company-day'; name: string | null; half: boolean }

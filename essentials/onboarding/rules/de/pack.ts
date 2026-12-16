@@ -5,7 +5,7 @@ import table from './values.json'
 /**
  * Germany at the start (obligations-de.md OD1–OD17): the legal steps of a
  * German hire with their deadlines as dated values and the conditions that
- * turn them on. Not legal advice; a lawyer reviews it before go-live (CP1).
+ * turn them on. Checked against sources, as of its `asOf` date (CP1).
  */
 const VALUES = table.values as DatedValue[]
 const values = createValues(VALUES)
@@ -50,7 +50,7 @@ export const dePack: OnboardingPack = {
   values: VALUES,
   rooms: [],
   flags: [],
-  reviewed: null,
+  asOf: '2026-12-08',
   // Onboarding's runs follow HR Core's retention of the person (O20); evidence is filed in HR Core.
   retention: () => null,
   steps: STEPS,

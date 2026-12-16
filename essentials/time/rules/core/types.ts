@@ -162,7 +162,7 @@ export type PackBase = {
   rooms: readonly Room[]
   /** Flag kinds it reads. */
   flags: readonly string[]
-  /** The lawyer review; while null, HR sees that the rules are not reviewed yet. */
-  reviewed: { by: string; on: Day } | null
+  /** The day its values were last checked against their sources: the "as of" date HR sees with each rule; null for the neutral pack. */
+  asOf: Day | null
   retention: Retention
 }

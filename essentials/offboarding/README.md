@@ -162,8 +162,8 @@ The law comes from `rules/` as in HR Leave, HR Time, HR Payroll data and HR Onbo
 `rules/core/` is the shared core (identical in all five, checked by
 `scripts/essentials/rules-core.mjs`), `rules/offboarding.ts` what
 HR Offboarding asks a pack, `rules/de/` Germany and `rules/pl/` Poland (values,
-obligations, scenarios), `rules/neutral.ts` any other country. Not reviewed by a lawyer
-yet (CP1).
+obligations, scenarios), `rules/neutral.ts` any other country. Checked against sources, as of
+the pack's `asOf` date (CP1).
 
 ## Exit documents (O12)
 
@@ -220,8 +220,10 @@ HR creates a country's template under Settings, "Template for a country"
 (`seedCountryPack`): its legal steps, the hand-over to HR Payroll data, the
 steps every exit has and the exit documents join the library, named in every
 language, and the template holds all of them. The table shows each country's
-template, how many steps it holds, its exit documents and a badge while a
-lawyer has not reviewed the legal steps (`countryRules`). Once they are in the
+template, how many steps it holds, its exit documents and the day the legal
+steps were last checked against their sources (`countryRules`), with the
+standard sentence that the country rules are not legal advice for an
+individual case. Once they are in the
 library, a template for that country keeps every legal step that applies to
 every exit, or names a reason for leaving it out (the setup check).
 

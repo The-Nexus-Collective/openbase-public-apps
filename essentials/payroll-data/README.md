@@ -108,10 +108,11 @@ does not fit its row says why instead of failing (OPEN-267 #19).
   `fileDocuments` (the button under the payslip). HR Payroll data keeps its
   copies.
 - **Country rules**: information, so no page of its own: a dialog opened from
-  Settings, Month close and the notice that a country's rules are not
-  reviewed. The values of the law in force on a day, each with its unit,
-  source and whether the source was checked, and the payroll categories of
-  the country (CP1: until a lawyer reviewed them a notice says so).
+  Settings and Month close. The values of the law in force on a day, each
+  with its unit and source, the day the pack was last checked against its
+  sources ("as of", CP1), the payroll categories of the country, and once
+  the standard sentence that the rules are not legal advice for an
+  individual case.
 - **Import** (`/import`): set-up work, reached from Settings' checklist and
   from People, not from the navigation.
 - **Settings** (`/settings/entities` and `/settings/connections`, payroll

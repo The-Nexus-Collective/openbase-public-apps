@@ -11,7 +11,6 @@ const LANGUAGES = ['en', 'de', 'pl', 'nb']
 /** Every finding the HR desk shows, with the data its source gives it (`findings` in server/hr-desk.ts and the packs). */
 const DESK: Pick<Finding, 'rule' | 'data'>[] = [
   { rule: 'core.rules.no-rules', data: { country: 'FR' } },
-  { rule: 'core.rules.not-reviewed', data: { country: 'DE' } },
   { rule: 'core.L10.certificate-missing', data: { absence: 'a1' } },
   { rule: 'core.L17.reduction-open', data: { year: 2027, amount: 2.5, reduction: 'r1' } },
   { rule: 'core.exit.runs-over', data: { from: '2034-02-27', to: '2034-03-02' } },

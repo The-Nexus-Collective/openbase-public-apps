@@ -1,6 +1,6 @@
 import { useEffect, useReducer, useState } from 'react'
 import { useAction, useReadAction } from '@openbase/app-sdk/react'
-import { Badge, Banner, Button, Card, Checkbox, Heading, Stack, Text, TextField } from '@openbase/app-sdk/ui'
+import { Badge, Button, Card, Checkbox, Heading, Stack, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import type { Key } from '../../shared/strings'
 import { Help } from '../help'
@@ -43,7 +43,7 @@ function SavedText({ label, value, onSave, from, fromLabel }: { label: string; v
  */
 export function SectionsBuilder({ r, queue }: { r: ReferenceView; queue: Queue }) {
   const { t } = useT()
-  const res = useReadAction<{ sections: Planned[]; missing: string[]; reviewed: boolean; version: string }>(app, 'draftSections', { id: r.id }, { collections: ['references', 'modules', 'sections'] })
+  const res = useReadAction<{ sections: Planned[]; missing: string[]; version: string }>(app, 'draftSections', { id: r.id }, { collections: ['references', 'modules', 'sections'] })
   const update = useAction(app, 'updateReference')
   const run = (data: Record<string, unknown>, refused?: () => void) =>
     void attempt(t, () => queue(() => update.run({ id: r.id, ...data })).catch((err: unknown) => { refused?.(); throw err }))
@@ -56,7 +56,6 @@ export function SectionsBuilder({ r, queue }: { r: ReferenceView; queue: Queue }
   let gradedShown = false
   return (
     <Stack gap="md">
-      {res.data && !res.data.reviewed && <Banner tone="warning">{t('notReviewedByLawyer', { version: res.data.version })}</Banner>}
       {sections.map((s) => {
         if (s.graded) {
           // The assessment sections show as one card: the grades come from the manager's input next to it.

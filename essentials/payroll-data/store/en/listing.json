@@ -2,5 +2,5 @@
   "name": "HR Payroll data",
   "subtitle": "Prepare monthly figures for payroll",
   "description": "Gather hours, absences and employee details for payroll in Germany and Poland. Work through a checklist for each person and export the files for your payroll provider. Their software calculates pay, taxes and contributions.",
-  "releaseNotes": "You can configure each company separately. The checks for Germany and Poland have yet to be reviewed by a lawyer."
+  "releaseNotes": "You can configure each company separately. The checks for Germany and Poland show each rule's source and the date it is as of."
 }

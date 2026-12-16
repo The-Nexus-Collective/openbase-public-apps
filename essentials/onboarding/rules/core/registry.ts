@@ -16,9 +16,9 @@ export function packFor<P extends PackBase>(packs: Readonly<Record<Country, P>>,
   return (code && packs[code]) || neutral
 }
 
-/** What HR sees about a legal entity's rules: active and reviewed, active but not reviewed (CP1), or none. */
-export function rulesState(pack: PackBase, country: string | null | undefined): 'reviewed' | 'not-reviewed' | 'no-country' | 'no-rules' {
-  if (pack.country !== null) return pack.reviewed ? 'reviewed' : 'not-reviewed'
+/** What HR sees about a legal entity's rules: a country pack applies (with its source and as-of date per rule, CP1), or none. */
+export function rulesState(pack: PackBase, country: string | null | undefined): 'active' | 'no-country' | 'no-rules' {
+  if (pack.country !== null) return 'active'
   return countryCode(country) ? 'no-rules' : 'no-country'
 }
 
@@ -41,7 +41,7 @@ export const NEUTRAL_BASE: PackBase = {
   values: [],
   rooms: [],
   flags: [],
-  reviewed: null,
+  asOf: null,
   // No law sets a period: nothing is deleted until HR sets one for the legal entity.
   retention: () => null,
 }

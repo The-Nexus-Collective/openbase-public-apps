@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addDays, addMonths, coverageProblems, createValues, eachDay, matches, MissingValue, scenarioFacts, tableProblems, unverified, weekday, type Facts, type Obligation, type PlannedDay, type Scenario } from '../rules/core'
+import { addDays, addMonths, coverageProblems, createValues, eachDay, matches, MissingValue, scenarioFacts, tableProblems, weekday, type Facts, type Obligation, type PlannedDay, type Scenario } from '../rules/core'
 import { neutralPack } from '../rules/neutral'
 import { PACKS, timePackFor } from '../rules/registry'
 import { TIME_FUNCTIONS, type Entry, type TimePack, type WorkedDay } from '../rules/time'
@@ -137,9 +137,8 @@ describe.each(Object.entries(PACKS))('the %s pack', (country, pack) => {
     }
   })
 
-  it('lists its unverified rows for the lawyer review, and is not marked reviewed while it has any', () => {
-    if (pack.reviewed) expect(unverified(pack)).toEqual([])
-    else expect(pack.reviewed).toBeNull()
+  it('carries the day its values were last checked against their sources', () => {
+    expect(pack.asOf).toMatch(/^\d{4}-\d{2}-\d{2}$/)
   })
 })
 

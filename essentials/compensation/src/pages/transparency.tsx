@@ -18,7 +18,10 @@ type Range = { id: string; jobName: string | null; locationName: string | null; 
 type Mine = { legalEntity: string; legalEntityName: string; jobName: string | null; band: { min: Money; mid: Money; max: Money }; validFrom: string; position: number | null; standing: string }
 type Ranges = { legalEntity: string; legalEntityName: string; bands: Range[] }
 type Establishment = { id: string | null; name: string | null; locations: string[]; headcount: number; worksCouncil: boolean }
-type Entity = { ref: string; name: string; country: string | null; headcount: number; collectiveBinding: 'none' | 'bound' | 'applying'; worksCouncil: boolean; duties: Duty[]; establishments: Establishment[]; locations: { ref: string; name: string }[] }
+/** The provision a source names, before its explanation: `§ 12(1) EntgTranspG: in establishments…` gives `§ 12(1) EntgTranspG`. */
+const provision = (source: string) => source.split(': ')[0] ?? source
+
+type Entity = { ref: string; name: string; country: string | null; headcount: number; collectiveBinding: 'none' | 'bound' | 'applying'; worksCouncil: boolean; duties: (Duty & { asOf: string | null })[]; establishments: Establishment[]; locations: { ref: string; name: string }[] }
 export type Transparency = { hr: boolean; today: string | null; entities: Entity[]; policies: Policy[]; mine: Mine[]; ranges: Ranges[]; rangeApps: string[]; apps: { id: string; name: string; asks: boolean }[] }
 
 const APPLIES_TONES: Record<Applies, 'success' | 'neutral' | 'warning' | 'info'> = { yes: 'warning', no: 'neutral', option: 'info', voluntary: 'neutral', onRequest: 'info' }
@@ -27,7 +30,7 @@ const APPLIES_TONES: Record<Applies, 'success' | 'neutral' | 'warning' | 'info'>
 export function TransparencyPage() {
   const { t, date, money } = useT()
   const data = useReadAction<Transparency>(app, 'transparencyData', {}, { collections: ['policies', 'settings'] })
-  const [duty, setDuty] = useState<{ entity: Entity; duty: Duty } | null>(null)
+  const [duty, setDuty] = useState<{ entity: Entity; duty: Entity['duties'][number] } | null>(null)
   const [editing, setEditing] = useState<Entity | null>(null)
   const d = data.data
   if (!d) return <Page title={t('transparency')}><Skeleton lines={8} /></Page>
@@ -106,9 +109,11 @@ export function TransparencyPage() {
                 { key: 'applies', label: t('applies'), type: 'badge', tones: Object.fromEntries(Object.entries(APPLIES_TONES).map(([k, tone]) => [t(`applies_${k}` as Key), tone])) },
                 { key: 'detail', label: t('dutyDetail') },
                 { key: 'basis', label: t('dutyBasis'), type: 'badge', tones: { [t('basis_law')]: 'success', [t('basis_directive')]: 'info' } },
+                { key: 'source', label: t('dutySource'), wrap: true },
+                { key: 'asOf', label: t('asOfHeading'), type: 'date', width: 'sm' },
               ]}
               rows={d.entities.flatMap((e) =>
-                e.duties.map((x) => ({ id: `${e.ref}|${x.key}`, entity: `${e.name} (${t('headcountShort', { n: e.headcount })})`, duty: t(`duty_${x.key}` as Key), applies: t(`applies_${x.applies}` as Key), detail: dutyText(x), basis: t(x.basis === 'directive' ? 'basis_directive' : 'basis_law') })),
+                e.duties.map((x) => ({ id: `${e.ref}|${x.key}`, entity: `${e.name} (${t('headcountShort', { n: e.headcount })})`, duty: t(`duty_${x.key}` as Key), applies: t(`applies_${x.applies}` as Key), detail: dutyText(x), basis: t(x.basis === 'directive' ? 'basis_directive' : 'basis_law'), source: provision(x.source), asOf: x.asOf ?? '' })),
               )}
               onRowPress={(id) => {
                 const [ref, key] = id.split('|')
@@ -117,7 +122,7 @@ export function TransparencyPage() {
                 if (e && x) setDuty({ entity: e, duty: x })
               }}
             />
-            <Text tone="muted" size="sm">{t('notLegalAdvice')}</Text>
+            <Text tone="muted" size="sm">{t('rulesNotAdvice')}</Text>
           </Section>
         ) : null}
       </Stack>
@@ -126,6 +131,7 @@ export function TransparencyPage() {
           <Stack gap="sm">
             <Text>{dutyText(duty.duty)}</Text>
             <Text tone="muted">{duty.duty.source}</Text>
+            {duty.duty.asOf ? <Text tone="muted" size="sm">{`${t('asOfHeading')}: ${date(duty.duty.asOf)}`}</Text> : null}
             {duty.duty.note ? <Text tone="muted" size="sm">{duty.duty.note}</Text> : null}
             {duty.duty.basis === 'directive' ? <Badge tone="info">{t('basis_directive')}</Badge> : null}
             {duty.duty.url ? <Link href={duty.duty.url}>{t('readTheLaw')}</Link> : null}

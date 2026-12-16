@@ -3,7 +3,7 @@ import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { legalEntities, quietly, text } from '../shared/hr'
 import { PRORATION, RELATIONSHIPS, VARIABLE_ITEMS } from '../shared/settings'
-import { isDay, rulesState, unverified } from '../rules/core'
+import { isDay, rulesState } from '../rules/core'
 import { payrollPackFor } from '../rules/registry'
 import { invalid, reader, requireAdmin, requireAnyPayroll, hasRole, scopeOf, teamsOf } from './model'
 import { todayOfCompany, zonesOf } from './zones'
@@ -63,7 +63,7 @@ export const legalEntityList = defineAction(
   app,
   {
     description:
-      'The legal entities HR Core shares with the caller, each with its name, country, whether country rules apply (reviewed, not reviewed, no rules, no country: until a lawyer reviewed them HR sees a notice, CP1) the payroll categories of its country and the employer numbers it keeps.',
+      'The legal entities HR Core shares with the caller, each with its name, country, whether country rules apply (active, no rules, no country) with the day they were last checked against their sources (`asOf`, CP1), the payroll categories of its country and the employer numbers it keeps.',
     api: true,
     effect: 'read',
     input: {},
@@ -81,7 +81,7 @@ export const legalEntityList = defineAction(
           // Locations with a company number of their own (DE establishments) are chosen from HR Core's locations of the legal entity.
           const found = await quietly(() => reader(ctx).list('location@1', { where: { legalEntity: e.ref }, limit: 100 }), { items: [] })
           const locations = found.items.filter((l) => l.format === 'location@1').map((l) => ({ ref: l.ref, name: text(l.name) ?? '' }))
-          return { ...e, timeZone: zones.ofLegalEntity(e.ref), rules: rulesState(pack, e.country), categories: pack.categories.map((c) => c.key), employerFields: pack.employer, locations }
+          return { ...e, timeZone: zones.ofLegalEntity(e.ref), rules: rulesState(pack, e.country), asOf: pack.asOf, categories: pack.categories.map((c) => c.key), employerFields: pack.employer, locations }
         }),
       ),
     }
@@ -92,14 +92,14 @@ export const lawValues = defineAction(
   app,
   {
     description:
-      'The values of a country’s payroll rules in force on a day (today when `on` is empty), each with its unit, the day it applies from and until, its source and whether the source was checked: the minimum wage, the mini-job limit, deadlines and retention periods. Never stored per company; a change in the law is a new row of the pack.',
+      'The values of a country’s payroll rules in force on a day (today when `on` is empty), each with its unit, the day it applies from and until, its source and how the source was read (`checked`), and `asOf`, the day the pack was last checked against its sources: the minimum wage, the mini-job limit, deadlines and retention periods. Never stored per company; a change in the law is a new row of the pack.',
     api: true,
     effect: 'read',
     input: {
       country: f.string({ required: true, maxLength: 2, label: 'Country', description: 'ISO 3166-1 alpha-2, e.g. DE or PL.' }),
       on: f.date({ label: 'On' }),
     },
-    output: { items: f.json({ required: true }), reviewed: f.boolean({ required: true }), unverified: f.number({ required: true }), on: f.string({ required: true, description: 'The day the values are in force on.' }) },
+    output: { items: f.json({ required: true }), asOf: f.date(), on: f.string({ required: true, description: 'The day the values are in force on.' }) },
   },
   async (input, ctx) => {
     await requireAnyPayroll(ctx)
@@ -110,7 +110,7 @@ export const lawValues = defineAction(
       .filter((v) => v.validFrom <= on && (v.validUntil === null || on <= v.validUntil))
       .map(({ key, value, unit, validFrom, validUntil, source, url, checked, note }) => ({ key, value, unit, validFrom, validUntil, source, url: url ?? null, checked, note: note ?? null }))
       .sort((a, b) => a.key.localeCompare(b.key))
-    return { items, reviewed: pack.reviewed !== null, unverified: unverified(pack).length, on }
+    return { items, asOf: pack.asOf, on }
   },
 )
 

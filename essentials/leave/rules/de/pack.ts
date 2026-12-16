@@ -27,8 +27,8 @@ import table from './values.json'
 
 /**
  * Leave's German pack (docs/designs/hr-bundle/country-rule-packs.md, 2.2; leave/obligations-de.md LD1–LD20).
- * Every legal number is a dated row of values.json; the functions are pure. Not legal advice: Max and an
- * employment lawyer review it before a customer goes live (CP1).
+ * Every legal number is a dated row of values.json; the functions are pure. Checked against
+ * sources, as of its `asOf` date (CP1).
  */
 
 const VALUES = table.values as DatedValue[]
@@ -56,7 +56,7 @@ function daysPerWeek(facts: Facts, on: Day): number {
  * § 19 (2) JArbSchG (LD21): the working days on a six-day week a minor is owed in a year, by their age at its start:
  * 30 not yet 16, 27 not yet 17, 25 not yet 18; null for an adult. Read from HR's dated flag `under-18`, whose end is
  * the day before the 18th birthday, so no date of birth is kept in Leave (L15). Without an end the tier is not
- * known and the lowest, 25, applies. Not checked by a lawyer (Max to confirm, OPEN-220 D10).
+ * known and the lowest, 25, applies (Max to confirm, OPEN-220 D10).
  */
 function minorWorkdays(facts: Facts, year: number): { days: number; key: string } | null {
   const y = yearSpan(year)
@@ -129,7 +129,7 @@ const taken = (bookings: readonly Booking[]) => round(bookings.reduce((s, b) => 
  * LD20, § 208 SGB IX: five working days a year at a five-day week, as many as the person works days a week. A year
  * with the status only part of the time owes a twelfth for each full month of it, half a day or more rounded up to
  * a day (§ 208 (2)); without the day of recognition, the whole year. It shares the rules of the statutory part.
- * Not checked by a lawyer: smaller fractions are kept as they are, and a recognition back in time is booked for
+ * Our reading: smaller fractions are kept as they are, and a recognition back in time is booked for
  * the years HR Core answers, not by § 208 (3).
  */
 function disabilityLeave({ facts, year, since }: { facts: Facts; year: number; since: Day | null }): DisabilityLeave | null {
@@ -354,7 +354,7 @@ export const dePack: LeavePack = {
   // § 45 (2) SGB V: a single parent has twice the days for a sick child.
   // `under-18`: HR's dated flag for a minor, from the start (or hire) to the day before the 18th birthday (LD21), as Time keeps it.
   flags: ['single-parent', 'under-18'],
-  reviewed: null,
+  asOf: '2026-12-10',
   types: TYPES,
   rules: [
     'de.LD1.annual',

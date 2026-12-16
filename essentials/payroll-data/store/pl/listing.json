@@ -2,5 +2,5 @@
   "name": "HR Dane płacowe",
   "subtitle": "Przygotuj miesięczne dane do listy płac",
   "description": "Zbierz godziny pracy, nieobecności i dane pracowników do rozliczenia płac w Polsce i Niemczech. Sprawdź dane każdej osoby z listą kontrolną i wyeksportuj pliki dla biura rachunkowego. Jego oprogramowanie obliczy wynagrodzenia, podatki i składki.",
-  "releaseNotes": "Możesz skonfigurować każdą spółkę oddzielnie. Prawnik nie sprawdził jeszcze reguł dla Polski i Niemiec."
+  "releaseNotes": "Możesz skonfigurować każdą spółkę oddzielnie. Reguły dla Polski i Niemiec pokazują przy każdej regule jej źródło i stan na dany dzień."
 }

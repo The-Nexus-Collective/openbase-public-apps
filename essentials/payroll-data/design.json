@@ -1,5 +1,5 @@
 {
-  "summary": "Payroll data prepares payroll for every employment HR Core holds and hands it to the tax advisor or the accounting office; it never computes pay, tax or contributions (P1). Its rules follow the country of the employment's legal entity: Germany and Poland as country packs of dated values (the minimum wage, the mini-job limit and transition zone, deadlines, retention periods), each row with its source; any other country gets the neutral pack, and HR sees which rules apply and that they are not yet reviewed by a lawyer (CP1). Settings per legal entity are dated: who is not paid through payroll, where variable items come from (the month before by default, P8), payday, the day of the close reminder and how the pro rata hint divides pay (P7). Values the law sets are never stored per company. The roles: Payroll admin sets up legal entities; Payroll keeps master data, closes months and makes exports. Payroll master data is kept per employment and area (category, tax, insurance, bank, family), each row valid from a day, with only the fields the country pack names (German tax ID and social security keys, Polish tax office, ZUS title, PPK; bank details everywhere), each checked by its check digits. The values are sealed and every read is logged; the person and the payroll roles read them, managers never. People propose changes to their own data, which the payroll roles confirm through the Approvals app or, without it, in Payroll data; nobody confirms their own. Employer numbers per legal entity are kept dated. Later steps add narrow answers for Leave and Time, the month close, the exports, retention and the import.",
+  "summary": "Payroll data prepares payroll for every employment HR Core holds and hands it to the tax advisor or the accounting office; it never computes pay, tax or contributions (P1). Its rules follow the country of the employment's legal entity: Germany and Poland as country packs of dated values (the minimum wage, the mini-job limit and transition zone, deadlines, retention periods), each row with its source; any other country gets the neutral pack, and HR sees which rules apply, as of the day they were last checked against their sources (CP1). Settings per legal entity are dated: who is not paid through payroll, where variable items come from (the month before by default, P8), payday, the day of the close reminder and how the pro rata hint divides pay (P7). Values the law sets are never stored per company. The roles: Payroll admin sets up legal entities; Payroll keeps master data, closes months and makes exports. Payroll master data is kept per employment and area (category, tax, insurance, bank, family), each row valid from a day, with only the fields the country pack names (German tax ID and social security keys, Polish tax office, ZUS title, PPK; bank details everywhere), each checked by its check digits. The values are sealed and every read is logged; the person and the payroll roles read them, managers never. People propose changes to their own data, which the payroll roles confirm through the Approvals app or, without it, in Payroll data; nobody confirms their own. Employer numbers per legal entity are kept dated. Later steps add narrow answers for Leave and Time, the month close, the exports, retention and the import.",
   "collections": {
     "settings": {
       "label": "Settings",
@@ -1906,11 +1906,11 @@
     },
     "lawValues": {
       "effect": "read",
-      "description": "The values of a country’s payroll rules in force on a day (today when `on` is empty), each with its unit, the day it applies from and until, its source and whether the source was checked: the minimum wage, the mini-job limit, deadlines and retention periods. Never stored per company; a change in the law is a new row of the pack."
+      "description": "The values of a country’s payroll rules in force on a day (today when `on` is empty), each with its unit, the day it applies from and until, its source and how the source was read (`checked`), and `asOf`, the day the pack was last checked against its sources: the minimum wage, the mini-job limit, deadlines and retention periods. Never stored per company; a change in the law is a new row of the pack."
     },
     "legalEntityList": {
       "effect": "read",
-      "description": "The legal entities HR Core shares with the caller, each with its name, country, whether country rules apply (reviewed, not reviewed, no rules, no country: until a lawyer reviewed them HR sees a notice, CP1) the payroll categories of its country and the employer numbers it keeps."
+      "description": "The legal entities HR Core shares with the caller, each with its name, country, whether country rules apply (active, no rules, no country) with the day they were last checked against their sources (`asOf`, CP1), the payroll categories of its country and the employer numbers it keeps."
     },
     "listExports": {
       "effect": "read",
@@ -2102,7 +2102,7 @@
     },
     {
       "id": "R4",
-      "text": "Each legal entity shows whether country rules apply and whether a lawyer reviewed them, and the payroll categories of its country; only people with a payroll role list them.",
+      "text": "Each legal entity shows whether country rules apply and as of which day, and the payroll categories of its country; only people with a payroll role list them.",
       "enforcedBy": [
         "legalEntityList"
       ]
@@ -2460,7 +2460,7 @@
       "expect": "allowed",
       "given": "a German, a Polish and a Dutch legal entity",
       "when": "a payroll admin lists them",
-      "then": "Germany and Poland have rules not yet reviewed with their categories, the Netherlands no rules"
+      "then": "Germany and Poland have active rules with their as-of date and categories, the Netherlands no rules"
     },
     {
       "id": "S8",

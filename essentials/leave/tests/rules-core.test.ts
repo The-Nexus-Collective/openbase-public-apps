@@ -123,11 +123,10 @@ describe('rooms', () => {
 
 describe('packs and settings', () => {
   it('[S1] a legal entity gets the pack of its country, any other country the neutral pack, and HR sees which', () => {
-    const xx = { ...neutralPack, country: 'XX', reviewed: null }
+    const xx = { ...neutralPack, country: 'XX', asOf: '2027-01-15' }
     expect(packFor({ XX: xx }, neutralPack, ' xx ')).toBe(xx)
     expect(packFor({ XX: xx }, neutralPack, 'FR')).toBe(neutralPack)
-    expect(rulesState(xx, 'XX')).toBe('not-reviewed')
-    expect(rulesState({ ...xx, reviewed: { by: 'Lawyer', on: '2027-01-15' } }, 'XX')).toBe('reviewed')
+    expect(rulesState(xx, 'XX')).toBe('active')
     expect(rulesState(neutralPack, 'FR')).toBe('no-rules')
     expect(rulesState(neutralPack, null)).toBe('no-country')
     expect(leavePackFor('FR')).toBe(neutralPack)

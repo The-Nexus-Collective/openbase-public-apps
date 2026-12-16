@@ -681,7 +681,7 @@
     },
     "listModules": {
       "effect": "read",
-      "description": "The pack’s graded modules and choices per section with their version, HR’s own modules and sections, and whether a lawyer reviewed the pack. HR (references) only."
+      "description": "The pack’s graded modules and choices per section with their version, HR’s own modules and sections, and the day the pack was last checked against its sources. HR (references) only."
     },
     "saveModule": {
       "effect": "write",

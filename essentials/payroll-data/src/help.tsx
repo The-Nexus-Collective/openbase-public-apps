@@ -40,7 +40,6 @@ export const TERMS = [
   'payrollTeam',
   'advisor',
   'countryRules',
-  'reviewed',
   'handover',
   'exitReaders',
   'proposers',

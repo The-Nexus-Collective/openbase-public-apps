@@ -58,8 +58,9 @@ describe('country packs (O10)', () => {
         expect(new Set(pack.steps.map((s) => s.code)).size).toBe(pack.steps.length)
       })
 
-      it('is shown as not reviewed until a lawyer reviewed it (CP1)', () => {
-        expect(rulesState(pack, code)).toBe('not-reviewed')
+      it('is shown as active with the day it was last checked against its sources (CP1)', () => {
+        expect(rulesState(pack, code)).toBe('active')
+        expect(pack.asOf).toMatch(/^\d{4}-\d{2}-\d{2}$/)
       })
     })
   }

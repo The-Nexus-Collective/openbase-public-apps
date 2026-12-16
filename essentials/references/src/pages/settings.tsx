@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react'
-import { Banner, Button, Dialog, EmptyState, Page, Section, Select, Stack, Table, Text, TextField } from '@openbase/app-sdk/ui'
+import { Button, Dialog, EmptyState, Page, Section, Select, Stack, Table, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { GRADES, isGraded, SECTIONS, TEXT_LANGUAGES, type Section as SectionKey } from '../../shared/references'
 import type { Key } from '../../shared/strings'
@@ -12,7 +12,7 @@ type PackModule = { section: string; grade: number; language: 'de' | 'en'; kinds
 type PackChoice = { section: string; id: string; language: 'de' | 'en'; text: string; kinds?: string[]; templates?: string[]; default?: boolean; key: string }
 type OwnModule = { id: string; section: string; grade: number | null; language: 'de' | 'en'; text: string; legalEntity: string | null; archived: boolean }
 type OwnSection = { id: string; name: string; after: SectionKey; legalEntity: string | null; archived: boolean }
-type Modules = { pack: PackModule[]; choices: PackChoice[]; own: OwnModule[]; sections: OwnSection[]; reviewed: boolean; version: string }
+type Modules = { pack: PackModule[]; choices: PackChoice[]; own: OwnModule[]; sections: OwnSection[]; asOf: string; version: string }
 type Editing = { id?: string; section: string; grade: number | null; language: 'de' | 'en'; text: string; legalEntity: string }
 type EditingSection = { id?: string; name: string; after: SectionKey; legalEntity: string }
 
@@ -21,7 +21,7 @@ type EditingSection = { id?: string; name: string; after: SectionKey; legalEntit
  * the text modules per section: the pack's and HR's own, for every legal entity or one.
  */
 export function SettingsPage() {
-  const { t, language } = useT()
+  const { t, language, date } = useT()
   const { hr, loading } = useAccess()
   const res = useReadAction<Modules>(app, 'listModules', hr ? {} : null, { collections: ['modules', 'sections'] })
   const entities = useReadAction<{ items: { ref: string; name: string }[] }>(app, 'legalEntities', hr ? {} : null, { collections: [] })
@@ -78,7 +78,6 @@ export function SettingsPage() {
     >
       <Stack gap="md">
         {!setup.loading && !done && <SetupChecklist ownModules={own.length} ownSections={ownSections.length} scoped={several ? Boolean(scopes?.people.some((p) => p.legalEntities.length)) : null} />}
-        {data && !data.reviewed && <Banner tone="warning">{t('notReviewedByLawyer', { version: data.version })}</Banner>}
         <Section
           title={t('sectionsTitle')}
           description={t('sectionsHint')}
@@ -144,6 +143,16 @@ export function SettingsPage() {
               />
             ) : (
               <EmptyState icon="file-text" title={t('noModules')} description={t('noModulesHint')} />
+            )}
+            {data && (
+              <Stack gap="xs">
+                <Text tone="muted" size="sm">
+                  {t('packSource', { date: date(data.asOf) })}
+                </Text>
+                <Text tone="muted" size="sm">
+                  {t('rulesNotAdvice')}
+                </Text>
+              </Stack>
             )}
           </Stack>
         </Section>

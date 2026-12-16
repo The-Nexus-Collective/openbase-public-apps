@@ -239,7 +239,7 @@ function GroupDialog({ draft, onClose }: { draft: { id?: string; name: Texts; me
   )
 }
 
-type Pack = { country: string; state: string; added: boolean; template: string | null; steps: number; documents: string[] }
+type Pack = { country: string; state: string; asOf: string | null; added: boolean; template: string | null; steps: number; documents: string[] }
 type Packs = { items: Pack[] }
 type Scopes = { people: { id: string; name: string; legalEntities: string[] }[]; legalEntities: { ref: string; name: string }[] }
 
@@ -263,19 +263,18 @@ function CountryTemplateButton({ pack, onDone }: { pack: Pack; onDone: (country:
 
 /**
  * The templates a country pack makes (O10): legal steps, hand-overs, the steps every exit has and the exit documents,
- * as one table with what each template holds and whether a lawyer reviewed the country's legal steps (CP1). Right
+ * as one table with what each template holds and the day the country's legal steps were last checked against their sources (CP1). Right
  * after HR creates one, it says what the template holds and opens it.
  */
 function CountryTemplates({ data, names, created, onCreated, onOpen }: { data: Packs | null | undefined; names: Map<string, string>; created: string | null; onCreated: (country: string) => void; onOpen: (template: string) => void }) {
-  const { t, country } = useT()
+  const { t, country, date } = useT()
   const items = data?.items ?? []
-  const unreviewed = items.some((i) => i.state === 'not-reviewed')
   const documents = (p: Pack) => p.documents.map((d) => t(documentTitle(d))).join(', ')
   const made = items.find((i) => i.country === created && i.template)
   return (
     <Section
       title={t('countryTemplate')}
-      description={unreviewed ? `${t('countryTemplateHint')} ${t('countryNotReviewed')}` : t('countryTemplateHint')}
+      description={t('countryTemplateHint')}
       actions={
         <Stack direction="horizontal" gap="xs" align="center" wrap>
           <Help terms={['legalSteps', 'handover', 'exitDocument']} />
@@ -298,7 +297,7 @@ function CountryTemplates({ data, names, created, onCreated, onOpen }: { data: P
             { key: 'template', label: t('templateHeading') },
             { key: 'steps', label: t('stepsHeading'), width: 'sm' },
             { key: 'documents', label: t('exitDocumentsHeading'), wrap: true },
-            { key: 'reviewed', label: t('reviewHeading'), width: 'md', type: 'badge', tones: { [t('reviewedYes')]: 'success', [t('reviewedNo')]: 'warning' } },
+            { key: 'asOf', label: t('asOfHeading'), width: 'sm' },
           ]}
           rows={items.map((i) => ({
             id: i.country,
@@ -306,7 +305,7 @@ function CountryTemplates({ data, names, created, onCreated, onOpen }: { data: P
             template: i.template ? (names.get(i.template) ?? '') : t('countryTemplateMissing'),
             steps: t('steps', { count: i.steps }),
             documents: documents(i),
-            reviewed: t(i.state === 'not-reviewed' ? 'reviewedNo' : 'reviewedYes'),
+            asOf: i.asOf ? date(i.asOf) : '',
           }))}
           openRowLabel={t('openTemplate')}
           onRowPress={(id) => {
@@ -314,6 +313,9 @@ function CountryTemplates({ data, names, created, onCreated, onOpen }: { data: P
             if (p?.template) onOpen(p.template)
           }}
         />
+        <Text size="sm" tone="muted">
+          {t('rulesNotAdvice')}
+        </Text>
       </Stack>
     </Section>
   )

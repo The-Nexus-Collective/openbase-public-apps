@@ -1,8 +1,8 @@
 {
   "country": "DE",
   "version": "2026-12-15",
-  "reviewed": null,
-  "source": "Drafted for OPEN-204, OPEN-268 and OPEN-309 (an interim reference grades in the present tense) from the BAG case law on references (Z1–Z8 of docs/designs/hr-bundle/onboarding/checklist.md §18.2); benevolent and true, no coded wording (§ 109 (2) GewO). Not reviewed by a lawyer yet (CP1).",
+  "asOf": "2026-12-15",
+  "source": "Drafted for OPEN-204, OPEN-268 and OPEN-309 (an interim reference grades in the present tense) from the BAG case law on references (Z1–Z8 of docs/designs/hr-bundle/onboarding/checklist.md §18.2); benevolent and true, no coded wording (§ 109 (2) GewO). Checked against sources, as of 2026-12-15 (CP1).",
   "modules": [
     {
       "category": "expertise",

@@ -2,7 +2,7 @@
 
 Design version 0, status: confirmed.
 
-Payroll data prepares payroll for every employment HR Core holds and hands it to the tax advisor or the accounting office; it never computes pay, tax or contributions (P1). Its rules follow the country of the employment's legal entity: Germany and Poland as country packs of dated values (the minimum wage, the mini-job limit and transition zone, deadlines, retention periods), each row with its source; any other country gets the neutral pack, and HR sees which rules apply and that they are not yet reviewed by a lawyer (CP1). Settings per legal entity are dated: who is not paid through payroll, where variable items come from (the month before by default, P8), payday, the day of the close reminder and how the pro rata hint divides pay (P7). Values the law sets are never stored per company. The roles: Payroll admin sets up legal entities; Payroll keeps master data, closes months and makes exports. Payroll master data is kept per employment and area (category, tax, insurance, bank, family), each row valid from a day, with only the fields the country pack names (German tax ID and social security keys, Polish tax office, ZUS title, PPK; bank details everywhere), each checked by its check digits. The values are sealed and every read is logged; the person and the payroll roles read them, managers never. People propose changes to their own data, which the payroll roles confirm through the Approvals app or, without it, in Payroll data; nobody confirms their own. Employer numbers per legal entity are kept dated. Later steps add narrow answers for Leave and Time, the month close, the exports, retention and the import.
+Payroll data prepares payroll for every employment HR Core holds and hands it to the tax advisor or the accounting office; it never computes pay, tax or contributions (P1). Its rules follow the country of the employment's legal entity: Germany and Poland as country packs of dated values (the minimum wage, the mini-job limit and transition zone, deadlines, retention periods), each row with its source; any other country gets the neutral pack, and HR sees which rules apply, as of the day they were last checked against their sources (CP1). Settings per legal entity are dated: who is not paid through payroll, where variable items come from (the month before by default, P8), payday, the day of the close reminder and how the pro rata hint divides pay (P7). Values the law sets are never stored per company. The roles: Payroll admin sets up legal entities; Payroll keeps master data, closes months and makes exports. Payroll master data is kept per employment and area (category, tax, insurance, bank, family), each row valid from a day, with only the fields the country pack names (German tax ID and social security keys, Polish tax office, ZUS title, PPK; bank details everywhere), each checked by its check digits. The values are sealed and every read is logged; the person and the payroll roles read them, managers never. People propose changes to their own data, which the payroll roles confirm through the Approvals app or, without it, in Payroll data; nobody confirms their own. Employer numbers per legal entity are kept dated. Later steps add narrow answers for Leave and Time, the month close, the exports, retention and the import.
 
 ## Rules
 
@@ -12,7 +12,7 @@ Payroll data prepares payroll for every employment HR Core holds and hands it to
   - Enforced by: saveSettings
 - **R3** A settings row applies from its day until the next row of the same legal entity; the same day again replaces it; before the first row the defaults apply.
   - Enforced by: saveSettings
-- **R4** Each legal entity shows whether country rules apply and whether a lawyer reviewed them, and the payroll categories of its country; only people with a payroll role list them.
+- **R4** Each legal entity shows whether country rules apply and as of which day, and the payroll categories of its country; only people with a payroll role list them.
   - Enforced by: legalEntityList
 - **R5** The law's values are read from the country pack by day, each with its source and whether it was checked; never stored per company.
   - Enforced by: lawValues
@@ -120,7 +120,7 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 
 - Given a German, a Polish and a Dutch legal entity
 - When a payroll admin lists them
-- Then Germany and Poland have rules not yet reviewed with their categories, the Netherlands no rules
+- Then Germany and Poland have active rules with their as-of date and categories, the Netherlands no rules
 - Covers: legalEntityList
 
 ### S8 (R4) - refused

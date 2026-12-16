@@ -212,7 +212,7 @@ describe('gap report sign-off and method', () => {
     expect(de).toContain('weniger als 6 Frauen')
     expect(de).toMatch(/5\s%/)
     expect(de).toContain('angehört: Betriebsrat')
-    expect(de).toContain('keine Rechtsberatung')
+    expect(de).toContain('Richtlinie (EU) 2023/970')
     expect(methodHtml({ ...r, consultedWith: null }, 'en', '2026-03-01')).toContain('No consultation of the workers')
   })
 

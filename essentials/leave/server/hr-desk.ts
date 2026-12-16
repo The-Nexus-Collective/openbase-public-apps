@@ -252,7 +252,7 @@ export const findings = defineAction(
   app,
   {
     description:
-      'What HR for leave should look at, from the country rules and the core: legal entities without country rules or not reviewed by a lawyer, sick notes expected and not received, open statutory reductions, deadlines and hints the pack reports for each year (expiring and overdue days, a missing unbroken part, the leave plan), and who was not told about expiring days. Each names the person: `person` their account, null for people without one, and `name` as HR Core keeps it. One employment, or every one HR Core lets the caller read.',
+      'What HR for leave should look at, from the country rules and the core: legal entities without country rules or without a country, sick notes expected and not received, open statutory reductions, deadlines and hints the pack reports for each year (expiring and overdue days, a missing unbroken part, the leave plan), and who was not told about expiring days. Each names the person: `person` their account, null for people without one, and `name` as HR Core keeps it. One employment, or every one HR Core lets the caller read.',
     effect: 'read',
     api: true,
     input: { employment: f.string({ maxLength: 300, label: 'Employment' }) },
@@ -294,9 +294,9 @@ export const findings = defineAction(
       const rules = rulesState(state.pack, state.facts.country)
       // On the whole desk, a country's rules are said once, not once per person of that country.
       const said = `${rules}:${state.facts.country ?? ''}`
-      if (rules !== 'reviewed' && (input.employment || !rulesSaid.has(said))) {
+      if (rules !== 'active' && (input.employment || !rulesSaid.has(said))) {
         rulesSaid.add(said)
-        add(e, input.employment ? person : { account: null, name: '' }, [{ rule: `core.rules.${rules}`, severity: rules === 'not-reviewed' ? 'info' : 'warning', to: 'hr', data: { country: state.facts.country ?? '' } }])
+        add(e, input.employment ? person : { account: null, name: '' }, [{ rule: `core.rules.${rules}`, severity: 'warning', to: 'hr', data: { country: state.facts.country ?? '' } }])
       }
       for (const c of certificates.filter((x) => x.employment === e.ref && x.dueFrom && x.dueFrom <= state.today)) add(e, person, [{ rule: 'core.L10.certificate-missing', severity: 'warning', to: 'hr', on: c.dueFrom!, data: { absence: c.absence } }])
       for (const r of open.filter((x) => x.employment === e.ref)) add(e, person, [{ rule: 'core.L17.reduction-open', severity: 'info', to: 'hr', data: { year: r.year, amount: r.amount, reduction: r.id } }])

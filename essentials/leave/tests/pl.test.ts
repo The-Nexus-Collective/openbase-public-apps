@@ -14,7 +14,7 @@ describe('Poland', () => {
     expect(made).toMatchObject({ amount: 40, unit: 'hours' })
     await expect(employee().action('requestAbsence', { type: 'vacation', startDate: '2027-12-13', endDate: '2027-12-13', half: 'end' })).rejects.toMatchObject({ status: 400 })
     const acc = await employee().action<{ unit: string; rules: string; lines: { year: number; part: string; granted: number }[] }>('account', {})
-    expect(acc).toMatchObject({ unit: 'hours', rules: 'not-reviewed' })
+    expect(acc).toMatchObject({ unit: 'hours', rules: 'active' })
     expect(acc.lines.find((l) => l.year === 2027 && l.part === 'statutory')?.granted).toBe(160)
     expect(acc.lines.find((l) => l.year === 2027 && l.part === 'contractual')?.granted).toBe(80)
     expect((await hr.collection('absences').get(made.id))?.planned).toBe(true)

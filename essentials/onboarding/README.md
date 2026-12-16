@@ -157,8 +157,10 @@ HR creates a country's template under Settings, "Template for a country"
 (`seedCountryPack`): the legal steps, the hand-overs to HR Payroll data and,
 with a signing app, the document to sign join the library, named in every
 language, and the template holds all of them. The table shows each country's
-template, how many steps it holds, its documents to sign and a badge while a
-lawyer has not reviewed the legal steps (`countryRules`). The step library
+template, how many steps it holds, its documents to sign and the day the legal
+steps were last checked against their sources (`countryRules`), with the
+standard sentence that the country rules are not legal advice for an
+individual case. The step library
 never shows a legal step's internal code: it shows the legal basis in words
 (`basis_<code>` strings, every language, checked by `tests/help.test.ts`) and
 a "Legal · DE" badge. A legal step is read-only; pressing it says why and
@@ -180,7 +182,7 @@ postings apply and where (OD14). A step whose fact HR Core does not give
 (leading others, a job not in the list, or no answer) stays open and HR
 decides. Uploads into a Polish file name their
 part where it is not the category's default (BHP certificates in part B).
-Not reviewed by a lawyer yet: HR sees that (CP1).
+Checked against sources, as of the pack's `asOf` date, which HR sees (CP1).
 
 Some legal steps are never in a template; the app adds them when they fall
 due (`added` in the pack, `server/added.ts`):

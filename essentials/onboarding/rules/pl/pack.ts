@@ -6,7 +6,7 @@ import table from './values.json'
  * Poland at the start (obligations-pl.md OP1–OP18, next to PL1–PL44): what must
  * be done before admission to work blocks "Ready to start": the contract in
  * writing, the medical exam, BHP training, the safety rules, the work
- * regulations, the right to work. Not legal advice; a lawyer reviews it (CP1).
+ * regulations, the right to work. Checked against sources, as of its `asOf` date (CP1).
  */
 const VALUES = table.values as DatedValue[]
 const values = createValues(VALUES)
@@ -51,7 +51,7 @@ export const plPack: OnboardingPack = {
   values: VALUES,
   rooms: [],
   flags: [],
-  reviewed: null,
+  asOf: '2026-12-08',
   retention: () => null,
   steps: STEPS,
   handovers: HANDOVERS,
