@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useReducer, useState } from 'react'
 import { useAction, useReadAction } from '@openbase/app-sdk/react'
 import { Badge, Banner, Button, Card, Checkbox, Heading, Stack, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import { ONE_PICK } from '../../shared/references'
 import type { Key } from '../../shared/strings'
 import { Help } from '../help'
 import { attempt, useT } from '../i18n'
+import { picks } from '../picks'
 import type { Term } from '../terms'
 import type { Queue } from '../serial'
 import type { Planned, ReferenceView } from '../views'
@@ -45,8 +45,12 @@ export function SectionsBuilder({ r, queue }: { r: ReferenceView; queue: Queue }
   const { t } = useT()
   const res = useReadAction<{ sections: Planned[]; missing: string[]; reviewed: boolean; version: string }>(app, 'draftSections', { id: r.id }, { collections: ['references', 'modules', 'sections'] })
   const update = useAction(app, 'updateReference')
-  const run = (data: Record<string, unknown>) => void attempt(t, () => queue(() => update.run({ id: r.id, ...data })))
+  const run = (data: Record<string, unknown>, refused?: () => void) =>
+    void attempt(t, () => queue(() => update.run({ id: r.id, ...data })).catch((err: unknown) => { refused?.(); throw err }))
   const sections = res.data?.sections ?? []
+  const [ticks] = useState(picks)
+  const [, redraw] = useReducer((n: number) => n + 1, 0)
+  useEffect(() => ticks.heldNow(Object.fromEntries(sections.map((s) => [s.key, s.picked]))), [ticks, sections])
   const a = r.assessment
   const qualified = r.type === 'qualified'
   let gradedShown = false
@@ -85,8 +89,11 @@ export function SectionsBuilder({ r, queue }: { r: ReferenceView; queue: Queue }
         const title = s.name ?? t(`section_${s.key}` as Key)
         const hint = s.name ? t('sectionHint_own') : t(`sectionHint_${s.key}${s.key === 'reason' && r.kind === 'interim' ? 'Interim' : ''}` as Key)
         const terms = SECTION_TERMS[s.key]
-        // The opening takes one module (ONE_PICK): ticking another replaces it rather than stating the employment twice.
-        const toggle = (id: string, on: boolean) => run({ choices: { [s.key]: on ? (ONE_PICK.includes(s.key) ? [id] : [...s.picked, id]) : s.picked.filter((x) => x !== id) } })
+        const picked = ticks.of(s.key, s.picked)
+        const toggle = (id: string, on: boolean) => {
+          run({ choices: { [s.key]: ticks.toggle(s.key, s.picked, id, on) } }, () => (ticks.forget(s.key), redraw()))
+          redraw()
+        }
         return (
           <Card key={s.key} padding="md">
             <Stack gap="sm">
@@ -105,19 +112,19 @@ export function SectionsBuilder({ r, queue }: { r: ReferenceView; queue: Queue }
                 <Stack gap="xs">
                   {(s.key === 'tasks' || s.key === 'achievements') && <Text size="sm" weight="medium">{t('leadIn')}</Text>}
                   {s.options.map((o) => (
-                    <Checkbox key={o.id} label={o.own ? `${o.text} (${t('ownModule')})` : o.text} checked={s.picked.includes(o.id)} onChange={(on) => toggle(o.id, on)} />
+                    <Checkbox key={o.id} label={o.own ? `${o.text} (${t('ownModule')})` : o.text} checked={picked.includes(o.id)} onChange={(on) => toggle(o.id, on)} />
                   ))}
                 </Stack>
               )}
               {s.applies && s.options.length === 0 && <Text tone="muted" size="sm">{t('noModulesHere')}</Text>}
               {s.chosen && !s.name && (
                 <Stack direction="horizontal">
-                  <Button variant="ghost" size="sm" icon="restore" onPress={() => run({ choices: { [s.key]: null } })}>
+                  <Button variant="ghost" size="sm" icon="restore" onPress={() => (ticks.forget(s.key), run({ choices: { [s.key]: null } }))}>
                     {t('useDefault')}
                   </Button>
                 </Stack>
               )}
-              {s.key === 'closing' && r.kind === 'final' && qualified && s.picked.length === 0 && <Text tone="muted" size="sm">{t('closingNone')}</Text>}
+              {s.key === 'closing' && r.kind === 'final' && qualified && picked.length === 0 && <Text tone="muted" size="sm">{t('closingNone')}</Text>}
             </Stack>
           </Card>
         )

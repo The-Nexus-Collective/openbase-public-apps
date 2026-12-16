@@ -4,6 +4,7 @@ import page from '../src/pages/reference.tsx?raw'
 import sectionsPage from '../src/pages/sections.tsx?raw'
 import { plan, type Draftable } from '../server/compose'
 import { referenceHtml } from '../server/references'
+import { picks } from '../src/picks'
 import { serial } from '../src/serial'
 import { CATEGORIES, GRADED, paragraphsOf } from '../shared/references'
 import { strings } from '../shared/strings'
@@ -45,7 +46,7 @@ describe('the final text, the opening, the wording and the notices (OPEN-293)', 
     expect(legacy.sections.find((s) => s.key === 'opening')?.picked).toEqual(['pack:confirmFinal'])
     expect(legacy.text.match(/1\. Februar 2020/g)).toHaveLength(1)
     // Ticking another opening module on the page replaces the one picked.
-    expect(sectionsPage).toMatch(/ONE_PICK\.includes\(s\.key\) \? \[id\]/)
+    expect(picks().toggle('opening', ['pack:employedFinal'], 'pack:confirmFinal', true)).toEqual(['pack:confirmFinal'])
   })
 
   it('[S27] a graded part is named the same in the manager’s table and in the sections, in every language', () => {
@@ -75,6 +76,30 @@ describe('the final text, the opening, the wording and the notices (OPEN-293)', 
     expect(page).toContain('const [queue] = useState(serial)')
     expect(page).toContain('queue(() => draft.run({ id: r.id }))')
     expect(sectionsPage).toContain('queue(() => update.run({ id: r.id, ...data }))')
+  })
+
+  it('[S32] ticking two closing formulas before the first is saved keeps both, and the draft queued after them has both', async () => {
+    const core = await hrCore([{ exit: '2027-03-31' }])
+    const { id } = await hr.action<{ id: string }>('requestReference', { employment: core.refs[0]!, kind: 'final', type: 'qualified' })
+    // The page still shows the reference as read before either tick.
+    const ticks = picks()
+    const first = ticks.toggle('closing', [], 'pack:regretStrong', true)
+    const second = ticks.toggle('closing', [], 'pack:wishesFull', true)
+    expect(second).toEqual(['pack:regretStrong', 'pack:wishesFull'])
+    expect(ticks.of('closing', [])).toEqual(second)
+    const queue = serial()
+    const saves = [first, second].map((closing) => queue(() => hr.action('updateReference', { id, choices: { closing } })))
+    const { text } = await queue(() => hr.action<{ text: string }>('draftReference', { id }))
+    await Promise.all(saves)
+    expect(text).toContain('Wir bedauern das Ausscheiden von Erik Example sehr.')
+    expect(text).toContain('beruflich wie privat alles Gute')
+    // Read back, the reference holds the ticks; unticking builds on them, and a refused save shows what it holds.
+    ticks.heldNow({ closing: second })
+    expect(ticks.of('closing', second)).toEqual(second)
+    expect(ticks.toggle('closing', second, 'pack:regretStrong', false)).toEqual(['pack:wishesFull'])
+    ticks.forget('closing')
+    expect(ticks.of('closing', second)).toEqual(second)
+    expect(sectionsPage).toContain('ticks.toggle(s.key, s.picked, id, on)')
   })
 
   it('[S29] [S31] a reference reaches only HR of the person’s legal entity; HR named for none hears of the others', async () => {

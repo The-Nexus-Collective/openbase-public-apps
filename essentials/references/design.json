@@ -938,7 +938,7 @@
     },
     {
       "id": "R22",
-      "text": "A draft reads right (OPEN-293): the opening takes one module, since each states the type and length of the work; a graded part has the same name in the manager’s table and in the sections; a draft asked for right after HR picked a module drafts with that pick.",
+      "text": "A draft reads right (OPEN-293): the opening takes one module, since each states the type and length of the work; a graded part has the same name in the manager’s table and in the sections; a draft asked for right after HR picked a module drafts with that pick, and a module ticked while the one before is still being saved adds to it.",
       "enforcedBy": [
         "updateReference",
         "draftReference"
@@ -1311,6 +1311,18 @@
       "given": "HR on a reference",
       "when": "HR ticks a closing formula and drafts from the sections before the pick is saved",
       "then": "the draft waits for the pick and has the closing formula"
+    },
+    {
+      "id": "S32",
+      "rule": "R22",
+      "covers": [
+        "updateReference",
+        "draftReference"
+      ],
+      "expect": "allowed",
+      "given": "HR on a reference",
+      "when": "HR ticks two closing formulas, the second before the first is saved, and drafts",
+      "then": "the second tick builds on the first, so the reference keeps both and the draft has both"
     },
     {
       "id": "S29",

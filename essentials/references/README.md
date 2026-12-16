@@ -91,8 +91,9 @@ pack's `legacyClosing`) until HR picks one.
 The opening takes one module, since each states the type and length of the
 work; the other sections combine theirs. The final text shows on screen as it
 prints, paragraph by paragraph and line by line. HR's changes on a reference's
-page go one after another, so a draft asked for right after a pick has it
-(OPEN-293).
+page go one after another, so a draft asked for right after a pick has it,
+and a module ticked while the one before is still being saved adds to it
+instead of replacing it (OPEN-293).
 
 When HR Core reduces or erases the person (`employee@1` `reduced`, `erased`),
 their references go for good, and so does the manager References remembered
