@@ -467,13 +467,16 @@ const LINK = /(!?)\[([^\]\n]*)\]\(([^)\s]+)(?:\s+"[^"\n]*")?\)/g
 
 type Located = { archive: Opened; entry: Entry; limits: Limits }
 
-async function filledBody(ctx: Ctx, page: PageState, item: Planned, plan: Plan, locate: (path: string) => Promise<Located | null>, budget: Budget, claims: Map<string, Claim>): Promise<string> {
+class OutOfTime extends Error {}
+
+async function filledBody(ctx: Ctx, page: PageState, item: Planned, plan: Plan, locate: (path: string) => Promise<Located | null>, budget: Budget, claims: Map<string, Claim>, until: number): Promise<string> {
   const virtual = VIRTUAL_NOTE.exec(item.md!)
   const found = await locate(virtual ? virtual[1]! : item.md!)
   if (!found) return ''
   const body = withoutHead(markdownOfFile(found.entry.path, inflate(found.archive.bytes, found.entry, budget, found.limits), budget, virtual ? Number(virtual[2]) : null), item.kind === 'row')
   const uploads = new Map<string, string>()
   const swaps = new Map<string, string>()
+  const kept = new Map((await ctx.db.collection('assets').list({ where: { page: page.id }, limit: FILES_PER_PAGE * 2 })).map((a) => [a.file.name, a.file.id] as const))
   for (const m of body.matchAll(LINK)) {
     const [all, bang, text, href] = m as unknown as [string, string, string, string]
     if (swaps.has(all)) continue
@@ -491,8 +494,9 @@ async function filledBody(ctx: Ctx, page: PageState, item: Planned, plan: Plan, 
       swaps.set(all, text)
       continue
     }
-    let id = uploads.get(target)
+    let id = uploads.get(target) ?? kept.get(nameOf(target).slice(0, 200))
     if (!id) {
+      if (Date.now() > until) throw new OutOfTime()
       const ext = (target.split('.').at(-1) ?? '').toLowerCase()
       const ref = await ctx.files.upload({ collection: 'assets', field: 'file', name: nameOf(target).slice(0, 200), contentType: IMAGE_TYPES[ext] ?? 'application/octet-stream' }, inflate(file.archive.bytes, file.entry, budget, file.limits))
       await ctx.db.collection('assets').insert({ page: page.id, file: ref })
@@ -538,13 +542,13 @@ export async function fillStep(ctx: Ctx, record: ImportRecord, plan: Plan, budge
   let stopped: { reason: unknown } | null = null
   const until = Date.now() + FILL_STEP_MS
   for (const [i, item] of batch.entries()) {
-    if (i > 0 && Date.now() > until) break
+    if (Date.now() > until) break
     const page = pages[i] ?? null
     try {
-      const body = page && page.status === 'active' ? await filledBody(ctx, page, item, plan, locate, budget, claims) : ''
+      const body = page && page.status === 'active' ? await filledBody(ctx, page, item, plan, locate, budget, claims, until) : ''
       filled.push({ at: claims.get(item.key)!, page, body })
     } catch (err) {
-      stopped = { reason: err }
+      if (!(err instanceof OutOfTime)) stopped = { reason: err }
       break
     }
   }
