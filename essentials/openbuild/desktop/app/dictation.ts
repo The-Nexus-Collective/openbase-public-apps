@@ -1,12 +1,16 @@
-export type Phase = "idle" | "starting" | "recording" | "transcribing"
-type Failure = "microphone" | "silent" | "unavailable" | "failed"
+// Match apps/workspace-portal/src/lib/dictation.ts. The bridge also caps the actual encoded size.
+const MAX_RECORDING_MS = 5 * 60_000
+const MAX_BYTES = 8 * 1024 * 1024
+
+export type Phase = "idle" | "starting" | "recording" | "transcribing" | "retry" | "interrupted"
+type Failure = "silent" | "unavailable" | "failed" | "retryable"
 
 type Options = {
   available(): Promise<boolean>
   permission(): Promise<boolean>
-  transcribe(audio: string, durationMs: number): Promise<{ text: string } | { error: Exclude<Failure, "microphone"> }>
+  transcribe(audio: string, durationMs: number): Promise<{ text: string } | { error: Failure }>
   insert(text: string): void
-  fail(reason: Failure): void
+  fail(reason: Failure | "microphone" | "interrupted" | "tooLarge"): void
   phase(value: Phase): void
 }
 
@@ -24,6 +28,8 @@ export function beginDictation(options: Options) {
   let timer: ReturnType<typeof setTimeout> | undefined
   let started = 0
   let durationMs = 0
+  let audio: string | undefined
+  let awaitingChoice = false
   const chunks: Blob[] = []
 
   function release() {
@@ -32,42 +38,95 @@ export function beginDictation(options: Options) {
     stream = undefined
   }
 
+  function stopRecorder() {
+    try {
+      if (recorder?.state === "recording") recorder.stop()
+      return true
+    } catch {
+      return false
+    } finally {
+      release()
+    }
+  }
+
   function cancel() {
     if (closed) return
     closed = true
-    if (recorder?.state === "recording") recorder.stop()
-    release()
+    stopRecorder()
     chunks.length = 0
+    audio = undefined
+    awaitingChoice = false
     recorder = undefined
     options.phase("idle")
   }
 
-  function fail(reason: Failure) {
+  function fail(reason: Failure | "microphone" | "tooLarge") {
     if (closed) return
     cancel()
     options.fail(reason)
   }
 
+  const elapsed = () => Math.max(1, Math.round(performance.now() - started))
+
   function finish() {
     if (closed || recorder?.state !== "recording") return
-    durationMs = Math.max(1, Math.round(performance.now() - started))
-    recorder.stop()
-    release()
+    durationMs = elapsed()
+    if (!stopRecorder()) return fail("microphone")
     options.phase("transcribing")
   }
 
-  async function upload() {
+  async function prepare() {
     if (closed) return
-    if (!durationMs) return fail("microphone")
+    // A disconnected device can end the stream without an explicit Stop. Keep the
+    // available audio, but let the person decide whether to send a partial recording.
+    const interrupted = !durationMs
+    if (interrupted) {
+      durationMs = elapsed()
+      release()
+    }
     const blob = new Blob(chunks)
+    chunks.length = 0
+    recorder = undefined
     if (!blob.size) return fail("silent")
+    if (blob.size > MAX_BYTES) return fail("tooLarge")
     const bytes = new Uint8Array(await blob.arrayBuffer())
     if (closed) return
-    const result = await options.transcribe(bytes.toBase64(), durationMs)
+    audio = bytes.toBase64()
+    if (interrupted) {
+      awaitingChoice = true
+      options.phase("interrupted")
+      options.fail("interrupted")
+      return
+    }
+    return upload()
+  }
+
+  async function upload() {
+    if (closed || !audio) return
+    let result: Awaited<ReturnType<Options["transcribe"]>>
+    try {
+      result = await options.transcribe(audio, durationMs)
+    } catch {
+      result = { error: "retryable" }
+    }
     if (closed) return
+    if ("error" in result && result.error === "retryable") {
+      awaitingChoice = true
+      options.phase("retry")
+      options.fail("retryable")
+      return
+    }
     if ("error" in result) return fail(result.error)
+    audio = undefined
     options.insert(result.text)
     cancel()
+  }
+
+  function retry() {
+    if (closed || !awaitingChoice) return
+    awaitingChoice = false
+    options.phase("transcribing")
+    void upload().catch(() => fail("failed"))
   }
 
   async function start() {
@@ -84,16 +143,16 @@ export function beginDictation(options: Options) {
         if (!closed) chunks.push(event.data)
       }
       recorder.onerror = () => fail("microphone")
-      recorder.onstop = () => void upload().catch(() => fail("failed"))
+      recorder.onstop = () => void prepare().catch(() => fail("failed"))
       recorder.start()
       started = performance.now()
-      timer = setTimeout(finish, 5 * 60_000)
+      timer = setTimeout(finish, MAX_RECORDING_MS)
       options.phase("recording")
     } catch {
       fail("microphone")
     }
   }
 
-  void start().catch(() => fail("failed"))
-  return { finish, cancel }
+  void start().catch(() => fail("unavailable"))
+  return { finish, cancel, retry }
 }

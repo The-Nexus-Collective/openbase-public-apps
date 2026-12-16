@@ -43,7 +43,7 @@ const Tenant = Schema.Struct({ tenant: Schema.NonEmptyString })
 
 export const Dictation = Schema.Union([
   Schema.Struct({ text: Schema.NonEmptyString }),
-  Schema.Struct({ error: Schema.Literals(["unavailable", "silent", "failed"]) }),
+  Schema.Struct({ error: Schema.Literals(["unavailable", "silent", "failed", "retryable"]) }),
 ])
 
 export const Directory = Schema.Struct({ directory: Schema.String })

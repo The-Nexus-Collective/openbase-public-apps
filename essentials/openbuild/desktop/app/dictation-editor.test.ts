@@ -4,7 +4,7 @@ import { createStore } from "solid-js/store"
 import { createComposerEditor } from "@/composer/editor/interaction"
 import type { ComposerPersistedState } from "@/composer/types"
 
-function setup() {
+function setup(initial: Partial<ComposerPersistedState> = {}) {
   return createRoot((dispose) => {
     const store = createStore<ComposerPersistedState>({
       prompt: [
@@ -14,6 +14,7 @@ function setup() {
       ],
       cursor: 7,
       context: { items: [] },
+      ...initial,
     })
     const send = jest.fn()
     const editor = createComposerEditor({
@@ -26,6 +27,28 @@ function setup() {
     return { editor, send, dispose }
   })
 }
+
+test("dictation in an empty composer needs no cursor", () => {
+  const { editor, send, dispose } = setup({ prompt: [], cursor: undefined })
+  try {
+    editor.insertDictation("hello")
+    expect(editor.value()).toBe("hello")
+    expect(send).not.toHaveBeenCalled()
+  } finally {
+    dispose()
+  }
+})
+
+test("dictation at a mention boundary preserves the mention", () => {
+  const { editor, dispose } = setup({ cursor: 4 })
+  try {
+    editor.insertDictation("now")
+    expect(editor.value()).toBe("@one now is ready")
+    expect(editor.parts()[0]).toMatchObject({ type: "file", content: "@one" })
+  } finally {
+    dispose()
+  }
+})
 
 test("dictation inserts at the caret without losing a mention or attachment", () => {
   const { editor, send, dispose } = setup()

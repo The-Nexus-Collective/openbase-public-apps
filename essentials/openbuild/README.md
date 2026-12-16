@@ -32,4 +32,9 @@ It speaks English, German, Polish and Norwegian, in the language each person
 chose in OpenBase.one. OpenBuild's own screens are complete in all four; a
 few of OpenCode's strings stay English where OpenCode has no translation yet.
 
+The OpenBuild tests workflow runs on Linux for ready pull requests that touch
+the program, the pinned release or the desktop SDK. It runs the bridge tests
+and the dictation and editor tests in the tree produced by `desktop/sync.sh`.
+It needs no desktop packaging label. The web app's Vitest suite runs separately.
+
 Experimental.

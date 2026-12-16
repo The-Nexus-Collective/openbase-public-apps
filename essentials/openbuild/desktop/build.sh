@@ -174,8 +174,22 @@ case "$target" in
       mkdir -p "$strings"
       catalog="$locale"
       if [ "$locale" = nb ]; then catalog=no; fi
-      bun -e 'const {default: t} = await import(process.argv[1]); console.log("\"NSMicrophoneUsageDescription\" = " + JSON.stringify(t["voice.usage"]) + ";")' \
-        "$here/plugin/i18n/$catalog.ts" >>"$strings/InfoPlist.strings"
+      usage="$(bun -e '
+        const { default: t } = await import(process.argv[1])
+        const text = t["voice.usage"]?.trim()
+        if (!text) throw new Error("Missing voice.usage in " + process.argv[1])
+        console.log(text)
+      ' "$here/plugin/i18n/$catalog.ts")"
+      if [ "$locale" = en ]; then
+        plutil -replace NSMicrophoneUsageDescription -string "$usage" "$app/Contents/Info.plist"
+      fi
+      file="$strings/InfoPlist.strings"
+      if [ -f "$file" ]; then
+        plutil -convert xml1 "$file"
+      else
+        plutil -create xml1 "$file"
+      fi
+      plutil -replace NSMicrophoneUsageDescription -string "$usage" "$file"
     done
 
     if [ -n "${OPENBASE_SIGN_MAC_IDENTITY:-}" ]; then

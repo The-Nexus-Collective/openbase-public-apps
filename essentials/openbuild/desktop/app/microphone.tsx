@@ -48,18 +48,23 @@ export function Microphone(props: { insert: (text: string) => void; busy: (activ
   }
 
   const recording = () => phase() === "recording"
+  const offerUpload = () => phase() === "retry" || phase() === "interrupted"
   const waiting = () => phase() === "starting" || phase() === "transcribing"
+  const discardLabel = () => (phase() === "transcribing" ? t("voice.stopWaiting") : t("voice.cancel"))
   const label = () => {
     if (phase() === "starting") return t("voice.starting")
     if (phase() === "transcribing") return t("voice.transcribing")
+    if (phase() === "retry") return t("voice.retry")
+    if (phase() === "interrupted") return t("voice.sendPartial")
     return recording() ? t("voice.finish") : t("voice.start")
   }
-  const button = "inline-flex size-8 shrink-0 items-center justify-center rounded-full hover:bg-v2-background-bg-layer-01 focus-visible:outline-2"
+  const button =
+    "inline-flex size-8 shrink-0 items-center justify-center rounded-full hover:bg-v2-background-bg-layer-01 focus-visible:outline-2"
   return (
     <Show when={tenant()}>
       <div class="me-1 flex shrink-0 items-center gap-1 text-v2-text-text-muted">
-        <Show when={phase() === "starting" || recording()}>
-          <button type="button" class={button} title={t("voice.cancel")} aria-label={t("voice.cancel")} onClick={cancel}>
+        <Show when={phase() !== "idle"}>
+          <button type="button" class={button} title={discardLabel()} aria-label={discardLabel()} onClick={cancel}>
             <Icon name="close" />
           </button>
         </Show>
@@ -68,27 +73,50 @@ export function Microphone(props: { insert: (text: string) => void; busy: (activ
             {Math.floor(seconds() / 60)}:{String(seconds() % 60).padStart(2, "0")}
           </span>
         </Show>
-        <span class="sr-only" role="status">{phase() !== "idle" ? label() : ""}</span>
-        <Tooltip value={label()}>
+        <span class="sr-only" role="status">
+          {phase() !== "idle" ? label() : ""}
+        </span>
+        <Show when={offerUpload()}>
           <button
             type="button"
-            class={button}
-            classList={{ "text-v2-state-fg-danger": recording() }}
-            aria-label={label()}
-            aria-busy={waiting()}
-            disabled={waiting()}
-            onClick={() => recording() ? attempt?.finish() : start()}
+            class="h-8 rounded-lg px-2 text-[12px] font-medium text-v2-text-text-base hover:bg-v2-background-bg-layer-01"
+            title={phase() === "retry" ? t("voice.retryable") : t("voice.interrupted")}
+            onClick={() => attempt?.retry()}
           >
-            <Show when={!waiting()} fallback={<Loader class="size-4" />}>
-              <Show when={!recording()} fallback={<Icon name="stop" />}>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
-                  <rect x="9" y="2" width="6" height="13" rx="3" />
-                  <path d="M5 11a7 7 0 0 0 14 0M12 18v4" />
-                </svg>
-              </Show>
-            </Show>
+            {label()}
           </button>
-        </Tooltip>
+        </Show>
+        <Show when={!offerUpload()}>
+          <Tooltip value={label()}>
+            <button
+              type="button"
+              class={button}
+              classList={{ "text-v2-state-fg-danger": recording() }}
+              aria-label={label()}
+              aria-busy={waiting()}
+              disabled={waiting()}
+              onClick={() => (recording() ? attempt?.finish() : start())}
+            >
+              <Show when={!waiting()} fallback={<Loader class="size-4" />}>
+                <Show when={!recording()} fallback={<Icon name="stop" />}>
+                  <svg
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    aria-hidden="true"
+                  >
+                    <rect x="9" y="2" width="6" height="13" rx="3" />
+                    <path d="M5 11a7 7 0 0 0 14 0M12 18v4" />
+                  </svg>
+                </Show>
+              </Show>
+            </button>
+          </Tooltip>
+        </Show>
       </div>
     </Show>
   )

@@ -15,6 +15,7 @@ describe('OpenBuild', () => {
   it('[S1] tells a member whom no admin allowed that an admin decides, in their language', () => {
     for (const [lang, catalog] of Object.entries(catalogs)) {
       expect(Object.keys(catalog).sort(), lang).toEqual(Object.keys(en).sort())
+      expect(catalog['voice.usage'].trim(), lang).not.toBe('')
       expect(catalog['build.members'].trim(), lang).not.toBe('')
       if (lang !== 'en') expect(catalog['build.members'], lang).not.toBe(en['build.members'])
     }
