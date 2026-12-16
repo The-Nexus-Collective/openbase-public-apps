@@ -175,9 +175,44 @@ fn a_join_link_from_calendar_gets_the_person_into_the_call() {
 }
 
 #[test]
+fn another_meeting_never_cuts_off_the_call_the_person_is_in() {
+    let engine = demo();
+    loaded(&engine);
+    engine.start_meeting("acme#acme-standup".into());
+    until("before going in", || engine.meeting().is_some_and(|m| m.phase == MeetingPhase::Prejoin));
+    engine.join_meeting(JoinChoice { microphone: false, camera: false, microphone_device: None, speaker_device: None });
+    until("live", || engine.meeting().is_some_and(|m| m.phase == MeetingPhase::Live));
+    engine.open_link("openmeet://meeting?workspace=acme&app=calendar&collection=calls&record=c-1&title=Release%20planning".into());
+    until("told", || engine.take_notice().is_some_and(|n| n == crate::lang::t().meeting_busy));
+    assert!(engine.meeting().is_some_and(|m| m.phase == MeetingPhase::Live && m.title == "Daily stand-up"));
+}
+
+#[test]
 fn a_link_opens_the_call_before_the_person_goes_in() {
     let engine = demo();
     until("the workspaces", || engine.account().phase == Phase::Ready);
     engine.open_link("openmeet://meeting?workspace=acme&app=calendar&collection=calls&record=c-1&title=Release%20planning".into());
     until("the call", || engine.meeting().is_some_and(|m| m.phase == MeetingPhase::Prejoin && m.title == "Release planning"));
+}
+
+#[test]
+fn an_android_device_registers_for_firebase_and_an_iphone_for_apple() {
+    let device = || crate::PushDevice {
+        installation: "i".repeat(20),
+        token: Some("t".into()),
+        topic: "one.openbase.meet".into(),
+        sandbox: false,
+        label: "Pixel".into(),
+    };
+    let android = crate::push_body(device(), "fcm", "android");
+    assert_eq!(
+        (android["kind"].as_str(), android["platform"].as_str(), android["permission"].as_str(), android["token"].as_str()),
+        (Some("fcm"), Some("android"), Some("granted"), Some("t"))
+    );
+    let iphone = crate::push_body(crate::PushDevice { token: None, ..device() }, "apns", "ios");
+    assert_eq!(
+        (iphone["kind"].as_str(), iphone["permission"].as_str(), iphone["app"].as_str()),
+        (Some("apns"), Some("denied"), Some(crate::backend::SLUG))
+    );
+    assert!(iphone.get("token").is_none());
 }

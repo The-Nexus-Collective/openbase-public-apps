@@ -1,0 +1,4 @@
+# Kotlin's AutoCloseable has a close() of its own, which frees the engine: on Android the engine's
+# close (of the open room) is close_room.
+[bindings.kotlin.rename]
+"Engine.close" = "close_room"

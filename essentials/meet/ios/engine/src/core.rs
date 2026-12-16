@@ -4,6 +4,7 @@
 //! changed are computed again and the app is told which.
 
 use std::collections::{BTreeMap, HashMap};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -39,6 +40,9 @@ const ENTER_SOON: f64 = 2.0;
 const ENTER_LATER: f64 = 5.0;
 /// How often Calendar is asked while it lets an invited colleague into its meeting, a second apart.
 const CALENDAR_JOIN_TRIES: u32 = 20;
+/// Where the account's language is kept between starts, on Android.
+const PREFS: &str = "";
+const ACCOUNT_LANGUAGE: &str = "account-language";
 
 pub type Inbox = Sender<Input>;
 
@@ -47,7 +51,8 @@ pub enum Command {
     SigningIn,
     FinishSignIn(Result<Handed, String>, String),
     CancelSignIn,
-    SignOut,
+    /// With the Android installation whose notification registration goes too.
+    SignOut(Option<String>),
     Wake,
     RegisterPush(Value),
     Refresh,
@@ -100,12 +105,40 @@ pub enum After {
 pub enum Done {
     SignedIn(Result<(), String>),
     Workspaces(Result<Vec<Workspace>, ApiError>),
-    Home { tenant: String, result: Result<(Home, Option<String>), ApiError> },
-    Room { key: String, result: Box<Result<RoomDetail, ApiError>> },
-    Changed { tenant: String, key: String, result: Result<Value, ApiError>, ok: &'static str, failed: &'static str, after: After },
-    Created { tenant: String, join: bool, result: Result<Created, ApiError> },
-    Entered { workspace: String, code: String, result: Result<Entered, ApiError> },
-    CalendarCall { workspace: String, title: String, link: Option<String>, result: Result<Option<String>, ApiError> },
+    Home {
+        tenant: String,
+        result: Result<(Home, Option<String>), ApiError>,
+    },
+    Room {
+        key: String,
+        result: Box<Result<RoomDetail, ApiError>>,
+    },
+    Changed {
+        tenant: String,
+        key: String,
+        result: Result<Value, ApiError>,
+        ok: &'static str,
+        failed: &'static str,
+        after: After,
+    },
+    Created {
+        tenant: String,
+        join: bool,
+        result: Result<Created, ApiError>,
+    },
+    Entered {
+        workspace: String,
+        code: String,
+        result: Result<Entered, ApiError>,
+    },
+    CalendarCall {
+        workspace: String,
+        title: String,
+        link: Option<String>,
+        result: Result<Option<String>, ApiError>,
+    },
+    /// The account's language as the server has it, for the account it was asked for.
+    AccountLanguage(u64, Option<String>),
 }
 
 pub enum Input {
@@ -196,6 +229,13 @@ pub struct Core {
     pending_link: Option<MeetLink>,
     notice: Option<String>,
     push: Option<Value>,
+    /// Registrations and their removal at sign-out go one after the other.
+    push_requests: Arc<Mutex<()>>,
+    /// Counts sign-outs, so work started for an account that left is dropped.
+    account_epoch: Arc<AtomicU64>,
+    /// The account's language on Android, where the app follows it rather than the phone's.
+    language: Option<String>,
+    device_language: lang::Lang,
     dirty: u32,
     home_due: f64,
 }
@@ -248,6 +288,10 @@ impl Core {
             pending_link: None,
             notice: None,
             push: None,
+            push_requests: Arc::new(Mutex::new(())),
+            account_epoch: Arc::new(AtomicU64::new(0)),
+            language: None,
+            device_language: lang::current(),
             dirty: ACCOUNT | HOME | ROOM | MEETING | ENTERING,
             home_due: time::now() + HOME_EVERY,
         };
@@ -326,9 +370,18 @@ impl Core {
             let desktop = Arc::clone(desktop);
             self.job("workspaces", move || Done::Workspaces(desktop.refresh_workspaces()));
         }
+        if cfg!(target_os = "android") {
+            self.language = self.store.get(PREFS, ACCOUNT_LANGUAGE).filter(|l| !l.is_empty());
+            lang::select(self.language.as_deref().map_or(self.device_language, lang::Lang::of));
+            self.load_account_language();
+        }
     }
 
     fn signed_out(&mut self) {
+        self.account_epoch.fetch_add(1, Ordering::Relaxed);
+        self.push = None;
+        self.language = None;
+        lang::select(self.device_language);
         if let Some(m) = &mut self.meeting {
             m.leave();
         }
@@ -403,11 +456,50 @@ impl Core {
     fn register(&self, tenant: &str, device: Value) {
         let Some(space) = self.space(tenant) else { return };
         let backend = Arc::clone(&space.backend);
+        let requests = Arc::clone(&self.push_requests);
+        let epoch = Arc::clone(&self.account_epoch);
+        let current = epoch.load(Ordering::Relaxed);
         let _ = std::thread::Builder::new().name("openmeet-push".into()).spawn(move || {
+            let _guard = requests.lock().unwrap_or_else(PoisonError::into_inner);
+            if epoch.load(Ordering::Relaxed) != current {
+                return;
+            }
             if let Err(e) = backend.register_device(&device) {
                 log::info!("push not registered: {e}");
             }
         });
+    }
+
+    /// Signs out on this device; an Android installation's registration is removed with the
+    /// account's last tokens, after any registration still on its way.
+    fn sign_out(&mut self, android_installation: Option<String>) {
+        if let Acct::Server(desktop) = &self.account {
+            let tokens = desktop.tokens();
+            if let Err(e) = desktop.try_sign_out() {
+                log::warn!("could not clear the account: {e}");
+                self.say(lang::t().sign_out_failed);
+                return;
+            }
+            if let Some(installation) = android_installation.filter(|_| !tokens.is_empty()) {
+                let desktop = Arc::clone(desktop);
+                let requests = Arc::clone(&self.push_requests);
+                self.account_epoch.fetch_add(1, Ordering::Relaxed);
+                let _ = std::thread::Builder::new().name("openmeet-push-sign-out".into()).spawn(move || {
+                    let _guard = requests.lock().unwrap_or_else(PoisonError::into_inner);
+                    for (_, token) in tokens {
+                        match desktop.api().forget_device(&token, &installation) {
+                            Ok(()) => break,
+                            Err(ApiError::Unauthorized) => continue,
+                            Err(e) => {
+                                log::info!("push device not removed: {e}");
+                                break;
+                            }
+                        }
+                    }
+                });
+            }
+        }
+        self.signed_out();
     }
 
     // MARK: Commands
@@ -431,12 +523,7 @@ impl Core {
                     self.dirty |= ACCOUNT;
                 }
             }
-            Command::SignOut => {
-                if let Acct::Server(desktop) = &self.account {
-                    desktop.sign_out();
-                }
-                self.signed_out();
-            }
+            Command::SignOut(installation) => self.sign_out(installation),
             Command::Wake => self.wake(),
             Command::RegisterPush(device) => {
                 self.push = Some(device.clone());
@@ -543,7 +630,29 @@ impl Core {
         self.meeting_tick(now);
     }
 
+    /// On Android the app speaks the account's language (`/api/me/locale`); elsewhere the system
+    /// picks the app's language.
+    fn load_account_language(&self) {
+        if !cfg!(target_os = "android") {
+            return;
+        }
+        let Acct::Server(desktop) = &self.account else { return };
+        let Some((_, token)) = desktop.tokens().into_iter().next() else { return };
+        let desktop = Arc::clone(desktop);
+        let epoch = self.account_epoch.load(Ordering::Relaxed);
+        self.job("language", move || {
+            #[derive(serde::Deserialize)]
+            struct Preference {
+                locale: Option<String>,
+                language: Option<String>,
+            }
+            let preference = desktop.api().get_json::<Preference>("/api/me/locale", &token);
+            Done::AccountLanguage(epoch, preference.ok().map(|p| p.language.or(p.locale).unwrap_or_default()))
+        });
+    }
+
     fn refresh(&mut self) {
+        self.load_account_language();
         self.home_due = time::now() + HOME_EVERY;
         if let Acct::Server(desktop) = &self.account {
             let desktop = Arc::clone(desktop);
@@ -880,8 +989,15 @@ impl Core {
         self.launch(start, backend, connector, now);
     }
 
+    /// Starts a meeting in place of one still before joining or over. A call the person is in is
+    /// never cut off for another: they leave it first.
     fn launch(&mut self, start: Start, backend: Arc<dyn Backend>, connector: Arc<dyn Connector>, now: f64) {
         if let Some(old) = &mut self.meeting {
+            if old.in_call() {
+                self.dirty |= MEETING;
+                self.say(lang::t().meeting_busy);
+                return;
+            }
             old.leave();
         }
         self.meetings += 1;
@@ -928,6 +1044,13 @@ impl Core {
                 Err(ApiError::Unauthorized) => self.check_signed_in(),
                 Err(e) => log::info!("workspaces not refreshed: {e}"),
             },
+            Done::AccountLanguage(epoch, Some(language)) if self.phase == Phase::Ready && epoch == self.account_epoch.load(Ordering::Relaxed) => {
+                self.language = (!language.is_empty()).then_some(language);
+                self.store.put(PREFS, ACCOUNT_LANGUAGE, self.language.as_deref().unwrap_or_default());
+                lang::select(self.language.as_deref().map_or(self.device_language, lang::Lang::of));
+                self.dirty |= ACCOUNT | HOME | ROOM | MEETING | ENTERING;
+            }
+            Done::AccountLanguage(..) => {}
             Done::Home { tenant, result } => self.home_done(&tenant, result),
             Done::Room { key, result } => {
                 let Some(open) = self.open.as_mut().filter(|o| o.key == key) else { return };
@@ -1071,6 +1194,7 @@ impl Core {
             email,
             workspaces: self.spaces.iter().map(|s| WorkspaceView { id: s.id.clone(), name: s.name.clone(), state: s.state }).collect(),
             problem: self.problem.clone(),
+            language: self.language.clone(),
         }
     }
 

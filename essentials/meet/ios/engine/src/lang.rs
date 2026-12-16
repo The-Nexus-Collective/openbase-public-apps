@@ -30,7 +30,10 @@ impl Lang {
 static CURRENT: AtomicU8 = AtomicU8::new(0);
 
 pub fn set(tag: &str) {
-    let lang = Lang::of(tag);
+    select(Lang::of(tag));
+}
+
+pub fn select(lang: Lang) {
     let at = Lang::ALL.iter().position(|l| *l == lang).unwrap_or_default();
     CURRENT.store(at as u8, Ordering::Relaxed);
 }
@@ -48,6 +51,7 @@ pub struct Texts {
     pub unexpected: &'static str,
     pub server_says: &'static str,
     pub sign_in_failed: &'static str,
+    pub sign_out_failed: &'static str,
     pub created: &'static str,
     pub not_created: &'static str,
     pub changed: &'static str,
@@ -72,6 +76,7 @@ pub struct Texts {
     pub meeting_forbidden: &'static str,
     pub meeting_gone: &'static str,
     pub meeting_cannot_open: &'static str,
+    pub meeting_busy: &'static str,
     pub meeting_browser_unsupported: &'static str,
     pub meeting_browser_not_found: &'static str,
     pub meeting_not_joined: &'static str,
@@ -87,6 +92,7 @@ const EN: Texts = Texts {
     unexpected: "Unexpected answer from the server.",
     server_says: "The server answers with {}.",
     sign_in_failed: "The sign-in failed: {}",
+    sign_out_failed: "Couldn’t sign out. Try again.",
     created: "Meeting created.",
     not_created: "The meeting was not created: {}",
     changed: "Saved.",
@@ -111,6 +117,7 @@ const EN: Texts = Texts {
     meeting_forbidden: "You may not join this meeting.",
     meeting_gone: "You are no longer in this meeting.",
     meeting_cannot_open: "This meeting cannot be opened here.",
+    meeting_busy: "You’re in a meeting. Leave it to join another one.",
     meeting_browser_unsupported: "The workspace's meeting app does not let Meet join the call (409 unsupported), so the meeting opens in the browser.",
     meeting_browser_not_found: "The server found no meeting service for this meeting (404), so the meeting opens in the browser.",
     meeting_not_joined: "Could not join the meeting.",
@@ -126,6 +133,7 @@ const DE: Texts = Texts {
     unexpected: "Unerwartete Antwort vom Server.",
     server_says: "Der Server antwortet mit {}.",
     sign_in_failed: "Die Anmeldung ist fehlgeschlagen: {}",
+    sign_out_failed: "Die Abmeldung ist fehlgeschlagen. Versuche es erneut.",
     created: "Besprechung erstellt.",
     not_created: "Die Besprechung wurde nicht erstellt: {}",
     changed: "Gespeichert.",
@@ -150,6 +158,7 @@ const DE: Texts = Texts {
     meeting_forbidden: "Du darfst an dieser Besprechung nicht teilnehmen.",
     meeting_gone: "Du bist nicht mehr in dieser Besprechung.",
     meeting_cannot_open: "Diese Besprechung lässt sich hier nicht öffnen.",
+    meeting_busy: "Du bist in einer Besprechung. Verlasse sie, um einer anderen beizutreten.",
     meeting_browser_unsupported: "Die Besprechungs-App des Workspaces lässt Meet nicht beitreten (409 unsupported), daher öffnet sich die Besprechung im Browser.",
     meeting_browser_not_found: "Der Server hat für diese Besprechung keinen Besprechungsdienst gefunden (404), daher öffnet sich die Besprechung im Browser.",
     meeting_not_joined: "Der Besprechung konnte nicht beigetreten werden.",
@@ -165,6 +174,7 @@ const PL: Texts = Texts {
     unexpected: "Nieoczekiwana odpowiedź serwera.",
     server_says: "Serwer odpowiada kodem {}.",
     sign_in_failed: "Logowanie nie powiodło się: {}",
+    sign_out_failed: "Nie udało się wylogować. Spróbuj ponownie.",
     created: "Utworzono spotkanie.",
     not_created: "Nie utworzono spotkania: {}",
     changed: "Zapisano.",
@@ -189,6 +199,7 @@ const PL: Texts = Texts {
     meeting_forbidden: "Nie możesz dołączyć do tego spotkania.",
     meeting_gone: "Nie jesteś już w tym spotkaniu.",
     meeting_cannot_open: "Tego spotkania nie można tu otworzyć.",
+    meeting_busy: "Jesteś na spotkaniu. Opuść je, aby dołączyć do innego.",
     meeting_browser_unsupported: "Aplikacja spotkań w tym obszarze roboczym nie pozwala Meet dołączyć do rozmowy (409 unsupported), więc spotkanie otwiera się w przeglądarce.",
     meeting_browser_not_found: "Serwer nie znalazł usługi spotkań dla tego spotkania (404), więc spotkanie otwiera się w przeglądarce.",
     meeting_not_joined: "Nie udało się dołączyć do spotkania.",
@@ -204,6 +215,7 @@ const NB: Texts = Texts {
     unexpected: "Uventet svar fra serveren.",
     server_says: "Serveren svarer med {}.",
     sign_in_failed: "Innloggingen mislyktes: {}",
+    sign_out_failed: "Kunne ikke logge ut. Prøv igjen.",
     created: "Møtet er opprettet.",
     not_created: "Møtet ble ikke opprettet: {}",
     changed: "Lagret.",
@@ -228,6 +240,7 @@ const NB: Texts = Texts {
     meeting_forbidden: "Du har ikke tilgang til dette møtet.",
     meeting_gone: "Du er ikke lenger med i dette møtet.",
     meeting_cannot_open: "Dette møtet kan ikke åpnes her.",
+    meeting_busy: "Du er i et møte. Forlat det for å bli med i et annet.",
     meeting_browser_unsupported: "Møteappen i arbeidsområdet lar ikke Meet bli med i samtalen (409 unsupported), så møtet åpnes i nettleseren.",
     meeting_browser_not_found: "Serveren fant ingen møtetjeneste for dette møtet (404), så møtet åpnes i nettleseren.",
     meeting_not_joined: "Kunne ikke bli med i møtet.",

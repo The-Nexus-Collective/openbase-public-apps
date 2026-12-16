@@ -142,6 +142,9 @@ pub struct DialInView {
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct MeetingView {
+    /// Which meeting this is: new for every meeting started, so the program can tell another one
+    /// from a change of this one.
+    pub session: u64,
     pub workspace: String,
     pub title: String,
     pub phase: MeetingPhase,
@@ -418,6 +421,11 @@ impl Meeting {
 
     pub fn same(&self, tenant: &str, reference: &str) -> bool {
         self.tenant == tenant && self.reference == reference && self.phase != MeetingPhase::Ended
+    }
+
+    /// Past the check before joining and not over: leaving it would cut the person off.
+    pub fn in_call(&self) -> bool {
+        !matches!(self.phase, MeetingPhase::Prejoin | MeetingPhase::Declined | MeetingPhase::Ended)
     }
 
     pub fn is_live(&self) -> bool {
@@ -946,6 +954,7 @@ impl Meeting {
         let stage = self.state.people.iter().rev().find_map(|p| p.screen.clone());
         let own = self.own();
         MeetingView {
+            session: self.session,
             workspace: self.workspace.clone(),
             title: self.title.clone(),
             phase: self.phase,

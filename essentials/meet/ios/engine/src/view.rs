@@ -37,6 +37,9 @@ pub struct AccountView {
     pub workspaces: Vec<WorkspaceView>,
     /// The sign-in failed: why, once.
     pub problem: Option<String>,
+    /// The account's language (a BCP 47 tag) on Android, where the app speaks it; none follows the
+    /// phone.
+    pub language: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, uniffi::Enum)]

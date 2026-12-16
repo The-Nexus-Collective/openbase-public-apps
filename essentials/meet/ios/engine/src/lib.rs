@@ -1,7 +1,8 @@
-//! Meet's engine for the iPhone and iPad app and the Mac program (`../../desktop`): the
+//! Meet's engine for the iPhone and iPad app, the Android app (`../../android`) and the Mac
+//! program (`../../desktop`): the
 //! account shared by every OpenBase.one app on the device, the meetings of every workspace the
 //! person belongs to in one list, getting in by a code, and the call itself, which runs in the app
-//! with the same room protocol as the browser and Teams. The apps (SwiftUI) call the same
+//! with the same room protocol as the browser and Teams. The apps (SwiftUI, Jetpack Compose) call the same
 //! [`Engine`] through UniFFI and only draw what it computed.
 //!
 //! The engine talks to Meet in each workspace exactly as its screens in the browser do (its
@@ -24,6 +25,7 @@ mod lang;
 pub mod meet;
 pub mod meet_room;
 mod model;
+mod secrets;
 mod store;
 mod time;
 pub mod view;
@@ -37,6 +39,7 @@ use serde_json::{Value, json};
 use crate::core::{Command, Input, Meet, Shared};
 use crate::meet::{Act, JoinChoice, MeetingView, REACTIONS};
 use crate::meet_room::{MeetingDevices, VideoFrame};
+pub use crate::secrets::{SecretRead, SecretStore, use_secret_store};
 use crate::view::{AccountView, EnterView, HomeView, Phase, RoomChange, RoomView};
 
 uniffi::setup_scaffolding!();
@@ -153,7 +156,12 @@ impl Engine {
 
     /// Signs out of OpenBase.one on this phone, in every OpenBase.one app.
     pub fn sign_out(&self) {
-        self.send(Command::SignOut);
+        self.send(Command::SignOut(None));
+    }
+
+    /// Signs out and removes this Android installation's notification registration.
+    pub fn sign_out_android(&self, installation: String) {
+        self.send(Command::SignOut(Some(installation)));
     }
 
     /// The app came back to the front: the engine reads the account and the meetings again.
@@ -165,22 +173,16 @@ impl Engine {
         self.send(Command::Listen(listener));
     }
 
-    /// Registers the device for push in every workspace of the account, now and as they come.
+    /// Registers the device for push through Apple in every workspace of the account, now and as
+    /// they come.
     pub fn register_push(&self, device: PushDevice) {
-        let mut body: Value = json!({
-            "installation": device.installation,
-            "kind": "apns",
-            "platform": "ios",
-            "permission": if device.token.is_some() { "granted" } else { "denied" },
-            "topic": device.topic,
-            "sandbox": device.sandbox,
-            "app": backend::SLUG,
-            "label": device.label,
-        });
-        if let Some(token) = device.token {
-            body["token"] = json!(token);
-        }
-        self.send(Command::RegisterPush(body));
+        self.send(Command::RegisterPush(push_body(device, "apns", "ios")));
+    }
+
+    /// Registers an Android device for push through Firebase, as `register_push` does: `token`
+    /// is the registration token, `topic` the app's package name, `sandbox` off.
+    pub fn register_android_push(&self, device: PushDevice) {
+        self.send(Command::RegisterPush(push_body(device, "fcm", "android")));
     }
 
     pub fn account(&self) -> AccountView {
@@ -190,6 +192,7 @@ impl Engine {
             email: String::new(),
             workspaces: Vec::new(),
             problem: None,
+            language: None,
         })
     }
 
@@ -391,6 +394,23 @@ impl Engine {
             room.push_camera(width, height, stride, &bgra);
         }
     }
+}
+
+fn push_body(device: PushDevice, kind: &str, platform: &str) -> Value {
+    let mut body: Value = json!({
+        "installation": device.installation,
+        "kind": kind,
+        "platform": platform,
+        "permission": if device.token.is_some() { "granted" } else { "denied" },
+        "topic": device.topic,
+        "sandbox": device.sandbox,
+        "app": backend::SLUG,
+        "label": device.label,
+    });
+    if let Some(token) = device.token {
+        body["token"] = json!(token);
+    }
+    body
 }
 
 /// The reactions everyone in a call can send.
