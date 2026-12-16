@@ -58,7 +58,7 @@ function Menu() {
       <Guarded title={frameTitle} role="region" focusFirstButton onKeyDown={navigate}>
         <p className="muted">{t('menuLocked')}</p>
         {actionError && <ActionError>{t('offerUnlockFailed')}</ActionError>}
-        <button type="button" className="button button-primary" onClick={() => void ask({ type: 'openPopup' }).then((result) => setActionError(!result.opened), () => setActionError(true))}>
+        <button type="button" className="button button-primary" onClick={() => void ask({ type: 'menuUnlock', token }).then((result) => setActionError(!result.opened), () => setActionError(true))}>
           {t('unlockVault')}
         </button>
       </Guarded>

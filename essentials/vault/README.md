@@ -288,6 +288,12 @@ capability in both Vault signing profiles and serve
 extension against a physical PRF-capable test key before rollout. The
 template does not change domain or signing settings by itself.
 
+If you start unlocking Chrome Vault from a sign-in field, a successful
+unlock returns to that same field and reopens its site-matched suggestions.
+Choose a login to fill it, even when there is only one match. If the page,
+frame or field changed while you were unlocking, Vault does not return to
+a different form. Opening Vault from the toolbar still shows the full list.
+
 In Chrome on Mac, choose **Unlock with Vault for Mac** to use an already
 unlocked, paired copy of Vault for Mac. If the Mac app is locked, complete
 the request in its own unlock panel; Chrome won't ask for the password

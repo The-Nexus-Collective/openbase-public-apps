@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type K
 import { categoryOf, typeName } from '../../../src/item-types'
 import { monogram } from '../../../src/monogram'
 import { BrandIcon } from '../BrandIcon'
+import { inlineUnlockId } from '../frames/location'
 import { CLIPBOARD_CHOICES, IDLE_CHOICES, MAX_SEARCH_QUERY, type Settings as SettingsValues } from '../config'
 import type { Blocked, CopyField, Detail, Entry } from '../keyring'
 import type { Responses, State, WorkspaceState } from '../messages'
@@ -145,9 +146,9 @@ function Reconnect({ ctx, workspaces, onConnected }: { ctx: Ctx; workspaces: Wor
 
 let pairingTried = false
 
-function Unlock({ ctx, onUnlocked, reload, onSettings, workspace, onBack }: {
-  ctx: Ctx; onUnlocked: (notice: string) => void; reload: () => void; onSettings: () => void
-  workspace?: WorkspaceState; onBack?: () => void
+function Unlock({ ctx, onUnlocked, reload, onSettings, workspace, onBack, returnToField = false }: {
+  ctx: Ctx; onUnlocked: (notice: string) => void; reload: () => void; onSettings?: () => void
+  workspace?: WorkspaceState; onBack?: () => void; returnToField?: boolean
 }) {
   const { t, state, language, names } = ctx
   const [password, setPassword] = useState('')
@@ -205,10 +206,11 @@ function Unlock({ ctx, onUnlocked, reload, onSettings, workspace, onBack }: {
   return (
     <>
       <Header title={t('vault')} subtitle={t('locked')} onBack={onBack} t={t}>
-        <IconButton icon="settings" label={t('settings')} onClick={onSettings} />
+        {onSettings && <IconButton icon="settings" label={t('settings')} onClick={onSettings} />}
       </Header>
       {!workspace && <Reconnect ctx={ctx} workspaces={state.workspaces.filter((w) => w.status === 'needs_connect')} onConnected={reload} />}
       <section className="card">
+        {returnToField && <p className="muted">{t('inlineUnlockPurpose')}</p>}
         {state.lockReason === 'idle' && <Banner tone="info">{t('lockedIdleAfter', { time })}</Banner>}
         {state.lockReason === 'screen' && <Banner tone="info">{t('lockedScreen')}</Banner>}
         {state.lockReason === 'app' && <Banner tone="info">{t('lockedApp')}</Banner>}
@@ -759,6 +761,13 @@ function SettingsView({ ctx, onBack, reload, notify }: { ctx: Ctx; onBack: () =>
 }
 
 export function App() {
+  const fieldUnlock = inlineUnlockId(window.location.hash) !== null
+  const returning = useRef(false)
+  const returnToField = useCallback(() => {
+    if (returning.current) return
+    returning.current = true
+    void ask({ type: 'resumeInlineUnlock' }).catch(() => undefined).finally(() => window.close())
+  }, [])
   const [state, setState] = useState<State | null>(null)
   const [failed, setFailed] = useState(false)
   const [view, setView] = useState<View>({ name: 'home' })
@@ -813,6 +822,16 @@ export function App() {
   const ctx: Ctx = { t, language, state, names: Object.fromEntries(state.workspaces.map((w) => [w.slug, w.name])) }
   const unlocked = state.workspaces.some((w) => w.status === 'unlocked')
   const lockable = state.workspaces.some((w) => w.status === 'locked')
+  // An inline popup is never a full-vault popup, even if a storage event
+  // reports unlock before the individual operation has answered.
+  if (fieldUnlock) {
+    return <main className="popup">{unlocked
+      ? <button type="button" className="button button-primary" onClick={returnToField}>{t('returnToField')}</button>
+      : lockable
+        ? <Unlock ctx={ctx} returnToField reload={reload} onUnlocked={returnToField} />
+        : <p className="muted" role="status">{t('offerUnlockFailed')}</p>}
+    </main>
+  }
   const target = view.name === 'unlock' ? state.workspaces.find((w) => w.slug === view.workspace && w.status === 'locked') : undefined
   let body: ReactNode
   if (view.name === 'settings' && (state.workspaces.length || state.suppressedSaveOrigins.length)) {

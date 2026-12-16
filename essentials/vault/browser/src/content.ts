@@ -172,6 +172,52 @@ async function openMenu(keyboard = false): Promise<void> {
   }
 }
 
+type InlineReturn = {
+  token: string
+  input: HTMLInputElement
+  scope: ParentNode
+  form: HTMLFormElement | null
+  action: string | null
+  initialName: string
+  initialType: string
+  url: string
+}
+
+let pendingInlineReturn: InlineReturn | null = null
+
+function sameInlineField(pending: InlineReturn): boolean {
+  const { input, scope, form, action, initialName, initialType, url } = pending
+  return location.href === url && input.isConnected && input.getClientRects().length > 0
+    && input.form === form && (form?.getAttribute('action') ?? null) === action
+    && input.name === initialName && input.type === initialType
+    && fieldScope(input) === scope && classify(input) === 'login'
+}
+
+function prepareInlineUnlock(token: string, url: string): boolean {
+  if (!menu || menu.token !== token || !active || active.kind !== 'login' || url !== location.href) return false
+  const { input } = active
+  const context = {
+    token, input, scope: fieldScope(input), form: input.form, action: input.form?.getAttribute('action') ?? null,
+    initialName: input.name, initialType: input.type, url,
+  }
+  if (!sameInlineField(context)) return false
+  pendingInlineReturn = context
+  return true
+}
+
+function returnInlineUnlock(token: string, url: string): boolean {
+  const pending = pendingInlineReturn
+  if (!pending || pending.token !== token) return false
+  pendingInlineReturn = null
+  if (pending.url !== url || !sameInlineField(pending)) return false
+  const input = pending.input
+  input.focus({ preventScroll: true })
+  if ((input.getRootNode() as Document | ShadowRoot).activeElement !== input || !sameInlineField(pending)) return false
+  active = { input, kind: 'login' }
+  void openMenu().catch(() => undefined)
+  return true
+}
+
 function closeMenu(): void {
   menuRevision++
   menu?.host.remove()
@@ -319,9 +365,14 @@ addEventListener('pagehide', () => clearInterval(signInTimer))
 const watchedRoots = new WeakSet<ShadowRoot>()
 
 function onFocusIn(event: Event): void {
+  const path = event.composedPath()
+  const target = path[0]
+  if (pendingInlineReturn && target !== pendingInlineReturn.input && (!menu || !path.includes(menu.host))) {
+    pendingInlineReturn = null
+  }
   watchEventRoots(event)
   syncPromptParent()
-  track(event.composedPath()[0] ?? null)
+  track(target ?? null)
 }
 
 function onFocusOut(event: Event): void {
@@ -374,6 +425,7 @@ document.addEventListener(
   true,
 )
 document.addEventListener('mousedown', (e) => {
+  if (e.isTrusted && pendingInlineReturn && (!menu || !e.composedPath().includes(menu.host))) pendingInlineReturn = null
   if (menu && !e.composedPath().includes(menu.host)) closeMenu()
 }, true)
 document.addEventListener(
@@ -464,6 +516,12 @@ chrome.runtime.onMessage.addListener((message: ToContent, sender, respond) => {
     else if (message.document === navigationDocument && message.origin === location.origin) {
       respond(fillFrame(message.origin, message.username, message.password, 'navigation'))
     }
+    return false
+  }
+  if (message.type === 'prepareInlineUnlock' || message.type === 'resumeInlineUnlock') {
+    if (sender.id !== chrome.runtime.id) return false
+    respond(message.type === 'prepareInlineUnlock'
+      ? prepareInlineUnlock(message.token, message.url) : returnInlineUnlock(message.token, message.url))
     return false
   }
   if (message.type === 'frameLanguage') {

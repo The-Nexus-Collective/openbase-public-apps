@@ -38,6 +38,7 @@ export const request = z.discriminatedUnion('type', [
   z.object({ type: z.literal('trust'), workspace: slug, vault: id, owner: id, fingerprint: z.string().regex(/^[0-9a-f]{64}$/) }),
   z.object({ type: z.literal('lock') }),
   z.object({ type: z.literal('pairedUnlock'), explicit: z.boolean().optional() }),
+  z.object({ type: z.literal('resumeInlineUnlock') }),
   z.object({
     type: z.literal('settings'),
     idleMinutes: oneOf(IDLE_CHOICES).optional(),
@@ -71,6 +72,7 @@ export type Responses = {
   trust: null
   lock: null
   pairedUnlock: { paired: Paired['kind']; unlocked: string[] }
+  resumeInlineUnlock: { returned: boolean }
   settings: Settings
   disconnect: { revoked: boolean }
   allowSavePrompt: null
@@ -89,6 +91,7 @@ export const frameRequest = z.discriminatedUnion('type', [
   z.object({ type: z.literal('frameSize'), token, height: z.number().int().positive().max(10_000) }),
   z.object({ type: z.literal('frameLanguage'), token, language: z.enum(['en', 'de', 'pl', 'nb']) }),
   z.object({ type: z.literal('menuView'), token }),
+  z.object({ type: z.literal('menuUnlock'), token }),
   z.object({ type: z.literal('menuDismiss'), token }),
   z.object({ type: z.literal('menuPick'), token, choice }),
   z.object({ type: z.literal('offerView'), token }),
@@ -110,6 +113,7 @@ export type FrameResponses = {
   frameLanguage: null
   menuView: MenuView & { language: string; passkeys: PasskeyRow[] }
   menuDismiss: null
+  menuUnlock: { opened: boolean }
   menuPick: { filled: boolean }
   offerView: OfferView & { language: string }
   offerSave: null

@@ -25,3 +25,10 @@ export function frameLabel(page: FramePage, locale: string): { language: keyof t
   const language = preferred === 'de' || preferred === 'pl' ? preferred : preferred === 'nb' || preferred === 'no' || preferred === 'nn' ? 'nb' : 'en'
   return { language, title: labels[language][page === 'menu.html' ? 0 : page === 'offer.html' ? 1 : 2] }
 }
+
+export const inlineUnlockIdPattern = /^[a-zA-Z0-9_-]{16,100}$/
+export const inlineUnlockHash = (id: string) => `#inline-unlock=${id}`
+export function inlineUnlockId(hash: string): string | null {
+  const match = /^#inline-unlock=(.*)$/.exec(hash)?.[1]
+  return match && inlineUnlockIdPattern.test(match) ? match : null
+}

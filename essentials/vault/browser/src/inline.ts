@@ -24,6 +24,7 @@ export type ToContent =
   | { type: 'fill'; origin: string; login?: { username: string; password: string }; generated?: string; code?: string }
   | { type: 'close' }
   | { type: 'menuDismiss'; token: string }
+  | { type: 'prepareInlineUnlock' | 'resumeInlineUnlock'; token: string; url: string }
   | { type: 'offer'; token: string }
   | { type: 'offerClose'; token: string }
   | { type: 'passkeyDone'; token: string; result: PasskeyResult }
@@ -146,6 +147,11 @@ export class Inline {
   async menuFrame(token: string, viewer: Viewer): Promise<Frame> {
     const { tabId, frameId, documentId, url } = await this.#menu(token, viewer)
     return { tabId, frameId, documentId, url }
+  }
+
+  async loginMenuFrame(token: string, viewer: Viewer): Promise<Frame | null> {
+    const { tabId, frameId, documentId, url, field } = await this.#menu(token, viewer)
+    return field === 'login' ? { tabId, frameId, documentId, url } : null
   }
 
   async menuView(token: string, viewer: Viewer): Promise<MenuView> {

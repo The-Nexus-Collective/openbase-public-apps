@@ -1,4 +1,5 @@
-import { hasFrameUrl } from './frames/location'
+import { hasFrameUrl, inlineUnlockId } from './frames/location'
+import { InlineUnlock } from './inline-unlock'
 import { base64urlnopad } from '@scure/base'
 import { DEFAULT_OPTIONS, generate, recipeOf } from '../../src/generator'
 import { languageOf } from '../../src/strings'
@@ -50,6 +51,7 @@ const keyring = new Keyring(store, connections)
 const locks = new Locks(store, chrome.alarms, async () => {
   cancelNativeUnlock()
   keyring.lock()
+  void inlineUnlock.clear().catch(() => undefined)
   await inline.clearOffers()
 }, Date.now, async () => await chrome.idle.queryState(60) === 'locked')
 const pairing = new Pairing(
@@ -170,6 +172,21 @@ async function activeTab(): Promise<chrome.tabs.Tab | null> {
   return tab ?? null
 }
 
+const checkInlineField = (frame: Frame, token: string, type: 'prepareInlineUnlock' | 'resumeInlineUnlock') =>
+  chrome.tabs.sendMessage(frame.tabId, { type, token, url: frame.url }, { documentId: frame.documentId })
+    .then((ok: unknown) => ok === true, () => false)
+const inlineUnlock = new InlineUnlock({
+  storage: area(chrome.storage.session),
+  now: Date.now,
+  id: newToken,
+  active: activeTab,
+  unlocked: () => locks.isUnlocked(),
+  prepare: (frame, token) => checkInlineField(frame, token, 'prepareInlineUnlock'),
+  returnToField: (frame, token) => checkInlineField(frame, token, 'resumeInlineUnlock'),
+  popup: (tabId, popup) => chrome.action.setPopup({ tabId, popup }),
+  open: (windowId) => chrome.action.openPopup({ windowId }),
+})
+
 async function language(): Promise<string> {
   const known = Object.values(await store.workspaces()).flatMap((w) => (w.locale ? [w.locale] : []))
   return known.at(-1) ?? chrome.i18n.getUILanguage()
@@ -201,7 +218,7 @@ async function requireUnlocked(): Promise<void> {
   if (!(await locks.isUnlocked())) throw new Error('locked')
 }
 
-type Handlers = { [K in Request['type']]: (message: Extract<Request, { type: K }>) => Promise<Responses[K]> }
+type Handlers = { [K in Exclude<Request['type'], 'resumeInlineUnlock'>]: (message: Extract<Request, { type: K }>) => Promise<Responses[K]> }
 
 const handlers: Handlers = {
   state,
@@ -344,6 +361,12 @@ const frameHandlers: Omit<FrameHandlers, 'frameSize' | 'frameLanguage'> = {
     const offered = view.state === 'ready' && view.field === 'login' ? await passkeys.offered(await inline.menuFrame(token, viewer)) : []
     return { ...view, passkeys: offered, language: await language() }
   },
+  menuUnlock: async ({ token }, viewer) => {
+    if (typeof chrome.action.openPopup !== 'function') return { opened: false }
+    const frame = await inline.loginMenuFrame(token, viewer)
+    if (!frame) return openDefaultPopup()
+    return { opened: await inlineUnlock.open(frame, token) }
+  },
   menuDismiss: async ({ token }, viewer) => {
     const frame = await inline.menuFrame(token, viewer)
     await sendTo(frame, { type: 'menuDismiss', token })
@@ -399,16 +422,18 @@ const frameHandlers: Omit<FrameHandlers, 'frameSize' | 'frameLanguage'> = {
     await passkeys.fallback(token, viewer)
     return null
   },
-  openPopup: async () => {
-    // Chrome 116–126 may not expose openPopup for an ordinary installation.
-    if (typeof chrome.action.openPopup !== 'function') return { opened: false }
-    try {
-      await chrome.action.openPopup()
-      return { opened: true }
-    } catch {
-      return { opened: false }
-    }
-  },
+  openPopup: openDefaultPopup,
+}
+
+async function openDefaultPopup() {
+  // Chrome 116–126 may not expose openPopup for an ordinary installation.
+  if (typeof chrome.action.openPopup !== 'function') return { opened: false }
+  try {
+    await chrome.action.openPopup()
+    return { opened: true }
+  } catch {
+    return { opened: false }
+  }
 }
 
 type Frame = { tabId: number; frameId: number; documentId: string; url: string }
@@ -456,14 +481,29 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
     // Activity is accepted only from Vault's own popup, never from content scripts.
     if (['activity', 'newItemDraft', 'saveNewItemDraft', 'createItem'].includes(parsed.data.type) &&
       sender.url !== chrome.runtime.getURL('popup.html')) return false
-    const run = handlers[parsed.data.type] as (m: Request) => Promise<unknown>
-    return answer(run(parsed.data), reply)
+    const route = inlineUnlockId(new URL(sender.url!).hash)
+    if (parsed.data.type === 'resumeInlineUnlock') {
+      return route ? answer(inlineUnlock.resume(route).then((returned) => ({ returned })), reply) : false
+    }
+    const input = parsed.data
+    const run = handlers[input.type] as (message: typeof input) => Promise<unknown>
+    const work = run(input)
+    if (route && (input.type === 'unlock' || input.type === 'pairedUnlock')) {
+      // The Mac prompt can close a Chrome action popup. Restore the original
+      // field from the worker on success even if the popup is no longer there.
+      return answer(work.then(async (result) => {
+        if ((result as Responses['unlock']).unlocked.length) await inlineUnlock.resume(route).catch(() => false)
+        return result
+      }), reply)
+    }
+    return answer(work, reply)
   }
   const tabId = sender.tab?.id
   if (tabId === undefined) return false
   if (own('menu.html', sender.url) || own('offer.html', sender.url) || own('passkey.html', sender.url)) {
     const parsed = frameRequest.safeParse(message)
     if (!parsed.success) return false
+    if (parsed.data.type === 'menuUnlock' && !hasFrameUrl(sender.url, chrome.runtime.getURL('menu.html'), parsed.data.token)) return false
     if (parsed.data.type === 'frameSize' || parsed.data.type === 'frameLanguage') {
       const layout = parsed.data
       const { token } = layout
@@ -497,3 +537,4 @@ chrome.idle.onStateChanged.addListener((idle) => {
 })
 
 void inline.expireOffers().catch(() => undefined)
+void inlineUnlock.restoreToolbarRoute().catch(() => undefined)
