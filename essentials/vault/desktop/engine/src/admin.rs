@@ -11,15 +11,19 @@ use crate::vaults::{VaultError, Vaults};
 
 const FOUND: u32 = 20;
 
+pub enum MemberChange {
+    Add { person: String, fingerprint: String, role: Role },
+    Remove(String),
+    Role(String, Role),
+}
+
 pub enum Act {
     Open(Option<String>),
     Create(VaultLabel),
     Relabel(String, u64, VaultLabel),
     Find(String),
     Check(String),
-    Add(Role),
-    Remove(String),
-    Role(String, Role),
+    Member { vault: String, expected_version: u64, change: MemberChange },
     Prepare,
     Start,
     Resume,
@@ -168,12 +172,29 @@ impl Admin {
                 cx.learn(std::slice::from_ref(&key.person));
                 self.candidate = Some(key);
             }),
-            Act::Add(role) => match self.candidate.take() {
-                Some(key) => cx.vaults.grant(cx.session, &vault, &key, role).inspect(|()| self.found.clear()),
-                None => Ok(()),
-            },
-            Act::Remove(person) => cx.vaults.revoke(cx.session, &vault, &person),
-            Act::Role(person, role) => cx.vaults.change_role(cx.session, &vault, &person, role),
+            Act::Member { vault: target, expected_version, change } => {
+                if target != vault {
+                    return outcome;
+                }
+                let current = cx.vaults.settings(cx.session, &vault).map(|view| view.version);
+                if current != Some(expected_version) {
+                    Err(VaultError::Refused(crate::text::msg("vaultChanged")))
+                } else {
+                    match change {
+                        MemberChange::Add { person, fingerprint, role } => {
+                            match self.candidate.as_ref().filter(|key| key.person == person && key.fingerprint == fingerprint) {
+                                Some(key) => cx.vaults.grant(cx.session, &vault, key, role).inspect(|()| {
+                                    self.candidate = None;
+                                    self.found.clear();
+                                }),
+                                None => Err(VaultError::Refused(crate::text::msg("manage.candidateChanged"))),
+                            }
+                        }
+                        MemberChange::Remove(person) => cx.vaults.revoke(cx.session, &vault, &person),
+                        MemberChange::Role(person, role) => cx.vaults.change_role(cx.session, &vault, &person, role),
+                    }
+                }
+            }
             Act::Prepare => cx.vaults.rotation_keys(cx.session, &vault).map(|keys| {
                 cx.learn(&keys.iter().map(|k| k.person.clone()).collect::<Vec<_>>());
                 self.keys = keys;

@@ -2861,7 +2861,7 @@ impl Core {
     }
 
     fn manage_in(&mut self, tenant: &str, act: Act) {
-        let affects_access = matches!(act, Act::Remove(_) | Act::Role(_, _) | Act::Start | Act::Resume | Act::Step | Act::Abort);
+        let affects_access = matches!(act, Act::Member { .. } | Act::Start | Act::Resume | Act::Step | Act::Abort);
         let Some(space) = self.spaces.get_mut(tenant) else { return };
         if matches!(act, Act::Step) && !space.admin.running() {
             return;

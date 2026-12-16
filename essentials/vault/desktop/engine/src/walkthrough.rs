@@ -1208,7 +1208,6 @@ mod tests {
         let rows = space.vaults.vaults(session);
         let work = rows.iter().find(|row| row.name == "Work").unwrap().id.clone();
         let family = rows.iter().find(|row| row.name == "Family").unwrap().id.clone();
-        let member = space.vaults.person_key(session, FORMER).unwrap();
         space
             .vaults
             .create(
@@ -1220,11 +1219,47 @@ mod tests {
                 },
             )
             .unwrap();
-        space.vaults.grant(session, &work, &member, Role::Viewer).unwrap();
         shared.views().identities.clear();
         core.handle(Input::Cmd(Command::Manage(Act::Open(Some(work.clone())))));
-        core.handle(Input::Cmd(Command::Manage(Act::Remove(FORMER.into()))));
+        core.handle(Input::Cmd(Command::Manage(Act::Check(FORMER.into()))));
         core.publish();
+        let before_grant = shared.views().manage.as_ref().unwrap().clone();
+        let add = |fingerprint| {
+            Command::Manage(Act::Member {
+                vault: work.clone(),
+                expected_version: before_grant.version,
+                change: crate::admin::MemberChange::Add { person: FORMER.into(), fingerprint, role: Role::Viewer },
+            })
+        };
+        core.handle(Input::Cmd(add("different-fingerprint".into())));
+        core.publish();
+        assert!(!shared.views().manage.as_ref().unwrap().members.iter().any(|row| row.id == FORMER));
+        core.handle(Input::Cmd(add(before_grant.candidate.unwrap().fingerprint)));
+        core.publish();
+        assert!(shared.views().manage.as_ref().unwrap().members.iter().any(|row| row.id == FORMER && row.role == crate::bridge::MemberRole::Viewer));
+        let current = shared.views().manage.as_ref().unwrap().version;
+        let remove = |vault, expected_version| {
+            Command::Manage(Act::Member { vault, expected_version, change: crate::admin::MemberChange::Remove(FORMER.into()) })
+        };
+        core.handle(Input::Cmd(remove(work.clone(), current - 1)));
+        core.publish();
+        assert!(shared.views().manage.as_ref().unwrap().members.iter().any(|row| row.id == FORMER));
+        core.handle(Input::Cmd(remove("other-vault".into(), current)));
+        core.publish();
+        assert!(shared.views().manage.as_ref().unwrap().members.iter().any(|row| row.id == FORMER));
+
+        let role = crate::admin::MemberChange::Role(FORMER.into(), Role::Editor);
+        core.handle(Input::Cmd(Command::Manage(Act::Member { vault: work.clone(), expected_version: current, change: role })));
+        core.publish();
+        assert!(shared.views().manage.as_ref().unwrap().members.iter().any(|row| row.id == FORMER && row.role == crate::bridge::MemberRole::Editor));
+        let updated = shared.views().manage.as_ref().unwrap().version;
+        assert!(updated > current);
+        core.handle(Input::Cmd(remove(work.clone(), current)));
+        core.publish();
+        assert!(shared.views().manage.as_ref().unwrap().members.iter().any(|row| row.id == FORMER));
+        core.handle(Input::Cmd(remove(work.clone(), updated)));
+        core.publish();
+        assert!(!shared.views().manage.as_ref().unwrap().members.iter().any(|row| row.id == FORMER));
         {
             let views = shared.views();
             assert!(views.watchtower.shared_after_removal.iter().any(|row| row.vault == work));

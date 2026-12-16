@@ -100,8 +100,12 @@ does not change the selected vault or where new items are saved.
 
 On Mac, choose **+** beside the Vaults heading to create a vault without
 selecting an existing one. For an open vault, choose **Manage Access**
-below the sidebar list or in that vault's context menu. This opens the
-existing access settings and does not change anyone's permissions.
+below the sidebar list or in that vault's context menu. The panel shows
+the vault's icon, name and description, plus each person's current access.
+Owners review who and what will change before confirming. Adding someone
+still requires checking their key's fingerprint when it isn't already
+verified. Only direct people and the existing owner, editor and viewer
+roles are shown.
 
 In Vault for Mac, owners can right-click a vault and choose **Edit Vault**
 to update its name, icon and optional multiline description together. The

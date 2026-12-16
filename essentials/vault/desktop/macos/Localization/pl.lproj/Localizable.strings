@@ -522,7 +522,6 @@
 "manage.removeAccess" = "Odbierz dostęp";
 "manage.removeExplain" = "Dostęp kończy się od razu. Zmiany w sejfie są wstrzymane, dopóki nie wymienisz jego klucza, więc ta osoba nie odczyta niczego, co zostanie dodane później. Sekretów, które już skopiowała, nie da się odzyskać.";
 "manage.removeNamed" = "Usunąć: {name}?";
-"manage.removeThisPerson" = "Usunąć tę osobę?";
 "manage.rotateKey" = "Wymień klucz";
 "manage.rotateKeyEllipsis" = "Wymień klucz …";
 "manage.rotating" = "Wymiana klucza sejfu";
@@ -692,7 +691,6 @@
 "recover.unreadable.one" = "Nie można otworzyć {n} wcześniejszej wersji: zaszyfrowano ją kluczem sejfu, który został zastąpiony po usunięciu kogoś.";
 "recover.unreadable.other" = "Nie można otworzyć {n} wcześniejszej wersji: zaszyfrowano je kluczem sejfu, który został zastąpiony po usunięciu kogoś.";
 "recover.viewOnlyHistory" = "Widzisz historię tego elementu, ale nie możesz go przywrócić.";
-"remove" = "Usuń";
 "request.unlockDetail" = "Odblokuj Vault, aby zatwierdzić.";
 "restoredItem" = "Przywrócono „{title}”.";
 "restoredVersion" = "Przywrócono wcześniejszą wersję. Jest teraz bieżąca.";
@@ -1182,3 +1180,13 @@
 "recover.resumeVaultRemoval" = "Kontynuuj usuwanie";
 "sharedVaultDeleted" = "Udostępniony sejf został usunięty.";
 "sharedVaultRestored" = "Udostępniony sejf został przywrócony tylko dla Ciebie.";
+"manage.summaryOwner" = "Zarządzanie dostępem i wpisami.";
+"manage.summaryEditor" = "Wyświetlanie, edycja i udostępnianie wpisów.";
+"manage.summaryViewer" = "Wyświetlanie wpisów bez edycji ani udostępniania.";
+"manage.onlyOwnerChangesAccess" = "Tylko właściciel sejfu może zmieniać dostęp.";
+"manage.confirmAccessChange" = "Zmień dostęp";
+"manage.changeAccessExplain" = "Zmienić uprawnienia osoby {name} do sejfu {vault} z „{current}” na „{role}”?";
+"manage.removeFromVault" = "Odebrać osobie {name} dostęp do sejfu {vault}?";
+"manage.actionsFor" = "Opcje dostępu dla osoby {name}";
+"manage.grantSummary" = "Osoba {name} otrzyma dostęp do sejfu {vault}: {role}.";
+"manage.candidateChanged" = "Osoba lub odcisk klucza się zmieniły. Wybierz osobę ponownie i sprawdź odcisk.";

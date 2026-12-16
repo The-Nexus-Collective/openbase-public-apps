@@ -1109,16 +1109,20 @@ impl Engine {
         self.send(Command::Manage(Act::Check(person)));
     }
 
-    pub fn add_member(&self, role: MemberRole) {
-        self.send(Command::Manage(Act::Add(admin::wanted(role))));
+    pub fn add_member(&self, vault: String, expected_version: u64, person: String, fingerprint: String, role: MemberRole) {
+        self.send(Command::Manage(Act::Member {
+            vault,
+            expected_version,
+            change: admin::MemberChange::Add { person, fingerprint, role: admin::wanted(role) },
+        }));
     }
 
-    pub fn remove_member(&self, person: String) {
-        self.send(Command::Manage(Act::Remove(person)));
+    pub fn remove_member(&self, vault: String, expected_version: u64, person: String) {
+        self.send(Command::Manage(Act::Member { vault, expected_version, change: admin::MemberChange::Remove(person) }));
     }
 
-    pub fn change_member_role(&self, person: String, role: MemberRole) {
-        self.send(Command::Manage(Act::Role(person, admin::wanted(role))));
+    pub fn change_member_role(&self, vault: String, expected_version: u64, person: String, role: MemberRole) {
+        self.send(Command::Manage(Act::Member { vault, expected_version, change: admin::MemberChange::Role(person, admin::wanted(role)) }));
     }
 
     pub fn prepare_rotation(&self) {

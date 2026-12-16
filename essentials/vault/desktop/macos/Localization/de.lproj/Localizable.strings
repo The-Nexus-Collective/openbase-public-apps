@@ -480,7 +480,6 @@
 "manage.removeAccess" = "Zugriff entfernen";
 "manage.removeExplain" = "Der Zugriff endet sofort. Änderungen am Tresor sind pausiert, bis du seinen Schlüssel wechselst, damit die Person nichts lesen kann, was später hinzukommt. Geheimnisse, die sie schon kopiert hat, lassen sich nicht zurückholen.";
 "manage.removeNamed" = "{name} entfernen?";
-"manage.removeThisPerson" = "Diese Person entfernen?";
 "manage.rotateKey" = "Schlüssel wechseln";
 "manage.rotateKeyEllipsis" = "Schlüssel wechseln …";
 "manage.rotating" = "Schlüssel des Tresors wird gewechselt";
@@ -646,7 +645,6 @@
 "recover.unreadable.one" = "{n} frühere Version lässt sich nicht öffnen: Sie wurde mit einem Tresorschlüssel verschlüsselt, der ersetzt wurde, nachdem jemand entfernt wurde.";
 "recover.unreadable.other" = "{n} frühere Versionen lassen sich nicht öffnen: Sie wurden mit einem Tresorschlüssel verschlüsselt, der ersetzt wurde, nachdem jemand entfernt wurde.";
 "recover.viewOnlyHistory" = "Du siehst den Verlauf dieses Eintrags, kannst ihn aber nicht wiederherstellen.";
-"remove" = "Entfernen";
 "request.unlockDetail" = "Entsperre Vault, um zuzustimmen.";
 "restoredItem" = "{title} wiederhergestellt.";
 "restoredVersion" = "Die frühere Version ist wiederhergestellt und jetzt die aktuelle.";
@@ -1110,3 +1108,13 @@
 "recover.resumeVaultRemoval" = "Löschen fortsetzen";
 "sharedVaultDeleted" = "Geteilter Tresor gelöscht.";
 "sharedVaultRestored" = "Geteilter Tresor nur für dich wiederhergestellt.";
+"manage.summaryOwner" = "Zugriff und Einträge verwalten.";
+"manage.summaryEditor" = "Einträge ansehen, bearbeiten und teilen.";
+"manage.summaryViewer" = "Einträge ansehen, ohne sie zu bearbeiten oder zu teilen.";
+"manage.onlyOwnerChangesAccess" = "Nur der Tresorbesitzer kann den Zugriff ändern.";
+"manage.confirmAccessChange" = "Zugriff ändern";
+"manage.changeAccessExplain" = "Zugriff von {name} auf {vault} von {current} zu {role} ändern?";
+"manage.removeFromVault" = "Zugriff von {name} auf {vault} entfernen?";
+"manage.actionsFor" = "Zugriffsaktionen für {name}";
+"manage.grantSummary" = "{name} erhält Zugriff auf {vault}: {role}.";
+"manage.candidateChanged" = "Die Person oder der Fingerabdruck hat sich geändert. Wähle die Person erneut aus und prüfe den Fingerabdruck.";

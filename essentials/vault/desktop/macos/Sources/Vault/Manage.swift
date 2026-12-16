@@ -203,22 +203,61 @@ struct EditVaultSheet: View {
     }
 }
 
+private extension MemberRole {
+    var accessName: String {
+        switch self {
+        case .owner: return tr("manage.owner")
+        case .editor: return tr("manage.canEdit")
+        case .viewer: return tr("manage.canView")
+        }
+    }
+
+    var accessSummary: String {
+        switch self {
+        case .owner: return tr("manage.summaryOwner")
+        case .editor: return tr("manage.summaryEditor")
+        case .viewer: return tr("manage.summaryViewer")
+        }
+    }
+}
+
+private struct MemberDecision {
+    let workspace: String
+    let vault: String
+    let vaultName: String
+    let version: UInt64
+    let member: MemberRow
+    // Nil means remove access.
+    let role: MemberRole?
+}
+
 struct VaultSettingsSheet: View {
     @Environment(AppModel.self) private var model
     let view: ManageView
     @State private var removingVault: VaultRemovalTarget?
-    @State private var removing: MemberRow?
+    @State private var decision: MemberDecision?
 
     private var settled: Bool { view.rotation == .settled }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 12) {
-                VaultPicture(color: view.picture.color, icon: view.picture.icon)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(shown(view.name)).font(.title2.weight(.bold)).lineLimit(1)
-                    Text(view.shared ? tr("manage.peopleOfLimit", ["count": view.members.count]) : tr("manage.personalNeverShared"))
-                        .foregroundStyle(.secondary)
+            HStack(alignment: .top, spacing: 12) {
+                VaultPicture(color: view.picture.color, icon: view.picture.icon, size: 48)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(tr("manage.accessShortcut")).font(.headline).foregroundStyle(.secondary)
+                    Text(shown(view.name)).font(.title2.weight(.bold)).lineLimit(2)
+                    if let description = view.description, !description.isEmpty {
+                        Text(verbatim: description)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(4)
+                            .textSelection(.enabled)
+                    }
+                    if view.shared {
+                        Text(tr("manage.peopleOfLimit", ["count": view.members.count])).foregroundStyle(.secondary)
+                    } else {
+                        Text(tr("manage.personalNeverShared")).foregroundStyle(.secondary)
+                    }
                 }
                 Spacer()
                 if view.busy { ProgressView().controlSize(.small) }
@@ -230,6 +269,27 @@ struct VaultSettingsSheet: View {
                     Section { Label(shown(problem), systemImage: "exclamationmark.triangle").foregroundStyle(.red) }
                 }
                 RotationSection(view: view)
+                Section(tr("manage.people")) {
+                    ForEach(view.members, id: \.id) { member in
+                        memberRow(member)
+                    }
+                    if view.shared && !view.owner {
+                        Text(tr("manage.onlyOwnerChangesAccess")).foregroundStyle(.secondary)
+                    } else if view.shared && !settled {
+                        Label(tr("manage.membersPaused"), systemImage: "pause.circle")
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                if view.shared && view.owner && settled && view.members.count < 20 {
+                    AddPersonSection(view: view)
+                }
+                if view.owner && settled {
+                    Section {
+                        Button(tr("manage.editVault")) { model.editingVaultDetails = true }
+                            .disabled(view.busy)
+                    }
+                }
                 Section {
                     if !view.shared {
                         Text(tr("manage.deletePersonalDisabled")).foregroundStyle(.secondary)
@@ -240,48 +300,6 @@ struct VaultSettingsSheet: View {
                     } else {
                         Button(tr("manage.deleteVault"), role: .destructive) { removingVault = model.deletionTarget(for: view.vault) }
                             .disabled(view.busy)
-                    }
-                }
-                if view.owner && settled {
-                    Section {
-                        Button(tr("manage.editVault")) { model.editingVaultDetails = true }
-                            .disabled(view.busy)
-                    }
-                }
-                if view.shared {
-                    Section(tr("manage.people")) {
-                        ForEach(view.members, id: \.id) { member in
-                            HStack {
-                                Image(systemName: "person.crop.circle").foregroundStyle(.secondary)
-                                Text(member.me ? tr("manage.memberYou", ["name": shown(member.name)]) : shown(member.name)).lineLimit(1)
-                                Spacer()
-                                if view.owner && member.role != .owner {
-                                    Picker(tr("manage.access"), selection: Binding(
-                                        get: { member.role },
-                                        set: { model.engine.changeMemberRole(person: member.id, role: $0) }
-                                    )) {
-                                        Text(tr("manage.canView")).tag(MemberRole.viewer)
-                                        Text(tr("manage.canEdit")).tag(MemberRole.editor)
-                                    }
-                                    .labelsHidden()
-                                    .fixedSize()
-                                    .disabled(!settled || view.busy)
-                                    Button(tr("remove"), role: .destructive) { removing = member }
-                                        .buttonStyle(.borderless)
-                                        .disabled(!settled || view.busy)
-                                } else {
-                                    Text(role(member.role)).foregroundStyle(.secondary)
-                                }
-                            }
-                        }
-                        if view.owner && !settled {
-                            Label(tr("manage.membersPaused"), systemImage: "pause.circle")
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                    if view.owner && settled && view.members.count < 20 {
-                        AddPersonSection(view: view)
                     }
                 }
             }
@@ -298,25 +316,83 @@ struct VaultSettingsSheet: View {
         .frame(width: 520, height: 600)
         .interactiveDismissDisabled(view.rotationIsRunning)
         .confirmVaultRemoval($removingVault)
-        .confirmationDialog(removing.map { tr("manage.removeNamed", ["name": shown($0.name)]) } ?? tr("manage.removeThisPerson"), isPresented: Binding(
-            get: { removing != nil },
-            set: { if !$0 { removing = nil } }
-        ), titleVisibility: .visible) {
-            Button(tr("manage.removeAccess"), role: .destructive) {
-                if let person = removing?.id { model.engine.removeMember(person: person) }
-                removing = nil
+        .confirmationDialog(
+            decisionTitle,
+            isPresented: Binding(get: { decision != nil }, set: { if !$0 { decision = nil } }),
+            titleVisibility: .visible,
+            presenting: decision
+        ) { target in
+            if let role = target.role {
+                Button(tr("manage.confirmAccessChange")) {
+                    guard stillSelected(target) else { return }
+                    model.engine.changeMemberRole(vault: target.vault, expectedVersion: target.version, person: target.member.id, role: role)
+                }
+            } else {
+                Button(tr("manage.removeAccess"), role: .destructive) {
+                    guard stillSelected(target) else { return }
+                    model.engine.removeMember(vault: target.vault, expectedVersion: target.version, person: target.member.id)
+                }
             }
-        } message: {
-            Text(tr("manage.removeExplain"))
+            Button(tr("cancel"), role: .cancel) {}
+        } message: { target in
+            if let role = target.role {
+                Text(tr("manage.changeAccessExplain", [
+                    "name": shown(target.member.name), "vault": shown(target.vaultName), "current": target.member.role.accessName, "role": role.accessName,
+                ]))
+            } else {
+                Text(tr("manage.removeFromVault", ["name": shown(target.member.name), "vault": shown(target.vaultName)])
+                     + "\n\n" + tr("manage.removeExplain"))
+            }
         }
     }
 
-    private func role(_ role: MemberRole) -> String {
-        switch role {
-        case .owner: return tr("manage.owner")
-        case .editor: return tr("manage.canEdit")
-        case .viewer: return tr("manage.canView")
+    @ViewBuilder private func memberRow(_ member: MemberRow) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "person.crop.circle").foregroundStyle(.secondary).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(member.me ? tr("manage.memberYou", ["name": shown(member.name)]) : shown(member.name)).lineLimit(1)
+                Text(member.role.accessSummary).font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 10)
+            Text(member.role.accessName).font(.caption.weight(.semibold))
+            if view.owner && member.role != .owner && view.shared {
+                Menu {
+                    if member.role != .viewer {
+                        Button(tr("manage.canView")) { prepare(member, role: .viewer) }
+                    }
+                    if member.role != .editor {
+                        Button(tr("manage.canEdit")) { prepare(member, role: .editor) }
+                    }
+                    Divider()
+                    Button(tr("manage.removeAccess"), role: .destructive) { prepare(member, role: nil) }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .accessibilityLabel(tr("manage.actionsFor", ["name": shown(member.name)]))
+                .disabled(!settled || view.busy)
+            }
         }
+        .padding(.vertical, 2)
+    }
+
+    private var decisionTitle: String {
+        guard let decision else { return tr("manage.accessShortcut") }
+        if decision.role != nil { return tr("manage.confirmAccessChange") }
+        return tr("manage.removeNamed", ["name": shown(decision.member.name)])
+    }
+
+    private func prepare(_ member: MemberRow, role: MemberRole?) {
+        guard let workspace = model.account.current else { return }
+        decision = MemberDecision(workspace: workspace, vault: view.vault, vaultName: view.name,
+                                  version: view.version, member: member, role: role)
+    }
+
+    private func stillSelected(_ target: MemberDecision) -> Bool {
+        model.screen.state == .unlocked && model.account.current == target.workspace && model.manage?.vault == target.vault
     }
 }
 
@@ -421,6 +497,10 @@ struct AddPersonSection: View {
                     Text(tr("manage.canView")).tag(MemberRole.viewer)
                     Text(tr("manage.canEdit")).tag(MemberRole.editor)
                 }
+                Text(tr("manage.grantSummary", ["name": shown(candidate.name), "vault": shown(view.name), "role": role.accessName]))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(role.accessSummary).font(.caption).foregroundStyle(.secondary)
                 HStack {
                     Button(tr("manage.chooseSomeoneElse")) {
                         compared = false
@@ -428,7 +508,8 @@ struct AddPersonSection: View {
                     }
                     Spacer()
                     Button(tr("manage.giveAccess")) {
-                        model.engine.addMember(role: role)
+                        model.engine.addMember(vault: view.vault, expectedVersion: view.version,
+                                               person: candidate.person, fingerprint: candidate.fingerprint, role: role)
                         compared = false
                         query = ""
                     }
@@ -448,6 +529,7 @@ struct AddPersonSection: View {
                 }
             }
         }
+        .onChange(of: view.candidate) { _, _ in compared = false }
     }
 }
 
@@ -469,7 +551,7 @@ struct VaultManagement: ViewModifier {
                     if model.editingVaultDetails {
                         EditVaultSheet(view: view).id(view.vault)
                     } else {
-                        VaultSettingsSheet(view: view)
+                        VaultSettingsSheet(view: view).id(view.vault)
                     }
                 }
             }

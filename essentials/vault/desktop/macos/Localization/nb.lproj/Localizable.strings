@@ -480,7 +480,6 @@
 "manage.removeAccess" = "Fjern tilgang";
 "manage.removeExplain" = "De mister tilgangen med en gang. Endringer i hvelvet er satt på pause til du bytter nøkkelen, så de ikke kan lese noe som legges til senere. Hemmeligheter de allerede har kopiert, kan ikke kalles tilbake.";
 "manage.removeNamed" = "Fjerne {name}?";
-"manage.removeThisPerson" = "Fjerne denne personen?";
 "manage.rotateKey" = "Bytt nøkkel";
 "manage.rotateKeyEllipsis" = "Bytt nøkkel …";
 "manage.rotating" = "Bytter nøkkelen til hvelvet";
@@ -646,7 +645,6 @@
 "recover.unreadable.one" = "{n} tidligere versjon kan ikke åpnes: den ble kryptert med en hvelvnøkkel som ble byttet ut etter at noen ble fjernet.";
 "recover.unreadable.other" = "{n} tidligere versjoner kan ikke åpnes: de ble kryptert med en hvelvnøkkel som ble byttet ut etter at noen ble fjernet.";
 "recover.viewOnlyHistory" = "Du kan se historikken til dette elementet, men ikke gjenopprette det.";
-"remove" = "Fjern";
 "request.unlockDetail" = "Lås opp Vault for å godkjenne.";
 "restoredItem" = "Gjenopprettet {title}.";
 "restoredVersion" = "Den tidligere versjonen er gjenopprettet og er nå gjeldende.";
@@ -1110,3 +1108,13 @@
 "recover.resumeVaultRemoval" = "Fortsett slettingen";
 "sharedVaultDeleted" = "Delt hvelv slettet.";
 "sharedVaultRestored" = "Delt hvelv gjenopprettet bare for deg.";
+"manage.summaryOwner" = "Administrer tilgang og elementer.";
+"manage.summaryEditor" = "Se, rediger og del elementer.";
+"manage.summaryViewer" = "Se elementer uten å redigere eller dele dem.";
+"manage.onlyOwnerChangesAccess" = "Bare hvelveieren kan endre tilgang.";
+"manage.confirmAccessChange" = "Endre tilgang";
+"manage.changeAccessExplain" = "Endre tilgangen til {name} i {vault} fra {current} til {role}?";
+"manage.removeFromVault" = "Fjerne tilgangen til {name} i {vault}?";
+"manage.actionsFor" = "Tilgangshandlinger for {name}";
+"manage.grantSummary" = "Gi {name} tilgang til {vault}: {role}.";
+"manage.candidateChanged" = "Personen eller fingeravtrykket er endret. Velg personen på nytt og sjekk fingeravtrykket.";

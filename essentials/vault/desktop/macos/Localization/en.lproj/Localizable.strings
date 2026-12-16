@@ -480,7 +480,6 @@
 "manage.removeAccess" = "Remove Access";
 "manage.removeExplain" = "They lose access right away. Changes to the vault are paused until you rotate its key, so they can't read anything added later. Secrets they already copied can't be recalled.";
 "manage.removeNamed" = "Remove {name}?";
-"manage.removeThisPerson" = "Remove this person?";
 "manage.rotateKey" = "Rotate Key";
 "manage.rotateKeyEllipsis" = "Rotate Key …";
 "manage.rotating" = "Rotating the vault key";
@@ -646,7 +645,6 @@
 "recover.unreadable.one" = "{n} earlier version can't be opened: it was encrypted with a vault key that was replaced after someone was removed.";
 "recover.unreadable.other" = "{n} earlier versions can't be opened: they were encrypted with a vault key that was replaced after someone was removed.";
 "recover.viewOnlyHistory" = "You can see this item's history but not restore it.";
-"remove" = "Remove";
 "request.unlockDetail" = "Unlock Vault to approve.";
 "restoredItem" = "Restored {title}.";
 "restoredVersion" = "Restored the earlier version. It is now the current one.";
@@ -1110,3 +1108,13 @@
 "recover.resumeVaultRemoval" = "Continue Removal";
 "sharedVaultDeleted" = "Shared vault deleted.";
 "sharedVaultRestored" = "Shared vault restored for you only.";
+"manage.summaryOwner" = "Manage access and items.";
+"manage.summaryEditor" = "View, edit and share items.";
+"manage.summaryViewer" = "View items without editing or sharing.";
+"manage.onlyOwnerChangesAccess" = "Only the vault owner can change access.";
+"manage.confirmAccessChange" = "Change Access";
+"manage.changeAccessExplain" = "Change {name}’s access to {vault} from {current} to {role}?";
+"manage.removeFromVault" = "Remove {name}’s access to {vault}?";
+"manage.actionsFor" = "Access actions for {name}";
+"manage.grantSummary" = "Give {name} {role} access to {vault}.";
+"manage.candidateChanged" = "The person or fingerprint changed. Select the person and check the fingerprint again.";
