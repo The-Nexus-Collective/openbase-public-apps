@@ -466,7 +466,6 @@
 "manage.memberYou" = "{name} (du)";
 "manage.membersPaused" = "Entfernen und Rollen ändern ist pausiert, bis der Schlüsselwechsel des Tresors abgeschlossen ist.";
 "manage.name" = "Name";
-"manage.nameAndPicture" = "Name und Bild";
 "manage.newVault" = "Neuer Tresor";
 "manage.newVaultEllipsis" = "Neuer Tresor …";
 "manage.newVaultHint" = "Vault verschlüsselt Name und Bild auf diesem Mac. Danach kannst du den Tresor mit Personen in deinem Workspace teilen.";
@@ -1096,3 +1095,8 @@
 "securityKey.failed" = "Vault konnte diesen Sicherheitsschlüssel nicht bestätigen. Du kannst weiterhin dein Hauptpasswort verwenden.";
 "securityKey.saved" = "Sicherheitsschlüssel auf diesem Mac eingerichtet.";
 "securityKey.removed" = "Sicherheitsschlüssel von diesem Mac entfernt.";
+"manage.editVault" = "Tresor bearbeiten";
+"manage.changeIcon" = "Symbol ändern";
+"manage.vaultName" = "Tresorname";
+"manage.description" = "Beschreibung";
+"vaultDetailsTooLarge" = "Tresorname und Beschreibung sind zusammen zu lang. Kürze sie und versuche es erneut.";

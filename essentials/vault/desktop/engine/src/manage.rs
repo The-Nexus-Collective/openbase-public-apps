@@ -43,6 +43,7 @@ pub enum Rotation {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Settings {
     pub vault: String,
+    pub version: u64,
     pub label: VaultLabel,
     pub shared: bool,
     pub owner: bool,
@@ -101,7 +102,7 @@ fn label(name: &str, label: &VaultLabel) -> Result<VaultLabel, VaultError> {
     if name.is_empty() {
         return Err(refused("vaultNameNeeded"));
     }
-    Ok(VaultLabel { name: name.into(), avatar: label.avatar.clone() })
+    Ok(VaultLabel { description: label.description.clone().filter(|d| !d.trim().is_empty()), name: name.into(), avatar: label.avatar.clone() })
 }
 
 impl<S: DeviceStore> Vaults<S> {
@@ -113,7 +114,8 @@ impl<S: DeviceStore> Vaults<S> {
         let record = &opened.held.vault;
         Some(Settings {
             vault: vault.into(),
-            label: VaultLabel { name: opened.name.clone(), avatar: opened.avatar.clone() },
+            version: record.version,
+            label: VaultLabel { description: opened.description.clone(), name: opened.name.clone(), avatar: opened.avatar.clone() },
             shared: record.kind == "shared",
             owner: record.owner == self.scope.person,
             members: members(record),
@@ -166,7 +168,7 @@ impl<S: DeviceStore> Vaults<S> {
         session.touch()?;
         let key_id = random_uuid()?;
         let avatar = avatar.cloned().unwrap_or_else(|| default_avatar(&key_id));
-        let label = label(name, &VaultLabel { name: name.into(), avatar })?;
+        let label = label(name, &VaultLabel { description: None, name: name.into(), avatar })?;
         let key = VaultKey::create(&key_id, 1)?;
         let encrypted_name = json(&seal_label(&key, &label, &name_context(&key_id, 1))?)?;
         let identity = session.identity()?;
@@ -178,13 +180,22 @@ impl<S: DeviceStore> Vaults<S> {
         Ok(created.id)
     }
 
-    pub fn relabel(&mut self, session: &mut Session, vault: &str, wanted: &VaultLabel) -> Result<(), VaultError> {
+    pub fn relabel(&mut self, session: &mut Session, vault: &str, expected_version: u64, wanted: &VaultLabel) -> Result<(), VaultError> {
         session.touch()?;
         let label = label(&wanted.name, wanted)?;
         let record = self.settled(vault)?.held.vault.clone();
+        if record.version != expected_version {
+            return Err(refused("vaultChanged"));
+        }
         let context = name_context(&record.key_id, record.key_version);
-        let encrypted_name = json(&seal_label(session.vault(&record.key_id, record.key_version)?, &label, &context)?)?;
-        let outcome = self.backend.relabel_vault(vault, record.version, &encrypted_name);
+        let sealed = seal_label(session.vault(&record.key_id, record.key_version)?, &label, &context)
+            .map_err(|error| if matches!(error, Error::TextTooLarge) { refused("vaultDetailsTooLarge") } else { error.into() })?;
+        let encrypted_name = json(&sealed)?;
+        // This smaller limit is the existing vault record's ciphertext capacity.
+        if encrypted_name.len() > 4096 {
+            return Err(refused("vaultDetailsTooLarge"));
+        }
+        let outcome = self.backend.relabel_vault(vault, expected_version, &encrypted_name);
         self.api(session, vault, outcome)
     }
 
@@ -372,7 +383,7 @@ impl<S: DeviceStore> Vaults<S> {
 
     fn finish(&mut self, session: &mut Session, record: &VaultRecord, pending: u64) -> Result<Rotation, VaultError> {
         let opened = self.open.get(&record.id).ok_or(VaultError::NotFound)?;
-        let label = VaultLabel { name: opened.name.clone(), avatar: opened.avatar.clone() };
+        let label = VaultLabel { description: opened.description.clone(), name: opened.name.clone(), avatar: opened.avatar.clone() };
         let context = name_context(&record.key_id, pending);
         let encrypted_name = json(&seal_label(session.vault(&record.key_id, pending)?, &label, &context)?)?;
         let outcome = self.backend.finish_rotation(&record.id, record.version, pending, &encrypted_name);

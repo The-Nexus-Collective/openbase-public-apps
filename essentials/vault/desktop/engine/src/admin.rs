@@ -14,7 +14,7 @@ const FOUND: u32 = 20;
 pub enum Act {
     Open(Option<String>),
     Create(VaultLabel),
-    Relabel(VaultLabel),
+    Relabel(String, u64, VaultLabel),
     Find(String),
     Check(String),
     Add(Role),
@@ -36,6 +36,7 @@ pub struct Admin {
     running: bool,
     busy: bool,
     problem: Option<String>,
+    label_save_attempts: u64,
 }
 
 #[derive(Default)]
@@ -45,11 +46,11 @@ pub struct Outcome {
     pub problem: Option<String>,
 }
 
-pub fn label(name: String, color: &str, icon: &str) -> Option<VaultLabel> {
+pub fn label(name: String, description: Option<String>, color: &str, icon: &str) -> Option<VaultLabel> {
     if !VAULT_COLORS.contains(&color) || !VAULT_ICONS.contains(&icon) {
         return None;
     }
-    Some(VaultLabel { name, avatar: VaultAvatar { color: color.into(), icon: icon.into() } })
+    Some(VaultLabel { description, name, avatar: VaultAvatar { color: color.into(), icon: icon.into() } })
 }
 
 fn role(role: Role) -> MemberRole {
@@ -152,7 +153,13 @@ impl Admin {
         self.problem = None;
         let result = match act {
             Act::Open(_) | Act::Create(_) => Ok(()),
-            Act::Relabel(label) => cx.vaults.relabel(cx.session, &vault, &label),
+            Act::Relabel(target, expected_version, label) => {
+                if target != vault {
+                    return outcome;
+                }
+                self.label_save_attempts += 1;
+                cx.vaults.relabel(cx.session, &vault, expected_version, &label)
+            }
             Act::Find(query) => {
                 self.find(&vault, query.trim(), cx);
                 Ok(())
@@ -235,6 +242,9 @@ impl Admin {
         Some(ManageView {
             vault: vault.into(),
             name: settings.label.name,
+            description: settings.label.description,
+            version: settings.version,
+            label_save_attempts: self.label_save_attempts,
             picture: PictureView { color: settings.label.avatar.color, icon: settings.label.avatar.icon },
             shared: settings.shared,
             owner: settings.owner,

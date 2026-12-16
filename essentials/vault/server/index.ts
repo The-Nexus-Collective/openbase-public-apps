@@ -533,7 +533,7 @@ const finishRotation = defineAction(app, {
   return { results: slim(results as Row[]) }
 })
 const relabelVault = defineAction(app, {
-  description: 'Owner only: replace the locally encrypted name and picture of a vault. Requires the unlocked Vault screen to encrypt locally; assistants must never invent encrypted inputs.', effect: 'write',
+  description: 'Owner only: replace the locally encrypted name, picture and optional description of a vault. Requires the unlocked Vault screen to encrypt locally; assistants must never invent encrypted inputs.', effect: 'write',
   input: requests.relabelVault,
 }, async (input, ctx): Promise<Responses['relabelVault']> => {
   const vault = await vaultFor(ctx, input.vault, input.expectedVersion)

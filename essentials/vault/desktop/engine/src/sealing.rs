@@ -21,6 +21,8 @@ pub struct VaultAvatar {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct VaultLabel {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
     pub name: String,
     pub avatar: VaultAvatar,
 }
@@ -53,8 +55,12 @@ fn avatar(value: &Value) -> Option<VaultAvatar> {
 
 pub fn read_label(bytes: &[u8], key_id: &str) -> Option<VaultLabel> {
     match parse_json(bytes)? {
-        Value::String(name) => Some(VaultLabel { name, avatar: default_avatar(key_id) }),
-        value @ Value::Object(_) => Some(VaultLabel { name: value.get("name")?.as_str()?.into(), avatar: avatar(value.get("avatar")?)? }),
+        Value::String(name) => Some(VaultLabel { description: None, name, avatar: default_avatar(key_id) }),
+        value @ Value::Object(_) => Some(VaultLabel {
+            description: value.get("description").and_then(Value::as_str).map(str::to_owned),
+            name: value.get("name")?.as_str()?.into(),
+            avatar: avatar(value.get("avatar")?)?,
+        }),
         _ => None,
     }
 }

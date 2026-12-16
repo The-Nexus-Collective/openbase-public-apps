@@ -41,7 +41,7 @@ fn team() -> Team {
 }
 
 fn label(name: &str) -> VaultLabel {
-    VaultLabel { name: name.into(), avatar: VaultAvatar { color: "teal".into(), icon: "code".into() } }
+    VaultLabel { description: None, name: name.into(), avatar: VaultAvatar { color: "teal".into(), icon: "code".into() } }
 }
 
 fn login(title: &str, password: &str) -> crate::item::Contents {
@@ -225,7 +225,7 @@ fn only_the_owner_manages_and_a_viewer_cannot_write() {
     team.open(&mut bob, &vault);
     let owner_only = refused("ownerOnly");
     assert_eq!(bob.vaults.revoke(&mut bob.session, &vault, "carol"), Err(owner_only.clone()));
-    assert_eq!(bob.vaults.relabel(&mut bob.session, &vault, &label("Mine now")), Err(owner_only.clone()));
+    assert_eq!(bob.vaults.relabel(&mut bob.session, &vault, 0, &label("Mine now")), Err(owner_only.clone()));
     assert!(!bob.vaults.settings(&mut bob.session, &vault).unwrap().owner);
     assert_eq!(team.fake.revoke_access(&vault, version, "carol"), Err(ApiError::Forbidden));
     let name = team.fake.state().vaults[&vault].encrypted_name.clone();
@@ -481,20 +481,39 @@ fn a_rotation_can_be_aborted_only_before_an_item_moved() {
 }
 
 #[test]
-fn the_owner_changes_the_name_and_picture_but_not_while_frozen() {
+fn the_owner_changes_encrypted_details_together_but_not_while_frozen() {
     let team = team();
     let trust = MemoryStore::default();
     let mut me = team.client(&team.me, &trust);
     let vault = team.shared(&mut me, &[(&team.bob, Role::Viewer)]);
-    let renamed = VaultLabel { name: "Ops".into(), avatar: VaultAvatar { color: "pink".into(), icon: "ship".into() } };
-    me.vaults.relabel(&mut me.session, &vault, &renamed).unwrap();
-    assert_eq!(me.vaults.settings(&mut me.session, &vault).unwrap().label, renamed);
+    let before = me.vaults.settings(&mut me.session, &vault).unwrap().version;
+    let renamed = VaultLabel {
+        description: Some("Procedury 🗂\nOnly for this team".into()),
+        name: "Ops".into(),
+        avatar: VaultAvatar { color: "pink".into(), icon: "ship".into() },
+    };
+    me.vaults.relabel(&mut me.session, &vault, before, &renamed).unwrap();
+    let loaded = me.vaults.settings(&mut me.session, &vault).unwrap();
+    assert_eq!(loaded.label, renamed);
+    assert_ne!(loaded.version, before);
+    assert_eq!(me.vaults.vaults(&mut me.session).iter().find(|row| row.id == vault).unwrap().avatar, renamed.avatar);
     assert_eq!(server_label(&team, &vault, &team.key_of(&vault, &team.bob, 1)), renamed);
+    assert!(!team.fake.state().vaults[&vault].encrypted_name.contains("Procedury"));
+    assert_eq!(me.vaults.relabel(&mut me.session, &vault, before, &label("Stale")), Err(refused("vaultChanged")));
+    let overlarge = VaultLabel { description: Some("🗂".repeat(900)), ..renamed.clone() };
+    assert_eq!(me.vaults.relabel(&mut me.session, &vault, loaded.version, &overlarge), Err(refused("vaultDetailsTooLarge")));
+    let mut reopened = team.client(&team.me, &trust);
+    team.open(&mut reopened, &vault);
+    assert_eq!(reopened.vaults.settings(&mut reopened.session, &vault).unwrap().label, renamed);
 
     me.vaults.revoke(&mut me.session, &vault, "bob").unwrap();
-    assert_eq!(me.vaults.relabel(&mut me.session, &vault, &label("Later")), Err(refused("rotateFirst")));
+    assert_eq!(me.vaults.relabel(&mut me.session, &vault, loaded.version, &label("Later")), Err(refused("rotateFirst")));
     team.rotate_all(&mut me, &vault);
     assert_eq!(server_label(&team, &vault, &team.key_of(&vault, &team.me, 2)), renamed);
+    let version = me.vaults.settings(&mut me.session, &vault).unwrap().version;
+    let cleared = VaultLabel { description: Some("  \n".into()), ..renamed };
+    me.vaults.relabel(&mut me.session, &vault, version, &cleared).unwrap();
+    assert_eq!(me.vaults.settings(&mut me.session, &vault).unwrap().label.description, None);
 }
 
 #[test]

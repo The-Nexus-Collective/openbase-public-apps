@@ -14,7 +14,7 @@ export function encrypt(key: VaultKey, value: unknown, context: ItemContext): st
 export const VAULT_COLORS = ['gray', 'red', 'orange', 'amber', 'green', 'teal', 'blue', 'indigo', 'violet', 'pink'] as const
 export const VAULT_ICONS = ['lock', 'briefcase', 'building', 'code', 'globe', 'home', 'mail', 'monitor', 'plane', 'star', 'chart', 'folder', 'gift', 'ship', 'map'] as const
 export type VaultAvatar = { color: (typeof VAULT_COLORS)[number]; icon: (typeof VAULT_ICONS)[number] }
-export type VaultLabel = { name: string; avatar: VaultAvatar }
+export type VaultLabel = { name: string; avatar: VaultAvatar; description?: string }
 
 const isAvatar = (v: unknown): v is VaultAvatar => {
   const a = v as Partial<VaultAvatar> | null
@@ -31,11 +31,11 @@ export function readLabel(bytes: Uint8Array, keyId: string): VaultLabel {
   const value = decode<unknown>(bytes)
   if (typeof value === 'string') return { name: value, avatar: defaultAvatar(keyId) }
   const label = value as Partial<VaultLabel> | null
-  if (label && typeof label.name === 'string' && isAvatar(label.avatar)) return { name: label.name, avatar: { color: label.avatar.color, icon: label.avatar.icon } }
+  if (label && typeof label.name === 'string' && isAvatar(label.avatar)) return { name: label.name, avatar: { color: label.avatar.color, icon: label.avatar.icon }, ...(typeof label.description === 'string' && { description: label.description }) }
   throw new Error('Invalid vault name')
 }
 
-export const sealLabel = (key: VaultKey, label: VaultLabel, context: ItemContext): string => encrypt(key, { name: label.name, avatar: label.avatar }, context)
+export const sealLabel = (key: VaultKey, label: VaultLabel, context: ItemContext): string => encrypt(key, { name: label.name, avatar: label.avatar, description: label.description }, context)
 
 export const validVaultLabel = (draft: VaultLabel): VaultLabel | null => {
   const name = draft.name.trim()

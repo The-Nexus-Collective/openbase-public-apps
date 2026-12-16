@@ -457,7 +457,8 @@ fn generate() -> Vectors {
         })
         .collect();
     let oversized = vec![OversizedVector { name: "one-byte-over".into(), bytes: MAX_ITEM_TEXT + 1, payload: sized(MAX_ITEM_TEXT + 1) }];
-    let engineering = VaultLabel { name: "Engineering 🛠".into(), avatar: VaultAvatar { color: "amber".into(), icon: "code".into() } };
+    let engineering =
+        VaultLabel { description: None, name: "Engineering 🛠".into(), avatar: VaultAvatar { color: "amber".into(), icon: "code".into() } };
     let labels = [
         ("label-with-avatar", serde_json::to_value(&engineering).unwrap()),
         ("legacy-string-name", json!("Personal")),

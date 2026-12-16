@@ -78,6 +78,8 @@ pub enum VaultStatus {
 pub struct VaultRow {
     pub id: String,
     pub name: String,
+    pub picture: Option<PictureView>,
+    pub can_relabel: bool,
     pub status: VaultStatus,
     pub editable: bool,
     pub rotating: bool,
@@ -532,6 +534,9 @@ pub struct KeyCheck {
 pub struct ManageView {
     pub vault: String,
     pub name: String,
+    pub description: Option<String>,
+    pub version: u64,
+    pub label_save_attempts: u64,
     pub picture: PictureView,
     pub shared: bool,
     pub owner: bool,
@@ -1074,14 +1079,14 @@ impl Engine {
     }
 
     pub fn create_vault(&self, name: String, color: String, icon: String) {
-        if let Some(label) = admin::label(name, &color, &icon) {
+        if let Some(label) = admin::label(name, None, &color, &icon) {
             self.send(Command::Manage(Act::Create(label)));
         }
     }
 
-    pub fn relabel_vault(&self, name: String, color: String, icon: String) {
-        if let Some(label) = admin::label(name, &color, &icon) {
-            self.send(Command::Manage(Act::Relabel(label)));
+    pub fn relabel_vault(&self, vault: String, expected_version: u64, name: String, description: String, color: String, icon: String) {
+        if let Some(label) = admin::label(name, Some(description), &color, &icon) {
+            self.send(Command::Manage(Act::Relabel(vault, expected_version, label)));
         }
     }
 

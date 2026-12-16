@@ -93,7 +93,10 @@ struct VaultsPane: View {
             .toolbar {
                 ToolbarSpacing()
                 ToolbarItemGroup(placement: .primaryAction) {
-                    Button { model.engine.manageVault(vault: model.screen.selected) } label: {
+                    Button {
+                        model.editingVaultDetails = false
+                        model.engine.manageVault(vault: model.screen.selected)
+                    } label: {
                         Label(tr("manage.vaultSettings"), systemImage: "person.2.badge.gearshape")
                     }
                     .help(tr("manage.vaultSettingsHelp"))
@@ -229,7 +232,15 @@ struct VaultLabel: View {
     }
 
     var body: some View {
-        Label(shown(row.name), systemImage: symbol)
+        Label {
+            Text(shown(row.name))
+        } icon: {
+            if let picture = row.picture {
+                VaultPicture(color: picture.color, icon: picture.icon, size: 18)
+            } else {
+                Image(systemName: symbol)
+            }
+        }
             .foregroundStyle(row.status == .open ? .primary : .secondary)
             .lineLimit(1)
     }

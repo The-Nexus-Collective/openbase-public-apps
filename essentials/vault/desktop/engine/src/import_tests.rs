@@ -173,7 +173,7 @@ fn imports_into_a_new_or_owned_vault_in_batches_and_skips_what_is_already_there(
     let key = me.identity.accept(&wrapped, me.identity.public_key(), &context).unwrap();
     let name: Ciphertext = serde_json::from_str(&record.encrypted_name).unwrap();
     let label = read_label(&key.decrypt(&name, &name_context(&record.key_id, 1)).unwrap(), &record.key_id).unwrap();
-    assert_eq!(label, VaultLabel { name: "Me · Work".into(), avatar: default_avatar(&record.key_id) });
+    assert_eq!(label, VaultLabel { description: None, name: "Me · Work".into(), avatar: default_avatar(&record.key_id) });
     let items: Vec<_> = fake.state().items.values().filter(|i| i.vault == record.id).cloned().collect();
     let mut titles: Vec<String> = items
         .iter()
@@ -201,7 +201,7 @@ fn imports_into_a_new_or_owned_vault_in_batches_and_skips_what_is_already_there(
     let batches: Vec<String> = fake.state().calls.iter().filter(|c| c.starts_with("importItems")).cloned().collect();
     assert_eq!(batches, ["importItems 22", "importItems 90", "importItems 90", "importItems 20"]);
 
-    let shared = vaults.create_vault(&mut session, &VaultLabel { name: "Shared".into(), avatar: default_avatar("x") }).unwrap();
+    let shared = vaults.create_vault(&mut session, &VaultLabel { description: None, name: "Shared".into(), avatar: default_avatar("x") }).unwrap();
     let key = vaults.person_key(&mut session, "bob").unwrap();
     vaults.grant(&mut session, &shared, &key, Role::Editor).unwrap();
     vaults.revoke(&mut session, &shared, "bob").unwrap();

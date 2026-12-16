@@ -65,6 +65,8 @@ impl From<rusqlite::Error> for VaultError {
 pub struct VaultView {
     pub id: String,
     pub name: String,
+    pub avatar: VaultAvatar,
+    pub owner: bool,
     pub editable: bool,
     pub rotating: bool,
 }
@@ -105,6 +107,7 @@ pub(crate) struct Opened {
     pub(crate) held: VaultGrants,
     pub(crate) name: String,
     pub(crate) avatar: VaultAvatar,
+    pub(crate) description: Option<String>,
     pub(crate) entries: BTreeMap<String, Entry>,
 }
 
@@ -338,7 +341,7 @@ impl<S: DeviceStore> Vaults<S> {
             let entry = self.read(session.vault(&vault.key_id, record.key_version)?, vault, record.clone())?;
             entries.insert(record.id.clone(), entry);
         }
-        self.open.insert(vault.id.clone(), Opened { held, name: label.name, avatar: label.avatar, entries });
+        self.open.insert(vault.id.clone(), Opened { held, name: label.name, avatar: label.avatar, description: label.description, entries });
         Ok(Access::Opened)
     }
 
@@ -428,6 +431,8 @@ impl<S: DeviceStore> Vaults<S> {
             .map(|(id, opened)| VaultView {
                 id: id.clone(),
                 name: opened.name.clone(),
+                avatar: opened.avatar.clone(),
+                owner: &opened.held.vault.owner == me,
                 editable: editable(&opened.held.vault, me),
                 rotating: opened.held.vault.rotation_required || opened.held.vault.pending_key_version.is_some(),
             })

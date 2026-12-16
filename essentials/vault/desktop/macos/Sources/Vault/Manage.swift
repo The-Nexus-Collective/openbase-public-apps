@@ -118,12 +118,94 @@ struct NewVaultSheet: View {
     }
 }
 
+struct EditVaultSheet: View {
+    @Environment(AppModel.self) private var model
+    let view: ManageView
+    @State private var version: UInt64
+    @State private var name: String
+    @State private var description: String
+    @State private var color: String
+    @State private var icon: String
+    @State private var choosingPicture = false
+    @State private var saving = false
+
+    init(view: ManageView) {
+        self.view = view
+        _version = State(initialValue: view.version)
+        _name = State(initialValue: view.name)
+        _description = State(initialValue: view.description ?? "")
+        _color = State(initialValue: view.picture.color)
+        _icon = State(initialValue: view.picture.icon)
+    }
+
+    private var canEdit: Bool { view.owner && view.rotation == .settled }
+    private var cleanName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var changed: Bool {
+        cleanName != view.name || description != (view.description ?? "")
+            || color != view.picture.color || icon != view.picture.icon
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text(tr("manage.editVault")).font(.title2.weight(.bold))
+            HStack(spacing: 16) {
+                VaultPicture(color: color, icon: icon, size: 64)
+                    .accessibilityHidden(true)
+                Button(tr("manage.changeIcon")) { choosingPicture.toggle() }
+                    .popover(isPresented: $choosingPicture) {
+                        Form { PicturePicker(color: $color, icon: $icon) }
+                            .padding(16)
+                            .frame(minWidth: 250)
+                    }
+            }
+            .disabled(saving || !canEdit)
+            if let problem = view.problem {
+                Label(shown(problem), systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if version != view.version {
+                Label(tr("vaultChanged"), systemImage: "exclamationmark.triangle")
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                TextField(tr("manage.vaultName"), text: $name)
+                Text(tr("manage.description"))
+                TextEditor(text: $description)
+                    .font(.body)
+                    .frame(height: 100)
+                    .border(.secondary.opacity(0.35))
+                    .accessibilityLabel(tr("manage.description"))
+            }
+            .disabled(saving || !canEdit)
+            HStack {
+                Spacer()
+                if saving { ProgressView().controlSize(.small) }
+                Button(tr("cancel")) { model.engine.manageVault(vault: nil) }
+                    .keyboardShortcut(.cancelAction)
+                    .disabled(saving)
+                Button(tr("save")) {
+                    saving = true
+                    model.engine.relabelVault(vault: view.vault, expectedVersion: version,
+                                              name: cleanName, description: description, color: color, icon: icon)
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(saving || !canEdit || cleanName.isEmpty || !changed || version != view.version)
+            }
+        }
+        .padding(24)
+        .frame(width: 440)
+        .interactiveDismissDisabled(saving)
+        .onChange(of: view.labelSaveAttempts) { _, _ in
+            guard saving else { return }
+            saving = false
+            if view.problem == nil { model.engine.manageVault(vault: nil) }
+        }
+    }
+}
+
 struct VaultSettingsSheet: View {
     @Environment(AppModel.self) private var model
     let view: ManageView
-    @State private var name = ""
-    @State private var color = ""
-    @State private var icon = ""
     @State private var removing: MemberRow?
 
     private var settled: Bool { view.rotation == .settled }
@@ -148,15 +230,9 @@ struct VaultSettingsSheet: View {
                 }
                 RotationSection(view: view)
                 if view.owner && settled {
-                    Section(tr("manage.nameAndPicture")) {
-                        TextField(tr("manage.name"), text: $name)
-                        PicturePicker(color: $color, icon: $icon)
-                        HStack {
-                            Spacer()
-                            Button(tr("save")) { model.engine.relabelVault(name: name, color: color, icon: icon) }
-                                .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty
-                                    || (name == view.name && color == view.picture.color && icon == view.picture.icon))
-                        }
+                    Section {
+                        Button(tr("manage.editVault")) { model.editingVaultDetails = true }
+                            .disabled(view.busy)
                     }
                 }
                 if view.shared {
@@ -208,9 +284,6 @@ struct VaultSettingsSheet: View {
         }
         .frame(width: 520, height: 600)
         .interactiveDismissDisabled(view.rotationIsRunning)
-        .onAppear(perform: reset)
-        .onChange(of: view.name) { _, _ in reset() }
-        .onChange(of: view.picture) { _, _ in reset() }
         .confirmationDialog(removing.map { tr("manage.removeNamed", ["name": shown($0.name)]) } ?? tr("manage.removeThisPerson"), isPresented: Binding(
             get: { removing != nil },
             set: { if !$0 { removing = nil } }
@@ -222,12 +295,6 @@ struct VaultSettingsSheet: View {
         } message: {
             Text(tr("manage.removeExplain"))
         }
-    }
-
-    private func reset() {
-        name = view.name
-        color = view.picture.color
-        icon = view.picture.icon
     }
 
     private func role(_ role: MemberRole) -> String {
@@ -379,11 +446,17 @@ struct VaultManagement: ViewModifier {
             .sheet(isPresented: Binding(
                 get: { model.manage != nil },
                 set: { shown in
-                    if !shown && model.manage?.rotationIsRunning != true { model.engine.manageVault(vault: nil) }
+                    if !shown && model.manage?.rotationIsRunning != true {
+                        model.engine.manageVault(vault: nil)
+                    }
                 }
             )) {
                 if let view = model.manage {
-                    VaultSettingsSheet(view: view)
+                    if model.editingVaultDetails {
+                        EditVaultSheet(view: view).id(view.vault)
+                    } else {
+                        VaultSettingsSheet(view: view)
+                    }
                 }
             }
             .sheet(isPresented: $model.creatingVault) {
@@ -397,7 +470,16 @@ struct VaultMenu: View {
     let row: VaultRow
 
     var body: some View {
-        Button(tr("manage.vaultSettingsEllipsis")) { model.engine.manageVault(vault: row.id) }
+        if row.canRelabel {
+            Button(tr("manage.editVault")) {
+                model.editingVaultDetails = true
+                model.engine.manageVault(vault: row.id)
+            }
+        }
+        Button(tr("manage.vaultSettingsEllipsis")) {
+            model.editingVaultDetails = false
+            model.engine.manageVault(vault: row.id)
+        }
             .disabled(row.status != .open)
         Button(tr("manage.newVaultEllipsis")) { model.creatingVault = true }
     }

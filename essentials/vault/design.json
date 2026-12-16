@@ -486,7 +486,7 @@
     },
     "relabelVault": {
       "effect": "write",
-      "description": "Owner only: replace the encrypted name and picture of a vault outside a key rotation."
+      "description": "Owner only: replace the encrypted name, picture and optional description of a vault outside a key rotation."
     },
     "abortRotation": {
       "effect": "write",

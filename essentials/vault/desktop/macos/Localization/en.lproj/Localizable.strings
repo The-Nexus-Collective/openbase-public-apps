@@ -466,7 +466,6 @@
 "manage.memberYou" = "{name} (you)";
 "manage.membersPaused" = "Removing people and changing roles is paused until the vault key rotation finishes.";
 "manage.name" = "Name";
-"manage.nameAndPicture" = "Name and picture";
 "manage.newVault" = "New Vault";
 "manage.newVaultEllipsis" = "New Vault …";
 "manage.newVaultHint" = "Vault encrypts the name and picture on this Mac. You can share the vault with people in your workspace afterwards.";
@@ -1096,3 +1095,8 @@
 "securityKey.failed" = "Vault could not confirm this security key. You can still unlock with your master password.";
 "securityKey.saved" = "Security key ready on this Mac.";
 "securityKey.removed" = "Security key removed from this Mac.";
+"manage.editVault" = "Edit Vault";
+"manage.changeIcon" = "Change Icon";
+"manage.vaultName" = "Vault Name";
+"manage.description" = "Description";
+"vaultDetailsTooLarge" = "The vault name and description are too long together. Shorten them and try again.";

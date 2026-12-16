@@ -15,8 +15,9 @@ use crate::backend::{Actions, SLUG, Server, VaultBackend};
 use crate::bridge::{
     AccountView, BulkAction, ChoiceRow, Config, CredentialIdentity, DeletedRow, Draft, EditConflict, EditorView, ExportFormat, Field, FieldDraft,
     FieldView, HistoryView, IdentitySet, ImportView, ItemKind, ItemRef, ItemScope, ItemSort, ItemView, LinkDraft, LinkView, Listener, LockState,
-    ManageView, OldPassword, OneTimeCode, PasskeyView, PasswordDue, PasswordHistoryView, Phase, QuickItem, QuickRow, QuickView, ScreenView,
-    SectionDraft, SectionView, SshAgentItem, SshAgentKey, SshAgentKeys, TrashView, UnsyncedPasskey, VaultRow, VaultStatus, VersionRow, WorkspaceView,
+    ManageView, OldPassword, OneTimeCode, PasskeyView, PasswordDue, PasswordHistoryView, Phase, PictureView, QuickItem, QuickRow, QuickView,
+    ScreenView, SectionDraft, SectionView, SshAgentItem, SshAgentKey, SshAgentKeys, TrashView, UnsyncedPasskey, VaultRow, VaultStatus, VersionRow,
+    WorkspaceView,
 };
 use crate::browser::{BrowserIdentity, BrowserPerson};
 use crate::bulk::{Bulk, BulkAct};
@@ -915,7 +916,7 @@ impl Space {
             Ok(Access::NeedsVerification { owner, .. } | Access::KeyChanged { owner, .. }) => msg_with("sharedBy", &[("owner", &self.owner(owner))]),
             _ => msg("vaultNotOpened"),
         };
-        VaultRow { id: id.into(), name, status: self.status(outcome), editable: false, rotating: false }
+        VaultRow { id: id.into(), name, picture: None, can_relabel: false, status: self.status(outcome), editable: false, rotating: false }
     }
 
     fn record(&mut self, report: Report) {
@@ -1263,7 +1264,15 @@ impl Space {
             .vaults
             .vaults(session)
             .into_iter()
-            .map(|v| VaultRow { id: v.id, name: v.name, status: VaultStatus::Open, editable: v.editable, rotating: v.rotating })
+            .map(|v| VaultRow {
+                id: v.id,
+                name: v.name,
+                picture: Some(PictureView { color: v.avatar.color, icon: v.avatar.icon }),
+                can_relabel: v.owner && !v.rotating,
+                status: VaultStatus::Open,
+                editable: v.editable,
+                rotating: v.rotating,
+            })
             .collect();
         rows.sort_by_key(|row| row.name.to_lowercase());
         rows

@@ -27,6 +27,7 @@ final class AppModel {
     var watch: WatchFilter?
     var manage: ManageView?
     var creatingVault = false
+    var editingVaultDetails = false
     var importing: ImportView?
     var importShown = false
     var exportShown = false

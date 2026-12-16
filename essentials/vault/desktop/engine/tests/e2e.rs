@@ -270,7 +270,7 @@ fn loses_a_revoked_vault_on_every_mac() {
 }
 
 fn made(vaults: &mut Vaults<Memory>, session: &mut Session, name: &str, members: &[(&str, Role)], count: usize) -> Made {
-    let label = VaultLabel { name: name.into(), avatar: VaultAvatar { color: "violet".into(), icon: "ship".into() } };
+    let label = VaultLabel { description: None, name: name.into(), avatar: VaultAvatar { color: "violet".into(), icon: "ship".into() } };
     let id = vaults.create_vault(session, &label).unwrap();
     for (person, role) in members {
         let key = vaults.person_key(session, person).unwrap();

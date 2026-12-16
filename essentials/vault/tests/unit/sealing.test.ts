@@ -84,3 +84,18 @@ it('saves a renamed vault label with its original picture and rejects a blank na
     expect(readLabel(key.decrypt(JSON.parse(sealed), ctx), 'k1')).toEqual({ name: 'Project archive', avatar })
   } finally { key.lock() }
 })
+
+it('preserves a Mac vault description through a Web rename and key rotation', async () => {
+  const key = await VaultKey.create('k1')
+  const next = await VaultKey.create('k1', 2)
+  const nextContext = nameContext({ keyId: 'k1', keyVersion: 2 })
+  try {
+    const details = { name: 'Team', avatar: defaultAvatar('k1'), description: 'Private memo 🗂\nSecond line' }
+    const original = encrypt(key, details, ctx)
+    const loaded = readLabel(key.decrypt(JSON.parse(original), ctx), 'k1')
+    const renamed = validVaultLabel({ ...loaded, name: '  Operations  ' })!
+    const rotated = sealLabel(next, renamed, nextContext)
+    expect(rotated).not.toContain('Private memo')
+    expect(readLabel(next.decrypt(JSON.parse(rotated), nextContext), 'k1')).toEqual({ ...details, name: 'Operations' })
+  } finally { key.lock(); next.lock() }
+})

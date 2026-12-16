@@ -94,9 +94,14 @@ If a profile fails to load, retry loading it; Vault only offers first-time
 setup after confirming there is no profile. When this version cannot read
 an encrypted item’s format, try a newer version instead of deleting it.
 
-In Web Vault, owners can open **More → Edit vault** to change a vault's
-name or picture. The new name and picture are encrypted together before
-saving, just like when the vault is created.
+In Vault for Mac, owners can right-click a vault and choose **Edit Vault**
+to update its name, icon and optional multiline description together. The
+sidebar uses each vault's saved icon, or a default for older vaults. In Web
+Vault, **More → Edit vault** still changes the name or picture and preserves
+the description. These details are encrypted on the unlocked client in the
+existing vault label. Older clients that predate descriptions can read the
+name and icon, but may discard the description when editing the label or
+rotating keys; update those clients before making either change.
 
 In Web Vault, owners and editors can share a single item by link from the item
 view: choose an expiry from 1 hour to 30 days, optionally limit the link to one

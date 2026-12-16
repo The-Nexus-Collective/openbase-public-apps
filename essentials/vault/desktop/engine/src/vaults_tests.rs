@@ -47,7 +47,7 @@ impl World {
     pub(crate) fn vault(&self, owner: &Person, members: &[(&Person, &str)], name: &str) -> (String, VaultKey) {
         let key_id = random_uuid().unwrap();
         let key = VaultKey::create(&key_id, 1).unwrap();
-        let label = VaultLabel { name: name.into(), avatar: VaultAvatar { color: "blue".into(), icon: "lock".into() } };
+        let label = VaultLabel { description: None, name: name.into(), avatar: VaultAvatar { color: "blue".into(), icon: "lock".into() } };
         let encrypted_name = serde_json::to_string(&seal(&key, &label, &name_context(&key_id, 1)).unwrap()).unwrap();
         let mut state = self.fake.state();
         let id = state.id("vault");

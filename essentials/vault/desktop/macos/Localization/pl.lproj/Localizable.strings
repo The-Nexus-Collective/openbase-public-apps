@@ -508,7 +508,6 @@
 "manage.memberYou" = "{name} (ty)";
 "manage.membersPaused" = "Usuwanie osób i zmiana ról są wstrzymane do końca wymiany klucza sejfu.";
 "manage.name" = "Nazwa";
-"manage.nameAndPicture" = "Nazwa i obrazek";
 "manage.newVault" = "Nowy sejf";
 "manage.newVaultEllipsis" = "Nowy sejf …";
 "manage.newVaultHint" = "Vault szyfruje nazwę i obrazek na tym Macu. Potem możesz udostępnić sejf osobom ze swojego obszaru roboczego.";
@@ -1168,3 +1167,8 @@
 "securityKey.failed" = "Vault nie mógł zweryfikować tego klucza. Nadal możesz odblokować Vault hasłem głównym.";
 "securityKey.saved" = "Klucz sprzętowy jest gotowy na tym Macu.";
 "securityKey.removed" = "Usunięto klucz sprzętowy z tego Maca.";
+"manage.editVault" = "Edytuj sejf";
+"manage.changeIcon" = "Zmień ikonę";
+"manage.vaultName" = "Nazwa sejfu";
+"manage.description" = "Opis";
+"vaultDetailsTooLarge" = "Nazwa i opis sejfu są łącznie zbyt długie. Skróć je i spróbuj ponownie.";
