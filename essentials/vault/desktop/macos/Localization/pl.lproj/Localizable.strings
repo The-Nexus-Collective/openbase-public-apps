@@ -1192,3 +1192,7 @@
 "manage.candidateChanged" = "Osoba lub odcisk klucza się zmieniły. Wybierz osobę ponownie i sprawdź odcisk.";
 "browser.unlockTitle" = "Odblokować Vault dla przeglądarki {browser}?";
 "browser.unlockDetail" = "Odblokujesz rozszerzenie, które wysłało prośbę. Nie musisz ponownie wpisywać hasła głównego w przeglądarce.";
+"scopes.expandSection" = "Rozwiń: {name}";
+"scopes.collapseSection" = "Zwiń: {name}";
+"scopes.collapsedSection" = "Zwinięta";
+"scopes.expandedSection" = "Rozwinięta";

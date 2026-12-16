@@ -124,6 +124,65 @@ extension ItemRow {
     }
 }
 
+enum VaultSidebarSection: String, CaseIterable {
+    case vaults, tags, categories
+}
+
+// This is presentation only. The selected engine route and its open item
+// never change when a section is folded.
+struct VaultSidebarFolds {
+    private var folded: Set<VaultSidebarSection>
+
+    init(_ stored: String) {
+        folded = Set(stored.split(separator: ",").compactMap { VaultSidebarSection(rawValue: String($0)) })
+    }
+
+    var stored: String { VaultSidebarSection.allCases.filter { folded.contains($0) }.map(\.rawValue).joined(separator: ",") }
+    func isFolded(_ section: VaultSidebarSection) -> Bool { folded.contains(section) }
+
+    mutating func toggle(_ section: VaultSidebarSection) {
+        if folded.remove(section) == nil { folded.insert(section) }
+    }
+
+    func visibleSelection(_ id: String?, in section: VaultSidebarSection?) -> String? {
+        if let section, isFolded(section) { return nil }
+        return id
+    }
+}
+
+struct VaultSectionHeading<Accessory: View>: View {
+    let title: String
+    let folded: Bool
+    let toggle: () -> Void
+    @ViewBuilder var accessory: Accessory
+
+    var body: some View {
+        let action = folded ? tr("scopes.expandSection", ["name": title]) : tr("scopes.collapseSection", ["name": title])
+        HStack(spacing: 8) {
+            Text(title)
+                .accessibilityAddTraits(.isHeader)
+            Spacer()
+            accessory
+            Button(action, systemImage: folded ? "chevron.right" : "chevron.down", action: toggle)
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+                .help(action)
+                .accessibilityLabel(action)
+                .accessibilityValue(folded ? tr("scopes.collapsedSection") : tr("scopes.expandedSection"))
+        }
+        .font(.system(size: 11, weight: .semibold))
+        .foregroundStyle(.secondary)
+        .frame(minHeight: 18)
+        .selectionDisabled()
+    }
+}
+
+extension VaultSectionHeading where Accessory == EmptyView {
+    init(title: String, folded: Bool, toggle: @escaping () -> Void) {
+        self.init(title: title, folded: folded, toggle: toggle, accessory: { EmptyView() })
+    }
+}
+
 struct ScopeSidebar: View {
     @Environment(AppModel.self) private var model
 
@@ -165,23 +224,28 @@ struct TagNode: Identifiable {
 
 struct TagSidebar: View {
     @Environment(AppModel.self) private var model
+    let folded: Bool
+    let toggle: () -> Void
 
     var body: some View {
         if !model.screen.tags.isEmpty {
-            Section(tr("scopes.tags")) {
-                OutlineGroup(TagNode.tree(model.screen.tags), children: \.children) { node in
-                    let tag = node.row
-                    Label(tag.label, systemImage: "tag")
-                        .lineLimit(1)
-                        .badge(Int(tag.count))
-                        .tag(ItemScope.tag(name: tag.name).sidebarTag)
-                        .dropDestination(for: String.self) { payload, _ in model.dropped(payload, on: .tag(tag.name)) }
-                        .contextMenu {
-                            Button(tr("tags.renameMenu")) { model.renamingTag = tag.name }
-                                .disabled(model.bulkRunning)
-                            Button(tr("tags.deleteMenu"), role: .destructive) { model.deletingTag = tag.name }
-                                .disabled(model.bulkRunning)
-                        }
+            Section {
+                VaultSectionHeading(title: tr("scopes.tags"), folded: folded, toggle: toggle)
+                if !folded {
+                    OutlineGroup(TagNode.tree(model.screen.tags), children: \.children) { node in
+                        let tag = node.row
+                        Label(tag.label, systemImage: "tag")
+                            .lineLimit(1)
+                            .badge(Int(tag.count))
+                            .tag(ItemScope.tag(name: tag.name).sidebarTag)
+                            .dropDestination(for: String.self) { payload, _ in model.dropped(payload, on: .tag(tag.name)) }
+                            .contextMenu {
+                                Button(tr("tags.renameMenu")) { model.renamingTag = tag.name }
+                                    .disabled(model.bulkRunning)
+                                Button(tr("tags.deleteMenu"), role: .destructive) { model.deletingTag = tag.name }
+                                    .disabled(model.bulkRunning)
+                            }
+                    }
                 }
             }
         }
@@ -268,15 +332,20 @@ extension View {
 
 struct CategorySidebar: View {
     @Environment(AppModel.self) private var model
+    let folded: Bool
+    let toggle: () -> Void
 
     var body: some View {
         if !model.screen.categories.isEmpty {
-            Section(tr("scopes.categories")) {
-                ForEach(model.screen.categories, id: \.name) { category in
-                    Label(shown(category.label), systemImage: category.symbol)
-                        .lineLimit(1)
-                        .badge(Int(category.count))
-                        .tag(ItemScope.category(name: category.name).sidebarTag)
+            Section {
+                VaultSectionHeading(title: tr("scopes.categories"), folded: folded, toggle: toggle)
+                if !folded {
+                    ForEach(model.screen.categories, id: \.name) { category in
+                        Label(shown(category.label), systemImage: category.symbol)
+                            .lineLimit(1)
+                            .badge(Int(category.count))
+                            .tag(ItemScope.category(name: category.name).sidebarTag)
+                    }
                 }
             }
         }

@@ -1120,3 +1120,7 @@
 "manage.candidateChanged" = "The person or fingerprint changed. Select the person and check the fingerprint again.";
 "browser.unlockTitle" = "Unlock Vault for {browser}?";
 "browser.unlockDetail" = "This unlocks the requesting browser extension. You won’t need to enter your master password again in the browser.";
+"scopes.expandSection" = "Expand {name}";
+"scopes.collapseSection" = "Collapse {name}";
+"scopes.collapsedSection" = "Collapsed";
+"scopes.expandedSection" = "Expanded";

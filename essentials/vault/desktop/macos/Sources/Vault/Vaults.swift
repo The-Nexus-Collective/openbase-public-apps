@@ -3,14 +3,40 @@ import VaultText
 
 struct VaultsPane: View {
     @Environment(AppModel.self) private var model
+    @AppStorage("vault.sidebar.folded") private var foldedSections = ""
+
+    private var folds: VaultSidebarFolds { VaultSidebarFolds(foldedSections) }
+
+    private func toggle(_ section: VaultSidebarSection) {
+        var next = folds
+        next.toggle(section)
+        foldedSections = next.stored
+    }
+
+    private func visibleSelection(searching: Bool) -> String? {
+        if searching { return nil }
+        if let watch = model.watch { return watch.tag }
+        if model.trash != nil { return RecentlyDeleted.tag }
+        if let scope = model.screen.scope {
+            switch scope {
+            case .tag: return folds.visibleSelection(scope.sidebarTag, in: .tags)
+            case .category: return folds.visibleSelection(scope.sidebarTag, in: .categories)
+            default: return scope.sidebarTag
+            }
+        }
+        return folds.visibleSelection(model.screen.selected, in: .vaults)
+    }
+
     var body: some View {
         @Bindable var model = model
         let query = model.vaultQuery
         let searching = !query.trimmingCharacters(in: .whitespaces).isEmpty
         let selection = Binding<String?>(
-            get: { searching ? nil : (model.watch?.tag ?? (model.trash != nil ? RecentlyDeleted.tag : model.screen.scope?.sidebarTag ?? model.screen.selected)) },
+            get: { visibleSelection(searching: searching) },
             set: { id in
-                guard let id else { return }
+                // Removing a row can make List publish a nil selection.
+                // That only clears the highlight, not the current content.
+                guard let id, id != visibleSelection(searching: searching) else { return }
                 Log.info("sidebar \(id == RecentlyDeleted.tag || id.hasPrefix(WatchFilter.tagPrefix) ? id : ItemScope(sidebarTag: id)?.kind ?? "vault")")
                 model.selectSidebar(id)
             }
@@ -22,33 +48,32 @@ struct VaultsPane: View {
                 List(selection: selection) {
                     ScopeSidebar()
                     Section {
-                        ForEach(model.screen.vaults, id: \.id) { row in
-                            VaultLabel(row: row).tag(row.id)
-                                .contextMenu { VaultMenu(row: row) }
-                                .dropDestination(for: String.self) { payload, _ in model.dropped(payload, on: .vault(row.id)) }
-                        }
-                        if !searching, model.watch == nil, model.trash == nil, model.canManage {
-                            Button {
-                                model.openVaultAccess(vault: model.screen.selected)
-                            } label: {
-                                Label(tr("manage.accessShortcut"), systemImage: "person.2.badge.gearshape")
-                            }
-                            .buttonStyle(.borderless)
-                            .accessibilityIdentifier("vault.sidebar.manage-access")
-                        }
-                    } header: {
-                        HStack {
-                            Text(tr("vaults.title"))
-                            Spacer()
+                        VaultSectionHeading(title: tr("vaults.title"), folded: folds.isFolded(.vaults), toggle: { toggle(.vaults) }) {
                             Button { model.creatingVault = true } label: { Image(systemName: "plus") }
                                 .buttonStyle(.borderless)
                                 .help(tr("manage.newVault"))
                                 .accessibilityLabel(tr("manage.newVault"))
                                 .accessibilityIdentifier("vault.sidebar.new-vault")
                         }
+                        if !folds.isFolded(.vaults) {
+                            ForEach(model.screen.vaults, id: \.id) { row in
+                                VaultLabel(row: row).tag(row.id)
+                                    .contextMenu { VaultMenu(row: row) }
+                                    .dropDestination(for: String.self) { payload, _ in model.dropped(payload, on: .vault(row.id)) }
+                            }
+                            if !searching, model.watch == nil, model.trash == nil, model.canManage {
+                                Button {
+                                    model.openVaultAccess(vault: model.screen.selected)
+                                } label: {
+                                    Label(tr("manage.accessShortcut"), systemImage: "person.2.badge.gearshape")
+                                }
+                                .buttonStyle(.borderless)
+                                .accessibilityIdentifier("vault.sidebar.manage-access")
+                            }
+                        }
                     }
-                    TagSidebar()
-                    CategorySidebar()
+                    TagSidebar(folded: folds.isFolded(.tags), toggle: { toggle(.tags) })
+                    CategorySidebar(folded: folds.isFolded(.categories), toggle: { toggle(.categories) })
                     Section {
                         ArchiveSidebar()
                         RecentlyDeletedSidebar()

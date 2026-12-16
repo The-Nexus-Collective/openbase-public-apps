@@ -302,6 +302,20 @@ enum Walkthrough {
 
     private static func run(_ model: AppModel, _ openSettings: OpenSettingsAction) async {
         guard RequestQueue<String>.verifiesOrder() else { fail(model, "approval queue did not retain both requests") }
+        var folds = VaultSidebarFolds("")
+        folds.toggle(.vaults)
+        folds.toggle(.tags)
+        let stored = VaultSidebarFolds(folds.stored)
+        guard stored.visibleSelection("vault", in: .vaults) == nil,
+              stored.visibleSelection("tag", in: .tags) == nil,
+              stored.visibleSelection("category", in: .categories) == "category",
+              stored.visibleSelection("archive", in: nil) == "archive" else {
+            fail(model, "folded sections did not hide only their own rows")
+        }
+        folds.toggle(.vaults)
+        guard folds.visibleSelection("vault", in: .vaults) == "vault", folds.isFolded(.tags) else {
+            fail(model, "opening Vaults disturbed the stored Tags section")
+        }
         let ready = await settled { model.account.phase == .ready && model.screen.state == .unlocked && !model.screen.syncing && model.screen.vaults.count == 3 }
         if !ready { fail(model, "the seeded workspace did not open") }
         log("unlocked with \(model.screen.vaults.map(\.name).joined(separator: ", "))")

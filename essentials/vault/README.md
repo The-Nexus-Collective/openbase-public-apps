@@ -94,6 +94,11 @@ If a profile fails to load, retry loading it; Vault only offers first-time
 setup after confirming there is no profile. When this version cannot read
 an encrypted item’s format, try a newer version instead of deleting it.
 
+On Mac, use the arrows beside **Vaults**, **Tags** and **Categories**
+to collapse or expand those sections independently. Collapsing a section
+doesn't change the item or group you're viewing. Vault remembers the
+sidebar layout on this Mac.
+
 Vault for Mac keeps your personal vault at the top of the sidebar's vault
 list, even if you rename it. Other vaults keep their existing order. This
 does not change the selected vault or where new items are saved.
