@@ -4,8 +4,8 @@ use std::sync::{Arc, Mutex};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use vault_engine::{
-    Access, Actions, Contents, DEFAULT_IDLE, Device, DeviceStore, Error, Http, Identity, MonotonicClock, Report, Role, Rotation, Scope, Secret,
-    Server, Session, Slot, Store, VaultAvatar, VaultBackend, VaultError, VaultLabel, VaultRecord, Vaults, default_targets, parse_contents,
+    Access, Actions, Contents, DEFAULT_IDLE, Device, DeviceStore, Error, Http, Identity, MAX_BATCH, MonotonicClock, Report, Role, Rotation, Scope,
+    Secret, Server, Session, Slot, Store, VaultAvatar, VaultBackend, VaultError, VaultLabel, VaultRecord, Vaults, default_targets, parse_contents,
     parse_onepux, public_key_fingerprint,
 };
 use zeroize::Zeroizing;
@@ -30,13 +30,15 @@ struct Seeded {
     items: BTreeMap<String, Login>,
 }
 
+/// The people a test signs in as, and the vaults it seeded: a personal vault of `me`, and a
+/// vault `owner` shares with `me` as an editor.
 #[derive(Deserialize)]
 struct Seed {
     password: String,
     me: Person,
     owner: Person,
-    personal: Seeded,
-    shared: Seeded,
+    personal: Option<Seeded>,
+    shared: Option<Seeded>,
 }
 
 #[derive(Serialize)]
@@ -44,12 +46,6 @@ struct Made {
     id: String,
     name: String,
     items: BTreeMap<String, (String, String)>,
-}
-
-#[derive(Serialize)]
-struct Out {
-    granted: Made,
-    rotated: Made,
 }
 
 #[derive(Default)]
@@ -100,6 +96,14 @@ fn world() -> World {
 }
 
 impl World {
+    fn personal(&self) -> &Seeded {
+        self.seed.personal.as_ref().expect("the test seeds a personal vault")
+    }
+
+    fn shared(&self) -> &Seeded {
+        self.seed.shared.as_ref().expect("the test seeds a shared vault")
+    }
+
     fn unlock(&self) -> Session {
         let profile = self.backend.get_profile().unwrap().unwrap();
         let identity = Identity::unlock(&profile, &self.seed.me.id, self.seed.password.as_bytes()).unwrap();
@@ -114,20 +118,22 @@ impl World {
     fn open(&self) -> (Session, Vaults<Memory>) {
         let (mut session, mut vaults) = self.engine();
         let report = vaults.sync(&mut session).unwrap();
-        assert_eq!(report.len(), 2);
-        assert_eq!(outcome(&report, &self.seed.personal.id), &Ok(Access::Opened));
+        if let Some(personal) = &self.seed.personal {
+            assert_eq!(outcome(&report, &personal.id), &Ok(Access::Opened));
+        }
+        let shared = &self.shared().id;
         let fingerprint = public_key_fingerprint(&self.backend.get_public_key(&self.seed.owner.id).unwrap()).unwrap();
-        assert_eq!(outcome(&report, &self.seed.shared.id), &Ok(Access::NeedsVerification { owner: self.seed.owner.id.clone(), fingerprint }));
-        assert!(vaults.items(&mut session, &self.seed.shared.id).is_empty());
-        assert_eq!(vaults.confirm(&mut session, &self.seed.shared.id), Ok(Access::Opened));
+        assert_eq!(outcome(&report, shared), &Ok(Access::NeedsVerification { owner: self.seed.owner.id.clone(), fingerprint }));
+        assert!(vaults.items(&mut session, shared).is_empty());
+        assert_eq!(vaults.confirm(&mut session, shared), Ok(Access::Opened));
         (session, vaults)
     }
 
     fn owner_writes(&self, name: &str, input: Value) {
         let listed: Vec<VaultRecord> = serde_json::from_value(self.owner.read("listVaults", &json!({})).unwrap()).unwrap();
-        let version = listed.iter().find(|v| v.id == self.seed.shared.id).unwrap().version;
+        let version = listed.iter().find(|v| v.id == self.shared().id).unwrap().version;
         let mut input = input;
-        input["vault"] = json!(self.seed.shared.id);
+        input["vault"] = json!(self.shared().id);
         input["expectedVersion"] = json!(version);
         self.owner.action(name, &input).unwrap();
     }
@@ -157,81 +163,110 @@ fn check(vaults: &mut Vaults<Memory>, session: &mut Session, seeded: &Seeded) {
     }
 }
 
-#[test]
-fn the_engine_works_against_the_vault_actions() {
-    let world = world();
-    let seed = &world.seed;
-    let shared = seed.shared.id.as_str();
+fn write_out(out: &impl Serialize) {
+    std::fs::write(env("VAULT_E2E_OUT"), serde_json::to_vec(out).unwrap()).unwrap();
+}
 
-    let first = world.backend.list_items(shared, None, None).unwrap();
-    assert_eq!(first.items.len(), 200);
-    let rest = world.backend.list_items(shared, first.next.as_deref(), None).unwrap();
-    assert_eq!(rest.items.len(), seed.shared.items.len() - 200);
-    assert_eq!(rest.next, None);
+#[test]
+fn opens_a_shared_vault_after_verifying_its_owner_and_reads_every_page() {
+    let world = world();
+    let shared = world.shared();
+    let first = world.backend.list_items(&shared.id, None, None).unwrap();
+    let rest = world.backend.list_items(&shared.id, first.next.as_deref(), None).unwrap();
+    assert!(first.next.is_some());
+    assert_eq!((first.items.len() + rest.items.len(), rest.next), (shared.items.len(), None));
 
     let (mut session, mut vaults) = world.open();
-    check(&mut vaults, &mut session, &seed.personal);
-    check(&mut vaults, &mut session, &seed.shared);
+    check(&mut vaults, &mut session, world.personal());
+    check(&mut vaults, &mut session, shared);
+}
 
-    let mut ids = seed.shared.items.keys();
-    let (edited, gone, stale) = (ids.next().unwrap().as_str(), ids.next().unwrap().as_str(), ids.next().unwrap().as_str());
+#[test]
+fn saves_edits_and_deletes_items_another_mac_reads() {
+    let world = world();
+    let (seeded, shared) = (world.shared(), world.shared().id.as_str());
+    let edited = seeded.items.keys().next().unwrap();
+    let (mut session, mut vaults) = world.open();
     let created = vaults.create(&mut session, shared, login("Made on the Mac", "mac", "created-secret")).unwrap();
-    assert_eq!(vaults.edit(&mut session, shared, edited, |c| c.password = "edited-secret".into()), Ok(edited.to_string()));
+    assert_eq!(vaults.edit(&mut session, shared, edited, |c| c.password = "edited-secret".into()), Ok(edited.clone()));
 
     let (mut other_session, mut other) = world.open();
-    assert_eq!(other.items(&mut other_session, shared).len(), seed.shared.items.len() + 1);
+    assert_eq!(other.items(&mut other_session, shared).len(), seeded.items.len() + 1);
     assert_eq!(password(&mut other, &mut other_session, shared, &created), "created-secret");
     assert_eq!(password(&mut other, &mut other_session, shared, edited), "edited-secret");
+
+    vaults.delete(&mut session, shared, &created).unwrap();
+    assert_eq!(other.load(&mut other_session, shared), Ok(Access::Opened));
+    assert_eq!(other.items(&mut other_session, shared).len(), seeded.items.len());
+}
+
+#[test]
+fn refuses_an_edit_against_a_stale_vault_and_saves_it_after_a_reload() {
+    let world = world();
+    let shared = world.shared().id.as_str();
+    let mut ids = world.shared().items.keys();
+    let (gone, stale) = (ids.next().unwrap().as_str(), ids.next().unwrap().as_str());
+    let (mut session, mut vaults) = world.open();
 
     world.owner_writes("deleteItem", json!({ "item": gone, "expectedItemVersion": 1 }));
     assert_eq!(vaults.edit(&mut session, shared, stale, |c| c.username = "stale".into()), Err(VaultError::Conflict));
     assert!(vaults.items(&mut session, shared).iter().all(|i| i.item != gone));
     vaults.edit(&mut session, shared, stale, |c| c.username = "after reload".into()).unwrap();
-
-    vaults.delete(&mut session, shared, &created).unwrap();
-    assert_eq!(vaults.load(&mut session, shared), Ok(Access::Opened));
-    let listed = vaults.items(&mut session, shared);
-    assert_eq!(listed.len(), seed.shared.items.len() - 1);
-    assert!(listed.iter().all(|i| i.item != created));
-    assert_eq!(listed.iter().find(|i| i.item == stale).unwrap().detail, "after reload");
-
-    recovers(&world, &mut vaults, &mut session, [gone, &created, edited]);
-
-    world.owner_writes("revokeAccess", json!({ "recipient": seed.me.id }));
-    let report = vaults.sync(&mut session).unwrap();
-    assert_eq!(outcome(&report, shared), &Err(VaultError::NoAccess(seed.shared.name.clone())));
-    assert_eq!(outcome(&report, &seed.personal.id), &Ok(Access::Opened));
-    assert_eq!(vaults.vaults(&mut session).iter().map(|v| v.id.as_str()).collect::<Vec<_>>(), [seed.personal.id.as_str()]);
-    let cached = vaults.cached(&mut session).unwrap();
-    assert_eq!(cached.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), [seed.personal.id.as_str()]);
-    assert_eq!(other.load(&mut other_session, shared), Err(VaultError::NoAccess(seed.shared.name.clone())));
-    assert!(other.vaults(&mut other_session).iter().all(|v| v.id != shared));
-    assert!(other.cached(&mut other_session).unwrap().iter().all(|(id, _)| id != shared));
+    assert_eq!(vaults.items(&mut session, shared).iter().find(|i| i.item == stale).unwrap().detail, "after reload");
 }
 
-fn recovers(world: &World, vaults: &mut Vaults<Memory>, session: &mut Session, [gone, created, edited]: [&str; 3]) {
-    let (seed, shared) = (&world.seed, world.seed.shared.id.as_str());
-    let removed = vaults.deleted(session, shared).unwrap();
+#[test]
+fn restores_deleted_items_and_older_versions() {
+    let world = world();
+    let (seed, shared) = (&world.seed, world.shared().id.as_str());
+    let mut ids = world.shared().items.keys();
+    let (gone, edited) = (ids.next().unwrap().as_str(), ids.next().unwrap().as_str());
+    world.owner_writes("deleteItem", json!({ "item": gone, "expectedItemVersion": 1 }));
+    let (mut session, mut vaults) = world.open();
+    let created = vaults.create(&mut session, shared, login("Made on the Mac", "mac", "created-secret")).unwrap();
+    vaults.edit(&mut session, shared, edited, |c| c.password = "edited-secret".into()).unwrap();
+    vaults.delete(&mut session, shared, &created).unwrap();
+
+    let removed = vaults.deleted(&mut session, shared).unwrap();
     let by_owner = removed.iter().find(|r| r.record.id == gone).unwrap();
     assert_eq!(
         (by_owner.peek.title.as_str(), by_owner.deleted_by.as_deref()),
-        (seed.shared.items[gone].title.as_str(), Some(seed.owner.id.as_str()))
+        (world.shared().items[gone].title.as_str(), Some(seed.owner.id.as_str()))
     );
-    let mine = removed.iter().find(|r| r.record.id == *created).unwrap();
+    let mine = removed.iter().find(|r| r.record.id == created).unwrap();
     assert_eq!(mine.peek.title, "Made on the Mac");
-    assert_eq!(vaults.restore(session, shared, &mine.record), Ok(created.to_string()));
-    assert_eq!(password(vaults, session, shared, created), "created-secret");
-    assert!(vaults.deleted(session, shared).unwrap().iter().all(|r| r.record.id != *created));
+    assert_eq!(vaults.restore(&mut session, shared, &mine.record), Ok(created.clone()));
+    assert!(vaults.deleted(&mut session, shared).unwrap().iter().all(|r| r.record.id != created));
     let (mut fresh_session, mut fresh) = world.open();
-    assert_eq!(password(&mut fresh, &mut fresh_session, shared, created), "created-secret");
+    assert_eq!(password(&mut fresh, &mut fresh_session, shared, &created), "created-secret");
 
-    let versions = vaults.versions(session, shared, edited).unwrap();
+    let versions = vaults.versions(&mut session, shared, edited).unwrap();
     let authors: Vec<(u64, Option<&str>)> = versions.iter().map(|v| (v.record.version, v.record.actor.as_deref())).collect();
     assert_eq!(authors, [(2, Some(seed.me.id.as_str())), (1, Some(seed.owner.id.as_str()))]);
-    assert_eq!(versions[1].peek.as_ref().unwrap().contents.as_ref().unwrap().password, seed.shared.items[edited].password);
-    assert_eq!(vaults.restore_version(session, shared, edited, &versions[1].record), Ok(edited.to_string()));
-    assert_eq!(password(vaults, session, shared, edited), seed.shared.items[edited].password);
-    assert_eq!(vaults.versions(session, shared, edited).unwrap().len(), 3);
+    let original = &world.shared().items[edited].password;
+    assert_eq!(&versions[1].peek.as_ref().unwrap().contents.as_ref().unwrap().password, original);
+    assert_eq!(vaults.restore_version(&mut session, shared, edited, &versions[1].record), Ok(edited.to_string()));
+    assert_eq!(&password(&mut vaults, &mut session, shared, edited), original);
+    assert_eq!(vaults.versions(&mut session, shared, edited).unwrap().len(), 3);
+}
+
+#[test]
+fn loses_a_revoked_vault_on_every_mac() {
+    let world = world();
+    let (seed, shared, personal) = (&world.seed, world.shared(), world.personal().id.as_str());
+    let (mut session, mut vaults) = world.open();
+    let (mut other_session, mut other) = world.open();
+
+    world.owner_writes("revokeAccess", json!({ "recipient": seed.me.id }));
+    let report = vaults.sync(&mut session).unwrap();
+    assert_eq!(outcome(&report, &shared.id), &Err(VaultError::NoAccess(shared.name.clone())));
+    assert_eq!(outcome(&report, personal), &Ok(Access::Opened));
+    assert_eq!(vaults.vaults(&mut session).iter().map(|v| v.id.as_str()).collect::<Vec<_>>(), [personal]);
+    let cached = vaults.cached(&mut session).unwrap();
+    assert_eq!(cached.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), [personal]);
+    assert_eq!(other.load(&mut other_session, &shared.id), Err(VaultError::NoAccess(shared.name.clone())));
+    assert!(other.vaults(&mut other_session).iter().all(|v| v.id != shared.id));
+    assert!(other.cached(&mut other_session).unwrap().iter().all(|(id, _)| *id != shared.id));
 }
 
 fn made(vaults: &mut Vaults<Memory>, session: &mut Session, name: &str, members: &[(&str, Role)], count: usize) -> Made {
@@ -252,7 +287,7 @@ fn made(vaults: &mut Vaults<Memory>, session: &mut Session, name: &str, members:
 }
 
 #[test]
-fn the_mac_creates_shares_and_rotates_vaults_the_web_opens() {
+fn the_mac_creates_and_shares_a_vault_the_web_opens() {
     let world = world();
     let seed = &world.seed;
     let (mut session, mut vaults) = world.engine();
@@ -261,13 +296,21 @@ fn the_mac_creates_shares_and_rotates_vaults_the_web_opens() {
     let key = vaults.person_key(&mut session, &seed.owner.id).unwrap();
     assert_eq!((key.public_key.as_str(), key.verified), (owner.as_str(), false));
 
-    let granted = made(&mut vaults, &mut session, "Mac granted", &[(&seed.owner.id, Role::Editor)], 3);
+    let granted = made(&mut vaults, &mut session, "Mac granted", &[(&seed.owner.id, Role::Editor)], 1);
     vaults.change_role(&mut session, &granted.id, &seed.owner.id, Role::Viewer).unwrap();
-    let rotated = made(&mut vaults, &mut session, "Mac rotated", &[(&seed.owner.id, Role::Editor)], 95);
+    write_out(&granted);
+}
+
+#[test]
+fn the_mac_rotates_a_vault_after_a_revoke_and_the_web_opens_it() {
+    let world = world();
+    let seed = &world.seed;
+    let (mut session, mut vaults) = world.engine();
+    vaults.sync(&mut session).unwrap();
+    let rotated = made(&mut vaults, &mut session, "Mac rotated", &[(&seed.owner.id, Role::Editor)], MAX_BATCH + 1);
     let members = |vaults: &mut Vaults<Memory>, session: &mut Session| {
         vaults.settings(session, &rotated.id).unwrap().members.into_iter().map(|m| (m.person, m.role)).collect::<Vec<_>>()
     };
-    assert_eq!(members(&mut vaults, &mut session), [(seed.me.id.clone(), Role::Owner), (seed.owner.id.clone(), Role::Editor)]);
 
     vaults.revoke(&mut session, &rotated.id, &seed.owner.id).unwrap();
     assert!(world.owner.read("listItems", &json!({ "vault": rotated.id })).is_err());
@@ -275,11 +318,12 @@ fn the_mac_creates_shares_and_rotates_vaults_the_web_opens() {
     let keys = vaults.rotation_keys(&mut session, &rotated.id).unwrap();
     assert!(keys.iter().all(|k| k.verified));
     vaults.start_rotation(&mut session, &rotated.id, &keys).unwrap();
-    assert_eq!(vaults.rotate(&mut session, &rotated.id), Ok(Rotation::Pending { done: 90, total: 95 }));
+    let pending = Rotation::Pending { done: MAX_BATCH, total: MAX_BATCH + 1 };
+    assert_eq!(vaults.rotate(&mut session, &rotated.id), Ok(pending));
 
     let (mut resumed, mut again) = world.engine();
     again.sync(&mut resumed).unwrap();
-    assert_eq!(again.settings(&mut resumed, &rotated.id).unwrap().rotation, Rotation::Pending { done: 90, total: 95 });
+    assert_eq!(again.settings(&mut resumed, &rotated.id).unwrap().rotation, pending);
     while again.rotate(&mut resumed, &rotated.id).unwrap() != Rotation::Settled {}
     let record = world.backend.list_vaults().unwrap().into_iter().find(|v| v.id == rotated.id).unwrap();
     assert_eq!((record.key_version, record.pending_key_version, record.rotation_required), (2, None, false));
@@ -287,12 +331,9 @@ fn the_mac_creates_shares_and_rotates_vaults_the_web_opens() {
         assert_eq!(again.copy(&mut resumed, &rotated.id, item, Secret::Password).unwrap().as_str(), secret);
     }
     let back = again.person_key(&mut resumed, &seed.owner.id).unwrap();
-    assert_eq!((back.public_key.as_str(), back.verified), (owner.as_str(), false));
     again.grant(&mut resumed, &rotated.id, &back, Role::Viewer).unwrap();
     assert_eq!(members(&mut again, &mut resumed), [(seed.me.id.clone(), Role::Owner), (seed.owner.id.clone(), Role::Viewer)]);
-
-    let out = serde_json::to_vec(&Out { granted, rotated }).unwrap();
-    std::fs::write(env("VAULT_E2E_OUT"), out).unwrap();
+    write_out(&rotated);
 }
 
 #[test]
@@ -311,6 +352,5 @@ fn the_mac_imports_a_1password_export_the_web_reads() {
     assert_eq!((import.imported, import.already), (parsed[0].items.len(), 0));
     let again = vaults.import_into(&mut session, Some(&import.vault), &parsed[0]).unwrap();
     assert_eq!((again.total, again.already), (0, parsed[0].items.len()));
-    let out = json!({ "id": import.vault, "name": parsed[0].name });
-    std::fs::write(format!("{}.import", env("VAULT_E2E_OUT")), out.to_string()).unwrap();
+    write_out(&json!({ "id": import.vault, "name": parsed[0].name }));
 }

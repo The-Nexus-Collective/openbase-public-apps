@@ -5,7 +5,9 @@ use zeroize::Zeroizing;
 use crate::crypto::{Ciphertext, Error, ItemContext, VaultKey};
 use crate::item::{MAX_ITEM_TEXT, parse_json};
 
-pub const MAX_BATCH: usize = 90;
+// Against the test platform a batch holds three, as `pageSize` does for apps, so a test crosses a
+// batch with four items.
+pub const MAX_BATCH: usize = if cfg!(feature = "e2e") { 3 } else { 90 };
 pub const MAX_BATCH_CHARS: usize = 800_000;
 pub const VAULT_COLORS: [&str; 10] = ["gray", "red", "orange", "amber", "green", "teal", "blue", "indigo", "violet", "pink"];
 pub const VAULT_ICONS: [&str; 15] =

@@ -194,7 +194,7 @@ const listItems = defineAction(app, {
   const vault = await vaultFor(ctx, input.vault)
   const versions = [vault.keyVersion, vault.pendingKeyVersion]
   const [page, held, owned] = await Promise.all([
-    ctx.db.collection('items').window({ where: { vault: vault.id }, ...(input.after ? { after: input.after } : {}), limit: input.limit ?? 200 }),
+    ctx.db.collection('items').window({ where: { vault: vault.id }, ...(input.after ? { after: input.after } : {}), limit: input.limit ?? pageSize(ctx, 200) }),
     ctx.db.collection('keyGrants').list({ where: { vault: vault.id, recipient: ctx.user.id }, limit: 5 }),
     enrolled(ctx, vault.owner).catch(() => null),
   ])
