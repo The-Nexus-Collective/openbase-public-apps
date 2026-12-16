@@ -1,19 +1,6 @@
-import type { Frame, Page } from '@playwright/test'
 import { OWNER } from '../fixtures/platform'
-import { expect, test } from './fixtures'
+import { capture, expect, offer, test } from './fixtures'
 import { ORIGIN } from './server'
-
-async function capture(page: Page, user: string) {
-  await page.goto(`${ORIGIN}/forms/signup.html`)
-  await page.locator('#user').fill(user)
-  await page.locator('#pass').fill('fixture password')
-  await page.locator('#confirm').fill('fixture password')
-  await page.getByRole('button', { name: 'Create account' }).click()
-}
-
-function offer(page: Page): Frame | undefined {
-  return page.frames().find((frame) => frame.url().includes('/offer.html#'))
-}
 
 test('a standard keyboard form submission offers to save the login', async ({ context }) => {
   const page = await context.newPage()
@@ -158,15 +145,35 @@ test('a password-only form lets the user choose an existing site login to update
   await page.getByRole('button', { name: 'Change', exact: true }).click()
   await expect.poll(() => !!offer(page)).toBe(true)
   const prompt = offer(page)!
-  const target = prompt.getByRole('combobox', { name: 'Choose a login to update' })
   const update = prompt.getByRole('button', { name: 'Update', exact: true })
   await expect(update).toBeDisabled()
-  await target.selectOption({ label: 'Second test account · second@example.com · Personal' })
+  await prompt.getByRole('radio', { name: 'Second test account second@example.com' }).check()
   await update.click()
   await expect.poll(() => platform.items.find((item) => item.id === accountId)?.version).toBe(accountVersion + 1)
   expect(platform.items.length).toBe(count)
 })
 
+
+test('a single match still needs explicit selection and dismissal writes nothing', async ({ context, openPopup, platform }) => {
+  const page = await context.newPage()
+  const popup = await openPopup()
+  await popup.getByRole('button', { name: 'Connect', exact: true }).click()
+  await popup.getByLabel('Master password').fill(OWNER.password)
+  await popup.getByRole('button', { name: 'Unlock', exact: true }).click()
+  await expect(popup.getByRole('searchbox')).toBeVisible()
+  await popup.close()
+  const versions = platform.items.map(({ version }) => version)
+  await capture(page, platform.login.username)
+  await expect.poll(() => !!offer(page)).toBe(true)
+  const prompt = offer(page)!
+  const update = prompt.getByRole('button', { name: 'Update', exact: true })
+  await expect(update).toBeDisabled()
+  await prompt.getByRole('radio', { name: 'Example login ana@example.com' }).check()
+  await expect(update).toBeEnabled()
+  await prompt.getByRole('button', { name: 'Not now' }).click()
+  await expect.poll(() => !!offer(page)).toBe(false)
+  expect(platform.items.map(({ version }) => version)).toEqual(versions)
+})
 
 test.describe('Polish workspace', () => {
   test.use({ workspaceLocale: 'pl' })

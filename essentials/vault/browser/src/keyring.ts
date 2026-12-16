@@ -112,6 +112,10 @@ function canEditVault(vault: VaultRecord, personId: string): boolean {
 
 export type Suggestion = { id: string; title: string; username: string; hasCode: boolean }
 export type Destination = { id: string; name: string; workspaceName: string }
+export type PasswordUpdateTarget = {
+  id: string; title: string; username: string; site: string;
+  vaultId: string; vaultName: string; workspaceName: string
+}
 export type NewItem = ({ kind: 'login' } & NewLogin) | { kind: 'note'; title: string; notes: string }
 export type NewLogin = { title: string; url: string; username: string; password: string }
 export type PasskeyRow = { id: string; credentialId: string; title: string; userName: string; vaultName: string }
@@ -555,16 +559,23 @@ export class Keyring {
     return found
   }
 
-  async passwordUpdates(pageUrl: string, username: string): Promise<Array<{
-    id: string; title: string; username: string; vaultName: string
-  }>> {
+  async passwordUpdates(pageUrl: string, username: string): Promise<PasswordUpdateTarget[]> {
     const wanted = username.trim().toLowerCase()
-    const matches = []
-    for (const candidate of await this.suggestions(pageUrl)) {
+    const matches: PasswordUpdateTarget[] = []
+    const suggestions = await this.suggestions(pageUrl)
+    if (!suggestions.length) return matches
+    const names = new Map(Object.values(await this.store.workspaces()).map((w) => [w.slug, w.name]))
+    const site = new URL(pageUrl).hostname
+    for (const candidate of suggestions) {
       if (wanted && candidate.username.trim().toLowerCase() !== wanted) continue
       const found = this.#held.get(candidate.id)
-      if (!found || !this.#vaults.get(`${found.workspace}/${found.vault.id}`)?.editable) continue
-      matches.push({ id: candidate.id, title: candidate.title, username: candidate.username, vaultName: found.name })
+      if (!found) continue
+      const vaultId = `${found.workspace}/${found.vault.id}`
+      if (!this.#vaults.get(vaultId)?.editable) continue
+      matches.push({
+        id: candidate.id, title: candidate.title, username: candidate.username,
+        site, vaultId, vaultName: found.name, workspaceName: names.get(found.workspace) ?? found.workspace,
+      })
     }
     return matches
   }

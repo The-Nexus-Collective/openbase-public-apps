@@ -241,6 +241,23 @@ describe('save and update', () => {
     expect(platform.items.find((i) => i.id === same!.id.split('/')[2])?.version).toBe(2)
   })
 
+  it('only creates a new login beside an existing match after explicit New Item confirmation', async () => {
+    const { inline, keyring, frame, platform } = await setup()
+    const viewer = { tabId: TAB }
+    await inline.capture(frame(), { username: 'ana@example.com', password: 'synthetic new value' })
+    const token = (await inline.pending(TAB))!
+    const view = await inline.offerView(token, viewer)
+    if (view.state !== 'update') throw new Error(view.state)
+    const destination = view.destinations[0]!.id
+    const untouched = structuredClone(platform.items)
+    await expect(inline.offerSave(token, viewer, destination)).rejects.toThrow('offer_destination_changed')
+    await expect(inline.offerSave(token, viewer, destination, undefined, view.candidates[0]!.id, true)).rejects.toThrow('conflict')
+    expect(platform.items).toEqual(untouched)
+    await inline.offerSave(token, viewer, destination, { title: 'Separate item', username: view.username }, undefined, true)
+    expect(platform.items.slice(0, -1)).toEqual(untouched)
+    expect(await keyring.same(SITE, view.username)).toContainEqual(expect.objectContaining({ title: 'Separate item', password: 'synthetic new value' }))
+  })
+
   it('offers the existing site login when the form has no username', async () => {
     const { inline, frame } = await setup()
     await inline.capture(frame(), { username: '', password: 'new fixture password' })

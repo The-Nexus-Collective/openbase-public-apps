@@ -1,27 +1,30 @@
 import { fileURLToPath } from 'node:url'
-import { chromium, test as base, type BrowserContext, type Page, type Worker } from '@playwright/test'
+import { chromium, test as base, type BrowserContext, type Frame, type Page, type Worker } from '@playwright/test'
 import type { Platform } from '../fixtures/platform'
 import { ORIGIN, start } from './server'
 
 const extension = fileURLToPath(new URL('../dist-e2e', import.meta.url))
 
 type Fixtures = {
+  workspacePlatforms: Awaited<ReturnType<typeof start>>
   platform: Platform
   context: BrowserContext
   worker: Worker
   openPopup: () => Promise<Page>
 }
 
-export const test = base.extend<Fixtures & { workspaceLocale: string | null; extraItems: number; siteUrl: string }>({
+export const test = base.extend<Fixtures & { workspaceLocale: string | null; extraItems: number; siteUrl: string; twoWorkspaces: boolean }>({
   workspaceLocale: [null, { option: true }],
   extraItems: [0, { option: true }],
   siteUrl: [`${ORIGIN}/login`, { option: true }],
-  platform: async ({ workspaceLocale, extraItems, siteUrl }, use) => {
-    const { platform, server } = await start(workspaceLocale, extraItems, siteUrl)
-    await use(platform)
-    server.closeAllConnections()
-    server.close()
+  twoWorkspaces: [false, { option: true }],
+  workspacePlatforms: async ({ workspaceLocale, extraItems, siteUrl, twoWorkspaces }, use) => {
+    const fixtures = await start(workspaceLocale, extraItems, siteUrl, twoWorkspaces)
+    await use(fixtures)
+    fixtures.server.closeAllConnections()
+    fixtures.server.close()
   },
+  platform: async ({ workspacePlatforms }, use) => { await use(workspacePlatforms.platform) },
   context: async ({ platform: _ }, use) => {
     const context = await chromium.launchPersistentContext('', {
       channel: 'chromium',
@@ -47,3 +50,15 @@ export const test = base.extend<Fixtures & { workspaceLocale: string | null; ext
 })
 
 export const expect = test.expect
+
+export async function capture(page: Page, user: string, password = 'fixture password') {
+  await page.goto(`${ORIGIN}/forms/signup.html`)
+  await page.locator('#user').fill(user)
+  await page.locator('#pass').fill(password)
+  await page.locator('#confirm').fill(password)
+  await page.getByRole('button', { name: 'Create account' }).click()
+}
+
+export function offer(page: Page): Frame | undefined {
+  return page.frames().find((frame) => frame.url().includes('/offer.html#'))
+}

@@ -41,7 +41,8 @@ export type OfferView =
   | { state: 'locked'; site: string; username: string }
   | { state: 'offline'; site: string; username: string }
   | { state: 'save'; site: string; username: string; title: string; destinations: Destination[] }
-  | { state: 'update'; site: string; username: string; candidates: Awaited<ReturnType<Keyring['passwordUpdates']>> }
+  | { state: 'update'; site: string; username: string; title: string; destinations: Destination[];
+      candidates: Awaited<ReturnType<Keyring['passwordUpdates']>> }
 
 export type OfferEdits = { title: string; username: string }
 
@@ -299,15 +300,15 @@ export class Inline {
         return { state: 'gone' }
       }
       const candidates = await this.deps.keyring.passwordUpdates(offer.url, offer.username)
-      if (candidates.length) return { state: 'update', site, username: offer.username, candidates }
-      return { state: 'save', site, username: offer.username, title: site.replace(/^www\./, ''), destinations: await this.deps.keyring.destinations() }
+      const common = { site, username: offer.username, title: site.replace(/^www\./, ''), destinations: await this.deps.keyring.destinations() }
+      return candidates.length ? { ...common, state: 'update', candidates } : { ...common, state: 'save' }
     } catch (error) {
       if (error instanceof VaultOffline) return { state: 'offline', site, username: offer.username }
       throw error
     }
   }
 
-  async offerSave(token: string, viewer: Viewer, destination: string | null, edits?: OfferEdits, login?: string): Promise<void> {
+  async offerSave(token: string, viewer: Viewer, destination: string | null, edits?: OfferEdits, login?: string, newItem = false): Promise<void> {
     const offer = await this.#offer(token, viewer)
     if (!offer || (await this.#suppressed(offer.url))) {
       await this.offerDismiss(token, viewer)
@@ -322,12 +323,12 @@ export class Inline {
       .some((candidate) => candidate.username.trim().toLowerCase() === normalized)
     if (!await this.#offer(token, viewer)) throw new Error('not_found')
     if (login) {
-      if (edits || destination !== null) throw new Error('conflict')
+      if (edits || destination !== null || newItem) throw new Error('conflict')
       if (!candidates.some((candidate) => candidate.id === login)) throw new Error('offer_destination_changed')
       await this.deps.keyring.updatePassword(login, offer.password)
     } else {
       if (duplicate) throw new Error('offer_username_exists')
-      if (candidates.length) throw new Error('conflict')
+      if (candidates.length && !newItem) throw new Error('offer_destination_changed')
       if (!destination) throw new Error('not_found')
       const page = new URL(offer.url)
       await this.deps.keyring.saveLogin(destination, {

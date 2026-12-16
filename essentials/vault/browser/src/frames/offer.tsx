@@ -1,11 +1,13 @@
 import { StrictMode, useCallback, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import type { PasswordUpdateTarget } from '../keyring'
 import { ActionError, ask, Guarded, token, useView } from './shared'
 
 function Offer() {
   const load = useCallback(() => ask({ type: 'offerView', token }), [])
   const { view, failed, t, reload, title: frameTitle } = useView(load, 'offer.html')
   const [destination, setDestination] = useState<string | null>(null)
+  const [mode, setMode] = useState<'new' | 'update' | null>(null)
   const [login, setLogin] = useState('')
   const [editing, setEditing] = useState(false)
   const [title, setTitle] = useState<string | null>(null)
@@ -27,8 +29,9 @@ function Offer() {
     setError(false)
     setDuplicate(false)
     try {
-      const edits = view?.state === 'save' && (title !== null || username !== null) ? { title: title ?? view.title, username: username ?? view.username } : undefined
-      await ask({ type: 'offerSave', token, destination: chosen, ...(edits ? { edits } : {}), ...(loginId ? { login: loginId } : {}) })
+      const edits = !loginId && view && (view.state === 'save' || view.state === 'update') && (title !== null || username !== null) ? { title: title ?? view.title, username: username ?? view.username } : undefined
+      const newItem = !loginId && view?.state === 'update' && mode === 'new'
+      await ask({ type: 'offerSave', token, destination: chosen, ...(edits ? { edits } : {}), ...(loginId ? { login: loginId } : {}), ...(newItem ? { newItem: true as const } : {}) })
     } catch (error) {
       if (error instanceof Error && error.message === 'offline') {
         setSaveOffline(true)
@@ -36,6 +39,7 @@ function Offer() {
         setDuplicate(true)
       } else if (error instanceof Error && error.message === 'offer_destination_changed') {
         setLogin('')
+        setMode(null)
         setDestination(null)
         reload()
       } else {
@@ -62,7 +66,7 @@ function Offer() {
       setBusy(false)
     }
   }
-  const shownUsername = view.state === 'save' ? username ?? view.username : view.username
+  const shownUsername = username ?? view.username
   const who = t('userOnSite', { username: shownUsername || t('noUsername'), site: view.site })
   const notNow = (
     <button type="button" className="button button-ghost" onClick={dismiss}>
@@ -102,24 +106,54 @@ function Offer() {
       </Guarded>
     )
   }
-  if (view.state === 'update') {
-    const selected = view.candidates.length === 1 ? view.candidates[0] : view.candidates.find((candidate) => candidate.id === login)
+  const creating = view.state === 'save' || mode === 'new'
+  const selected = view.state === 'update' ? view.candidates.find((candidate) => candidate.id === login) : undefined
+  const destinationGroup = (candidates: PasswordUpdateTarget[]) => {
+    const groups = new Map<string, PasswordUpdateTarget[]>()
+    for (const candidate of candidates) {
+      const group = groups.get(candidate.vaultId)
+      if (group) group.push(candidate)
+      else groups.set(candidate.vaultId, [candidate])
+    }
+    return [...groups.values()]
+  }
+  const modes = view.state === 'update' && (
+    <fieldset className="offer-modes" aria-label={t('offerSaveTitle')}>
+      <label><input type="radio" name="offer-mode" checked={creating} disabled={busy}
+        onChange={() => { setMode('new'); setError(false) }} />{t('offerNewItem')}</label>
+      <label><input type="radio" name="offer-mode" checked={!creating} disabled={busy}
+        onChange={() => { setMode('update'); setError(false) }} />{t('offerUpdateExisting')}</label>
+    </fieldset>
+  )
+  if (!creating && view.state === 'update') {
     return (
       <Guarded title={frameTitle}>
         <h1>{t('offerUpdateTitle')}</h1>
-        <p className="muted">{t('userOnSite', { username: selected?.username || shownUsername || t('noUsername'), site: view.site })}</p>
-        {view.candidates.length > 1 && (
-          <label className="field">
-            <span>{t('offerChooseLogin')}</span>
-            <select value={selected?.id ?? ''} disabled={busy} onChange={(e) => setLogin(e.target.value)}>
-              <option value="" disabled>{t('offerChooseLogin')}</option>
-              {view.candidates.map((candidate) => (
-                <option key={candidate.id} value={candidate.id}>{[candidate.title, candidate.username, candidate.vaultName].filter(Boolean).join(' · ')}</option>
-              ))}
-            </select>
-          </label>
-        )}
-        {selected && <p className="small muted">{t('offerUpdateText', { title: selected.title })}</p>}
+        {modes}
+        <p className="muted">{t('userOnSite', { username: selected?.username || view.username || t('noUsername'), site: view.site })}</p>
+        <fieldset className="offer-targets">
+          <legend>{t('offerChooseLogin')}</legend>
+          {destinationGroup(view.candidates).map((group) => {
+            const head = group[0]!
+            return (
+              <fieldset key={head.vaultId} className="offer-target-group">
+                <legend>
+                  <span aria-hidden="true">▦</span> {head.workspaceName}
+                  {' · '}<span aria-hidden="true">▣</span> {head.vaultName}
+                </legend>
+                {group.map((candidate) => (
+                  <label key={candidate.id} className="offer-target" data-selected={candidate.id === selected?.id}>
+                    <input type="radio" name="offer-update" value={candidate.id} checked={candidate.id === selected?.id}
+                      disabled={busy} onChange={() => { setLogin(candidate.id); setError(false) }} />
+                    <span className="offer-site-icon" aria-hidden="true">{Array.from(candidate.site.replace(/^www\./, ''))[0]?.toUpperCase() ?? '·'}</span>
+                    <span><strong>{candidate.title || t('untitled')}</strong><span className="small muted">{candidate.username || t('noUsername')}</span></span>
+                  </label>
+                ))}
+              </fieldset>
+            )
+          })}
+        </fieldset>
+        {selected && <p className="small muted">{t('offerUpdateText', { title: selected.title || t('untitled') })}</p>}
         {error && <ActionError>{t('offerFailed')}</ActionError>}
         <div className="actions">
           {neverButton}
@@ -131,10 +165,13 @@ function Offer() {
       </Guarded>
     )
   }
-  const chosen = destination ?? view.destinations[0]?.id ?? null
+  const selectedDestination = view.destinations.find((d) => d.id === destination)
+    ?? (destination === null && view.destinations.length === 1 ? view.destinations[0] : undefined)
+  const chosen = selectedDestination?.id ?? ''
   return (
     <Guarded title={frameTitle}>
       <h1>{t('offerSaveTitle')}</h1>
+      {modes}
       <p className="muted">{who}</p>
       {view.destinations.length > 0 && (
         <div>
@@ -157,26 +194,28 @@ function Offer() {
       {view.destinations.length === 0 ? (
         <p className="small muted">{t('offerNoVault')}</p>
       ) : (
-        view.destinations.length > 1 && (
           <label className="field">
             <span>{t('offerSaveIn')}</span>
-            <select value={chosen ?? ''} onChange={(e) => setDestination(e.target.value)}>
+            <select value={chosen} disabled={busy} onChange={(e) => { setDestination(e.target.value); setError(false) }}>
+              {!chosen && <option value="" disabled>{t('offerChooseVault')}</option>}
               {view.destinations.map((d) => (
                 <option key={d.id} value={d.id}>
                   {t('inVault', { vault: d.name, workspace: d.workspaceName })}
                 </option>
               ))}
             </select>
+            {selectedDestination && <span className="offer-destination-label small muted" aria-hidden="true">
+              {t('inVault', { vault: selectedDestination.name, workspace: selectedDestination.workspaceName })}
+            </span>}
           </label>
-        )
       )}
       {duplicate && <ActionError>{t('offerDuplicateUsername')}</ActionError>}
       {error && <ActionError>{t('offerFailed')}</ActionError>}
       <div className="actions">
         {neverButton}
         {notNow}
-        {chosen && (
-          <button type="button" className="button button-primary" disabled={busy || duplicate} onClick={() => void save(chosen)}>
+        {view.destinations.length > 0 && (
+          <button type="button" className="button button-primary" disabled={busy || duplicate || !chosen} onClick={() => void save(chosen)}>
             {t('offerSave')}
           </button>
         )}

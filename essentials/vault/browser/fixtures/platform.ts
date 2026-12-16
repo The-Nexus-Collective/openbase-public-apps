@@ -18,7 +18,7 @@ type Grant = { id: string; vault: string; recipient: string; sender: string; key
 
 export type Call = { method: string; path: string; authorization: string | null; body: unknown }
 
-export type PlatformOptions = { origin: string; accessTtlSeconds?: number; locale?: string | null; siteUrl?: string; archiveExampleLogin?: boolean; sharedExampleLoginFirst?: boolean; extraItems?: number; syncedPasskey?: Passkey }
+export type PlatformOptions = { origin: string; workspace?: typeof WORKSPACE; accessTtlSeconds?: number; locale?: string | null; siteUrl?: string; archiveExampleLogin?: boolean; sharedExampleLoginFirst?: boolean; extraItems?: number; syncedPasskey?: Passkey }
 
 export type Platform = {
   handle(request: Request): Promise<Response>
@@ -103,6 +103,7 @@ async function build(site: string, archiveExampleLogin: boolean, sharedExampleLo
 
 export async function fakePlatform(options: PlatformOptions): Promise<Platform> {
   const origin = options.origin
+  const workspace = options.workspace ?? WORKSPACE
   const site = options.siteUrl ?? 'https://example.com/login'
   const archiveExampleLogin = options.archiveExampleLogin ?? false
   const sharedExampleLoginFirst = options.sharedExampleLoginFirst ?? false
@@ -119,14 +120,14 @@ export async function fakePlatform(options: PlatformOptions): Promise<Platform> 
   const calls: Call[] = []
   let loginPage: (url: URL) => Response | null = () => null
   const ttl = options.accessTtlSeconds ?? 3600
-  const frame = `${origin}/_app/${WORKSPACE.appSlug}--${WORKSPACE.slug}--live/`
+  const frame = `${origin}/_app/${workspace.appSlug}--${workspace.slug}--live/`
 
   const issue = () => {
     const a = token('oba')
     const r = token('obr')
     access.set(a, Date.now() + ttl * 1000)
     refresh.add(r)
-    return json({ access_token: a, token_type: 'Bearer', expires_in: ttl, refresh_token: r, app_slug: WORKSPACE.appSlug, workspace_slug: WORKSPACE.slug, workspace_name: WORKSPACE.name, locale: options.locale ?? null })
+    return json({ access_token: a, token_type: 'Bearer', expires_in: ttl, refresh_token: r, app_slug: workspace.appSlug, workspace_slug: workspace.slug, workspace_name: workspace.name, locale: options.locale ?? null })
   }
   const bearer = (request: Request) => /^Bearer (\S+)$/.exec(request.headers.get('authorization') ?? '')?.[1] ?? ''
 
@@ -201,7 +202,7 @@ export async function fakePlatform(options: PlatformOptions): Promise<Platform> 
     if (sessionPath && request.method === 'POST') {
       const expires = access.get(bearer(request))
       if (!expires || expires < Date.now()) return json({ error: 'Unauthorized' }, 401)
-      if (sessionPath[1] !== WORKSPACE.appSlug) return json({ error: 'forbidden' }, 403)
+      if (sessionPath[1] !== workspace.appSlug) return json({ error: 'forbidden' }, 403)
       const t = token('app')
       const expiresAt = Date.now() + 15 * 60_000
       sessions.set(t, expiresAt)

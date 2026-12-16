@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type Server } from 'node:http'
 import { fakePlatform, type Platform } from '../fixtures/platform'
 
 export const PORT = 4791
+export const SECOND_WORKSPACE = { slug: 'bridge', appSlug: 'vault-3', name: 'Bridge Workspace With A Long Name That Wraps In The Prompt' }
 export const ORIGIN = `http://localhost:${PORT}`
 
 async function toRequest(incoming: IncomingMessage): Promise<Request> {
@@ -13,11 +14,23 @@ async function toRequest(incoming: IncomingMessage): Promise<Request> {
   return new Request(new URL(incoming.url ?? '/', ORIGIN), { method: incoming.method, headers, ...(body ? { body } : {}) })
 }
 
-export async function start(locale: string | null = null, extraItems = 0, siteUrl = `${ORIGIN}/login`): Promise<{ platform: Platform; server: Server }> {
+export async function start(locale: string | null = null, extraItems = 0, siteUrl = `${ORIGIN}/login`, twoWorkspaces = false) {
   const platform = await fakePlatform({ origin: ORIGIN, siteUrl, locale, extraItems })
+  const secondPlatform = twoWorkspaces ? await fakePlatform({ origin: ORIGIN, siteUrl, locale, workspace: SECOND_WORKSPACE }) : null
+  let nextConnection = platform
+  function selectSecondWorkspace() {
+    if (!secondPlatform) throw new Error('Second workspace fixture not enabled')
+    nextConnection = secondPlatform
+  }
   const server = createServer((incoming, outgoing) => {
     toRequest(incoming)
-      .then((request) => platform.handle(request))
+      .then((request) => {
+        const path = new URL(request.url).pathname
+        const remote = secondPlatform && (path === '/api/apps/vault-3/session' || path.startsWith('/_app/vault-3--bridge--live/'))
+          ? secondPlatform
+          : path === '/connect/app' || path === '/api/mcp/oauth/token' ? nextConnection : platform
+        return remote.handle(request)
+      })
       .then(async (response) => {
         outgoing.writeHead(response.status, Object.fromEntries(response.headers))
         outgoing.end(Buffer.from(await response.arrayBuffer()))
@@ -28,5 +41,5 @@ export async function start(locale: string | null = null, extraItems = 0, siteUr
       })
   })
   await new Promise<void>((resolve) => server.listen(PORT, resolve))
-  return { platform, server }
+  return { platform, server, secondPlatform, selectSecondWorkspace }
 }
