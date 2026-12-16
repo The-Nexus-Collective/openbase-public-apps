@@ -179,6 +179,12 @@ describe('calendar', () => {
     expect((await failure(admin.action('subscribeCalendar', { url: 'webcal://example.com/a.ics', color: 'blue' }))).status).toBe(400)
   })
 
+  it('unsubscribing from a calendar the person cannot see returns not found', async () => {
+    const admin = createTestClient(app, { as: 'admin' })
+    const refused = await failure(admin.action('unsubscribeCalendar', { calendar: 'cal-not-mine' }))
+    expect(refused.status).toBe(404)
+  })
+
   it('only a subscription can be unsubscribed; the person’s own calendar stays', async () => {
     const admin = createTestClient(app, { as: 'admin' })
     const { calendars } = await admin.action<{ calendars: { id: string; own: boolean; readOnly: boolean; subscription: unknown }[] }>('overview', {})
