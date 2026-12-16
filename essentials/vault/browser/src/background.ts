@@ -385,8 +385,8 @@ const frameHandlers: Omit<FrameHandlers, 'frameSize' | 'frameLanguage'> = {
     return { filled: true }
   },
   offerView: async ({ token }, viewer) => ({ ...(await inline.offerView(token, viewer)), language: await language() }),
-  offerSave: async ({ token, destination, edits, login, newItem }, viewer) => {
-    await inline.offerSave(token, viewer, destination, edits, login, newItem)
+  offerSave: async ({ token, destination, edits, login }, viewer) => {
+    await inline.offerSave(token, viewer, destination, edits, login)
     await locks.touch().catch(() => undefined)
     return null
   },

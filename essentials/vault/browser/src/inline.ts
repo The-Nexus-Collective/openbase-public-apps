@@ -308,28 +308,27 @@ export class Inline {
     }
   }
 
-  async offerSave(token: string, viewer: Viewer, destination: string | null, edits?: OfferEdits, login?: string, newItem = false): Promise<void> {
+  async offerSave(token: string, viewer: Viewer, destination: string | null, edits?: OfferEdits, login?: string): Promise<void> {
     const offer = await this.#offer(token, viewer)
     if (!offer || (await this.#suppressed(offer.url))) {
       await this.offerDismiss(token, viewer)
       throw new Error('not_found')
     }
     if (!(await this.deps.unlocked())) throw new Error('locked')
-    const candidates = await this.deps.keyring.passwordUpdates(offer.url, offer.username)
+    if (login && (edits || destination !== null)) throw new Error('conflict')
+    if (!login && !destination) throw new Error('not_found')
     const username = edits?.username ?? offer.username
     const normalized = username.trim().toLowerCase()
-    const editedIdentity = !login && normalized !== offer.username.trim().toLowerCase()
-    const duplicate = editedIdentity && (await this.deps.keyring.suggestions(offer.url))
-      .some((candidate) => candidate.username.trim().toLowerCase() === normalized)
+    const candidates = await this.deps.keyring.passwordUpdates(offer.url, username)
     if (!await this.#offer(token, viewer)) throw new Error('not_found')
     if (login) {
-      if (edits || destination !== null || newItem) throw new Error('conflict')
       if (!candidates.some((candidate) => candidate.id === login)) throw new Error('offer_destination_changed')
       await this.deps.keyring.updatePassword(login, offer.password)
-    } else {
-      if (duplicate) throw new Error('offer_username_exists')
-      if (candidates.length && !newItem) throw new Error('offer_destination_changed')
-      if (!destination) throw new Error('not_found')
+    } else if (destination) {
+      // The vault ID includes the workspace, unlike the display names.
+      if (candidates.some((candidate) => candidate.vaultId === destination && candidate.username.trim().toLowerCase() === normalized)) {
+        throw new Error('offer_username_exists')
+      }
       const page = new URL(offer.url)
       await this.deps.keyring.saveLogin(destination, {
         title: edits?.title.trim() || page.hostname.replace(/^www\./, ''), url: page.origin,

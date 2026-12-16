@@ -95,7 +95,7 @@ export const frameRequest = z.discriminatedUnion('type', [
   z.object({ type: z.literal('menuDismiss'), token }),
   z.object({ type: z.literal('menuPick'), token, choice }),
   z.object({ type: z.literal('offerView'), token }),
-  z.object({ type: z.literal('offerSave'), token, destination: id.nullable(), login: id.optional(), newItem: z.literal(true).optional(),
+  z.object({ type: z.literal('offerSave'), token, destination: id.nullable(), login: id.optional(),
     edits: z.object({ title: z.string().max(256), username: z.string().max(1024) }).optional() }),
   z.object({ type: z.literal('offerNever'), token }),
   z.object({ type: z.literal('offerDismiss'), token }),

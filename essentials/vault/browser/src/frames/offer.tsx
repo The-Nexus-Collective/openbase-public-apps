@@ -30,8 +30,7 @@ function Offer() {
     setDuplicate(false)
     try {
       const edits = !loginId && view && (view.state === 'save' || view.state === 'update') && (title !== null || username !== null) ? { title: title ?? view.title, username: username ?? view.username } : undefined
-      const newItem = !loginId && view?.state === 'update' && mode === 'new'
-      await ask({ type: 'offerSave', token, destination: chosen, ...(edits ? { edits } : {}), ...(loginId ? { login: loginId } : {}), ...(newItem ? { newItem: true as const } : {}) })
+      await ask({ type: 'offerSave', token, destination: chosen, ...(edits ? { edits } : {}), ...(loginId ? { login: loginId } : {}) })
     } catch (error) {
       if (error instanceof Error && error.message === 'offline') {
         setSaveOffline(true)
@@ -196,7 +195,7 @@ function Offer() {
       ) : (
           <label className="field">
             <span>{t('offerSaveIn')}</span>
-            <select value={chosen} disabled={busy} onChange={(e) => { setDestination(e.target.value); setError(false) }}>
+            <select value={chosen} disabled={busy} onChange={(e) => { setDestination(e.target.value); setError(false); setDuplicate(false) }}>
               {!chosen && <option value="" disabled>{t('offerChooseVault')}</option>}
               {view.destinations.map((d) => (
                 <option key={d.id} value={d.id}>
