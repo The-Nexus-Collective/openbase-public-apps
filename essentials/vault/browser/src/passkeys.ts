@@ -3,7 +3,7 @@ import { base64urlnopad } from '@scure/base'
 import { z } from 'zod'
 import { timeoutOf } from './channel'
 import type { Frame, Target, ToContent, Viewer } from './inline'
-import type { Destination, Keyring, PasskeyLogin, PasskeyRow, PasskeyTarget } from './keyring'
+import type { Destination, Keyring, PasskeyDestination, PasskeyLogin, PasskeyRow, PasskeyTarget } from './keyring'
 import type { Area } from './store'
 import { clientData, ES256, register, rpIdFor, sign, spki } from './webauthn'
 
@@ -172,7 +172,7 @@ export class Passkeys {
     await this.deps.send({ tabId: pending.tabId, documentId: pending.documentId }, { type: 'passkeyDone', token, result })
   }
 
-  async create(token: string, viewer: Viewer, target: PasskeyTarget): Promise<void> {
+  async create(token: string, viewer: Viewer, target: PasskeyTarget): Promise<PasskeyDestination> {
     const pending = await this.#pending(token, viewer)
     if (!pending || pending.request.kind !== 'create') throw new Error('not_found')
     if (!(await this.deps.unlocked())) throw new Error('locked')
@@ -183,7 +183,7 @@ export class Passkeys {
       { rpId: pending.rpId, userName: request.userName, userHandle: base64urlnopad.decode(request.userId), clientDataHash: sha256(data), algorithms: request.algorithms },
       this.deps.now(),
     )
-    await this.deps.keyring.savePasskey(target, created.passkey)
+    const saved = await this.deps.keyring.savePasskey(target, created.passkey)
     await this.#finish(token, pending, {
       kind: 'created',
       credentialId: encode(created.credentialId),
@@ -193,6 +193,7 @@ export class Passkeys {
       publicKey: encode(spki(created.publicKey)),
       credProps: request.credProps,
     })
+    return saved
   }
 
   async #assert(pending: Pending, id: string): Promise<PasskeyResult> {

@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { Identity, VaultKey, type LockedProfile } from '../../src/crypto/vault'
-import { EMPTY, type Contents } from '../../src/item'
+import { EMPTY, type Contents, type Passkey } from '../../src/item'
 import { encrypt, nameContext, sealLabel } from '../../src/sealing'
 
 type IdentityVector = { personId: string; password: string; publicKey: string; profile: LockedProfile }
@@ -18,7 +18,7 @@ type Grant = { id: string; vault: string; recipient: string; sender: string; key
 
 export type Call = { method: string; path: string; authorization: string | null; body: unknown }
 
-export type PlatformOptions = { origin: string; accessTtlSeconds?: number; locale?: string | null; siteUrl?: string; archiveExampleLogin?: boolean; sharedExampleLoginFirst?: boolean; extraItems?: number }
+export type PlatformOptions = { origin: string; accessTtlSeconds?: number; locale?: string | null; siteUrl?: string; archiveExampleLogin?: boolean; sharedExampleLoginFirst?: boolean; extraItems?: number; syncedPasskey?: Passkey }
 
 export type Platform = {
   handle(request: Request): Promise<Response>
@@ -79,7 +79,7 @@ async function sealedVault(owner: Identity, kind: Vault['kind'], name: string, r
 type Data = { vaults: Vault[]; items: Item[]; grants: Grant[]; login: Contents }
 const built = new Map<string, Promise<Data>>()
 
-async function build(site: string, archiveExampleLogin: boolean, sharedExampleLoginFirst: boolean, extraItems: number): Promise<Data> {
+async function build(site: string, archiveExampleLogin: boolean, sharedExampleLoginFirst: boolean, extraItems: number, syncedPasskey?: Passkey): Promise<Data> {
   const owner = await Identity.unlock(OWNER.profile, OWNER.personId, new TextEncoder().encode(OWNER.password))
   const member = await Identity.unlock(MEMBER.profile, MEMBER.personId, new TextEncoder().encode(MEMBER.password))
   const login: Contents = { ...EMPTY, title: 'Example login', username: 'ana@example.com', password: 'correct horse battery', url: site, totp: 'JBSWY3DPEHPK3PXP', ...(archiveExampleLogin ? { archived: true as const } : {}) }
@@ -93,7 +93,7 @@ async function build(site: string, archiveExampleLogin: boolean, sharedExampleLo
     ...EMPTY, kind: 'note', title: `Synthetic entry ${String(index + 1).padStart(4, '0')}`,
     notes: index === extraItems - 1 ? 'benchmark needle' : 'synthetic performance fixture',
   }))
-  const personal = await sealedVault(owner, 'personal', 'Personal', [{ person: OWNER.personId, publicKey: OWNER.publicKey }], [login, note, other, card, ...extras])
+  const personal = await sealedVault(owner, 'personal', 'Personal', [{ person: OWNER.personId, publicKey: OWNER.publicKey }], [{ ...login, ...(syncedPasskey ? { passkey: syncedPasskey } : {}) }, note, other, card, ...extras])
   const viewOnlyLogin: Contents = { ...EMPTY, title: 'Shared example login', username: login.username, password: 'synthetic shared password', url: site }
   const shared = await sealedVault(member, 'shared', 'Team', [{ person: MEMBER.personId, publicKey: MEMBER.publicKey }, { person: OWNER.personId, publicKey: OWNER.publicKey }], [{ ...EMPTY, title: 'Team wifi', username: 'team', password: 'team-password' }, ...(sharedExampleLoginFirst ? [viewOnlyLogin] : [])])
   owner.lock()
@@ -107,8 +107,8 @@ export async function fakePlatform(options: PlatformOptions): Promise<Platform> 
   const archiveExampleLogin = options.archiveExampleLogin ?? false
   const sharedExampleLoginFirst = options.sharedExampleLoginFirst ?? false
   const extraItems = options.extraItems ?? 0
-  const fixture = JSON.stringify([site, archiveExampleLogin, sharedExampleLoginFirst, extraItems])
-  if (!built.has(fixture)) built.set(fixture, build(site, archiveExampleLogin, sharedExampleLoginFirst, extraItems))
+  const fixture = JSON.stringify([site, archiveExampleLogin, sharedExampleLoginFirst, extraItems, options.syncedPasskey])
+  if (!built.has(fixture)) built.set(fixture, build(site, archiveExampleLogin, sharedExampleLoginFirst, extraItems, options.syncedPasskey))
   const data = structuredClone(await built.get(fixture)!)
   const { vaults, items, grants, login } = data
 

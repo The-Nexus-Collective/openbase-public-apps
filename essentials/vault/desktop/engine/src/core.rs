@@ -1676,24 +1676,27 @@ impl Space {
         }
     }
 
-    fn upload_outbox(&mut self) -> bool {
-        let (Some(outbox), Some(session)) = (self.outbox.as_ref(), self.session.as_mut()) else { return false };
+    fn upload_outbox(&mut self) -> (bool, Option<String>) {
+        let (Some(outbox), Some(session)) = (self.outbox.as_ref(), self.session.as_mut()) else { return (false, None) };
         if session.locked() {
-            return false;
+            return (false, None);
         }
         let (uploaded, left) = passkeys::sync_outbox(outbox, &mut self.vaults, session, true);
-        let changed = uploaded || left.len() != self.unsynced.len();
+        let changed = !uploaded.is_empty() || left.len() != self.unsynced.len();
         self.unsynced = left;
-        if uploaded {
+        let notice = uploaded
+            .first()
+            .map(|name| if uploaded.len() == 1 && !name.is_empty() { msg_with("passkeySavedTo", &[("vault", name)]) } else { msg("passkeysSynced") });
+        if !uploaded.is_empty() {
             self.reopen();
         }
-        changed
+        (changed, notice)
     }
 
     fn save_unsynced(&mut self, id: &str, vault: &str) -> Result<(), String> {
         let (Some(outbox), Some(session)) = (self.outbox.as_ref(), self.session.as_mut()) else { return Err(crypto_message(Error::Locked)) };
         let saved = passkeys::save_elsewhere(outbox, &mut self.vaults, session, id, vault).map_err(|e| message(&e));
-        self.upload_outbox();
+        let _ = self.upload_outbox();
         saved
     }
 
@@ -1701,7 +1704,7 @@ impl Space {
         if let Some(outbox) = &self.outbox {
             let _ = outbox.remove(id);
         }
-        self.upload_outbox();
+        let _ = self.upload_outbox();
     }
 
     fn tagged(&self, action: &BulkAction) -> Vec<ItemRef> {
@@ -2627,7 +2630,21 @@ impl Core {
     }
 
     fn upload_outbox(&mut self) {
-        let changed: Vec<String> = self.spaces.iter_mut().filter_map(|(tenant, space)| space.upload_outbox().then(|| tenant.clone())).collect();
+        let mut current_notice = None;
+        let changed: Vec<String> = self
+            .spaces
+            .iter_mut()
+            .filter_map(|(tenant, space)| {
+                let (changed, notice) = space.upload_outbox();
+                if self.current.as_deref() == Some(tenant.as_str()) {
+                    current_notice = notice;
+                }
+                changed.then(|| tenant.clone())
+            })
+            .collect();
+        if let Some(notice) = current_notice {
+            self.say(notice);
+        }
         if !changed.is_empty() {
             self.recheck(false);
         }
@@ -3194,11 +3211,18 @@ impl Core {
     fn finish_open(&mut self, tenant: &str, synced: Result<(), String>) {
         let Some(space) = self.spaces.get_mut(tenant) else { return };
         space.syncing = false;
-        space.upload_outbox();
+        let (_, notice) = space.upload_outbox();
         space.vaults.learn_bases();
         self.recheck(false);
         match synced {
-            Ok(()) => self.offer_identities(tenant),
+            Ok(()) => {
+                if self.current.as_deref() == Some(tenant)
+                    && let Some(notice) = notice
+                {
+                    self.say(notice);
+                }
+                self.offer_identities(tenant);
+            }
             Err(e) => self.say(msg_with("syncFailedLocalCopy", &[("reason", &e)])),
         }
     }

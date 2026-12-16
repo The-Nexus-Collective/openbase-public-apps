@@ -709,6 +709,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
         {otp && <Line label={t('oneTimeCode')} value={formatOneTimeCode(otp)}><Button icon="copy" copy={otp.code} onPress={touch}>{t('copy')}</Button></Line>}
         {draft.totp && !otp && <Text tone="muted">{t('totpUnsupported')}</Text>}
         {draft.passkey && <Section title={t('passkey')} actions={canEdit && <Button variant="danger" icon="trash" onPress={() => { touch(); setDeletingPasskey(true) }}>{t('deletePasskey')}</Button>}><Stack gap="lg">
+          <Line label={t('vault')} value={v ? shownName(v, labels[v.id]?.name ?? '', t) : ''} />
           <Line label={t('passkeySite')} value={draft.passkey.rpId} />
           <Line label={t('username')} value={draft.passkey.userName} />
           <Line label={t('passkeyCreated')} value={new Date(draft.passkey.created).toLocaleDateString(locale)} />

@@ -1,7 +1,9 @@
+import { readFileSync } from 'node:fs'
 import { p256 } from '@noble/curves/nist.js'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { base64urlnopad } from '@scure/base'
 import { describe, expect, it } from 'vitest'
+import type { Passkey } from '../../src/item'
 import type { Target, ToContent } from '../src/inline'
 import { Passkeys, type PasskeyRequest, type PasskeyResult } from '../src/passkeys'
 import { OWNER } from '../fixtures/platform'
@@ -26,8 +28,8 @@ const create = (extra: Partial<Extract<PasskeyRequest, { kind: 'create' }>> = {}
 })
 const get = (extra: Partial<Extract<PasskeyRequest, { kind: 'get' }>> = {}): PasskeyRequest => ({ kind: 'get', challenge: CHALLENGE, allow: [], conditional: false, ...extra })
 
-async function setup(options: { unlock?: boolean; warm?: boolean } = {}) {
-  const h = await harness()
+async function setup(options: { unlock?: boolean; warm?: boolean; syncedPasskey?: Passkey } = {}) {
+  const h = await harness({ syncedPasskey: options.syncedPasskey })
   await h.connections.connect()
   if (options.unlock !== false) {
     await h.keyring.unlock(OWNER.password, inProcess)
@@ -99,13 +101,34 @@ describe('passkeys in Chrome', () => {
     expect(p256.verify(b(asserted.signature), message, publicKey, { format: 'der', lowS: false })).toBe(true)
   })
 
+  it('uses a synced Mac passkey from an encrypted item in a fresh Chrome session', async () => {
+    const { cases } = JSON.parse(readFileSync(new URL('../../desktop/vectors/webauthn.json', import.meta.url), 'utf8')) as {
+      cases: Array<Pick<Passkey, 'rpId' | 'credentialId' | 'userHandle' | 'privateKey'> & { scalar: string }>
+    }
+    const vector = cases.find((candidate) => candidate.rpId === 'example.com')!
+    const { scalar, ...saved } = vector
+    const syncedPasskey: Passkey = { ...saved, v: 1, algorithm: ES256_ALG, userName: 'ana@example.com', userDisplayName: 'Ana', created: 0 }
+    const { passkeys, frame, done } = await setup({ syncedPasskey, warm: false })
+    const token = await started(passkeys, frame(), get({ allow: [saved.credentialId] }))
+    const view = await passkeys.view(token, { tabId: TAB })
+    if (view.state !== 'get') throw new Error(view.state)
+    expect(view.passkeys).toMatchObject([{ credentialId: saved.credentialId, vaultName: 'Personal', userName: 'ana@example.com' }])
+    await passkeys.signIn(token, { tabId: TAB }, view.passkeys[0]!.id)
+    const result = done()
+    if (result.kind !== 'asserted') throw new Error(result.kind)
+    const message = new Uint8Array([...b(result.authenticatorData), ...sha256(b(result.clientDataJSON))])
+    expect(p256.verify(b(result.signature), message, p256.getPublicKey(b(scalar)), { format: 'der', lowS: false })).toBe(true)
+  })
+
   it('adds the passkey to a login the person already has for the site', async () => {
     const { passkeys, keyring, platform, frame } = await setup()
     const token = await started(passkeys, frame(), create())
     const view = await passkeys.view(token, { tabId: TAB })
     if (view.state !== 'create') throw new Error(view.state)
     const login = view.logins[0]!
-    await passkeys.create(token, { tabId: TAB }, { login: login.id })
+    expect(login).toMatchObject({ vaultName: 'Personal', workspaceName: 'Acme' })
+    const saved = await passkeys.create(token, { tabId: TAB }, { login: login.id })
+    expect(saved).toEqual({ workspace: 'acme', vaultName: 'Personal' })
     expect(platform.items.find((i) => i.id === login.id.split('/')[2])?.version).toBe(2)
     expect(await keyring.passkeys('example.com')).toMatchObject([{ title: 'Example login' }])
   })

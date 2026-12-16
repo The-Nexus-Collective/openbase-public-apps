@@ -10,18 +10,23 @@ function Sheet() {
   const { view, failed, t, reload, language, title: frameTitle } = useView(load, 'passkey.html')
   const [chosen, setChosen] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState(false)
+  const [error, setError] = useState<'failed' | 'destination' | null>(null)
   const [unlockFailed, setUnlockFailed] = useState(false)
   if (failed) return <Guarded title={frameTitle}><ActionError>{t('somethingWrong')}</ActionError><button type="button" className="button" onClick={reload}>{t('retry')}</button></Guarded>
   if (view?.state === 'gone') return null
   if (!view) return <Guarded title={frameTitle}><p className="muted" role="status">{t('loading')}</p></Guarded>
   async function act(message: FrameRequest) {
     setBusy(true)
-    setError(false)
+    setError(null)
     try {
       await ask(message)
-    } catch {
-      setError(true)
+    } catch (problem) {
+      if (problem instanceof Error && problem.message === 'offer_destination_changed') {
+        setError('destination')
+        reload()
+      } else {
+        setError('failed')
+      }
       setBusy(false)
     }
   }
@@ -35,7 +40,7 @@ function Sheet() {
       {t('passkeyOtherDevice')}
     </button>
   )
-  const failure = error && <ActionError>{t('passkeyFailed')}</ActionError>
+  const failure = error && <ActionError>{t(error === 'destination' ? 'passkeyChooseDestination' : 'passkeyFailed')}</ActionError>
   const order = new Intl.Collator(language).compare
   if (view.state === 'locked') {
     return (
@@ -95,19 +100,20 @@ function Sheet() {
   const options: Array<{ key: string; label: string; target: Target; replaces: boolean }> = [
     ...view.vaults.map((v) => ({ key: `vault:${v.id}`, label: t('passkeyNewLogin', { vault: v.name, workspace: v.workspaceName }), target: { vault: v.id }, replaces: false })),
     ...[...view.logins].sort((a, b) => order(a.title, b.title) || order(a.username, b.username)).map((l) => {
-      const vars = { title: l.title || t('untitled'), username: l.username || t('noUsername') }
+      const vars = { title: l.title || t('untitled'), username: l.username || t('noUsername'), vault: l.vaultName, workspace: l.workspaceName }
       return { key: `login:${l.id}`, label: l.hasPasskey ? t('passkeyReplaceIn', vars) : t('passkeyAddTo', vars), target: { login: l.id }, replaces: l.hasPasskey }
     }),
   ]
-  const selected = options.find((o) => o.key === chosen) ?? options[0]
+  const selected = chosen === null ? options[0] : options.find((o) => o.key === chosen)
   return (
     <Guarded title={frameTitle}>
       <h1>{t('passkeySaveTitle')}</h1>
       <p className="muted">{t('userOnSite', { username: view.userName || t('noUsername'), site: view.site })}</p>
-      {selected ? (
+      {options.length > 0 ? (
         <label className="field">
           <span>{t('passkeySaveTo')}</span>
-          <select value={selected.key} onChange={(e) => setChosen(e.target.value)}>
+          <select value={selected?.key ?? ''} onChange={(e) => setChosen(e.target.value)}>
+            {!selected && <option value="" disabled>{t('passkeyChooseDestination')}</option>}
             {options.map((o) => (
               <option key={o.key} value={o.key}>
                 {o.label}
@@ -124,7 +130,10 @@ function Sheet() {
         {cancel}
         {otherDevice}
         {selected && (
-          <button type="button" className="button button-primary" disabled={busy} onClick={() => void act({ type: 'passkeyCreate', token, target: selected.target })}>
+          <button type="button" className="button button-primary" disabled={busy} onClick={() => {
+            setChosen(selected.key)
+            void act({ type: 'passkeyCreate', token, target: selected.target })
+          }}>
             {t('passkeySave')}
           </button>
         )}

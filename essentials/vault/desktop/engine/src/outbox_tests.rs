@@ -105,7 +105,7 @@ fn the_app_uploads_new_logins_and_passkeys_added_to_existing_logins_once_and_the
     let mut session = mac.world.session();
     mac.app.sync(&mut session).unwrap();
     let (uploaded, left) = sync_outbox(&outbox(&mac), &mut mac.app, &mut session, true);
-    assert!(uploaded);
+    assert_eq!(uploaded, ["Personal", "Personal"]);
     assert!(left.is_empty());
     assert!(outbox(&mac).entries(&scope()).is_empty());
 
@@ -120,7 +120,7 @@ fn the_app_uploads_new_logins_and_passkeys_added_to_existing_logins_once_and_the
     assert_eq!(found.iter().map(|i| (i.rp_id.as_str(), i.user_handle.as_slice())).collect::<Vec<_>>(), [("bank.com", b"ana-handle".as_slice()); 2]);
     assert!(found.iter().any(|i| i.record == crate::matching::record("w", &mac.vault, &mac.bank) && i.credential_id == added.credential_id));
     let saves = mac.world.fake.state().calls.iter().filter(|c| *c == "saveItem").count();
-    assert!(!sync_outbox(&outbox(&mac), &mut mac.app, &mut session, true).0);
+    assert!(sync_outbox(&outbox(&mac), &mut mac.app, &mut session, true).0.is_empty());
     assert_eq!(mac.world.fake.state().calls.iter().filter(|c| *c == "saveItem").count(), saves);
 
     let picker = autofill.browse("w".into(), how()).unwrap();
@@ -173,7 +173,7 @@ fn viewers_sign_in_but_cannot_create_and_a_refused_upload_waits_until_saved_to_a
     }
     mac.app.sync(&mut session).unwrap();
     let (uploaded, left) = sync_outbox(&outbox(&mac), &mut mac.app, &mut session, true);
-    assert!(!uploaded);
+    assert!(uploaded.is_empty());
     assert_eq!(left.len(), 1);
     assert_eq!((left[0].site.as_str(), left[0].user_name.as_str(), left[0].vault.as_str()), ("bank.com", "ana", "Team"));
     assert_eq!(left[0].problem, Some(crate::text::msg_with("vaultViewOnlyNamed", &[("vault", "Team")])));
@@ -211,7 +211,7 @@ fn the_outbox_lists_only_this_persons_entries_reports_unreadable_ones_and_sign_o
     let mut session = mac.world.session();
     mac.app.sync(&mut session).unwrap();
     let (uploaded, left) = sync_outbox(&box_, &mut mac.app, &mut session, false);
-    assert!(!uploaded);
+    assert!(uploaded.is_empty());
     assert_eq!(left.len(), 2);
     let tampered = left.iter().find(|u| u.id.ends_with("0002")).unwrap();
     assert!(tampered.problem.as_deref().is_some_and(|p| p.contains("passkeyVaultLost")));

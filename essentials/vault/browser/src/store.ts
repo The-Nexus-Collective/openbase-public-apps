@@ -47,6 +47,9 @@ export type Unlocked = z.infer<typeof unlockedSchema>
 const appSessionSchema = z.object({ token: z.string(), expiresAt: z.number(), frameUrl: z.string() })
 export type AppSession = z.infer<typeof appSessionSchema>
 
+const passkeyReceiptSchema = z.object({ workspace: z.string(), vaultName: z.string(), expiresAt: z.number() })
+export type PasskeyReceipt = z.infer<typeof passkeyReceiptSchema>
+
 export const lockReasons = ['idle', 'screen', 'manual', 'app'] as const
 export type LockReason = (typeof lockReasons)[number]
 
@@ -99,7 +102,7 @@ export class Store {
     return this.#write(() => this.#clearWorkspaceSession(slug))
   }
   async #clearWorkspaceSession(slug: string): Promise<void> {
-    await this.session.set({ unlocked: without(await this.unlocked(), slug), appSessions: without(await this.appSessions(), slug), popupDraft: null })
+    await this.session.set({ unlocked: without(await this.unlocked(), slug), appSessions: without(await this.appSessions(), slug), popupDraft: null, passkeyReceipt: null })
   }
 
   async settings(): Promise<Settings> {
@@ -135,7 +138,14 @@ export class Store {
     return this.#write(async () => this.session.set({ unlocked: { ...(await this.unlocked()), [slug]: value } }))
   }
   clearUnlocked(): Promise<void> {
-    return this.#write(() => this.session.set({ unlocked: {}, deadline: null, popupDraft: null }))
+    return this.#write(() => this.session.set({ unlocked: {}, deadline: null, popupDraft: null, passkeyReceipt: null }))
+  }
+
+  passkeyReceipt(): Promise<PasskeyReceipt | null> {
+    return read(this.session, 'passkeyReceipt', passkeyReceiptSchema.nullable(), null)
+  }
+  savePasskeyReceipt(receipt: PasskeyReceipt): Promise<void> {
+    return this.#write(() => this.session.set({ passkeyReceipt: receipt }))
   }
 
   popupDraft(): Promise<DraftRecord | null> {

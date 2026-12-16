@@ -334,9 +334,9 @@ pub fn upload<S: DeviceStore>(vaults: &mut Vaults<S>, session: &mut Session, ent
     }
 }
 
-pub fn sync_outbox<S: DeviceStore>(outbox: &Outbox, vaults: &mut Vaults<S>, session: &mut Session, send: bool) -> (bool, Vec<Unsynced>) {
+pub fn sync_outbox<S: DeviceStore>(outbox: &Outbox, vaults: &mut Vaults<S>, session: &mut Session, send: bool) -> (Vec<String>, Vec<Unsynced>) {
     let names: std::collections::BTreeMap<String, String> = vaults.open.iter().map(|(id, opened)| (id.clone(), opened.name.clone())).collect();
-    let mut uploaded = false;
+    let mut uploaded = Vec::new();
     let mut left = Vec::new();
     for entry in outbox.entries(&vaults.scope) {
         let vault = names.get(&entry.vault).cloned().unwrap_or_default();
@@ -353,7 +353,7 @@ pub fn sync_outbox<S: DeviceStore>(outbox: &Outbox, vaults: &mut Vaults<S>, sess
             continue;
         };
         match send.then(|| upload(vaults, session, &entry, &contents)) {
-            Some(Ok(())) if outbox.remove(&entry.id).is_ok() => uploaded = true,
+            Some(Ok(())) if outbox.remove(&entry.id).is_ok() => uploaded.push(vault),
             outcome => {
                 let passkey = contents.passkey.as_ref();
                 left.push(Unsynced {

@@ -333,7 +333,7 @@
 "fill.savePasskey" = "Zapisz klucz dostępu";
 "fill.savePasskeyButton" = "Zapisz klucz dostępu";
 "fill.savePasskeyTitle" = "Zapisz klucz dostępu w Vault";
-"fill.savedLater" = "Działa na tym Macu od razu. Vault for Mac zapisze go w twoim sejfie przy następnym otwarciu i odblokowaniu; włącz opcję „Otwieraj Vault po zalogowaniu”, aby zsynchronizować go szybciej.";
+"fill.savedLater" = "Działa na tym Macu od razu. Vault for Mac zapisze go w sejfie {vault} przy następnym otwarciu i odblokowaniu; włącz opcję „Otwieraj Vault po zalogowaniu”, aby zsynchronizować go szybciej.";
 "fill.search" = "Szukaj loginów";
 "fill.searchHint" = "Szukaj według tytułu, nazwy użytkownika lub strony.";
 "fill.signIn" = "Zaloguj się";
@@ -634,6 +634,8 @@
 "passkeyMalformed" = "Vault nie może odpowiedzieć na to żądanie klucza dostępu";
 "passkeySaveFailed" = "Vault nie może zapisać klucza dostępu na tym Macu";
 "passkeySaved" = "Zapisano klucz dostępu.";
+"passkeySavedTo" = "Klucz dostępu zapisano w sejfie {vault}.";
+"passkeysSynced" = "Klucze dostępu zsynchronizowano.";
 "passkeyUnsupported" = "Ta witryna wymaga rodzaju klucza dostępu, którego Vault nie obsługuje";
 "passkeyVaultLost" = "Vault nie może otworzyć tego klucza dostępu: nie masz już dostępu do sejfu, w którym go zapisano";
 "passwordTooShort" = "Użyj hasła głównego o długości co najmniej 14 bajtów UTF-8";

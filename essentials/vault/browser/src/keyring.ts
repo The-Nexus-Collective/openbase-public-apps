@@ -115,8 +115,9 @@ export type Destination = { id: string; name: string; workspaceName: string }
 export type NewItem = ({ kind: 'login' } & NewLogin) | { kind: 'note'; title: string; notes: string }
 export type NewLogin = { title: string; url: string; username: string; password: string }
 export type PasskeyRow = { id: string; credentialId: string; title: string; userName: string; vaultName: string }
-export type PasskeyLogin = { id: string; title: string; username: string; vaultName: string; hasPasskey: boolean }
+export type PasskeyLogin = { id: string; title: string; username: string; vaultName: string; workspaceName: string; hasPasskey: boolean }
 export type PasskeyTarget = { vault: string } | { login: string }
+export type PasskeyDestination = { workspace: string; vaultName: string }
 
 const populatedFields = (contents: Contents) => contents.sections.flatMap((section, i) =>
   section.fields.map((field, j) => ({ field, key: `section:${i}:${j}` })).filter(({ field }) => field.value),
@@ -664,31 +665,49 @@ export class Keyring {
     const page = service('domain', rpId)
     if (!page) return []
     await this.#fresh()
+    const names = new Map(Object.values(await this.store.workspaces()).map((w) => [w.slug, w.name]))
     const found: PasskeyLogin[] = []
     for (const id of this.#held.keys()) {
       const opened = await this.contents(id)
       if (!opened || !fits(opened.contents, [page])) continue
       if (!this.#vaults.get(`${opened.held.workspace}/${opened.held.vault.id}`)?.editable) continue
-      found.push({ id, title: opened.contents.title, username: opened.contents.username, vaultName: opened.held.name, hasPasskey: !!opened.contents.passkey })
+      found.push({
+        id, title: opened.contents.title, username: opened.contents.username, vaultName: opened.held.name,
+        workspaceName: names.get(opened.held.workspace) ?? opened.held.workspace,
+        hasPasskey: !!opened.contents.passkey,
+      })
     }
     return found.sort((a, b) => a.title.localeCompare(b.title) || a.username.localeCompare(b.username) || a.id.localeCompare(b.id))
   }
 
-  async savePasskey(target: PasskeyTarget, passkey: Passkey): Promise<void> {
+  async savePasskey(target: PasskeyTarget, passkey: Passkey): Promise<PasskeyDestination> {
     if ('login' in target) {
       const found = await this.contents(target.login)
       const opened = found && this.#vaults.get(`${found.held.workspace}/${found.held.vault.id}`)
       if (!found || found.contents.kind !== 'login' || !opened?.editable) throw new Error('forbidden')
-      const { session, vault } = await this.#current(found.held.workspace, found.held.vault.id)
+      const { session, vault } = await this.#currentPasskeyDestination(found.held.workspace, found.held.vault.id)
       await this.#save(found.held.workspace, vault, session, { ...found.contents, passkey }, found.held.record)
-      return
+      return { workspace: found.held.workspace, vaultName: opened.name }
     }
     await this.#restoreListing()
     const opened = this.#vaults.get(target.vault)
     if (!opened?.editable) throw new Error('forbidden')
-    const { session, vault } = await this.#current(opened.workspace, opened.vault.id)
+    const { session, vault } = await this.#currentPasskeyDestination(opened.workspace, opened.vault.id)
     const login: Contents = { ...EMPTY, kind: 'login', title: passkey.rpId, username: passkey.userName, url: `https://${passkey.rpId}`, passkey }
     await this.#save(opened.workspace, vault, session, login, null)
+    return { workspace: opened.workspace, vaultName: opened.name }
+  }
+
+  async #currentPasskeyDestination(workspace: string, vaultId: string): Promise<{ session: VaultSession; vault: VaultRecord }> {
+    const current = await this.#current(workspace, vaultId).catch((error: unknown) => {
+      if (!(error instanceof Error) || error.message !== 'not_found') throw error
+      return null
+    })
+    if (!current || !canEditVault(current.vault, current.session.identity().personId)) {
+      this.#invalidateListing()
+      throw new Error('offer_destination_changed')
+    }
+    return current
   }
 
   async trustOwner(slug: string, vault: string, owner: string, fingerprint: string): Promise<void> {

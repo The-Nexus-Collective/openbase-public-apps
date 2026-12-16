@@ -297,7 +297,7 @@
 "fill.savePasskey" = "Passkey sichern";
 "fill.savePasskeyButton" = "Passkey sichern";
 "fill.savePasskeyTitle" = "Passkey in Vault sichern";
-"fill.savedLater" = "Er funktioniert sofort auf diesem Mac. Vault for Mac sichert ihn in deinem Tresor, sobald es das nächste Mal geöffnet und entsperrt ist; schalte „Vault beim Anmelden öffnen“ ein, um ihn früher zu synchronisieren.";
+"fill.savedLater" = "Er funktioniert sofort auf diesem Mac. Vault for Mac sichert ihn in {vault}, sobald es das nächste Mal geöffnet und entsperrt ist; schalte „Vault beim Anmelden öffnen“ ein, um ihn früher zu synchronisieren.";
 "fill.search" = "Logins durchsuchen";
 "fill.searchHint" = "Nach Titel, Benutzername oder Website suchen.";
 "fill.signIn" = "Anmelden";
@@ -590,6 +590,8 @@
 "passkeyMalformed" = "Auf diese Passkey-Anfrage kann Vault nicht antworten";
 "passkeySaveFailed" = "Vault konnte den Passkey auf diesem Mac nicht speichern";
 "passkeySaved" = "Passkey gespeichert.";
+"passkeySavedTo" = "Passkey in {vault} gespeichert.";
+"passkeysSynced" = "Passkeys synchronisiert.";
 "passkeyUnsupported" = "Diese Website verlangt eine Art von Passkey, die Vault nicht unterstützt";
 "passkeyVaultLost" = "Vault kann diesen Passkey nicht öffnen: Du hast keinen Zugriff mehr auf den Tresor, in dem er gespeichert wurde";
 "passwordTooShort" = "Verwende ein Master-Passwort mit mindestens 14 UTF-8-Bytes";

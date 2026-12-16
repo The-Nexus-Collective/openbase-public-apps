@@ -166,6 +166,22 @@ extensions directly. Vault still offers to save ordinary passkeys and can
 offer them through conditional sign-in. If a site does not set a timeout, its
 conditional request can remain available while you stay on that page.
 
+Create or use a passkey on the service's own sign-in page. The web Vault
+lists and manages synced passkeys; it isn't a browser authenticator. In
+Chrome, Vault shows the service and account and lets you choose a writable
+vault or an existing login in that vault. The Chrome toolbar popup briefly
+confirms the destination after the save. On Mac, enable Vault in Password
+AutoFill and choose it in your browser's or app's passkey picker. Mac
+passkeys work on that Mac immediately, and become available to other
+unlocked Vault clients after Vault for Mac syncs them. The AutoFill prompt
+names the selected destination and explains this delay. If the device's
+own picker handles a request, it isn't saved to Vault automatically.
+
+Vault seals the passkey with the item's vault key before sync; the service
+receives only WebAuthn registration or assertion data, not the private key.
+Keep the Vault client unlocked to use the passkey and choose a personal
+vault unless the passkey is meant to be shared with vault members.
+
 The Chrome secure-note form warns as you type if the complete item exceeds
 7 KiB and keeps the draft intact. Shorten the title or note to save it.
 

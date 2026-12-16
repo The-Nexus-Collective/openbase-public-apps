@@ -144,8 +144,9 @@ async function language(): Promise<string> {
 
 async function state(): Promise<State> {
   await locks.expired()
-  const unlocked = await store.unlocked()
+  const [unlocked, receipt] = await Promise.all([store.unlocked(), store.passkeyReceipt()])
   return {
+    ...(receipt && unlocked[receipt.workspace] && receipt.expiresAt > Date.now() ? { passkeyReceipt: receipt } : {}),
     workspaces: Object.values(await store.workspaces()).map((w) => ({
       slug: w.slug,
       name: w.name,
@@ -337,7 +338,12 @@ const frameHandlers: Omit<FrameHandlers, 'frameSize' | 'frameLanguage'> = {
   },
   passkeyView: async ({ token }, viewer) => ({ ...(await passkeys.view(token, viewer)), language: await language() }),
   passkeyCreate: async ({ token, target }, viewer) => {
-    await passkeys.create(token, viewer, target)
+    const revision = locks.revision
+    const saved = await passkeys.create(token, viewer, target)
+    await locks.withUnlocked(async () => {
+      if (revision !== locks.revision || !(await store.unlocked())[saved.workspace]) return
+      await store.savePasskeyReceipt({ ...saved, expiresAt: Date.now() + 60_000 })
+    }).catch(() => undefined)
     await locks.touch().catch(() => undefined)
     return null
   },

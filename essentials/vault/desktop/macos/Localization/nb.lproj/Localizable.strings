@@ -297,7 +297,7 @@
 "fill.savePasskey" = "Lagre en tilgangsnøkkel";
 "fill.savePasskeyButton" = "Lagre tilgangsnøkkel";
 "fill.savePasskeyTitle" = "Lagre en tilgangsnøkkel i Vault";
-"fill.savedLater" = "Den virker på denne Macen med en gang. Vault for Mac lagrer den i hvelvet ditt neste gang appen er åpen og låst opp; slå på «Åpne Vault når du logger på» for å synkronisere den raskere.";
+"fill.savedLater" = "Den virker på denne Macen med en gang. Vault for Mac lagrer den i {vault} neste gang appen er åpen og låst opp; slå på «Åpne Vault når du logger på» for å synkronisere den raskere.";
 "fill.search" = "Søk i pålogginger";
 "fill.searchHint" = "Søk etter tittel, brukernavn eller nettsted.";
 "fill.signIn" = "Logg inn";
@@ -590,6 +590,8 @@
 "passkeyMalformed" = "Vault kan ikke svare på denne forespørselen om tilgangsnøkkel";
 "passkeySaveFailed" = "Vault kunne ikke lagre tilgangsnøkkelen på denne Macen";
 "passkeySaved" = "Tilgangsnøkkelen er lagret.";
+"passkeySavedTo" = "Tilgangsnøkkelen er lagret i {vault}.";
+"passkeysSynced" = "Tilgangsnøklene er synkronisert.";
 "passkeyUnsupported" = "Dette nettstedet ber om en type tilgangsnøkkel som Vault ikke støtter";
 "passkeyVaultLost" = "Vault kan ikke åpne denne tilgangsnøkkelen: du har ikke lenger tilgang til hvelvet den ble lagret i";
 "passwordTooShort" = "Bruk et hovedpassord på minst 14 UTF-8-byte";

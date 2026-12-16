@@ -297,7 +297,7 @@
 "fill.savePasskey" = "Save a Passkey";
 "fill.savePasskeyButton" = "Save Passkey";
 "fill.savePasskeyTitle" = "Save a Passkey in Vault";
-"fill.savedLater" = "It works on this Mac at once. Vault for Mac saves it to your vault the next time it is open and unlocked; turn on Open Vault when you log in to sync it sooner.";
+"fill.savedLater" = "It works on this Mac at once. Vault for Mac saves it to {vault} the next time it is open and unlocked; turn on Open Vault when you log in to sync it sooner.";
 "fill.search" = "Search logins";
 "fill.searchHint" = "Search by title, username or website.";
 "fill.signIn" = "Sign In";
@@ -590,6 +590,8 @@
 "passkeyMalformed" = "This passkey request is not one Vault can answer";
 "passkeySaveFailed" = "Vault could not save the passkey on this Mac";
 "passkeySaved" = "Saved the passkey.";
+"passkeySavedTo" = "Passkey saved in {vault}.";
+"passkeysSynced" = "Passkeys synced.";
 "passkeyUnsupported" = "This site asks for a kind of passkey Vault doesn't support";
 "passkeyVaultLost" = "Vault can't open this passkey: you no longer have access to the vault it was saved to";
 "passwordTooShort" = "Use a master password of at least 14 UTF-8 bytes";

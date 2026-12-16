@@ -769,7 +769,7 @@ export function App() {
   useEffect(reload, [reload])
   useEffect(() => {
     const changed = (changes: Record<string, chrome.storage.StorageChange>) => {
-      if ('unlocked' in changes) reload()
+      if ('unlocked' in changes || 'passkeyReceipt' in changes) reload()
     }
     const connected = (changes: Record<string, chrome.storage.StorageChange>) => {
       if ('workspaces' in changes) reload()
@@ -784,6 +784,12 @@ export function App() {
   useEffect(() => {
     if (state && !state.workspaces.some((workspace) => workspace.status === 'unlocked')) setQuery('')
   }, [state])
+  const receiptExpiry = state?.passkeyReceipt?.expiresAt
+  useEffect(() => {
+    if (!receiptExpiry) return
+    const timer = setTimeout(reload, Math.max(0, receiptExpiry - Date.now()))
+    return () => clearTimeout(timer)
+  }, [receiptExpiry, reload])
   const lock = useCallback(() => {
     setQuery('')
     setView({ name: 'home' })
@@ -879,5 +885,13 @@ export function App() {
       />
     )
   }
-  return <main className="popup">{body}<CopyToast notice={unlocked ? savedNotice : null} /></main>
+  const receipt = state.passkeyReceipt
+  const destination = receipt && state.workspaces.find((w) => w.slug === receipt.workspace && w.status === 'unlocked')
+  return (
+    <main className="popup">
+      {receipt && destination && <div role="status"><Banner tone="info">{t('passkeySavedTo', { vault: receipt.vaultName, workspace: destination.name })}</Banner></div>}
+      {body}
+      <CopyToast notice={unlocked ? savedNotice : null} />
+    </main>
+  )
 }

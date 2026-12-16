@@ -224,10 +224,12 @@ struct CreateSheet: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Text(tr("fill.savedLater"))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            if let vault = model.chosenVault {
+                Text(tr("fill.savedLater", ["vault": shown(vault.name)]))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if let problem = model.problem {
                 Text(shown(problem)).font(.caption).foregroundStyle(.red).lineLimit(2)
             }

@@ -41,6 +41,21 @@ test('a site creates a passkey in Vault and signs in with it', async ({ context,
   await expect(site.locator('#status')).toHaveText('signed in as user-42 valid=true')
 })
 
+test('confirms the saved destination only while Vault is unlocked', async ({ context, openPopup }) => {
+  const site = await context.newPage()
+  await unlocked(openPopup)
+  await site.goto(`${ORIGIN}/passkeys.html`)
+  await site.getByRole('button', { name: 'Create passkey' }).click()
+  const save = await sheet(site)
+  await expect(save.getByRole('combobox', { name: 'Save to' })).toHaveValue(/vault:/)
+  await save.getByRole('button', { name: 'Save passkey' }).click()
+  await expect(site.locator('#status')).toContainText('registered true')
+  const popup = await openPopup()
+  await expect(popup.getByText('Passkey saved in Personal · Acme')).toBeVisible()
+  await popup.getByRole('button', { name: 'Lock', exact: true }).click()
+  await expect(popup.getByText('Passkey saved in Personal · Acme')).toHaveCount(0)
+})
+
 test('cancelling the sheet tells the site it was not allowed', async ({ context, openPopup }) => {
   const site = await context.newPage()
   await unlocked(openPopup)
