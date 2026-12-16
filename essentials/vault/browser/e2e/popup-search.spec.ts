@@ -6,7 +6,7 @@ test('popup search matches websites, tags and notes without displaying them', as
   const popup = await openPopup()
   await popup.getByRole('button', { name: 'Connect', exact: true }).click()
   await popup.getByLabel('Master password').fill(OWNER.password)
-  await popup.getByRole('button', { name: 'Unlock' }).click()
+  await popup.getByRole('button', { name: 'Unlock', exact: true }).click()
   const search = popup.getByRole('searchbox', { name: 'Search all vaults' })
   await expect(popup.getByRole('heading', { name: 'All items' })).toBeVisible()
   const entry = popup.getByRole('button', { name: /Bank/ })

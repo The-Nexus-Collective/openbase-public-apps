@@ -52,17 +52,21 @@ final class RequestPrompt: NSObject, NSWindowDelegate {
     @ObservationIgnored private var done: Completion?
     @ObservationIgnored private var bundle: String?
     @ObservationIgnored private var watcher: NSObjectProtocol?
+    @ObservationIgnored private var validityTimer: Timer?
+    @ObservationIgnored private let requestStillValid: (@Sendable () -> Bool)?
 
-    private init(ask: RequestAsk, model: AppModel, done: @escaping Completion) {
+    private init(ask: RequestAsk, model: AppModel, valid: (@Sendable () -> Bool)?, done: @escaping Completion) {
         self.ask = ask
         self.model = model
         self.workspace = model.account.current
         self.generation = model.engine.accessGeneration()
+        self.requestStillValid = valid
         self.done = done
     }
 
-    static func present(_ ask: RequestAsk, from bundle: String?, model: AppModel, done: @escaping Completion) {
-        let prompt = RequestPrompt(ask: ask, model: model, done: done)
+    static func present(_ ask: RequestAsk, from bundle: String?, model: AppModel,
+                        valid: (@Sendable () -> Bool)? = nil, done: @escaping Completion) {
+        let prompt = RequestPrompt(ask: ask, model: model, valid: valid, done: done)
         prompt.bundle = bundle
         guard queue.enqueue(prompt) else { prompt.finish(.denied); return }
         advance()
@@ -73,6 +77,11 @@ final class RequestPrompt: NSObject, NSWindowDelegate {
         active = prompt
         prompt.stateChanged()
         guard active === prompt else { return }
+        if prompt.requestStillValid != nil {
+            prompt.validityTimer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: true) { [weak prompt] _ in
+                MainActor.assumeIsolated { prompt?.stateChanged() }
+            }
+        }
         guard prompt.inFront else {
             waiting = prompt
             prompt.model.requestWaiting = prompt.ask.app
@@ -95,7 +104,8 @@ final class RequestPrompt: NSObject, NSWindowDelegate {
     }
 
     private var stillCurrent: Bool {
-        workspace == model.account.current && model.engine.accessIsCurrent(generation: generation)
+        (requestStillValid?() ?? true) && workspace == model.account.current
+            && model.engine.accessIsCurrent(generation: generation)
     }
 
     private var inFront: Bool {
@@ -171,7 +181,7 @@ final class RequestPrompt: NSObject, NSWindowDelegate {
         let completion = PromptUnlockCompletion { [weak self] unlocked in
             guard let self, self.done != nil, self.unlocking else { return }
             self.unlocking = false
-            guard self.model.engine.account().current == workspace else {
+            guard self.stillCurrent, self.model.engine.account().current == workspace else {
                 self.finish(.denied)
                 return
             }
@@ -209,6 +219,8 @@ final class RequestPrompt: NSObject, NSWindowDelegate {
     func finish(_ outcome: RequestOutcome) {
         guard let done else { return }
         self.done = nil
+        validityTimer?.invalidate()
+        validityTimer = nil
         password = ""
         stopWaiting()
         if Self.shown === self { Self.shown = nil }

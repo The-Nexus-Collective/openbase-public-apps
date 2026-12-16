@@ -155,21 +155,28 @@ function Unlock({ ctx, onUnlocked, reload, onSettings, workspace, onBack }: {
   const [wrong, setWrong] = useState(false)
   const [error, setError] = useState('')
   const [paired, setPaired] = useState<Responses['pairedUnlock']['paired'] | null>(null)
+  const [waitingForMac, setWaitingForMac] = useState(false)
   const time = duration(state.settings.idleMinutes * 60, language, 'after')
   const withMac = useCallback(async (explicit = false) => {
+    if (explicit) {
+      setWaitingForMac(true)
+      setPaired(null)
+    }
     try {
       const result = await ask({ type: 'pairedUnlock', explicit })
       if (result.unlocked.length) onUnlocked('')
-      else setPaired(result.paired)
+      else if (explicit || ['needs_unlock', 'denied', 'unrecognized'].includes(result.paired)) setPaired(result.paired)
     } catch {
-      setPaired(null)
+      if (explicit) setPaired('unavailable')
+    } finally {
+      if (explicit) setWaitingForMac(false)
     }
   }, [onUnlocked])
   useEffect(() => {
-    if (workspace || pairingTried || state.lockReason === 'manual') return
+    if (!state.macUnlock || workspace || pairingTried || state.lockReason === 'manual') return
     pairingTried = true
     void withMac()
-  }, [workspace, state.lockReason, withMac])
+  }, [workspace, state.lockReason, state.macUnlock, withMac])
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (!password || busy) return
@@ -205,19 +212,19 @@ function Unlock({ ctx, onUnlocked, reload, onSettings, workspace, onBack }: {
         {state.lockReason === 'idle' && <Banner tone="info">{t('lockedIdleAfter', { time })}</Banner>}
         {state.lockReason === 'screen' && <Banner tone="info">{t('lockedScreen')}</Banner>}
         {state.lockReason === 'app' && <Banner tone="info">{t('lockedApp')}</Banner>}
-        {state.lockReason === 'manual' && paired !== 'needs_unlock' && (
-          <button type="button" className="button button-small" onClick={() => void withMac(true)}>{t('unlockWithMac')}</button>
+        {state.macUnlock && (
+          <button type="button" className="button button-small" disabled={waitingForMac || busy} onClick={() => void withMac(true)}>
+            {t('unlockWithMac')}
+          </button>
         )}
-        {paired === 'needs_unlock' && (
-          <Banner tone="info">
-            <span>{t('pairedNeedsUnlock')}</span>
-            <button type="button" className="button button-small" onClick={() => void withMac(true)}>
-              {t('unlockWithMac')}
-            </button>
-          </Banner>
-        )}
+        {waitingForMac && <Banner tone="info">{t('pairedWaiting')}</Banner>}
+        {paired === 'needs_unlock' && <Banner tone="info">{t('pairedNeedsUnlock')}</Banner>}
         {paired === 'denied' && <Banner tone="info">{t('pairedDenied')}</Banner>}
         {paired === 'unrecognized' && <Banner tone="info">{t('pairedUnrecognized')}</Banner>}
+        {paired === 'unavailable' && <Banner tone="info">{t('pairedUnavailable')}</Banner>}
+        {paired === 'cancelled' && <Banner tone="info">{t('pairedCancelled')}</Banner>}
+        {paired === 'expired' && <Banner tone="info">{t('pairedExpired')}</Banner>}
+        {paired === 'no_match' && <Banner tone="info">{t('pairedNoMatch')}</Banner>}
         {error && <Banner tone="danger">{error}</Banner>}
         <h2>{workspace ? t('unlockWorkspace', { workspace: workspace.name }) : t('unlockVault')}</h2>
         <form onSubmit={(e) => void submit(e)} className="stack">

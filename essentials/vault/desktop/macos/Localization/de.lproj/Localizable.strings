@@ -1118,3 +1118,5 @@
 "manage.actionsFor" = "Zugriffsaktionen für {name}";
 "manage.grantSummary" = "{name} erhält Zugriff auf {vault}: {role}.";
 "manage.candidateChanged" = "Die Person oder der Fingerabdruck hat sich geändert. Wähle die Person erneut aus und prüfe den Fingerabdruck.";
+"browser.unlockTitle" = "Vault für {browser} entsperren?";
+"browser.unlockDetail" = "Damit entsperrst du die anfragende Browser-Erweiterung. Du musst dein Hauptpasswort im Browser nicht erneut eingeben.";

@@ -1118,3 +1118,5 @@
 "manage.actionsFor" = "Access actions for {name}";
 "manage.grantSummary" = "Give {name} {role} access to {vault}.";
 "manage.candidateChanged" = "The person or fingerprint changed. Select the person and check the fingerprint again.";
+"browser.unlockTitle" = "Unlock Vault for {browser}?";
+"browser.unlockDetail" = "This unlocks the requesting browser extension. You won’t need to enter your master password again in the browser.";

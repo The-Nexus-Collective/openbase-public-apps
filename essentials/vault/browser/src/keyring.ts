@@ -266,6 +266,7 @@ export class Keyring {
         continue
       }
     }
+    if (!waiting.length) return { paired: 'no_match', unlocked: [] }
     const paired = await ask(waiting.map(({ trust }) => ({ personId: trust.profile.personId, publicKey: trust.profile.publicKey })))
     if (paired.kind !== 'unlocked') return { paired: paired.kind, unlocked: [] }
     const unlocked = await commit(async () => {
@@ -285,7 +286,7 @@ export class Keyring {
       }
       return unlocked
     })
-    return { paired: paired.kind, unlocked }
+    return { paired: unlocked.length ? paired.kind : 'no_match', unlocked }
   }
 
   async #profileTrust(workspace: Workspace): Promise<Trust & { profile: LockedProfile }> {

@@ -34,6 +34,21 @@ describe('locks', () => {
     expect(apply).toHaveBeenCalledOnce()
   })
 
+  it('does not accept an unrelated Mac event after an explicit request, even after worker restart', async () => {
+    const { store, alarms, locks } = await setup()
+    await locks.lock('idle')
+    expect(await locks.allowsPairing(false)).toBe(true)
+    await store.pauseAutomaticPairing(true)
+    const restarted = new Locks(store, alarms, () => undefined)
+    const apply = vi.fn(async () => 'allowed')
+    expect(await restarted.allowsPairing(false)).toBe(false)
+    expect(await restarted.commitPairing(restarted.revision, false, apply)).toBeNull()
+    expect(apply).not.toHaveBeenCalled()
+    expect(await restarted.allowsPairing(true)).toBe(true)
+    await restarted.unlocked()
+    expect(await restarted.allowsPairing(false)).toBe(true)
+  })
+
   it('locks after the idle limit without activity', async () => {
     const { store, locked } = await setup(5)
     await vi.advanceTimersByTimeAsync(5 * 60_000 - 1)

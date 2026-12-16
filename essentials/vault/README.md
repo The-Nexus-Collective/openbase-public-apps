@@ -288,6 +288,14 @@ capability in both Vault signing profiles and serve
 extension against a physical PRF-capable test key before rollout. The
 template does not change domain or signing settings by itself.
 
+In Chrome on Mac, choose **Unlock with Vault for Mac** to use an already
+unlocked, paired copy of Vault for Mac. If the Mac app is locked, complete
+the request in its own unlock panel; Chrome won't ask for the password
+again. Cancelling or letting the request expire keeps Chrome locked even
+if you later unlock the Mac app separately. If the Mac app is missing,
+outdated, or connected to a different workspace, the Chrome popup keeps
+its master-password option.
+
 Mac Vault's Lock menus and shortcut lock all workspaces. They are available
 whenever at least one workspace is unlocked, regardless of which is selected.
 

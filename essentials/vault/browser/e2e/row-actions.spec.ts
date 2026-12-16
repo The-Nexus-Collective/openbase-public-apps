@@ -8,7 +8,7 @@ test('Vault list actions fill a matching login and copy chosen fields without op
   const popup = await openPopup()
   await popup.getByRole('button', { name: 'Connect', exact: true }).click()
   await popup.getByLabel('Master password').fill(OWNER.password)
-  await popup.getByRole('button', { name: 'Unlock' }).click()
+  await popup.getByRole('button', { name: 'Unlock', exact: true }).click()
   await expect(popup.getByRole('heading', { name: 'For localhost' })).toBeVisible()
 
   const row = (title: string) => popup.getByRole('listitem').filter({ has: popup.getByRole('button', { name: new RegExp(title) }) })

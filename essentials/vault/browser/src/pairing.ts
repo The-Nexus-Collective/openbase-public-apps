@@ -18,6 +18,9 @@ const reply = z.discriminatedUnion('type', [
   z.object({ type: z.literal('identities'), identities: z.array(z.object({ personId: z.string(), secret: z.string() })), idleSeconds: z.number() }),
   z.object({ type: z.literal('needs_unlock') }),
   z.object({ type: z.literal('denied') }),
+  z.object({ type: z.literal('cancelled') }),
+  z.object({ type: z.literal('expired') }),
+  z.object({ type: z.literal('no_match') }),
   z.object({ type: z.literal('unrecognized_browser') }),
   z.object({ type: z.literal('not_running') }),
   z.object({ type: z.literal('unknown') }),
@@ -28,13 +31,16 @@ const event = z.object({ type: z.enum(['locked', 'unlocked']) })
 export type Paired =
   | { kind: 'unavailable' }
   | { kind: 'denied' }
+  | { kind: 'cancelled' }
+  | { kind: 'expired' }
+  | { kind: 'no_match' }
   | { kind: 'unrecognized' }
   | { kind: 'needs_unlock' }
   | { kind: 'unlocked'; identities: PairedIdentity[] }
 
 export class Pairing {
   #port: Port | null = null
-  #waiting: Array<(reply: Reply) => void> = []
+  #waiting: { port: Port; finish: (reply: Reply) => void } | null = null
 
   constructor(
     private readonly connect: () => Port | null,
@@ -46,54 +52,61 @@ export class Pairing {
     const port = this.connect()
     if (!port) return null
     port.onMessage.addListener((message) => {
+      if (this.#port !== port) return
       const happened = event.safeParse(message)
       if (happened.success) return this.onEvent(happened.data.type)
       const parsed = reply.safeParse(message)
-      this.#waiting.shift()?.(parsed.success ? parsed.data : { type: 'unknown' })
+      if (this.#waiting?.port === port) this.#waiting.finish(parsed.success ? parsed.data : { type: 'unknown' })
+      if (parsed.success && parsed.data.type === 'not_running') this.close()
     })
     port.onDisconnect.addListener(() => {
-      if (this.#port === port) this.#port = null
-      for (const waiting of this.#waiting.splice(0)) waiting({ type: 'not_running' })
+      if (this.#port !== port) return
+      this.#port = null
+      if (this.#waiting?.port === port) this.#waiting.finish({ type: 'not_running' })
     })
     this.#port = port
     return port
   }
 
-  #ask(message: Record<string, unknown>): Promise<Reply> {
+  #ask(message: Record<string, unknown>, interactive: boolean): Promise<Reply> {
+    if (this.#waiting) return Promise.resolve({ type: 'unknown' })
     const port = this.#open()
     if (!port) return Promise.resolve({ type: 'not_running' })
     return new Promise((resolve) => {
-      const timer = setTimeout(() => {
-        const at = this.#waiting.indexOf(done)
-        if (at >= 0) this.#waiting.splice(at, 1)
-        resolve({ type: 'not_running' })
-      }, TIMEOUT_MS)
-      const done = (answer: Reply) => {
+      const finish = (answer: Reply) => {
+        if (this.#waiting?.port !== port) return
+        this.#waiting = null
         clearTimeout(timer)
         resolve(answer)
       }
-      this.#waiting.push(done)
+      const timer = setTimeout(() => {
+        finish({ type: interactive ? 'expired' : 'not_running' })
+        // A stale native reply must never be treated as the next approval.
+        if (this.#port === port) this.close()
+      }, TIMEOUT_MS)
+      this.#waiting = { port, finish }
       try {
         port.postMessage(message)
       } catch {
-        this.#waiting.pop()
-        clearTimeout(timer)
-        resolve({ type: 'not_running' })
+        finish({ type: 'not_running' })
+        if (this.#port === port) this.close()
       }
     })
   }
 
-  async unlock(people: Person[]): Promise<Paired> {
-    if (!people.length) return { kind: 'unavailable' }
-    const answer = await this.#ask({ type: 'unlock', people })
-    if (answer.type === 'not_running') this.close()
+  async unlock(people: Person[], interactive = false): Promise<Paired> {
+    if (!people.length) return { kind: 'no_match' }
+    const answer = await this.#ask({ type: interactive ? 'unlock_interactive' : 'unlock', people }, interactive)
     switch (answer.type) {
       case 'identities':
         return { kind: 'unlocked', identities: answer.identities }
       case 'needs_unlock':
         return { kind: 'needs_unlock' }
       case 'denied':
-        return { kind: 'denied' }
+      case 'cancelled':
+      case 'expired':
+      case 'no_match':
+        return { kind: answer.type }
       case 'unrecognized_browser':
         return { kind: 'unrecognized' }
       default:
@@ -102,7 +115,9 @@ export class Pairing {
   }
 
   close(): void {
-    this.#port?.disconnect()
+    const port = this.#port
     this.#port = null
+    this.#waiting?.finish({ type: 'not_running' })
+    port?.disconnect()
   }
 }

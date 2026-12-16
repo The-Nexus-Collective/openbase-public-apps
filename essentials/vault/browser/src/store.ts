@@ -161,6 +161,14 @@ export class Store {
   saveDeadline(deadline: number | null): Promise<void> {
     return this.#write(() => this.session.set({ deadline }))
   }
+  async automaticPairingPaused(): Promise<boolean> {
+    return (await this.session.get('automaticPairingPaused')).automaticPairingPaused === true
+  }
+
+  pauseAutomaticPairing(paused: boolean): Promise<void> {
+    return this.#write(() => paused ? this.session.set({ automaticPairingPaused: true }) : this.session.remove('automaticPairingPaused'))
+  }
+
   lockReason(): Promise<LockReason | null> {
     return read(this.session, 'lockReason', z.enum(lockReasons).nullable(), null)
   }

@@ -7,7 +7,7 @@ test('create a login with a generated password, then create and copy a secure no
   const popup = await openPopup()
   await popup.getByRole('button', { name: 'Connect', exact: true }).click()
   await popup.getByLabel('Master password').fill(OWNER.password)
-  await popup.getByRole('button', { name: 'Unlock' }).click()
+  await popup.getByRole('button', { name: 'Unlock', exact: true }).click()
   const newItem = popup.getByRole('button', { name: 'New item', exact: true })
   await newItem.click()
   await popup.getByLabel('Title').fill('My generated login')

@@ -17,7 +17,7 @@ test('shows only one prompt while a login offer and passkey prompt are pending',
   await expect(popup.getByLabel('Master password')).toBeVisible()
   await expectVaultIcon(popup)
   await popup.getByLabel('Master password').fill(OWNER.password)
-  await popup.getByRole('button', { name: 'Unlock' }).click()
+  await popup.getByRole('button', { name: 'Unlock', exact: true }).click()
   await expect(popup.getByRole('searchbox', { name: 'Search all vaults' })).toBeVisible()
   await expectVaultIcon(popup)
   await popup.close()

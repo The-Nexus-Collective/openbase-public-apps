@@ -1190,3 +1190,5 @@
 "manage.actionsFor" = "Opcje dostępu dla osoby {name}";
 "manage.grantSummary" = "Osoba {name} otrzyma dostęp do sejfu {vault}: {role}.";
 "manage.candidateChanged" = "Osoba lub odcisk klucza się zmieniły. Wybierz osobę ponownie i sprawdź odcisk.";
+"browser.unlockTitle" = "Odblokować Vault dla przeglądarki {browser}?";
+"browser.unlockDetail" = "Odblokujesz rozszerzenie, które wysłało prośbę. Nie musisz ponownie wpisywać hasła głównego w przeglądarce.";

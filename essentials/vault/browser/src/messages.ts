@@ -49,7 +49,7 @@ export const request = z.discriminatedUnion('type', [
 export type Request = z.infer<typeof request>
 
 export type WorkspaceState = { slug: string; name: string; status: 'locked' | 'unlocked' | 'needs_connect' }
-export type State = { workspaces: WorkspaceState[]; lockReason: LockReason | null; settings: Settings; suppressedSaveOrigins: string[]; language: string; passkeyReceipt?: PasskeyReceipt }
+export type State = { macUnlock?: boolean; workspaces: WorkspaceState[]; lockReason: LockReason | null; settings: Settings; suppressedSaveOrigins: string[]; language: string; passkeyReceipt?: PasskeyReceipt }
 
 export type Responses = {
   state: State

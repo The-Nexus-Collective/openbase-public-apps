@@ -7,7 +7,7 @@ test('offers inline fill on an email-first sign-in without a password field', as
   const popup = await openPopup()
   await popup.getByRole('button', { name: 'Connect', exact: true }).click()
   await popup.getByLabel('Master password').fill(OWNER.password)
-  await popup.getByRole('button', { name: 'Unlock' }).click()
+  await popup.getByRole('button', { name: 'Unlock', exact: true }).click()
   await expect(popup.getByRole('searchbox', { name: 'Search all vaults' })).toBeVisible()
   await popup.close()
 

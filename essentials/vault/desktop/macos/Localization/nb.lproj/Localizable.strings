@@ -1118,3 +1118,5 @@
 "manage.actionsFor" = "Tilgangshandlinger for {name}";
 "manage.grantSummary" = "Gi {name} tilgang til {vault}: {role}.";
 "manage.candidateChanged" = "Personen eller fingeravtrykket er endret. Velg personen på nytt og sjekk fingeravtrykket.";
+"browser.unlockTitle" = "Låse opp Vault for {browser}?";
+"browser.unlockDetail" = "Dette låser opp nettleserutvidelsen som ba om det. Du trenger ikke skrive inn hovedpassordet på nytt i nettleseren.";

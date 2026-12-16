@@ -31,7 +31,7 @@ export class Locks {
   }
 
   async #pairingPermitted(explicit: boolean): Promise<boolean> {
-    return explicit || await this.store.lockReason() !== 'manual'
+    return explicit || (await this.store.lockReason() !== 'manual' && !(await this.store.automaticPairingPaused()))
   }
 
   async #screenBlocked(): Promise<boolean> {
@@ -95,6 +95,7 @@ export class Locks {
 
   async unlocked(): Promise<void> {
     await this.store.saveLockReason(null)
+    await this.store.pauseAutomaticPairing(false)
     await this.#arm()
   }
 

@@ -48,6 +48,7 @@ const connections = new Connections({
 })
 const keyring = new Keyring(store, connections)
 const locks = new Locks(store, chrome.alarms, async () => {
+  cancelNativeUnlock()
   keyring.lock()
   await inline.clearOffers()
 }, Date.now, async () => await chrome.idle.queryState(60) === 'locked')
@@ -65,11 +66,43 @@ const pairing = new Pairing(
   },
 )
 
-async function pairedUnlock(explicit = false): Promise<Responses['pairedUnlock']> {
+let passivePairing: Promise<Responses['pairedUnlock']> | null = null
+let explicitPairing: Promise<Responses['pairedUnlock']> | null = null
+let explicitIntent = 0
+
+function cancelNativeUnlock() {
+  if (!explicitPairing) return
+  explicitIntent++
+  pairing.close()
+}
+
+function pairedUnlock(explicit = false): Promise<Responses['pairedUnlock']> {
+  if (explicit) {
+    if (explicitPairing) return explicitPairing
+    const intent = ++explicitIntent
+    explicitPairing = (async () => {
+      // The toolbar popup can close while Vault for Mac is in front. Keep the
+      // request in the worker, and do not let an unrelated Mac event unlock
+      // the extension if this request is cancelled or times out.
+      await store.pauseAutomaticPairing(true)
+      await passivePairing?.catch(() => undefined)
+      return finishPairing(true, () => intent === explicitIntent)
+    })().finally(() => { explicitPairing = null })
+    return explicitPairing
+  }
+  if (explicitPairing) return Promise.resolve({ paired: 'unavailable', unlocked: [] })
+  passivePairing ??= finishPairing(false).finally(() => { passivePairing = null })
+  return passivePairing
+}
+
+async function finishPairing(explicit: boolean, stillRequested = () => true): Promise<Responses['pairedUnlock']> {
   const revision = locks.revision
   if (!(await locks.allowsPairing(explicit))) return { paired: 'unavailable', unlocked: [] }
-  return keyring.unlockPaired((people) => pairing.unlock(people), async (write) =>
+  // Existing lock-generation checks guard the commit after native approval.
+  return keyring.unlockPaired((people) => stillRequested() && revision === locks.revision
+    ? pairing.unlock(people, explicit) : Promise.resolve({ kind: 'cancelled' }), async (write) =>
     await locks.commitPairing(revision, explicit, async () => {
+      if (!stillRequested()) return []
       const unlocked = await write()
       if (unlocked.length && revision === locks.revision) await locks.unlocked()
       return unlocked
@@ -142,10 +175,15 @@ async function language(): Promise<string> {
   return known.at(-1) ?? chrome.i18n.getUILanguage()
 }
 
+let platformIsMac: Promise<boolean> | undefined
+const supportsMacUnlock = () =>
+  platformIsMac ??= chrome.runtime.getPlatformInfo().then(({ os }) => os === 'mac', () => false)
+
 async function state(): Promise<State> {
   await locks.expired()
   const [unlocked, receipt] = await Promise.all([store.unlocked(), store.passkeyReceipt()])
   return {
+    macUnlock: await supportsMacUnlock(),
     ...(receipt && unlocked[receipt.workspace] && receipt.expiresAt > Date.now() ? { passkeyReceipt: receipt } : {}),
     workspaces: Object.values(await store.workspaces()).map((w) => ({
       slug: w.slug,
@@ -178,6 +216,7 @@ const handlers: Handlers = {
     }))).slug,
   }),
   unlock: ({ password, workspace }) => {
+    cancelNativeUnlock()
     const revision = locks.revision
     return keyring.unlock(password, derive, async (write) => {
       const result = await locks.commitUnlock(revision, async () => {

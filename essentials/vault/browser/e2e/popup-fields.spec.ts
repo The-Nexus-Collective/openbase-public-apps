@@ -17,7 +17,7 @@ for (const mode of ['light', 'dark'] as const) {
     const masterPassword = popup.getByLabel('Master password')
     await styledField(masterPassword)
     await masterPassword.fill(OWNER.password)
-    await popup.getByRole('button', { name: 'Unlock' }).click()
+    await popup.getByRole('button', { name: 'Unlock', exact: true }).click()
 
     const search = popup.getByRole('searchbox')
     await expect(search).toHaveCSS('background-color', background)

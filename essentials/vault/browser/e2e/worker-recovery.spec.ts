@@ -5,7 +5,7 @@ test('existing Vault popup opens an item after Chrome restarts its idle worker',
   const popup = await openPopup()
   await popup.getByRole('button', { name: 'Connect', exact: true }).click()
   await popup.getByLabel('Master password').fill(OWNER.password)
-  await popup.getByRole('button', { name: 'Unlock' }).click()
+  await popup.getByRole('button', { name: 'Unlock', exact: true }).click()
   const item = popup.getByRole('button', { name: /Example login/ }).first()
   await expect(item).toBeVisible()
 
