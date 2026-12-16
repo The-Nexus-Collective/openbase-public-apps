@@ -12,6 +12,7 @@
   "noTypes": "Ingen bookingsider ennå.",
   "upcoming": "Kommende bookinger",
   "noBookings": "Ingenting er booket ennå.",
+  "editType": "Rediger {title}",
   "copyLink": "Kopier lenke",
   "off": "Av",
   "noCalendarTitle": "Ingen kalender koblet til",

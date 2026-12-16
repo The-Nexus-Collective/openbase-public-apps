@@ -33,6 +33,7 @@ type Draft = {
   questions: Question[]
   reminder: number
   active: boolean
+  color?: string | null
 }
 
 const blank = (): Draft => ({ title: '', slug: '', description: '', duration: 30, bufferBefore: 0, bufferAfter: 0, notice: 240, horizon: 60, step: 30, hours: defaultHours(), location: 'video', place: '', questions: [], reminder: 60, active: true })
@@ -75,7 +76,7 @@ export function TypePage({ params }: { params: Record<string, string> }) {
   const set = (patch: Partial<Draft>) => setDraft({ ...draft, ...patch })
   const slugError = draft.slug && !SLUG.test(draft.slug) ? t('slugRule') : undefined
   const ready = Boolean(draft.title.trim() && SLUG.test(draft.slug) && hoursValid(draft.hours) && questionsValid(draft.questions) && (draft.location !== 'place' || draft.place.trim()))
-  const link = base ? `${base.replace(/\/$/, '')}/b/${host.handle}/${draft.slug}` : null
+  const link = base && record?.active && draft.active && record.slug === draft.slug ? `${base.replace(/\/$/, '')}/b/${host.handle}/${draft.slug}` : null
   const options = (values: number[], label: (n: number) => string) => values.map((n) => ({ value: String(n), label: label(n) }))
   const minutes = (n: number) => (n === 0 ? t('none') : minutesLabel(n, locale))
   const days = (n: number) => new Intl.NumberFormat(locale, { style: 'unit', unit: 'day', unitDisplay: 'long' }).format(n)
@@ -100,6 +101,7 @@ export function TypePage({ params }: { params: Record<string, string> }) {
         questions: draft.questions.map((q) => ({ ...q, label: q.label.trim() })),
         reminder: draft.reminder,
         active: draft.active,
+        color: draft.color ?? null,
       }),
     )
     if (ok) {
@@ -117,7 +119,7 @@ export function TypePage({ params }: { params: Record<string, string> }) {
     <Page
       title={isNew ? t('newType') : draft.title}
       breadcrumbs={crumbs}
-      actions={link && !isNew && draft.active ? <Button variant="secondary" icon="copy" copy={link}>{t('copyLink')}</Button> : undefined}
+      actions={link ? <Button variant="secondary" icon="copy" copy={link}>{t('copyLink')}</Button> : undefined}
     >
       <Stack gap="xl">
         {!host.calendar ? <Banner tone="warning">{t('noCalendarText')}</Banner> : null}

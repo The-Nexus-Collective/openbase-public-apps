@@ -12,6 +12,7 @@
   "noTypes": "Brak stron rezerwacji.",
   "upcoming": "Nadchodzące rezerwacje",
   "noBookings": "Nic jeszcze nie zarezerwowano.",
+  "editType": "Edytuj {title}",
   "copyLink": "Kopiuj link",
   "off": "Wył.",
   "noCalendarTitle": "Brak połączonego kalendarza",

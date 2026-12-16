@@ -12,6 +12,7 @@
   "noTypes": "No booking pages yet.",
   "upcoming": "Upcoming bookings",
   "noBookings": "Nothing booked yet.",
+  "editType": "Edit {title}",
   "copyLink": "Copy link",
   "off": "Off",
   "noCalendarTitle": "No calendar connected",

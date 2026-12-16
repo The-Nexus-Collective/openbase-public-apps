@@ -12,6 +12,7 @@
   "noTypes": "Noch keine Buchungsseiten.",
   "upcoming": "Kommende Buchungen",
   "noBookings": "Noch nichts gebucht.",
+  "editType": "{title} bearbeiten",
   "copyLink": "Link kopieren",
   "off": "Aus",
   "noCalendarTitle": "Kein Kalender verbunden",

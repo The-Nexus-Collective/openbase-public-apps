@@ -107,6 +107,8 @@ export function HomePage() {
             <List>
               {(types.items as EventType[]).map((x) => {
                 const link = linkOf(x.slug)
+                const path = `/types/${x.id}`
+                const edit = () => navigate(path)
                 return (
                   <ListItem
                     key={x.id}
@@ -114,10 +116,12 @@ export function HomePage() {
                     subtitle={`${minutesLabel(x.duration, locale)} · ${locationText(t, x.location, x.place)}`}
                     icon={locationIcon(x.location)}
                     quiet={!x.active}
-                    path={`/types/${x.id}`}
+                    path={path}
+                    onPress={edit}
                     actions={
                       <Stack direction="horizontal" gap="xs" align="center">
                         {!x.active ? <Badge tone="neutral">{t('off')}</Badge> : null}
+                        <Button variant="ghost" size="sm" icon="edit" label={t('editType', { title: x.title })} onPress={edit} />
                         {link && x.active ? <Button variant="ghost" size="sm" icon="copy" label={t('copyLink')} copy={link} /> : null}
                       </Stack>
                     }
