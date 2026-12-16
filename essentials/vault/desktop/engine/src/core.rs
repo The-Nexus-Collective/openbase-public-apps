@@ -1781,6 +1781,16 @@ impl Space {
             view.recent = listing::recent(entries.clone(), &names, opened, RECENT_ROWS);
             view.items = listing::list(entries, &names, &showing, sort, opened, collator.as_ref());
         }
+        // Pin only the sidebar's presentation, not the current selection or
+        // the default destination for newly created items.
+        if let Some(first) = rows.iter().position(|row| {
+            self.vaults.open.get(&row.id).is_some_and(|opened| {
+                let vault = &opened.held.vault;
+                vault.kind == "personal" && vault.owner == self.scope.person
+            })
+        }) {
+            rows[..=first].rotate_right(1);
+        }
         rows.extend(self.outcomes.iter().map(|(id, outcome)| self.row(id, outcome)));
         view.vaults = rows;
         view.scope = self.collection.clone();

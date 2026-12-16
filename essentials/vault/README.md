@@ -94,6 +94,10 @@ If a profile fails to load, retry loading it; Vault only offers first-time
 setup after confirming there is no profile. When this version cannot read
 an encrypted item’s format, try a newer version instead of deleting it.
 
+Vault for Mac keeps your personal vault at the top of the sidebar's vault
+list, even if you rename it. Other vaults keep their existing order. This
+does not change the selected vault or where new items are saved.
+
 In Vault for Mac, owners can right-click a vault and choose **Edit Vault**
 to update its name, icon and optional multiline description together. The
 sidebar uses each vault's saved icon, or a default for older vaults. In Web

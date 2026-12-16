@@ -368,6 +368,73 @@ mod tests {
     use crate::core::{Command, Input, Recover, Shared};
 
     #[test]
+    fn personal_vault_is_pinned_by_kind_through_rename_refresh_and_reopen() {
+        use super::{PASSWORD, PERSON, TENANT, start_with_backend};
+        use crate::backend::VaultBackend;
+        use crate::crypto::Identity;
+        use crate::device::Device;
+        use crate::local::Local;
+        use crate::sealing::{VaultAvatar, VaultLabel};
+        use crate::session::Session;
+        use crate::store::Store;
+        use crate::vaults::Vaults;
+
+        let dir = tempfile::tempdir().unwrap();
+        let (tx, _) = channel();
+        let shared = Arc::new(Shared::default());
+        let (mut core, backend) = start_with_backend(dir.path().to_string_lossy().into_owned(), tx, Arc::clone(&shared));
+        let backend = backend.unwrap();
+        let display = |core: &mut super::Core| {
+            core.publish();
+            shared.views().screen.vaults.iter().map(|v| v.name.clone()).collect::<Vec<_>>()
+        };
+        let before = display(&mut core);
+        assert!(before.contains(&"Work".to_owned()));
+        let target_before = shared.views().screen.adds_to.clone();
+        let (personal, alphabetic) = {
+            let space = core.spaces.get_mut(TENANT).unwrap();
+            let session = space.session.as_mut().unwrap();
+            // The decoy name would be first alphabetically; it is not the personal vault.
+            let alphabetic = space.vaults.create_named(session, "A Shared Personal").unwrap();
+            let personal = space.vaults.create_personal(session, "Z My Vault").unwrap();
+            (personal, alphabetic)
+        };
+        let mut other_vaults = vec!["A Shared Personal".to_owned()];
+        other_vaults.extend(before);
+        let expected = |name: &str| std::iter::once(name.to_owned()).chain(other_vaults.clone()).collect::<Vec<_>>();
+        assert_eq!(display(&mut core), expected("Z My Vault"));
+        assert_eq!(shared.views().screen.vaults[0].id, personal);
+        assert_eq!(shared.views().screen.vaults[1].id, alphabetic);
+        assert_eq!(shared.views().screen.adds_to, target_before);
+
+        {
+            let space = core.spaces.get_mut(TENANT).unwrap();
+            let session = space.session.as_mut().unwrap();
+            let version = space.vaults.settings(session, &personal).unwrap().version;
+            let rename =
+                VaultLabel { name: "Zulu Renamed 🗝".into(), description: None, avatar: VaultAvatar { color: "blue".into(), icon: "lock".into() } };
+            space.vaults.relabel(session, &personal, version, &rename).unwrap();
+            space.sync().unwrap();
+        }
+        assert_eq!(display(&mut core), expected("Zulu Renamed 🗝"));
+
+        // Recreate the vault engine and unlock anew from the persisted cache,
+        // rather than relying on any previous sidebar view or live network.
+        let profile = backend.state().profiles[PERSON].clone();
+        let path = core.store.clone().unwrap();
+        let identity = Identity::unlock(&profile, PERSON, PASSWORD.as_bytes()).unwrap();
+        let mut session = Session::new(identity, core.idle, Arc::clone(&core.clock)).unwrap();
+        let space = core.spaces.get_mut(TENANT).unwrap();
+        let backend: Arc<dyn VaultBackend> = backend;
+        space.vaults = Vaults::new(space.scope.clone(), backend, Store::open(&path).unwrap(), Device::new(Local::new(None, "")));
+        space.vaults.cached(&mut session).unwrap();
+        space.session = Some(session);
+        space.selected = None;
+        assert_eq!(display(&mut core), expected("Zulu Renamed 🗝"));
+        assert_eq!(shared.views().screen.selected.as_deref(), Some(alphabetic.as_str()));
+    }
+
+    #[test]
     fn the_screen_shows_its_own_public_fingerprint_only_while_unlocked() {
         use super::{PERSON, start_with_backend};
         use crate::crypto::public_key_fingerprint;
