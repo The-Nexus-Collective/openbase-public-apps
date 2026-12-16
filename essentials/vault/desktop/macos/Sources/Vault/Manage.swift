@@ -476,12 +476,8 @@ struct VaultMenu: View {
                 model.engine.manageVault(vault: row.id)
             }
         }
-        Button(tr("manage.vaultSettingsEllipsis")) {
-            model.editingVaultDetails = false
-            model.engine.manageVault(vault: row.id)
-        }
-            .disabled(row.status != .open)
-        Button(tr("manage.newVaultEllipsis")) { model.creatingVault = true }
+        Button(tr("manage.accessShortcut")) { model.openVaultAccess(vault: row.id) }
+            .disabled(!model.canManage(vault: row.id))
     }
 }
 

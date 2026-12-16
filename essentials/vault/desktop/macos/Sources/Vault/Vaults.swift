@@ -27,6 +27,15 @@ struct VaultsPane: View {
                                 .contextMenu { VaultMenu(row: row) }
                                 .dropDestination(for: String.self) { payload, _ in model.dropped(payload, on: .vault(row.id)) }
                         }
+                        if !searching, model.watch == nil, model.trash == nil, model.canManage {
+                            Button {
+                                model.openVaultAccess(vault: model.screen.selected)
+                            } label: {
+                                Label(tr("manage.accessShortcut"), systemImage: "person.2.badge.gearshape")
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityIdentifier("vault.sidebar.manage-access")
+                        }
                     } header: {
                         HStack {
                             Text(tr("vaults.title"))
@@ -35,6 +44,7 @@ struct VaultsPane: View {
                                 .buttonStyle(.borderless)
                                 .help(tr("manage.newVault"))
                                 .accessibilityLabel(tr("manage.newVault"))
+                                .accessibilityIdentifier("vault.sidebar.new-vault")
                         }
                     }
                     TagSidebar()
@@ -94,12 +104,11 @@ struct VaultsPane: View {
                 ToolbarSpacing()
                 ToolbarItemGroup(placement: .primaryAction) {
                     Button {
-                        model.editingVaultDetails = false
-                        model.engine.manageVault(vault: model.screen.selected)
+                        model.openVaultAccess(vault: model.screen.selected)
                     } label: {
-                        Label(tr("manage.vaultSettings"), systemImage: "person.2.badge.gearshape")
+                        Label(tr("manage.accessShortcut"), systemImage: "person.2.badge.gearshape")
                     }
-                    .help(tr("manage.vaultSettingsHelp"))
+                    .help(tr("manage.accessShortcut"))
                     .disabled(!model.canManage)
                     Button { model.lockAll() } label: { Label(tr("lock"), systemImage: "lock") }
                         .help(tr("vaults.lockHelp"))

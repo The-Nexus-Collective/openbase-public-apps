@@ -445,8 +445,16 @@ final class AppModel {
         screen.editor == nil && screen.addsTo != nil
     }
 
-    var canManage: Bool {
-        screen.state == .unlocked && screen.vaults.first { $0.id == screen.selected }?.status == .open
+    var canManage: Bool { canManage(vault: screen.selected) }
+
+    func canManage(vault: String?) -> Bool {
+        screen.state == .unlocked && screen.vaults.first { $0.id == vault }?.status == .open
+    }
+
+    func openVaultAccess(vault: String?) {
+        guard let vault, canManage(vault: vault) else { return }
+        editingVaultDetails = false
+        engine.manageVault(vault: vault)
     }
 
     private func trace() {

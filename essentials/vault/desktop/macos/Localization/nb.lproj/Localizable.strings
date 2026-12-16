@@ -467,7 +467,6 @@
 "manage.membersPaused" = "Å fjerne personer og endre roller er satt på pause til nøkkelbyttet for hvelvet er ferdig.";
 "manage.name" = "Navn";
 "manage.newVault" = "Nytt hvelv";
-"manage.newVaultEllipsis" = "Nytt hvelv …";
 "manage.newVaultHint" = "Vault krypterer navnet og bildet på denne Macen. Du kan dele hvelvet med personer i arbeidsområdet ditt etterpå.";
 "manage.owner" = "Eier";
 "manage.pausedUntilOwner" = "Endringer er satt på pause til eieren fullfører nøkkelbyttet.";
@@ -490,9 +489,6 @@
 "manage.rotationNeededMember" = "Noen er fjernet fra dette hvelvet. Endringer er satt på pause til eieren bytter nøkkelen.";
 "manage.rotationNeededOwner" = "Noen er fjernet. Bytt nøkkelen til hvelvet så de ikke kan lese noe som legges til senere. Inntil da kan ingen endre elementer her.";
 "manage.searchPeople" = "Søk etter personer, og trykk deretter på Retur";
-"manage.vaultSettings" = "Innstillinger for hvelvet";
-"manage.vaultSettingsEllipsis" = "Innstillinger for hvelvet …";
-"manage.vaultSettingsHelp" = "Innstillinger og personer for hvelvet";
 "manage.verifiedBefore" = "Du har bekreftet denne nøkkelen på denne Macen før";
 "manage.verifiedOnMac" = "Bekreftet på denne Macen";
 "memberKeyChanged" = "Vault-nøkkelen til denne personen er endret siden du bekreftet den på denne Macen, så Vault avviste den. Spør personen på en samtale eller ansikt til ansikt hva som har skjedd.";
@@ -1100,3 +1096,4 @@
 "manage.vaultName" = "Hvelvnavn";
 "manage.description" = "Beskrivelse";
 "vaultDetailsTooLarge" = "Hvelvnavnet og beskrivelsen er for lange til sammen. Forkort dem og prøv igjen.";
+"manage.accessShortcut" = "Administrer tilgang";

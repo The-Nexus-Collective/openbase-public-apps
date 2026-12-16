@@ -509,7 +509,6 @@
 "manage.membersPaused" = "Usuwanie osób i zmiana ról są wstrzymane do końca wymiany klucza sejfu.";
 "manage.name" = "Nazwa";
 "manage.newVault" = "Nowy sejf";
-"manage.newVaultEllipsis" = "Nowy sejf …";
 "manage.newVaultHint" = "Vault szyfruje nazwę i obrazek na tym Macu. Potem możesz udostępnić sejf osobom ze swojego obszaru roboczego.";
 "manage.owner" = "Właściciel";
 "manage.pausedUntilOwner" = "Zmiany są wstrzymane, dopóki właściciel nie dokończy wymiany klucza.";
@@ -532,9 +531,6 @@
 "manage.rotationNeededMember" = "Ktoś został usunięty z tego sejfu. Zmiany są wstrzymane, dopóki właściciel nie wymieni jego klucza.";
 "manage.rotationNeededOwner" = "Ktoś został usunięty. Wymień klucz sejfu, aby ta osoba nie mogła odczytać niczego, co zostanie dodane później. Do tego czasu nikt nie może tu zmieniać elementów.";
 "manage.searchPeople" = "Szukaj osób, a potem naciśnij Return";
-"manage.vaultSettings" = "Ustawienia sejfu";
-"manage.vaultSettingsEllipsis" = "Ustawienia sejfu …";
-"manage.vaultSettingsHelp" = "Ustawienia sejfu i osoby z dostępem";
 "manage.verifiedBefore" = "Ten klucz został już wcześniej sprawdzony na tym Macu";
 "manage.verifiedOnMac" = "Sprawdzony na tym Macu";
 "memberKeyChanged" = "Klucz Vault tej osoby zmienił się od czasu, gdy sprawdzono go na tym Macu, więc Vault go odrzucił. Zapytaj ją podczas rozmowy lub osobiście, co się stało.";
@@ -1172,3 +1168,4 @@
 "manage.vaultName" = "Nazwa sejfu";
 "manage.description" = "Opis";
 "vaultDetailsTooLarge" = "Nazwa i opis sejfu są łącznie zbyt długie. Skróć je i spróbuj ponownie.";
+"manage.accessShortcut" = "Zarządzaj dostępem";

@@ -467,7 +467,6 @@
 "manage.membersPaused" = "Removing people and changing roles is paused until the vault key rotation finishes.";
 "manage.name" = "Name";
 "manage.newVault" = "New Vault";
-"manage.newVaultEllipsis" = "New Vault …";
 "manage.newVaultHint" = "Vault encrypts the name and picture on this Mac. You can share the vault with people in your workspace afterwards.";
 "manage.owner" = "Owner";
 "manage.pausedUntilOwner" = "Changes are paused until the owner finishes the rotation.";
@@ -490,9 +489,6 @@
 "manage.rotationNeededMember" = "Someone was removed from this vault. Changes are paused until the owner rotates its key.";
 "manage.rotationNeededOwner" = "Someone was removed. Rotate the vault key so they can't read anything added later. Until then, nobody can change items here.";
 "manage.searchPeople" = "Search people, then press Return";
-"manage.vaultSettings" = "Vault Settings";
-"manage.vaultSettingsEllipsis" = "Vault Settings …";
-"manage.vaultSettingsHelp" = "Vault settings and people";
 "manage.verifiedBefore" = "You verified this key on this Mac before";
 "manage.verifiedOnMac" = "Verified on this Mac";
 "memberKeyChanged" = "This person's Vault key changed since you verified it on this Mac, so Vault refused it. Ask them on a call or in person what happened.";
@@ -1100,3 +1096,4 @@
 "manage.vaultName" = "Vault Name";
 "manage.description" = "Description";
 "vaultDetailsTooLarge" = "The vault name and description are too long together. Shorten them and try again.";
+"manage.accessShortcut" = "Manage Access";

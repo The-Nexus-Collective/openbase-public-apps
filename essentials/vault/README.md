@@ -98,6 +98,11 @@ Vault for Mac keeps your personal vault at the top of the sidebar's vault
 list, even if you rename it. Other vaults keep their existing order. This
 does not change the selected vault or where new items are saved.
 
+On Mac, choose **+** beside the Vaults heading to create a vault without
+selecting an existing one. For an open vault, choose **Manage Access**
+below the sidebar list or in that vault's context menu. This opens the
+existing access settings and does not change anyone's permissions.
+
 In Vault for Mac, owners can right-click a vault and choose **Edit Vault**
 to update its name, icon and optional multiline description together. The
 sidebar uses each vault's saved icon, or a default for older vaults. In Web

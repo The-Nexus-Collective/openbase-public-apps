@@ -426,8 +426,15 @@ enum Walkthrough {
         await step(model, "new item", until: { model.screen.editor != nil && model.screen.editor?.item == nil }) { model.engine.newItem() }
         await step(model, "cancel the new item", until: { model.screen.editor == nil }) { model.engine.cancelEdit() }
 
-        await step(model, "vault settings", until: { model.manage?.vault == work.id }) { model.engine.manageVault(vault: work.id) }
-        await step(model, "close vault settings", until: { model.manage == nil }) { model.engine.manageVault(vault: nil) }
+        await step(model, "manage access to this vault", until: { model.manage?.vault == work.id && !model.editingVaultDetails }) {
+            model.editingVaultDetails = true
+            model.openVaultAccess(vault: work.id)
+        }
+        await step(model, "close access management", until: { model.manage == nil }) { model.engine.manageVault(vault: nil) }
+        model.openVaultAccess(vault: nil)
+        model.openVaultAccess(vault: "not-an-open-vault")
+        await step(model, "no access sheet without an open vault", until: { model.manage == nil
+            && !model.canManage(vault: nil) && !model.canManage(vault: "not-an-open-vault") }) {}
         await step(model, "new vault sheet", until: { model.creatingVault }) { model.creatingVault = true }
         await step(model, "close new vault sheet", until: { !model.creatingVault }) { model.creatingVault = false }
         await step(model, "import sheet", until: { model.importShown }) { model.importShown = true }

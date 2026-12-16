@@ -467,7 +467,6 @@
 "manage.membersPaused" = "Entfernen und Rollen ändern ist pausiert, bis der Schlüsselwechsel des Tresors abgeschlossen ist.";
 "manage.name" = "Name";
 "manage.newVault" = "Neuer Tresor";
-"manage.newVaultEllipsis" = "Neuer Tresor …";
 "manage.newVaultHint" = "Vault verschlüsselt Name und Bild auf diesem Mac. Danach kannst du den Tresor mit Personen in deinem Workspace teilen.";
 "manage.owner" = "Eigentümer";
 "manage.pausedUntilOwner" = "Änderungen sind pausiert, bis der Eigentümer den Schlüsselwechsel abschließt.";
@@ -490,9 +489,6 @@
 "manage.rotationNeededMember" = "Jemand wurde aus diesem Tresor entfernt. Änderungen sind pausiert, bis der Eigentümer den Schlüssel wechselt.";
 "manage.rotationNeededOwner" = "Jemand wurde entfernt. Wechsle den Schlüssel des Tresors, damit die Person nichts lesen kann, was später hinzukommt. Bis dahin kann niemand hier Einträge ändern.";
 "manage.searchPeople" = "Personen suchen, dann Return drücken";
-"manage.vaultSettings" = "Tresoreinstellungen";
-"manage.vaultSettingsEllipsis" = "Tresoreinstellungen …";
-"manage.vaultSettingsHelp" = "Tresoreinstellungen und Personen";
 "manage.verifiedBefore" = "Du hast diesen Schlüssel auf diesem Mac schon einmal geprüft";
 "manage.verifiedOnMac" = "Auf diesem Mac geprüft";
 "memberKeyChanged" = "Der Vault-Schlüssel dieser Person hat sich geändert, seit du ihn auf diesem Mac geprüft hast, deshalb hat Vault ihn abgelehnt. Frag die Person am Telefon oder persönlich, was passiert ist.";
@@ -1100,3 +1096,4 @@
 "manage.vaultName" = "Tresorname";
 "manage.description" = "Beschreibung";
 "vaultDetailsTooLarge" = "Tresorname und Beschreibung sind zusammen zu lang. Kürze sie und versuche es erneut.";
+"manage.accessShortcut" = "Zugriff verwalten";
