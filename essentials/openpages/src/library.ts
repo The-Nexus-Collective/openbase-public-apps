@@ -1,3 +1,5 @@
+import type { SearchSort } from '../server/search'
+
 export type HitGroup = 'today' | 'week' | 'month' | 'older'
 export type DateSpan = 'today' | 'week' | 'month' | 'year'
 
@@ -9,7 +11,13 @@ const startOfDay = (now: Date) => {
   return start
 }
 
-export function groupHits<T extends { updatedAt: string }>(hits: T[], now: Date): { group: HitGroup; hits: T[] }[] {
+type HitDates = { updatedAt: string; createdAt?: string }
+
+export function hitDate<T extends Partial<HitDates>>(hit: T, sort: SearchSort): string | T['updatedAt'] {
+  return sort === 'created' && hit.createdAt ? hit.createdAt : hit.updatedAt
+}
+
+export function groupHits<T extends HitDates>(hits: T[], now: Date, sort: SearchSort = 'best'): { group: HitGroup; hits: T[] }[] {
   const today = startOfDay(now).getTime()
   const groupOf = (at: string): HitGroup => {
     const t = Date.parse(at)
@@ -19,7 +27,7 @@ export function groupHits<T extends { updatedAt: string }>(hits: T[], now: Date)
     return 'older'
   }
   const order: HitGroup[] = ['today', 'week', 'month', 'older']
-  return order.map((group) => ({ group, hits: hits.filter((h) => groupOf(h.updatedAt) === group) })).filter((g) => g.hits.length > 0)
+  return order.map((group) => ({ group, hits: hits.filter((h) => groupOf(hitDate(h, sort)) === group) })).filter((g) => g.hits.length > 0)
 }
 
 export function sinceOf(span: DateSpan, now: Date): string {

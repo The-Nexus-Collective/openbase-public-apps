@@ -1,5 +1,5 @@
 import type { FileRef } from '@openbase/app-sdk'
-import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react'
 import { useDismiss } from './blocks'
 import { CoverPicker, coverPicture, IconPicker, randomCover, randomEmoji, useCoverDrag, type CustomEmoji } from './pickers'
 import { useWords } from './words'
@@ -113,12 +113,27 @@ function Title({ head, emit, onEnter }: Pick<Props, 'head' | 'emit' | 'onEnter'>
     area.current?.select()
   }, [head.fresh])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = area.current
     if (!el) return
-    el.style.height = 'auto'
-    el.style.height = `${el.scrollHeight}px`
-  }, [value])
+    let width = -1
+    const fit = () => {
+      width = el.clientWidth
+      el.style.height = 'auto'
+      el.style.height = `${el.scrollHeight}px`
+    }
+    fit()
+    // Opening the sidebar and switching page layouts can wrap an unchanged title.
+    const observer = new ResizeObserver(() => {
+      if (el.clientWidth !== width) fit()
+    })
+    observer.observe(el)
+    document.fonts?.addEventListener('loadingdone', fit)
+    return () => {
+      observer.disconnect()
+      document.fonts?.removeEventListener('loadingdone', fit)
+    }
+  }, [value, head.mayChange])
 
   const send = (text: string) => {
     if (timer.current) clearTimeout(timer.current)

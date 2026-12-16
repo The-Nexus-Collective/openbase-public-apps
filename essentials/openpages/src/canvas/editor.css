@@ -420,6 +420,12 @@
   padding-top: 8px;
 }
 
+/* BlockNote marks its initial selection as focused before the editor has focus. */
+.page .bn-editor:not([contenteditable="true"]:focus) .bn-block-content:has(.ProseMirror-trailingBreak:only-child)::after,
+.page .bn-editor .bn-block-content:not([data-is-empty-and-focused]):has(> .bn-inline-content > .ProseMirror-trailingBreak:only-child)::after {
+  content: none !important;
+}
+
 .popover {
   position: absolute;
   z-index: 20;

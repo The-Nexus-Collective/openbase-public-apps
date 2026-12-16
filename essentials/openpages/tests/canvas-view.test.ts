@@ -42,6 +42,11 @@ async function shown(blocks: unknown[]): Promise<{ editor: PageEditor; host: HTM
 }
 
 describe('the editor stylesheet', () => {
+  it('shows the slash hint only for a focused, editable empty block', () => {
+    expect(css).toContain('.bn-editor:not([contenteditable="true"]:focus)')
+    expect(css).toMatch(/:not\(\[data-is-empty-and-focused\]\).*::after\s*\{\s*content: none/)
+  })
+
   it('closes every block, so the rules after the narrow-screen columns apply on every screen', () => {
     const text = css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/"[^"]*"|'[^']*'/g, '""')
     let depth = 0

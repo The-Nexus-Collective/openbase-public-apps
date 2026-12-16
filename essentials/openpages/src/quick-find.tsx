@@ -5,10 +5,10 @@ import app from '../openbase.app'
 import type { PagesResult } from '../server/index'
 import type { SearchHit } from '../server/search'
 import { useDate, useStrings } from './i18n'
-import { groupHits, sinceOf, type DateSpan } from './library'
+import { groupHits, hitDate, sinceOf, type DateSpan } from './library'
 import { useFoundPages, usePlaceTree } from './places'
 
-type Hit = { id: string; title: string; icon: string | null; meta?: string; excerpt?: string; updatedAt?: string; by?: string | null }
+type Hit = { id: string; title: string; icon: string | null; meta?: string; excerpt?: string; updatedAt?: string; createdAt?: string; by?: string | null }
 type Preview = { id: string; markdown: string }
 
 const SHOWN = 20
@@ -81,7 +81,7 @@ export function QuickFind({ ask = 0 }: { ask?: number }) {
         ...(sort !== 'best' ? { sort } : {}),
       }
       void client.action<{ hits: SearchHit[] }>('search', input).then(
-        (res) => live && setFound(res.hits.map((h) => ({ id: h.page, title: h.title, icon: h.icon, meta: h.path.join(' / ') || undefined, excerpt: h.excerpt, updatedAt: h.updatedAt, by: h.by }))),
+        (res) => live && setFound(res.hits.map((h) => ({ id: h.page, title: h.title, icon: h.icon, meta: h.path.join(' / ') || undefined, excerpt: h.excerpt, updatedAt: h.updatedAt, createdAt: h.createdAt, by: h.by }))),
         () => live && setFound([]),
       )
     }, WAIT_MS)
@@ -114,7 +114,16 @@ export function QuickFind({ ask = 0 }: { ask?: number }) {
   const seen = new Set<string>()
   const hits = (lowered ? [...byTitle, ...found] : recent).filter((h) => (seen.has(h.id) ? false : (seen.add(h.id), true))).slice(0, SHOWN)
   const dated = hits.filter((h): h is Hit & { updatedAt: string } => typeof h.updatedAt === 'string')
-  const groups = lowered ? [...(byTitle.length ? [{ title: t.pages, hits: hits.filter((h) => !h.updatedAt) }] : []), ...groupHits(dated, new Date()).map((g) => ({ title: t[`group_${g.group}`], hits: g.hits }))] : [{ title: t.recentlyVisited, hits }]
+  const groups = lowered
+    ? [
+        ...(byTitle.length ? [{ title: t.pages, hits: hits.filter((h) => !h.updatedAt) }] : []),
+        ...groupHits(dated, new Date(), sort).map((g) => ({ title: t[`group_${g.group}`], hits: g.hits })),
+      ]
+    : [{ title: t.recentlyVisited, hits }]
+  const dateLabel = (h: Hit) => {
+    const at = lowered ? hitDate(h, sort) : h.updatedAt
+    return at ? date(at) : undefined
+  }
   const shown = hits.find((h) => h.id === highlighted) ?? null
 
   const go = (id: string) => {
@@ -135,7 +144,7 @@ export function QuickFind({ ask = 0 }: { ask?: number }) {
                 icon={h.icon ? undefined : 'document'}
                 title={h.icon ? `${h.icon} ${h.title}` : h.title}
                 subtitle={h.meta}
-                meta={h.updatedAt ? date(h.updatedAt) : undefined}
+                meta={dateLabel(h)}
                 selected={previewing && h.id === highlighted}
                 onPress={() => press(h.id)}
               />

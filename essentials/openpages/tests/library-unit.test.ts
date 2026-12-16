@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { linkedPages } from '../server/library'
-import { byTitle, groupHits, ofType, privatePages, sharedPages, sinceOf, sortPages } from '../src/library'
+import { byTitle, groupHits, hitDate, ofType, privatePages, sharedPages, sinceOf, sortPages } from '../src/library'
 
 const now = new Date('2026-11-25T15:00:00.000Z')
 const at = (days: number) => new Date(now.getTime() - days * 86_400_000).toISOString()
@@ -15,6 +15,26 @@ describe('library lists', () => {
       ['older', ['old']],
     ])
     expect(groupHits([{ id: 'x', updatedAt: at(2) }], now).map((g) => g.group)).toEqual(['week'])
+  })
+
+  it('keeps the selected date and result order when switching between creation and last edit', () => {
+    const old = { id: 'old', createdAt: at(60), updatedAt: at(0) }
+    const middle = { id: 'middle', createdAt: at(5), updatedAt: at(1) }
+    const newest = { id: 'new', createdAt: at(3), updatedAt: at(2) }
+    const created = [newest, middle, old]
+    const edited = [old, middle, newest]
+    const byCreation = [
+      { group: 'week', hits: [newest, middle] },
+      { group: 'older', hits: [old] },
+    ]
+    expect(groupHits(created, now, 'created')).toEqual(byCreation)
+    expect(hitDate(old, 'created')).toBe(at(60))
+    expect(groupHits(edited, now, 'edited')).toEqual([
+      { group: 'today', hits: [old] },
+      { group: 'week', hits: [middle, newest] },
+    ])
+    expect(hitDate(old, 'edited')).toBe(at(0))
+    expect(groupHits(created, now, 'created')).toEqual(byCreation)
   })
 
   it('turns a date chip into the time pages must have changed since', () => {

@@ -137,6 +137,27 @@ describe('the editor in its canvas', () => {
     expect(el.textContent).toContain('Opens at five.')
   })
 
+  it('fits a wrapped title again when the page narrows without a keystroke', async () => {
+    const listeners = new Map<Element, () => void>()
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(private readonly callback: () => void) {}
+      observe(el: Element) { listeners.set(el, this.callback) }
+      unobserve(el: Element) { listeners.delete(el) }
+      disconnect() {}
+    })
+    try {
+      const { el } = await show(fakeDocument(text('Body')).doc, {
+        props: { pages: [], head: { title: 'Żółć, gæld, przyjęty projekt i pytania', mayChange: true } },
+      })
+      const title = el.querySelector('textarea.page-title')!
+      Object.defineProperties(title, { clientWidth: { value: 260 }, scrollHeight: { value: 192 } })
+      listeners.get(title)!()
+      expect(title.getAttribute('style')).toContain('height: 192px')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('shows columns side by side, each as wide as it was set', async () => {
     const para = (id: string, value: string) => ({ id, type: 'paragraph', props: {}, content: [{ type: 'text', text: value, styles: {} }], children: [] })
     const envelope = { v: 1, provenance: {}, blocks: [{ id: 'l1', type: 'columnList', props: {}, children: [{ id: 'c1', type: 'column', props: {}, children: [para('p1', 'Left')] }, { id: 'c2', type: 'column', props: { width: 2 }, children: [para('p2', 'Right')] }] }] }
