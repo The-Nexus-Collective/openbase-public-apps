@@ -123,6 +123,7 @@
   "flag_maternity_evening_approval": "Arbeid til kl. 22.00 godkjent (§ 28 MuSchG)",
   "flag_minimum_wage_account": "Arbeidstidskonto med minstelønn (§ 2 MiLoG)",
   "flag_exempt_from_hour_records": "Unntatt fra timeregistrering",
+  "flag_exempt_from_hour_records_hint": "Bare for oppgavebasert arbeidstid, personer som leder virksomheten på arbeidsgiverens vegne (eneleder og stedfortredere, medlemmer av et kollegialt ledelsesorgan, sjefsregnskapsførere) og ansatte med fast godtgjørelse for overtid eller nattarbeid (art. 149 § 2 KP). Å lede et team eller en avdeling er ikke nok. Skriv først ned den faktiske friheten over arbeidstiden; daglig registrering er fortsatt standard.",
   "flag_pregnant": "Gravid",
   "flag_parent_no_consent": "Forelder uten samtykke til overtid eller nattarbeid",
   "flag_reduced_daily_norm": "7-timersnorm",

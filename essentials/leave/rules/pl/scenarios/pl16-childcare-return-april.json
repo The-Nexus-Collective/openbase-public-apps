@@ -1,20 +1,25 @@
 {
-  "id": "pl16-childcare-reduces",
+  "id": "pl16-childcare-return-april",
   "obligations": [
     "PL16",
     "PL26"
   ],
-  "title": "Childcare leave March to May reduces the year by 3/12, by law",
+  "title": "Back on 1 April from childcare leave begun the year before: 26 × 9/12 = 19.5, rounded up to 20",
   "fn": "reductions",
-  "facts": {},
+  "facts": {
+    "leaveSeniority": {
+      "years": 12,
+      "on": "2020-01-01"
+    }
+  },
   "input": {
     "year": 2027,
     "absences": [
       {
         "type": "pl.childcare-leave",
         "span": {
-          "from": "2027-03-01",
-          "to": "2027-05-31"
+          "from": "2026-09-01",
+          "to": "2027-03-31"
         },
         "partTimeWork": false
       }
@@ -22,7 +27,7 @@
   },
   "expect": [
     {
-      "amount": 40,
+      "amount": 48,
       "rule": "pl.PL16.reduction",
       "mode": "by-law"
     }

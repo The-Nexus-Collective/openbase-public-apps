@@ -5,7 +5,7 @@ import { isGone } from '../shared/hr'
 import { COUNTRIES_WITH_PARTS, DEFAULT_EXPIRY_NOTICE_DAYS, DOCUMENT_SOURCES, documentDeleteFrom, expiryNotices, FILE_PARTS, MAX_DOCUMENT_RETENTION_YEARS, PERSON_ACCESS, RETENTION_FROM, SYSTEM_CATEGORIES, SYSTEM_DEFAULTS, SYSTEM_PARTS, type CategorySettings, type FilePart } from '../shared/documents'
 import { addDays } from '../shared/dates'
 import { kindFits } from '../shared/dok'
-import { afterPolishFile, holdEnd, polishFileYears } from '../shared/retention'
+import { holdEnd, polishFileFrom } from '../shared/retention'
 import { companyHr, dateIn, type Lang } from './reminders'
 import { conflict, forbidden, hasRight, hrOfPerson, hrScope, invalid, isAnyHr, listAll, notFound, requireAnyHr, requireHr, teamMembers, type Ctx, type HrScope, type Rec } from './model'
 import { personDay, personDaysOf, type PersonDay } from './zones'
@@ -117,16 +117,14 @@ function hex(buffer: ArrayBuffer): string {
 }
 
 /** The last day of a former person's last employment, from which retention by exit counts. */
-/** The first day a Polish file may lose documents: 10 or 50 years after the end of the exit year (PL32) and the collection month after them (art. 94⁷ KP); null without a Polish employment or before the exit. */
+/** The first day a Polish file may lose documents: after its period (PL32) and the collection month (art. 94⁷ KP); null without a Polish employment or before the exit. */
 async function polishFileUntil(ctx: Ctx, person: Rec<'employees'>, lastDay: string | null): Promise<string | null> {
   if (!lastDay) return null
   const employments = await listAll(ctx, 'employments', { employee: person.id })
-  let years = 0
-  for (const e of employments) {
-    const entity = await ctx.db.collection('legalEntities').get(e.legalEntity)
-    if (entity?.country === 'PL') years = Math.max(years, polishFileYears(e))
-  }
-  return years ? afterPolishFile(lastDay, years) : null
+  const ids = [...new Set(employments.map((e) => e.legalEntity))]
+  const entities = ids.length ? await ctx.db.collection('legalEntities').list({ where: { id: { in: ids } }, limit: ids.length }) : []
+  const polish = new Set(entities.filter((x) => x.country === 'PL').map((x) => x.id))
+  return polishFileFrom(employments.filter((e) => polish.has(e.legalEntity)), lastDay)
 }
 
 /** A kind given for a document of `part`, refused when it does not fit; empty is the default. */

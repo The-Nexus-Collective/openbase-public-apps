@@ -153,6 +153,13 @@ export function protectionOf(state: Pick<AccountState, 'absences' | 'types'>): S
     .map((a) => ({ from: a.startDate, to: a.endDate }))
 }
 
+/** The person's approved absences of types during which the limitation of leave claims does not run (PL10: childcare leave). */
+export function pausedOf(state: Pick<AccountState, 'absences' | 'types'>): Span[] {
+  return state.absences
+    .filter((a) => a.state === 'approved' && state.types.find((t) => t.key === typeOfAbsence(a))?.pausesLimitation)
+    .map((a) => ({ from: a.startDate, to: a.endDate }))
+}
+
 /**
  * L7: contractual days left at the end of a leave year beyond the policy's cap expire on the first day of the
  * next. Days of the old year already booked in the new one count as carried over, and the cap never takes more
@@ -203,7 +210,7 @@ export function expiryOf(state: AccountState, year: number, part: Part): Day | n
 const orderOf = (state: AccountState) => (year: number) => policyIn(state, year).drawOrder
 
 /** Bookings of a year as the pack reads them: the approved absences that take leave. */
-function bookingsIn(state: AccountState, year: number): Booking[] {
+export function bookingsIn(state: AccountState, year: number): Booking[] {
   return state.absences
     .filter((a) => a.state === 'approved' && (a.amount ?? 0) > 0)
     .map((a) => ({ a, days: daysOf(a).filter((d) => leaveYearOf(d.date, state.yearStart) === year) }))

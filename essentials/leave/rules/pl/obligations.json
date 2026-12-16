@@ -69,7 +69,7 @@
   },
   {
     "id": "PL10",
-    "title": "Limitation three years after; HR closes time-barred days",
+    "title": "Limitation three years from 1 October of the next year, not during childcare leave; HR closes time-barred days",
     "carriedBy": "pack",
     "functions": [
       "afterYear"
@@ -113,7 +113,7 @@
   },
   {
     "id": "PL16",
-    "title": "Statutory reductions after a month of unpaid or childcare leave",
+    "title": "Statutory reductions after a month of unpaid leave, or of childcare leave begun before the year's leave was acquired",
     "carriedBy": "pack",
     "functions": [
       "reductions"
@@ -235,7 +235,7 @@
   },
   {
     "id": "PL32",
-    "title": "Records kept 10 years after the employment ended, 50 for older hires",
+    "title": "Records kept 10 years after the year the employment ended, 3 years from the exit for employments begun before 2019",
     "carriedBy": "pack",
     "functions": [
       "retention"

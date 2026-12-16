@@ -1,0 +1,35 @@
+{
+  "id": "pl16-childcare-whole-year",
+  "obligations": [
+    "PL16",
+    "PL26"
+  ],
+  "title": "A calendar year spent wholly on childcare leave gives no leave",
+  "fn": "reductions",
+  "facts": {
+    "leaveSeniority": {
+      "years": 12,
+      "on": "2020-01-01"
+    }
+  },
+  "input": {
+    "year": 2027,
+    "absences": [
+      {
+        "type": "pl.childcare-leave",
+        "span": {
+          "from": "2026-06-01",
+          "to": "2028-02-29"
+        },
+        "partTimeWork": false
+      }
+    ]
+  },
+  "expect": [
+    {
+      "amount": 208,
+      "rule": "pl.PL16.reduction",
+      "mode": "by-law"
+    }
+  ]
+}

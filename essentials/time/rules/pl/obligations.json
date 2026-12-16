@@ -24,7 +24,7 @@
   },
   {
     "id": "PL31",
-    "title": "Working-time records with start and end; not for the task-based system, managers and flat-rate people",
+    "title": "Working-time records with start and end; not for the task-based system, those who run the workplace and flat-rate people (never a team lead by role)",
     "carriedBy": "pack",
     "functions": [
       "recording"
@@ -32,7 +32,7 @@
   },
   {
     "id": "PL32",
-    "title": "Records kept 10 years after the end of the year the employment ended, 50 for some older hires",
+    "title": "Records kept 10 years after the year the employment ended, 3 years from the exit for employments begun before 2019",
     "carriedBy": "pack",
     "functions": [
       "retention"

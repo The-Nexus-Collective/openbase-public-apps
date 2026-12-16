@@ -299,6 +299,7 @@ const en = {
   "field.works-with-food": "Works with food",
   "field.written-by-key": "Written by key",
   "field.zus-osw-and-ria-filed": "ZUS OSW and RIA filed",
+  "field.zus-ria-filed-on": "ZUS RIA filed on",
 }
 
 type Names = Record<keyof typeof en, string>
@@ -600,6 +601,7 @@ const de: Names = {
   "field.works-with-food": "Tätigkeit mit Lebensmitteln",
   "field.written-by-key": "Geschrieben mit Schlüssel",
   "field.zus-osw-and-ria-filed": "ZUS OSW und RIA eingereicht",
+  "field.zus-ria-filed-on": "ZUS RIA eingereicht am",
 }
 
 const pl: Names = {
@@ -899,6 +901,7 @@ const pl: Names = {
   "field.works-with-food": "Praca z żywnością",
   "field.written-by-key": "Zapisano kluczem",
   "field.zus-osw-and-ria-filed": "Złożono ZUS OSW i RIA",
+  "field.zus-ria-filed-on": "Data złożenia ZUS RIA",
 }
 
 const nb: Names = {
@@ -1198,6 +1201,7 @@ const nb: Names = {
   "field.works-with-food": "Arbeid med næringsmidler",
   "field.written-by-key": "Skrevet med nøkkel",
   "field.zus-osw-and-ria-filed": "ZUS OSW og RIA levert",
+  "field.zus-ria-filed-on": "ZUS RIA levert den",
 }
 
 export const fieldNames = defineStrings('en', { en, de, pl, nb })

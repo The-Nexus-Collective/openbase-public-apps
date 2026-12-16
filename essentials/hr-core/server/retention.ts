@@ -3,7 +3,7 @@ import { f, type CustomField } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { isGone } from '../shared/hr'
 import { countingEmployment } from '../shared/zones'
-import { DEFAULT_RETENTION_YEARS, dueStep, holdEnd, plannedOn, polishFileYears, remindsToday, retentionAction, retentionOf, type RetentionStep } from '../shared/retention'
+import { DEFAULT_RETENTION_YEARS, dueStep, holdEnd, plannedOn, polishFileFrom, remindsToday, retentionAction, retentionOf, type RetentionStep } from '../shared/retention'
 import { reduceDocuments, removeAllDocuments } from './documents'
 import { conflict, forbidden, hasRight, hrOfPerson, listAll, notFound, requireAnyHr, requireHr, requireHrOfPerson, type Ctx, type Rec } from './model'
 import { companyHr, type Lang } from './reminders'
@@ -25,9 +25,9 @@ export async function dueOf(ctx: Ctx, person: Rec<'employees'>, entities: Map<st
   if (!lastDay) return null
   const years = Math.max(DEFAULT_RETENTION_YEARS, ...employments.map((e) => entities.get(e.legalEntity)?.retentionYears ?? DEFAULT_RETENTION_YEARS))
   // Poland keeps the whole file 10 or 50 years (PL32), whatever the legal entity's own period.
-  const fileYears = Math.max(0, ...employments.filter((e) => entities.get(e.legalEntity)?.country === 'PL').map(polishFileYears))
+  const fileFrom = polishFileFrom(employments.filter((e) => entities.get(e.legalEntity)?.country === 'PL'), lastDay)
   const today = await personDay(ctx, person.id)
-  const r = retentionOf(lastDay, today, years, fileYears)
+  const r = retentionOf(lastDay, today, years, fileFrom)
   // Proceedings keep the whole file until they ended and the person was told (art. 94⁵ § 2 KP); nothing goes before.
   const holds = (await listAll(ctx, 'fileHolds', { employee: person.id })).map(holdEnd)
   const held = holds.some((end) => end === null || end > today)
@@ -36,7 +36,7 @@ export async function dueOf(ctx: Ctx, person: Rec<'employees'>, entities: Map<st
   const dates = { reduceFrom: later(r.reduceFrom), deleteFrom: later(r.deleteFrom) }
   const stage: Due['stage'] = held ? 'keep' : today >= dates.deleteFrom ? 'delete' : today >= dates.reduceFrom ? 'reduce' : 'keep'
   const due = { stage, held, reducedOn: person.reducedOn ?? null }
-  return { employee: person.id, name: `${person.firstName} ${person.lastName}`, lastDay, ...dates, ...due, polish: fileYears > 0, plannedOn: plannedOn(due, toldOf(person), auto) }
+  return { employee: person.id, name: `${person.firstName} ${person.lastName}`, lastDay, ...dates, ...due, polish: fileFrom !== null, plannedOn: plannedOn(due, toldOf(person), auto) }
 }
 
 /**

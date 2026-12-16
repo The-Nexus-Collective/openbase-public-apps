@@ -80,7 +80,7 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
   - Enforced by: setWorkingTime, hire, workingTimes.statutoryLeave, updateEmployment, employments.leaveSeniorityFrom
 - **R38** A location can switch off holidays of its calendar that do not apply there, by their English name; its planned hours count those days as working days. Assumption Day, a holiday of most Bavarian municipalities but not of the state, comes to a location that takes the Bavarian calendar as a yearly closed company day, which HR deletes where the municipality does not keep it (Q29).
   - Enforced by: saveLocation, plannedHours, publicHolidays, locations.holidayExceptions
-- **R39** After the retention period of the legal entity (default 3 years after the end of the exit year) HR reduces a former person to name, employment periods and personnel number, and ten years after the exit year deletes them, never earlier, each step confirmed by HR (Art. 5 (1) e, Art. 17 GDPR). HR with the deletion right hears when a step falls due, in one notice, and every Monday while any waits. Only HR of the whole company may let HR Core take the steps (off by default): then the daily run takes one 30 days after HR first heard of it. Proceedings holding the file and kept documents stop it. A person employed in Poland keeps the whole file 10 years after the exit year, 50 for an employment begun before 1999 or 1999–2018 without ZUS OSW and RIA (PL32), and through the month after it (art. 94⁷ § 1 KP). Apps keeping copies hear employee@1 reduced and erased and erase theirs; the record keeps only the name until the next daily run deletes it.
+- **R39** After the retention period of the legal entity (default 3 years after the end of the exit year) HR reduces a former person to name, employment periods and personnel number, and ten years after the exit year deletes them, never earlier, each step confirmed by HR (Art. 5 (1) e, Art. 17 GDPR). HR with the deletion right hears when a step falls due, in one notice, and each Monday while any waits. Only HR of the whole company may let HR Core take the steps (off by default): then the daily run takes one 30 days after HR first heard of it. Proceedings holding the file and kept documents stop it. A person employed in Poland keeps the whole file 10 years after the exit year (begun 1999–2018 with ZUS OSW and RIA filed: after the RIA filing year), 50 years from the exit if begun earlier or without them (PL32), and through the month after (art. 94⁷ § 1 KP). Apps keeping copies hear employee@1 reduced and erased and erase theirs; the record keeps only the name until the next daily run deletes it.
   - Enforced by: retentionOverview, reducePerson, deletePerson, legalEntities.retentionYears, employments.zusReported, removeHire, employees.lifecycle, employees.retentionStep, saveRetentionSettings, retentionSettings.takeSteps
 - **R40** Managers see how a report works here (dates, team, job, working time), not the terms of the contract: seniority date, objective reason and extensions of a fixed term, and the collective agreement are for the person and HR only, on every way of reading.
   - Enforced by: employments.seniorityDate, employments.fixedTermWithReason, employments.contractExtensions, employments.collectiveAgreement
@@ -1888,7 +1888,7 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 
 - Given Two people who left a Polish legal entity about twelve years ago, one of them with ZUS OSW and RIA filed
 - When HR looks at the retention and tries to reduce and delete the first
-- Then The first is kept until 50 years after the exit year and is neither reduced nor deleted; the second is due ten years after, from 1 February, once the collection month has passed
+- Then The first is kept until 50 years after the exit and is neither reduced nor deleted; the second is due ten years after the exit year, from 1 February, once the collection month has passed
 - Covers: retentionOverview, reducePerson, deletePerson, updateEmployment
 
 ### S265 (R104)
@@ -1991,7 +1991,7 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 
 - Given Employments at a Polish legal entity begun in 2010 (ended in March 2026) and in 2020, one at a German one, and an app HR does or does not let read people
 - When The app and HR ask how long each employment’s documentation is kept, before and after HR marks ZUS OSW and RIA filed
-- Then 50 years until it is marked, then 10, with 1 February after the collection month as the first day it may go once ended; null outside Poland; the app gets an answer only once HR lets it read people
+- Then 50 years from the exit until it is marked, then 10 from the end of the exit year, with the first day after the collection month as the first day it may go once ended; null outside Poland; the app gets an answer only once HR lets it read people
 - Covers: polishRetentionFor
 
 ### S278 (R101)
@@ -2077,6 +2077,13 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When A member, an employee or a manager marks the setup done
 - Then It is refused: only HR of the workspace marks it, and only HR reads it
 - Covers: finishSetup
+
+### S314 (R39)
+
+- Given An employment at a Polish legal entity begun in 2012 that ended in April 2026
+- When HR enters 15 March 2028 as the day the ZUS RIA report was filed, then unmarks the reports
+- Then The file may go from 1 February 2039, ten years after the end of 2028; unmarked, 50 years from the exit and the collection month, from 31 May 2076
+- Covers: updateEmployment, polishRetentionFor
 
 ## Shared data
 

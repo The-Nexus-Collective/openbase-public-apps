@@ -194,7 +194,7 @@
   "rule_pl-PL9-reminder": "{name} has {days} {unit} of overdue leave from {year}: it must be granted by 30 September",
   "rule_pl-PL9-overdue": "You have {days} {unit} of overdue leave from {year}. It is to be taken by 30 September.",
   "rule_pl-PL9-deadline": "Overdue leave from {year} was not granted by 30 September",
-  "rule_pl-PL10-time-barred": "Leave from {year} may be time-barred: only HR closes it, with a reason",
+  "rule_pl-PL10-time-barred": "Leave from {year} may be time-barred: before HR closes it, with a reason, check that the person was told of the days and could take them",
   "rule_pl-PL11-unbroken": "No part of the leave of {year} lasts {days} consecutive calendar days",
   "rule_pl-PL11-no-plan": "Nothing of {year} is in the leave plan yet",
   "rule_pl-PL27-employer-days": "Sick days paid by the employer this year",

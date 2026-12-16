@@ -1,0 +1,45 @@
+{
+  "id": "pl16-used-before",
+  "obligations": [
+    "PL16"
+  ],
+  "title": "24 of 26 days used before unpaid leave April to June: only 2 days go, used leave is not taken back",
+  "fn": "reductions",
+  "facts": {
+    "leaveSeniority": {
+      "years": 12,
+      "on": "2020-01-01"
+    }
+  },
+  "input": {
+    "year": 2027,
+    "absences": [
+      {
+        "type": "unpaid",
+        "span": {
+          "from": "2027-04-01",
+          "to": "2027-06-30"
+        },
+        "partTimeWork": false
+      }
+    ],
+    "bookings": [
+      {
+        "type": "vacation",
+        "span": {
+          "from": "2027-01-04",
+          "to": "2027-02-04"
+        },
+        "amount": 192,
+        "days": []
+      }
+    ]
+  },
+  "expect": [
+    {
+      "amount": 16,
+      "rule": "pl.PL16.reduction",
+      "mode": "by-law"
+    }
+  ]
+}

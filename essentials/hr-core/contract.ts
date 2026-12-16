@@ -408,7 +408,7 @@ export const employmentContract: ContractDefinition = {
     },
     polishRetention: {
       description:
-        'How long the employee documentation of the employment is kept in Poland (art. 94 pkt 9b KP, PL32): `years` 10, or 50 for an employment begun before 1999, or 1999–2018 unless HR marked the ZUS OSW statement and RIA reports filed; null when the legal entity is not in Poland. `deleteFrom` the first day it may be destroyed once the employment ended: after that period from the end of the exit year and the month in which the former employee may collect it (art. 94⁷ KP), 1 February; null while it runs. For apps keeping their own records of it (working time, leave, pay). Apps acting as themselves call it for employments HR lets them read; among people whoever may read the employment.',
+        'How long the employee documentation of the employment is kept in Poland (art. 94 pkt 9b KP, PL32): `years` 10, or 50 for an employment begun before 1999, or 1999–2018 unless HR marked the ZUS OSW statement and RIA reports filed; null when the legal entity is not in Poland. `deleteFrom` the first day it may be destroyed once the employment ended: after that period and the month in which the former employee may collect it (art. 94⁷ KP); 50 years count from the day it ended, 10 from the end of the year it ended, or of the year HR says the ZUS RIA report was filed; null while it runs. For apps keeping their own records of it (working time, leave, pay). Apps acting as themselves call it for employments HR lets them read; among people whoever may read the employment.',
       input: { type: 'object', properties: { employment: { type: 'string', ref: 'employment@1' } }, required: ['employment'] },
       output: {
         type: 'object',

@@ -1244,6 +1244,19 @@
             ]
           }
         },
+        "zusReportedOn": {
+          "type": "date",
+          "label": "ZUS RIA filed on",
+          "description": "Poland, employments that began 1999–2018: the day the RIA report was filed; the file is kept 10 years from the end of that year (PL32). Empty: from the end of the exit year.",
+          "access": {
+            "read": [
+              "role:hr",
+              "app",
+              "field:teamHr",
+              "field:account"
+            ]
+          }
+        },
         "contractKind": {
           "type": "enum",
           "values": [
@@ -5716,7 +5729,7 @@
     },
     {
       "id": "R39",
-      "text": "After the retention period of the legal entity (default 3 years after the end of the exit year) HR reduces a former person to name, employment periods and personnel number, and ten years after the exit year deletes them, never earlier, each step confirmed by HR (Art. 5 (1) e, Art. 17 GDPR). HR with the deletion right hears when a step falls due, in one notice, and every Monday while any waits. Only HR of the whole company may let HR Core take the steps (off by default): then the daily run takes one 30 days after HR first heard of it. Proceedings holding the file and kept documents stop it. A person employed in Poland keeps the whole file 10 years after the exit year, 50 for an employment begun before 1999 or 1999–2018 without ZUS OSW and RIA (PL32), and through the month after it (art. 94⁷ § 1 KP). Apps keeping copies hear employee@1 reduced and erased and erase theirs; the record keeps only the name until the next daily run deletes it.",
+      "text": "After the retention period of the legal entity (default 3 years after the end of the exit year) HR reduces a former person to name, employment periods and personnel number, and ten years after the exit year deletes them, never earlier, each step confirmed by HR (Art. 5 (1) e, Art. 17 GDPR). HR with the deletion right hears when a step falls due, in one notice, and each Monday while any waits. Only HR of the whole company may let HR Core take the steps (off by default): then the daily run takes one 30 days after HR first heard of it. Proceedings holding the file and kept documents stop it. A person employed in Poland keeps the whole file 10 years after the exit year (begun 1999–2018 with ZUS OSW and RIA filed: after the RIA filing year), 50 years from the exit if begun earlier or without them (PL32), and through the month after (art. 94⁷ § 1 KP). Apps keeping copies hear employee@1 reduced and erased and erase theirs; the record keeps only the name until the next daily run deletes it.",
       "enforcedBy": [
         "retentionOverview",
         "reducePerson",
@@ -9123,7 +9136,7 @@
       "rule": "R39",
       "given": "Two people who left a Polish legal entity about twelve years ago, one of them with ZUS OSW and RIA filed",
       "when": "HR looks at the retention and tries to reduce and delete the first",
-      "then": "The first is kept until 50 years after the exit year and is neither reduced nor deleted; the second is due ten years after, from 1 February, once the collection month has passed",
+      "then": "The first is kept until 50 years after the exit and is neither reduced nor deleted; the second is due ten years after the exit year, from 1 February, once the collection month has passed",
       "covers": [
         "retentionOverview",
         "reducePerson",
@@ -9291,7 +9304,7 @@
       "rule": "R106",
       "given": "Employments at a Polish legal entity begun in 2010 (ended in March 2026) and in 2020, one at a German one, and an app HR does or does not let read people",
       "when": "The app and HR ask how long each employment’s documentation is kept, before and after HR marks ZUS OSW and RIA filed",
-      "then": "50 years until it is marked, then 10, with 1 February after the collection month as the first day it may go once ended; null outside Poland; the app gets an answer only once HR lets it read people",
+      "then": "50 years from the exit until it is marked, then 10 from the end of the exit year, with the first day after the collection month as the first day it may go once ended; null outside Poland; the app gets an answer only once HR lets it read people",
       "covers": [
         "polishRetentionFor"
       ]
@@ -9681,6 +9694,17 @@
       "given": "A template of the signing app that names no role to sign, and one that does",
       "when": "HR sends the first to one person and to several, the second without anyone who signs, and the second to several people of whom one has no way to sign",
       "then": "Each is refused with a code of its own (templateNoSigner, noSigner, signerUnreachable for the person), which the send dialogs say in HR's language; nothing goes out for a refused send"
+    },
+    {
+      "id": "S314",
+      "rule": "R39",
+      "given": "An employment at a Polish legal entity begun in 2012 that ended in April 2026",
+      "when": "HR enters 15 March 2028 as the day the ZUS RIA report was filed, then unmarks the reports",
+      "then": "The file may go from 1 February 2039, ten years after the end of 2028; unmarked, 50 years from the exit and the collection month, from 31 May 2076",
+      "covers": [
+        "updateEmployment",
+        "polishRetentionFor"
+      ]
     }
   ],
   "answers": {},

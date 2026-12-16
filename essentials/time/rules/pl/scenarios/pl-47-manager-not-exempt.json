@@ -1,0 +1,21 @@
+{
+  "id": "pl-47",
+  "obligations": [
+    "PL31"
+  ],
+  "title": "Leading a team exempts nobody: without HR's exemption flag hours are recorded with start and end, also with the German senior-executive flag",
+  "fn": "recording",
+  "facts": {
+    "flags": [
+      {
+        "kind": "senior-executive",
+        "from": "2026-01-01",
+        "to": null
+      }
+    ]
+  },
+  "input": {
+    "on": "2026-03-02"
+  },
+  "expect": "start-end"
+}

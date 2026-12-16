@@ -4,7 +4,7 @@
     "PL9",
     "PL10"
   ],
-  "title": "HR sees the deadline missed and, three years after 30 September, that the days may be time-barred",
+  "title": "HR sees the deadline missed and, three years from 1 October of the next year, that the days may be time-barred",
   "fn": "afterYear",
   "facts": {},
   "input": {
@@ -20,7 +20,7 @@
         "rule": "pl.PL9.deadline"
       },
       {
-        "on": "2030-09-30",
+        "on": "2030-10-01",
         "rule": "pl.PL10.time-barred"
       }
     ]

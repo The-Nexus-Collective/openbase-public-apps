@@ -123,6 +123,7 @@
   "flag_maternity_evening_approval": "Work until 22:00 approved (§ 28 MuSchG)",
   "flag_minimum_wage_account": "Minimum-wage working-time account (§ 2 MiLoG)",
   "flag_exempt_from_hour_records": "Exempt from hour records",
+  "flag_exempt_from_hour_records_hint": "Only for the task-based system, people who run the workplace on the employer's behalf (sole management and deputies, members of a collective management body, chief accountants) and people paid a flat rate for overtime or night work (art. 149 § 2 KP). Leading a team or a department is not enough. Note the real freedom over working time first; recording every day stays the default.",
   "flag_pregnant": "Pregnant",
   "flag_parent_no_consent": "Parent without consent to overtime or night work",
   "flag_reduced_daily_norm": "7-hour norm",

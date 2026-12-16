@@ -149,28 +149,66 @@ function entitlement({ facts, year, bookings }: { facts: Facts; year: number; bo
 }
 
 const REDUCING = new Set(['unpaid', 'pl.childcare-leave'])
+/** Art. 155² § 2 KP names no childcare leave: begun after the year's leave was acquired, it keeps the year whole. */
+const ONLY_BEFORE_ACQUIRED = new Set(['pl.childcare-leave'])
+const ANNUAL = new Set(['vacation', 'pl.on-demand'])
 
-/** Art. 155²: a month or more of unpaid or childcare leave reduces the year's leave in proportion, by law (PQ7). */
-function reductions({ facts, year, absences }: { facts: Facts; year: number; absences: readonly LongAbsence[] }): Reduction[] {
+/**
+ * Art. 155² KP (PL16, PQ7), by law: a month or more of unpaid leave reduces the year in proportion, also when the
+ * person returns in it; childcare leave only when it began before the year's leave was acquired (the person returns
+ * during the year, or spends all of it on that leave and acquires nothing). Maternity, paternity and parental leave
+ * and sickness never reduce. The months left count started ones as full (art. 155²ᵃ § 2) and a part of a day is
+ * rounded up (art. 155³ § 1), on the year's total, so the reductions of a year add up to it; leave already used
+ * before the period is not taken back (art. 155² § 2).
+ */
+function reductions({ facts, year, absences, bookings = [] }: { facts: Facts; year: number; absences: readonly LongAbsence[]; bookings?: readonly Booking[] }): Reduction[] {
   const y = yearSpan(year)
+  const employed = intersect(y, { from: facts.start, to: facts.exit ?? '9999-12-31' })
+  if (!employed) return []
   const min = values.get<number>('pl.leave.reductionMinMonths', y.from)
+  const counted = absences
+    .filter((a) => REDUCING.has(a.type) && addDays(addMonths(a.span.from, min), -1) <= a.span.to)
+    .filter((a) => !ONLY_BEFORE_ACQUIRED.has(a.type) || a.span.from < employed.from)
+    .map((a) => {
+      const cut = intersect(a.span, employed)
+      return { a, months: cut ? fullMonths(cut) : 0 }
+    })
+    .filter((x) => x.months > 0)
+    .sort((x, z) => x.a.span.from.localeCompare(z.a.span.from))
+  if (!counted.length) return []
+  const hours = hoursPerDay(facts, employed.from)
+  const full = yearlyDays(facts, baseOn(facts, employed.from), employed.from)
   const out: Reduction[] = []
-  for (const a of absences) {
-    if (!REDUCING.has(a.type)) continue
-    if (addDays(addMonths(a.span.from, min), -1) > a.span.to) continue
-    const cut = intersect(a.span, y)
-    if (!cut) continue
-    // The months the person is employed are rounded up in their favour (art. 155²ᵃ), so only full months of absence reduce.
-    const months = fullMonths(cut)
-    if (!months) continue
-    const hours = hoursPerDay(facts, cut.from)
-    const amount = (yearlyDays(facts, baseOn(facts, cut.from), cut.from) * months * hours) / 12
-    out.push({ year, amount: round(amount, 4), because: a.span, rule: 'pl.PL16.reduction', mode: 'by-law' })
+  let months = 0
+  let reduced = 0
+  for (const { a, months: m } of counted) {
+    months = Math.min(12, months + m)
+    const total = full - Math.ceil(round((full * (12 - months)) / 12, 6))
+    const used = takenIn(bookings.filter((b) => ANNUAL.has(b.type) && b.span.from < a.span.from)) / hours
+    const step = Math.min(total, Math.max(reduced, full - used)) - reduced
+    if (step <= 0) continue
+    reduced += step
+    out.push({ year, amount: round(step * hours, 4), because: a.span, rule: 'pl.PL16.reduction', mode: 'by-law' })
   }
   return out
 }
 
-function afterYear({ facts, year, left, protection = [] }: { facts: Facts; year: number; left: number; notices: readonly { year: number; on: Day; rule: string }[]; sick: readonly { span: Span }[]; protection?: readonly Span[] }) {
+/**
+ * PL10: the three years of limitation count from the day after the late-grant deadline, 1 October of the next year
+ * (PIP; Supreme Court I PKN 367/00), and do not run during childcare leave (`paused`): each of its days moves the
+ * day the claim may be time-barred.
+ */
+function timeBarredOn(deadline: Day, paused: readonly Span[]): Day {
+  const from = addDays(deadline, 1)
+  let on = addYears(from, values.get<number>('pl.leave.limitationYears', deadline))
+  for (const p of [...paused].sort((a, b) => a.from.localeCompare(b.from))) {
+    const cut = intersect(p, { from, to: addDays(on, -1) })
+    if (cut) on = addDays(on, spanDays(cut))
+  }
+  return on
+}
+
+function afterYear({ facts, year, left, protection = [], paused = [] }: { facts: Facts; year: number; left: number; notices: readonly { year: number; on: Day; rule: string }[]; sick: readonly { span: Span }[]; protection?: readonly Span[]; paused?: readonly Span[] }) {
   const y = yearSpan(year)
   const employed = intersect(y, { from: facts.start, to: facts.exit ?? '9999-12-31' })
   const deadline = onMonthDay(values.get<string>('pl.leave.lateGrantDeadline', y.to), year + 1)
@@ -192,7 +230,7 @@ function afterYear({ facts, year, left, protection = [] }: { facts: Facts; year:
     left > 0 && employed
       ? [
           { on: addDays(deadline, 1), rule: 'pl.PL9.deadline' },
-          { on: addYears(deadline, values.get<number>('pl.leave.limitationYears', deadline)), rule: 'pl.PL10.time-barred' },
+          { on: timeBarredOn(deadline, paused), rule: 'pl.PL10.time-barred' },
         ]
       : []
   // PQ4: Polish days never expire on a date.
@@ -355,14 +393,20 @@ function maternity({ birth }: { facts: Facts; birth: { expected: Day; actual: Da
 }
 
 /**
- * PL32, PQ8: every leave record ten years after the end of the year the employment ended; 50 for older hires, with
- * the flag `records-50-years`. The server sets the flag from HR Core's `polishRetention` and never deletes before HR
- * Core's first day of destruction (OP34); HR's own flag still forces 50.
+ * PL32, PQ8: leave records of an employment begun from 2019 are kept ten years from the end of the year it ended
+ * (art. 94 pkt 9b KP), never before HR Core lets its documentation go (`fileFrom`, OP34); of one begun before 2019,
+ * three years from the day it ended, as the ministry recommended (statement of 11 January 2019): HR Core's 50 years
+ * are for the personnel file. Both read on the day the employment began. HR's flag `records-50-years` keeps them 50
+ * years from the day it ended.
  */
-function retention({ facts, date }: { record: string; facts: Facts; date: Day }): Day | null {
+function retention({ facts, fileFrom = null }: { record: string; facts: Facts; date: Day; fileFrom?: Day | null }): Day | null {
   if (!facts.exit) return null
-  const years = values.get<number>(flagOn(facts, 'records-50-years', facts.start) ? 'pl.records.retentionYearsLong' : 'pl.records.retentionYears', date < '2019-01-01' ? '2019-01-01' : date)
-  return `${yearOf(facts.exit) + years}-12-31`
+  if (flagOn(facts, 'records-50-years', facts.start)) return addYears(facts.exit, values.get<number>('pl.records.retentionYearsLong', facts.exit < '2019-01-01' ? '2019-01-01' : facts.exit))
+  const years = values.get<number>('pl.records.timeLeaveYears', facts.start)
+  if (!values.get<boolean>('pl.records.timeLeaveFromYearEnd', facts.start)) return addYears(facts.exit, years)
+  const until = `${yearOf(facts.exit) + years}-12-31`
+  const notBefore = fileFrom ? addDays(fileFrom, -1) : null
+  return notBefore && until < notBefore ? notBefore : until
 }
 
 const type = (key: string, t: Omit<StatutoryType, 'key'>): StatutoryType => ({ key, ...t })
@@ -378,7 +422,7 @@ const TYPES: StatutoryType[] = [
   type('pl.maternity', { ...none, category: 'maternity', counts: 'none', approval: 'none', health: true, interruptsLeave: true, bookedBy: 'hr' }),
   type('pl.paternity', { ...none, category: 'parental', counts: 'none', approval: 'grant', askAheadDays: 7, namesChild: true }),
   type('pl.parental', { ...none, category: 'parental', counts: 'none', approval: 'none', bookedBy: 'hr', namesChild: true }),
-  type('pl.childcare-leave', { ...none, category: 'parental', counts: 'none', approval: 'none', reducesAnnual: true, bookedBy: 'hr', namesChild: true }),
+  type('pl.childcare-leave', { ...none, category: 'parental', counts: 'none', approval: 'none', reducesAnnual: true, pausesLimitation: true, bookedBy: 'hr', namesChild: true }),
   // PQ13: occasional remote work, at the person's request, never an absence.
   type('pl.remote-work', { ...none, category: 'other', counts: 'own', limit: { key: 'pl.remote.occasionalDays', per: 'year' }, approval: 'request', away: false }),
   // Art. 37 KP: paid release to look for work during a notice the employer gave, 2 days, 3 with a 3-month notice (also when shortened, art. 36¹).

@@ -1,0 +1,28 @@
+{
+  "id": "pl16-maternity",
+  "obligations": [
+    "PL16"
+  ],
+  "title": "Three months of maternity leave reduce nothing: 26 days",
+  "fn": "reductions",
+  "facts": {
+    "leaveSeniority": {
+      "years": 12,
+      "on": "2020-01-01"
+    }
+  },
+  "input": {
+    "year": 2027,
+    "absences": [
+      {
+        "type": "pl.maternity",
+        "span": {
+          "from": "2027-04-01",
+          "to": "2027-06-30"
+        },
+        "partTimeWork": false
+      }
+    ]
+  },
+  "expect": []
+}

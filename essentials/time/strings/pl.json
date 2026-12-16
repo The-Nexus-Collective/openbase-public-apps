@@ -127,6 +127,7 @@
   "flag_maternity_evening_approval": "Praca do 22:00 zatwierdzona (§ 28 MuSchG)",
   "flag_minimum_wage_account": "Konto czasu pracy przy płacy minimalnej (§ 2 MiLoG)",
   "flag_exempt_from_hour_records": "Zwolniony z ewidencji godzin",
+  "flag_exempt_from_hour_records_hint": "Tylko dla zadaniowego systemu czasu pracy, osób zarządzających w imieniu pracodawcy zakładem pracy (jednoosobowo lub jako zastępca, członkowie kolegialnego organu zarządzającego, główni księgowi) oraz pracowników z ryczałtem za nadgodziny lub pracę w nocy (art. 149 § 2 KP). Kierowanie zespołem lub działem nie wystarcza. Najpierw zapisz, jak dana osoba faktycznie sama decyduje o czasie pracy; codzienna ewidencja pozostaje zasadą.",
   "flag_pregnant": "W ciąży",
   "flag_parent_no_consent": "Rodzic bez zgody na nadgodziny lub pracę w nocy",
   "flag_reduced_daily_norm": "Norma 7-godzinna",

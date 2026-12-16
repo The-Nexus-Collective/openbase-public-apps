@@ -68,7 +68,7 @@ Time records the working time of every employment HR Core holds and checks it ag
   - Enforced by: months.access
 - **R31** HR exports a legal entity's month for payroll as a CSV file: personnel number, cost centre, target, worked and absent hours, overtime change and balance, hours paid out with factor, time off in lieu, warnings and hours per premium window, whether closed; headers in the exporter's language; only HR reads month exports (T15, T16).
   - Enforced by: exportMonth
-- **R32** Entries, workdays (those without an entry too, such as days marked missing) and weeks past the country's retention are deleted for good every night, and a closed month's totals with its record for payroll once its last day is past it, unless HR holds the person's records for a dispute; without country rules nothing is deleted; only HR sets and reads holds (T17, PQ8). In Poland HR Core's employment@1 polishRetention decides: 50 years where it answers 50, and nothing goes before its first day of destruction (OP34); HR's flag records-50-years still forces 50; without HR Core's answer, ten years and the flag.
+- **R32** Entries, workdays (those without an entry too, such as days marked missing) and weeks past the country's retention are deleted for good every night, and a closed month's totals with its record for payroll once its last day is past it, unless HR holds the person's records for a dispute; without country rules nothing is deleted; only HR sets and reads holds (T17, PQ8). In Poland records of an employment begun from 2019 go ten years after the end of the year it ended, never before HR Core's first day of destruction (employment@1 polishRetention, OP34); of one begun before 2019, three years from the day it ended, as the ministry recommended (PL32); HR's flag records-50-years keeps them 50 years from that day.
   - Enforced by: holdRecords, holds.access
 - **R33** Other programs record and read time through the API, as the person whose key they use: clock in and out, add, change and withdraw entries, and list a person's entries over at most a year, all or those in one state; only the person, their manager and HR read them (§21).
   - Enforced by: listEntries, clockIn, saveEntry
@@ -78,7 +78,7 @@ Time records the working time of every employment HR Core holds and checks it ag
   - Enforced by: workingTimeRules
 - **R36** Work on a Sunday or holiday owes what the country's law says (G5, PL38): the workday keeps each day off owed with its span; it is given on a free weekday in Germany, or a day off from Leave or a company day in Poland, and becomes overdue when its span ends without one; the person and the manager see open and overdue ones, and the month export counts those not given.
   - Enforced by: days.owed, saveEntry
-- **R37** People whose hours the country rules only offer (senior executives in Germany, the exempt in Poland) are not reminded to record them, and ArbZG warns nothing for senior executives (§ 18 ArbZG, PQ14).
+- **R37** People whose hours the country rules only offer (senior executives in Germany, the exempt in Poland) are not reminded to record them, and ArbZG warns nothing for senior executives (§ 18 ArbZG, PQ14). In Poland only HR's flag exempts someone, and the dialog says who qualifies under art. 149 § 2 KP: leading a team or a department is not enough (PL31).
   - Enforced by: setFlag, days.access
 - **R38** The balance shows what the country rules and the account find: the legal caps, the Saturday holiday, the highest and lowest balance, and account hours older than the law allows for those flagged (G10, PL30, PL36); findings for HR reach the person and HR only. Where the country caps overtime a year (Poland 150 hours, art. 151 § 3 KP), the balance shows the hours used against the cap from the first hour. A closed month keeps them and its overtime by supplement, which the export shows (PL36).
   - Enforced by: myBalances, closeMonth, exportMonth
@@ -956,9 +956,9 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 
 ### S124 (R32)
 
-- Given a Polish employment that ended in June 2015 and an entry of March 2015
-- When HR Core answers nothing, 50 years, 10 years with 1 February 2026, or nothing usable; and HR set the 50-year flag while HR Core answers 10
-- Then kept until 31 December 2025, 2065, 31 January 2026, 2025, and 2065
+- Given Polish employments begun in 2019 (ended June 2020) and in 2010 (ended June 2015), an entry each
+- When HR Core answers nothing, 10 years with 1 February 2031, or 50 years; and HR set the 50-year flag
+- Then begun in 2019: kept until 31 December 2030, or 31 January 2031; begun in 2010: until 30 June 2018 whatever HR Core answers, and until 30 June 2065 with the flag
 
 ### S125 (R8)
 

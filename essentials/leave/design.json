@@ -2648,7 +2648,7 @@
     },
     {
       "id": "R18",
-      "text": "In a Polish legal entity the PL pack keeps leave in hours, gives 20 or 26 days by leave seniority scaled by FTE, never lets days expire but tells the person and HR before 30 September, books on-demand leave at once within four days a year across employers, and reduces leave by law for a month or more of unpaid or childcare leave once HR confirms.",
+      "text": "In a Polish legal entity the PL pack keeps leave in hours, gives 20 or 26 days by leave seniority scaled by FTE, never lets days expire but tells the person and HR before 30 September, books on-demand leave at once within four days a year across employers, and reduces leave by law, once HR confirms, for a month or more of unpaid leave, or of childcare leave begun before the year's leave was acquired (a whole year of it gives none): the year's days for the months left, rounded up, never below the leave already used. Days may be time-barred three years from 1 October of the next year, later by any childcare leave in between.",
       "enforcedBy": [
         "requestAbsence",
         "recalculate",
@@ -2895,7 +2895,7 @@
     },
     {
       "id": "R47",
-      "text": "Polish leave records are kept as long as HR Core says the employment's documentation is kept (employment@1 polishRetention, PL32): 50 years where HR Core answers 50, and nothing goes before the first day HR Core lets it go (after the month the person may collect it, OP34). HR's flag records-50-years still forces 50 years. Without HR Core's answer Leave keeps to its own ten years and the flag.",
+      "text": "Polish leave records of an employment begun from 2019 are kept ten years after the end of the year it ended (PL32), and nothing goes before the first day HR Core lets the employment's documentation go (employment@1 polishRetention, after the month the person may collect it, OP34); of one begun before 2019, three years from the day it ended, as the ministry recommended, whatever HR Core keeps the personnel file for. HR's flag records-50-years keeps them 50 years from the day it ended.",
       "enforcedBy": [
         "recalculate"
       ]
@@ -3342,9 +3342,9 @@
         "decideReduction"
       ],
       "expect": "allowed",
-      "given": "three months of childcare leave HR booked",
+      "given": "three months of unpaid leave HR booked for someone with 20 days",
       "when": "HR recalculates and confirms the reduction",
-      "then": "the employee could not book it; a reduction by law of 40 hours is proposed and, confirmed, on the account"
+      "then": "the employee could not book childcare leave themself; a reduction by law of 40 hours (20 × 9/12 = 15 days left) is proposed and, confirmed, on the account"
     },
     {
       "id": "S32",
@@ -3949,9 +3949,9 @@
         "recalculate"
       ],
       "expect": "allowed",
-      "given": "Polish employments that ended in June 2015, whose ten years ran out at the end of 2025, with an absence each",
-      "when": "HR recalculates while HR Core answers 50 years, and while it answers 10 years with a first day of destruction in 2099",
-      "then": "both absences are kept"
+      "given": "a Polish employment begun in 2010 that ended in June 2015, with an absence",
+      "when": "HR recalculates while HR Core answers 50 years for its personnel file",
+      "then": "the absence is deleted: leave records of an employment begun before 2019 are kept three years from the exit"
     },
     {
       "id": "S83",
@@ -3961,9 +3961,9 @@
         "saveFact"
       ],
       "expect": "allowed",
-      "given": "two Polish employments that ended in June 2015, HR Core answering 10 years and 1 February 2026; HR sets records-50-years for one of them",
-      "when": "HR recalculates both",
-      "then": "the flagged one's absence is kept, the other's is deleted"
+      "given": "a Polish employment begun in 2010 that ended in June 2015, with an absence; HR sets records-50-years for it",
+      "when": "HR recalculates",
+      "then": "the absence is kept: the flag keeps leave records 50 years from the exit"
     },
     {
       "id": "S84",

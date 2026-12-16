@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import app from '../openbase.app'
 import { employeeContract } from '../contract'
 import { employeeSteps, employeeTarget } from '../shared/hr'
-import { RETENTION_NOTICE_DAYS, plannedOn, polishFileYears, remindsToday, retentionAction, retentionOf } from '../shared/retention'
+import { RETENTION_NOTICE_DAYS, afterPolishFile, plannedOn, polishFileYears, remindsToday, retentionAction, retentionOf } from '../shared/retention'
 import { addDays, todayIn } from '../shared/dates'
 import { dropErased, followRetention } from '../server/retention'
 import type { Ctx } from '../server/model'
@@ -268,15 +268,18 @@ describe('retention and deletion', () => {
     expect((await hr.collection('employees').get(old.employee))?.state).toBe('former')
   })
 
-  it('[S264] a Polish file is kept 10 years after the exit year, 50 for employments begun before 1999 or 1999–2018 without ZUS OSW and RIA, and through the collection month after that', async () => {
+  it('[S264] a Polish file is kept 10 years after the exit year, 50 years from the exit for employments begun before 1999 or 1999–2018 without ZUS OSW and RIA, and through the collection month after that', async () => {
     expect(polishFileYears({ startDate: '1998-12-31' })).toBe(50)
     expect(polishFileYears({ startDate: '2010-05-01' })).toBe(50)
     expect(polishFileYears({ startDate: '2010-05-01', zusReported: true })).toBe(10)
     expect(polishFileYears({ startDate: '2019-01-01' })).toBe(10)
-    // The month after the period is the former employee's to collect the file (art. 94⁷ § 1 KP): nothing goes before 1 February.
-    expect(retentionOf('2020-06-30', '2026-12-04', 3, 10)).toMatchObject({ reduceFrom: '2031-02-01', deleteFrom: '2031-02-01', stage: 'keep' })
-    expect(retentionOf('2020-06-30', '2031-01-31', 3, 10).stage).toBe('keep')
-    expect(retentionOf('2020-06-30', '2031-02-01', 3, 10).stage).toBe('delete')
+    // 50 years count from the day it ended, 10 from the end of the year; then the month to collect it (art. 94⁷ § 1 KP).
+    expect(afterPolishFile({ startDate: '1998-12-31', exitDate: '2027-06-30' })).toBe('2077-07-31')
+    const tenYears = afterPolishFile({ startDate: '2019-01-01', exitDate: '2020-06-30' })
+    expect(tenYears).toBe('2031-02-01')
+    expect(retentionOf('2020-06-30', '2026-12-04', 3, tenYears)).toMatchObject({ reduceFrom: '2031-02-01', deleteFrom: '2031-02-01', stage: 'keep' })
+    expect(retentionOf('2020-06-30', '2031-01-31', 3, tenYears).stage).toBe('keep')
+    expect(retentionOf('2020-06-30', '2031-02-01', 3, tenYears).stage).toBe('delete')
     expect(retentionOf('2020-06-30', '2031-01-01').stage).toBe('delete')
     const polish = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Archiwum Sp. z o.o.'), country: 'PL' })
     const [long, short] = await Promise.all([

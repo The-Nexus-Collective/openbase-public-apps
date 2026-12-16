@@ -166,7 +166,7 @@ export const polishRetentionFor = defineAction(
   app,
   {
     description:
-      'How long the employee documentation of an employment is kept in Poland (PL32): 10 years, or 50 for an employment begun before 1999, or 1999–2018 unless HR marked the ZUS OSW and RIA reports filed; null outside Poland. With the first day it may go once the employment ended: 1 February after the period and the collection month (art. 94⁷ KP). For apps keeping their own records of it; apps acting as themselves for employments HR lets them read, among people whoever may read the employment.',
+      'How long the employee documentation of an employment is kept in Poland (PL32): 10 years, or 50 for an employment begun before 1999, or 1999–2018 unless HR marked the ZUS OSW and RIA reports filed; null outside Poland. With the first day it may go once the employment ended, after the period and the month in which the former employee may collect it (art. 94⁷ KP): 50 years count from the day it ended, 10 from the end of the year it ended, or of the year the RIA report was filed. For apps keeping their own records of it; apps acting as themselves for employments HR lets them read, among people whoever may read the employment.',
     effect: 'read',
     api: true,
     input: { employment: f.ref('employments', { required: true, label: 'Employment' }) },
@@ -177,8 +177,7 @@ export const polishRetentionFor = defineAction(
     if (ctx.user.app) requireReader(ctx, e)
     const entity = await ctx.db.collection('legalEntities').get(e.legalEntity)
     if (entity?.country !== 'PL') return { employment: e.id, years: null, deleteFrom: null }
-    const years = polishFileYears(e)
-    return { employment: e.id, years, deleteFrom: e.exitDate ? afterPolishFile(e.exitDate, years) : null }
+    return { employment: e.id, years: polishFileYears(e), deleteFrom: e.exitDate ? afterPolishFile({ ...e, exitDate: e.exitDate }) : null }
   },
 )
 

@@ -87,6 +87,8 @@ export type StatutoryType = {
   interruptsLeave: boolean
   /** Feeds `reductions`. */
   reducesAnnual: boolean
+  /** The limitation of leave claims does not run during it (PL10: childcare leave); feeds `afterYear`'s `paused`. */
+  pausesLimitation?: boolean
   askAheadDays?: number
   /** The figure from the previous employer that counts against the limit. */
   acrossEmployers?: string
@@ -117,11 +119,11 @@ export type LeavePack = PackBase & {
   /** The statutory grants of a leave year: what should exist, given everything known today. The core posts the difference. */
   entitlement(input: { facts: Facts; year: number; bookings: readonly Booking[] }): readonly Grant[]
 
-  /** Statutory reductions for long absences in a year, proposed for HR or applying by law. */
-  reductions(input: { facts: Facts; year: number; absences: readonly LongAbsence[] }): readonly Reduction[]
+  /** Statutory reductions for long absences in a year, proposed for HR or applying by law; `bookings` the year's, so leave used before a period is not taken back. */
+  reductions(input: { facts: Facts; year: number; absences: readonly LongAbsence[]; bookings?: readonly Booking[] }): readonly Reduction[]
 
   /** What happens to a year's statutory days that are left after it: expiry, overdue, notices, deadlines. */
-  afterYear(input: { facts: Facts; year: number; left: number; notices: readonly NoticeSent[]; sick: readonly SickSpan[]; protection?: readonly Span[] }): AfterYear
+  afterYear(input: { facts: Facts; year: number; left: number; notices: readonly NoticeSent[]; sick: readonly SickSpan[]; protection?: readonly Span[]; paused?: readonly Span[] }): AfterYear
 
   /** Duties around sickness on a day: reporting, certificates, counters, notices to HR. */
   sickness(input: { facts: Facts; sick: readonly SickSpan[]; on: Day }): Sickness

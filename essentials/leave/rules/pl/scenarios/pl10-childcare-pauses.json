@@ -1,0 +1,33 @@
+{
+  "id": "pl10-childcare-pauses",
+  "obligations": [
+    "PL10"
+  ],
+  "title": "Limitation does not run during childcare leave: three months of it move the day the 2026 days may be time-barred to the end of 2030",
+  "fn": "afterYear",
+  "facts": {},
+  "input": {
+    "year": 2026,
+    "left": 40,
+    "notices": [],
+    "sick": [],
+    "paused": [
+      {
+        "from": "2028-01-01",
+        "to": "2028-03-31"
+      }
+    ]
+  },
+  "expect": {
+    "deadlines": [
+      {
+        "on": "2027-10-01",
+        "rule": "pl.PL9.deadline"
+      },
+      {
+        "on": "2030-12-31",
+        "rule": "pl.PL10.time-barred"
+      }
+    ]
+  }
+}

@@ -194,7 +194,7 @@
   "rule_pl-PL9-reminder": "{name} har {days} {unit} forfalt ferie fra {year}: den må gis innen 30. september",
   "rule_pl-PL9-overdue": "Du har {days} {unit} forfalt ferie fra {year}. Den skal tas innen 30. september.",
   "rule_pl-PL9-deadline": "Forfalt ferie fra {year} ble ikke gitt innen 30. september",
-  "rule_pl-PL10-time-barred": "Ferie fra {year} kan være foreldet: bare HR lukker den, med begrunnelse",
+  "rule_pl-PL10-time-barred": "Ferie fra {year} kan være foreldet: før HR lukker den med begrunnelse, sjekk at personen ble varslet om dagene og kunne ta dem",
   "rule_pl-PL11-unbroken": "Ingen del av ferien fra {year} varer {days} sammenhengende kalenderdager",
   "rule_pl-PL11-no-plan": "Ingenting fra {year} er i ferieplanen ennå",
   "rule_pl-PL27-employer-days": "Sykedager arbeidsgiveren betaler i år",

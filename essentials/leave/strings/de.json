@@ -194,7 +194,7 @@
   "rule_pl-PL9-reminder": "{name} hat {days} {unit} rückständigen Urlaub aus {year}: er ist bis zum 30. September zu gewähren",
   "rule_pl-PL9-overdue": "Du hast {days} {unit} rückständigen Urlaub aus {year}. Er ist bis zum 30. September zu nehmen.",
   "rule_pl-PL9-deadline": "Rückständiger Urlaub aus {year} wurde nicht bis zum 30. September gewährt",
-  "rule_pl-PL10-time-barred": "Urlaub aus {year} kann verjährt sein: nur HR schließt ihn, mit Begründung",
+  "rule_pl-PL10-time-barred": "Urlaub aus {year} kann verjährt sein: Bevor HR ihn mit Begründung schließt, prüfen, ob die Person auf die Tage hingewiesen wurde und sie nehmen konnte",
   "rule_pl-PL11-unbroken": "Kein Teil des Urlaubs aus {year} dauert {days} zusammenhängende Kalendertage",
   "rule_pl-PL11-no-plan": "Aus {year} ist noch nichts im Urlaubsplan",
   "rule_pl-PL27-employer-days": "Vom Arbeitgeber bezahlte Krankheitstage in diesem Jahr",

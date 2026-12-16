@@ -1,0 +1,28 @@
+{
+  "id": "pl10-guide-example",
+  "obligations": [
+    "PL9",
+    "PL10"
+  ],
+  "title": "Leave of 2025 carried over: latest start 30 September 2026, three years counted from 1 October 2026, may be time-barred from 1 October 2029",
+  "fn": "afterYear",
+  "facts": {},
+  "input": {
+    "year": 2025,
+    "left": 16,
+    "notices": [],
+    "sick": []
+  },
+  "expect": {
+    "deadlines": [
+      {
+        "on": "2026-10-01",
+        "rule": "pl.PL9.deadline"
+      },
+      {
+        "on": "2029-10-01",
+        "rule": "pl.PL10.time-barred"
+      }
+    ]
+  }
+}

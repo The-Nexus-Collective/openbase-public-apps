@@ -1,0 +1,17 @@
+{
+  "id": "pl32-file-from",
+  "obligations": [
+    "PL32"
+  ],
+  "title": "Begun from 2019: never before HR Core lets the documentation go, after the collection month",
+  "fn": "retention",
+  "facts": {
+    "exit": "2027-06-30"
+  },
+  "input": {
+    "record": "absence",
+    "date": "2026-05-01",
+    "fileFrom": "2038-02-01"
+  },
+  "expect": "2038-01-31"
+}

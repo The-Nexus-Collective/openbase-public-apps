@@ -1,0 +1,34 @@
+{
+  "id": "pl16-unpaid-april-june",
+  "obligations": [
+    "PL16"
+  ],
+  "title": "Unpaid leave April to June at 26 days: 26 × 9/12 = 19.5, rounded up to 20, so 6 days go, also with the return in the same year",
+  "fn": "reductions",
+  "facts": {
+    "leaveSeniority": {
+      "years": 12,
+      "on": "2020-01-01"
+    }
+  },
+  "input": {
+    "year": 2027,
+    "absences": [
+      {
+        "type": "unpaid",
+        "span": {
+          "from": "2027-04-01",
+          "to": "2027-06-30"
+        },
+        "partTimeWork": false
+      }
+    ]
+  },
+  "expect": [
+    {
+      "amount": 48,
+      "rule": "pl.PL16.reduction",
+      "mode": "by-law"
+    }
+  ]
+}

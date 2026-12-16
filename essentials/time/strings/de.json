@@ -123,6 +123,7 @@
   "flag_maternity_evening_approval": "Arbeit bis 22 Uhr genehmigt (§ 28 MuSchG)",
   "flag_minimum_wage_account": "Arbeitszeitkonto nach Mindestlohn (§ 2 MiLoG)",
   "flag_exempt_from_hour_records": "Ohne Stundenaufzeichnung",
+  "flag_exempt_from_hour_records_hint": "Nur für das aufgabenbezogene Arbeitszeitsystem, Personen, die den Betrieb im Namen des Arbeitgebers leiten (alleinige Betriebsleitung und Stellvertretung, Mitglieder eines kollegialen Leitungsorgans, Hauptbuchhalter), und Beschäftigte mit einer Pauschale für Überstunden oder Nachtarbeit (Art. 149 § 2 KP). Ein Team oder eine Abteilung zu leiten genügt nicht. Halte vorher die tatsächliche Freiheit über die Arbeitszeit fest; die tägliche Erfassung bleibt der Standard.",
   "flag_pregnant": "Schwanger",
   "flag_parent_no_consent": "Elternteil ohne Zustimmung zu Überstunden oder Nachtarbeit",
   "flag_reduced_daily_norm": "7-Stunden-Norm",

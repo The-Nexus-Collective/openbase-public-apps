@@ -1,4 +1,4 @@
-import { addDays, createSettings, type Facts, type Flag, type PlannedDay, type SettingRow, type Value, type WorkingTime } from '../rules/core'
+import { createSettings, type Facts, type Flag, type PlannedDay, type SettingRow, type Value, type WorkingTime } from '../rules/core'
 import { timePackFor } from '../rules/registry'
 import type { TimePack } from '../rules/time'
 import { ageFlags, type AgeBand } from '../shared/age'
@@ -107,16 +107,12 @@ async function savedPolishRetention(ctx: Ctx, employment: string): Promise<{ yea
 
 /**
  * Until which day a record is kept: the pack's retention, with HR Core's answer for a Polish employment (PL32,
- * OP34). Its 50 years count as HR's flag `records-50-years`, which still forces 50 where HR set it, and nothing
- * goes before HR Core's first day of destruction.
+ * OP34): the first day HR Core lets the documentation go, which the pack keeps the records to where the law counts
+ * them as part of it.
  */
 export function retentionWith(pack: TimePack, facts: Facts, answer: { years: number | null; deleteFrom: string | null } | null): (record: string, date: string) => string | null {
-  const withAnswer: Facts = answer?.years === 50 ? { ...facts, flags: [...facts.flags, { kind: 'records-50-years', from: facts.start, to: null }] } : facts
-  const notBefore = answer?.deleteFrom ? addDays(answer.deleteFrom, -1) : null
-  return (record, date) => {
-    const until = pack.retention({ record, facts: withAnswer, date })
-    return until && notBefore && until < notBefore ? notBefore : until
-  }
+  const fileFrom = answer?.deleteFrom ?? null
+  return (record, date) => pack.retention({ record, facts, date, fileFrom })
 }
 
 /** HR Core's age bands of an employment around today: the year Time computes in, from 300 days back to 65 ahead (`employment@1.ageBands`). */

@@ -1,0 +1,17 @@
+{
+  "id": "pl32-hired-before-2019",
+  "obligations": [
+    "PL32"
+  ],
+  "title": "Begun before 2019: leave records three years from the day the employment ended, as the ministry recommended",
+  "fn": "retention",
+  "facts": {
+    "start": "2015-03-01",
+    "exit": "2027-06-30"
+  },
+  "input": {
+    "record": "absence",
+    "date": "2026-05-01"
+  },
+  "expect": "2030-06-30"
+}

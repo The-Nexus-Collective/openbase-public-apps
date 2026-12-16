@@ -150,8 +150,11 @@ export type Finding = {
   data: Readonly<Record<string, string | number>>
 }
 
-/** Asked by the core in every app: until which day a record must be kept; null while that is not known yet (still employed). */
-export type Retention = (input: { record: string; facts: Facts; date: Day }) => Day | null
+/**
+ * Asked by the core in every app: until which day a record must be kept; null while that is not known yet (still
+ * employed). `fileFrom`: the first day HR Core lets the employment's documentation go, where it says one (PL32, OP34).
+ */
+export type Retention = (input: { record: string; facts: Facts; date: Day; fileFrom?: Day | null }) => Day | null
 
 export type PackBase = {
   /** null: the neutral pack. */

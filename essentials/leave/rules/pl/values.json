@@ -96,12 +96,12 @@
       "unit": "years",
       "validFrom": "2023-01-01",
       "validUntil": null,
-      "source": "Art. 291 § 1 KP",
+      "source": "Art. 291 § 1 KP; PIP and Zielona Linia count the three years from 1 October of the year after the leave year (Supreme Court I PKN 367/00 distinguished the end of the carry-over period); they do not run during childcare leave; practice guide on Polish labour law, as of 16 Dec 2026",
       "country": "PL",
       "basis": "law",
       "checked": "secondary",
       "url": "https://eli.gov.pl/eli/DU/2026/1245/ogl",
-      "note": "in force earlier, start not checked; when the three years start is disputed (PL10)"
+      "note": "in force earlier, start not checked"
     },
     {
       "key": "pl.leave.noticeDate",
@@ -392,16 +392,54 @@
       "note": "from which year after the 50th birthday is ZUS practice, not read (obligations-pl.md, Not verified)"
     },
     {
-      "key": "pl.records.retentionYears",
+      "key": "pl.records.timeLeaveYears",
+      "value": 3,
+      "unit": "years",
+      "validFrom": "1900-01-01",
+      "validUntil": "2018-12-31",
+      "source": "Ministry of Family, Labour and Social Policy, statement of 11 January 2019: working-time and leave records of an employment begun before 2019, three years from the day it ended (the earlier law set no explicit term); practice guide on Polish labour law, as of 16 Dec 2026",
+      "country": "PL",
+      "basis": "default",
+      "checked": "secondary",
+      "note": "read on the day the employment began; a recommendation, not a statutory term (obligations-pl.md PL32, PQ8)"
+    },
+    {
+      "key": "pl.records.timeLeaveYears",
       "value": 10,
       "unit": "years",
       "validFrom": "2019-01-01",
       "validUntil": null,
-      "source": "Art. 94 pkt 9b KP",
+      "source": "Art. 94 pkt 9b KP; act of 10 January 2018, art. 7 (Dz.U. 2018 poz. 357): employments begun from 1 January 2019; practice guide on Polish labour law, as of 16 Dec 2026",
       "country": "PL",
       "basis": "law",
       "checked": "secondary",
-      "url": "https://eli.gov.pl/eli/DU/2025/277/ogl"
+      "url": "https://eli.gov.pl/eli/DU/2025/277/ogl",
+      "note": "read on the day the employment began"
+    },
+    {
+      "key": "pl.records.timeLeaveFromYearEnd",
+      "value": false,
+      "unit": "flag",
+      "validFrom": "1900-01-01",
+      "validUntil": "2018-12-31",
+      "source": "Ministry of Family, Labour and Social Policy, statement of 11 January 2019: counted from the day the employment ended; practice guide on Polish labour law, as of 16 Dec 2026",
+      "country": "PL",
+      "basis": "default",
+      "checked": "secondary",
+      "note": "read on the day the employment began"
+    },
+    {
+      "key": "pl.records.timeLeaveFromYearEnd",
+      "value": true,
+      "unit": "flag",
+      "validFrom": "2019-01-01",
+      "validUntil": null,
+      "source": "Art. 94 pkt 9b KP: from the end of the calendar year the employment ended; practice guide on Polish labour law, as of 16 Dec 2026",
+      "country": "PL",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://eli.gov.pl/eli/DU/2025/277/ogl",
+      "note": "read on the day the employment began"
     },
     {
       "key": "pl.records.retentionYearsLong",

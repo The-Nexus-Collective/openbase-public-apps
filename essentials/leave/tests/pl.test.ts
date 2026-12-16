@@ -30,19 +30,17 @@ describe('Poland', () => {
     await expect(employee().action('requestAbsence', { type: 'pl.on-demand', startDate: '2026-12-22', endDate: '2026-12-22' })).rejects.toMatchObject({ status: 409 })
   })
 
-  it('[S31] childcare leave of three months reduces the year by law; HR confirms it (PQ7, PL16)', async () => {
-    await plannedEveryDay(c, '2027-01-01', '2027-12-31')
-    await expect(employee().action('requestAbsence', { type: 'pl.childcare-leave', startDate: '2027-06-01', endDate: '2027-08-31' })).rejects.toMatchObject({ status: 403 })
-    await hr.action('requestAbsence', { type: 'pl.childcare-leave', startDate: '2027-06-01', endDate: '2027-08-31', person: people.employee.id })
+  it('[S31] unpaid leave of three months reduces the year by law, 20 × 9/12 = 15 days; HR confirms it (PQ7, PL16)', async () => {
+    await plannedEveryDay(c, '2027-06-01', '2027-08-31')
+    await hr.action('requestAbsence', { type: 'unpaid', startDate: '2027-06-01', endDate: '2027-08-31', person: people.colleague.id })
+    await hr.action('recalculate', { employment: c.eColleague })
     await settle()
-    await hr.action('recalculate', { employment: c.eEmployee })
-    await settle()
-    const open = (await hr.collection('reductions').list({ where: { employment: c.eEmployee, state: 'open' }, limit: 5 })) as { id: string; amount: number; mode: string }[]
+    const open = (await hr.collection('reductions').list({ where: { employment: c.eColleague, state: 'open' }, limit: 5 })) as { id: string; amount: number; mode: string }[]
     expect(open).toHaveLength(1)
     expect(open[0]).toMatchObject({ amount: 40, mode: 'by-law' })
     await hr.action('decideReduction', { reduction: open[0]!.id, decision: 'declare' })
     await settle()
-    const entries = (await hr.collection('ledger').list({ where: { employment: c.eEmployee, kind: 'reduction' }, limit: 5 })) as { amount: number }[]
+    const entries = (await hr.collection('ledger').list({ where: { employment: c.eColleague, kind: 'reduction' }, limit: 5 })) as { amount: number }[]
     expect(entries.map((e) => e.amount)).toEqual([-40])
     await plannedDayByDay(c)
   })

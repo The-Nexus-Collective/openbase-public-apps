@@ -252,9 +252,11 @@ the daily run. HR Core has no trigger left for an hourly timer (20 at most).
 ## Polish files
 
 A person employed by a legal entity in Poland has a file in parts A–E (see the
-personnel file) and keeps it 10 years after the end of the exit year, 50 for
-an employment begun before 1999, or 1999–2018 unless HR marks that the ZUS OSW
-statement and RIA reports were filed (`zusReported`, PL32): until then the
+personnel file) and keeps it 10 years after the end of the exit year, 50 years
+from the exit for an employment begun before 1999, or 1999–2018 unless HR marks
+that the ZUS OSW statement and RIA reports were filed (`zusReported`, PL32);
+with the day the RIA report was filed (`zusReportedOn`, also after the exit)
+the 10 years count from the end of that year. Until then the
 person is neither reduced nor deleted and the file loses no document. Proceedings
 HR records for the file (`saveFileHold`) keep all of it until 12 months after
 they ended and HR told the former employee they may collect it within 30

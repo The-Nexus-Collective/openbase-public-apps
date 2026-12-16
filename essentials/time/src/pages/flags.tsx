@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useAction, useCollection } from '@openbase/app-sdk/react'
-import { Button, Dialog, EmptyState, Form, Page, PersonSelect, Section, Select, Stack, TextField, notify } from '@openbase/app-sdk/ui'
+import { Button, Dialog, EmptyState, Form, Page, PersonSelect, Section, Select, Stack, Text, TextField, notify } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { FLAG_KINDS, PACKS } from '../../rules/registry'
 import type { Key } from '../../shared/strings'
@@ -56,6 +56,11 @@ function FlagDialog({ onClose }: { onClose: () => void }) {
       <Form onSubmit={() => void submit()}>
         <PersonSelect app={app} label={t('person')} value={person || null} onChange={setPerson} />
         <Select label={t('kind')} value={kind} options={kinds} onChange={setKind} />
+        {kind === 'exempt-from-hour-records' ? (
+          <Text size="sm" tone="muted">
+            {t('flag_exempt_from_hour_records_hint')}
+          </Text>
+        ) : null}
         <Stack direction="horizontal" wrap gap="md">
           <TextField label={t('from')} type="date" value={from} onChange={setFrom} />
           <TextField label={t('until')} type="date" value={to} min={from} onChange={setTo} />

@@ -1,0 +1,47 @@
+{
+  "id": "pl16-two-periods",
+  "obligations": [
+    "PL16"
+  ],
+  "title": "Unpaid leave in March and in October at 26 days: the year's total is rounded once, 26 × 10/12 = 21.7 to 22, so 4 days go in all",
+  "fn": "reductions",
+  "facts": {
+    "leaveSeniority": {
+      "years": 12,
+      "on": "2020-01-01"
+    }
+  },
+  "input": {
+    "year": 2027,
+    "absences": [
+      {
+        "type": "unpaid",
+        "span": {
+          "from": "2027-03-01",
+          "to": "2027-03-31"
+        },
+        "partTimeWork": false
+      },
+      {
+        "type": "unpaid",
+        "span": {
+          "from": "2027-10-01",
+          "to": "2027-10-31"
+        },
+        "partTimeWork": false
+      }
+    ]
+  },
+  "expect": [
+    {
+      "amount": 16,
+      "rule": "pl.PL16.reduction",
+      "mode": "by-law"
+    },
+    {
+      "amount": 16,
+      "rule": "pl.PL16.reduction",
+      "mode": "by-law"
+    }
+  ]
+}

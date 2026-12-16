@@ -343,6 +343,7 @@ export const employments = defineCollection({
     fixedTermWithReason: f.boolean({ label: 'Objective reason', description: 'The fixed term has an objective reason (§ 14 (1) TzBfG); without one HR Core warns about the limits of § 14 (2).', access: CONTRACT_TERMS }),
     contractExtensions: f.number({ min: 0, max: 100, label: 'Extensions', description: 'How often the contract end moved later while the employment ran.', access: CONTRACT_TERMS }),
     zusReported: f.boolean({ label: 'ZUS OSW and RIA filed', description: 'Poland: for an employment that began 1999–2018, the employer filed the ZUS OSW statement and RIA reports, so its file is kept 10 years instead of 50.', access: CONTRACT_TERMS }),
+    zusReportedOn: f.date({ label: 'ZUS RIA filed on', description: 'Poland, employments that began 1999–2018: the day the RIA report was filed; the file is kept 10 years from the end of that year (PL32). Empty: from the end of the exit year.', access: CONTRACT_TERMS }),
     contractKind: f.enum(CONTRACT_KINDS, { label: 'Kind of contract', description: 'indefinite, fixed-term or trial (Poland’s separate trial contract); empty: fixed-term with a contract end, else indefinite.', access: CONTRACT_TERMS }),
     exitDate: f.date({ label: 'Ends', description: 'The last day of the employment, set when someone leaves; the employment is leaving until then and left the day after.' }),
     lastWorkingDay: f.date({ label: 'Last working day', description: 'When it is before the end, e.g. while released from work until the contract ends; empty means the end.' }),

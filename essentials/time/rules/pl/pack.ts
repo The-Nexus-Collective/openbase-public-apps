@@ -1,4 +1,4 @@
-import { addDays, addMonths, createValues, daysBetween, eachDay, monthOf, weekday, yearOf, type DatedValue, type Day, type Facts, type Finding, type PlannedDay, type Room, type Span } from '../core'
+import { addDays, addMonths, addYears, createValues, daysBetween, eachDay, monthOf, weekday, yearOf, type DatedValue, type Day, type Facts, type Finding, type PlannedDay, type Room, type Span } from '../core'
 import {
   dailyWindow,
   dayOf,
@@ -383,14 +383,18 @@ export const plPack: TimePack = {
     { key: 'pl.time.overtimeYearLimit', kind: 'number' },
     { key: 'pl.time.unpaidBreak', kind: 'number' },
   ],
-  // Ten years after the end of the year the employment ended; 50 for older hires without the ZUS statements (PQ8).
-  // The values start in 2019, when the ten years came in; an employment that ended earlier reads them as of then,
-  // as Leave's pack does (it falls under the 50 years anyway, which HR Core's answer or the flag gives).
-  retention: ({ facts }) => {
+  // PL32, PQ8: records of an employment begun from 2019 are kept ten years from the end of the year it ended (art. 94
+  // pkt 9b KP), never before HR Core lets its documentation go (OP34); of one begun before 2019, three years from the
+  // day it ended, as the ministry recommended (statement of 11 January 2019): HR Core's 50 years are for the personnel
+  // file. Both read on the day the employment began. HR's flag `records-50-years` keeps them 50 years from that day.
+  retention: ({ facts, fileFrom = null }) => {
     if (!facts.exit) return null
-    const on = facts.exit < '2019-01-01' ? '2019-01-01' : facts.exit
-    const key = flagged(facts.flags, 'records-50-years', on) ? 'pl.records.retentionYearsLong' : 'pl.records.retentionYears'
-    return `${yearOf(facts.exit) + v<number>(key, on)}-12-31`
+    if (flagged(facts.flags, 'records-50-years', facts.start)) return addYears(facts.exit, v<number>('pl.records.retentionYearsLong', facts.exit < '2019-01-01' ? '2019-01-01' : facts.exit))
+    const years = v<number>('pl.records.timeLeaveYears', facts.start)
+    if (!v<boolean>('pl.records.timeLeaveFromYearEnd', facts.start)) return addYears(facts.exit, years)
+    const until = `${yearOf(facts.exit) + years}-12-31`
+    const notBefore = fileFrom ? addDays(fileFrom, -1) : null
+    return notBefore && until < notBefore ? notBefore : until
   },
   // Hours are offered, never required, for the task-based system, managers who run the workplace and flat-rate people (PQ14); absences are always recorded by Leave.
   recording: ({ facts, on }) => (flagged(facts.flags, 'exempt-from-hour-records', on) ? 'offered' : 'start-end'),

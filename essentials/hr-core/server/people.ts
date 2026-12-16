@@ -27,6 +27,20 @@ const REF_HELP = 'The record’s id, or its ref from a contract call.'
 const ref = (label: string, what: string) => f.string({ maxLength: 200, label, description: `${what}. ${REF_HELP}` })
 const date = (label: string, description?: string) => f.date({ label, ...(description ? { description } : {}) })
 
+/** The ZUS fields of an update (PL32): a filing day means the reports were filed; unmarking them clears the day. */
+function zusPatch(input: { zusReported?: boolean | null; zusReportedOn?: string | null }): { zusReported?: boolean | null; zusReportedOn?: string | null } {
+  const out: { zusReported?: boolean | null; zusReportedOn?: string | null } = {}
+  if (input.zusReportedOn !== undefined) {
+    out.zusReportedOn = input.zusReportedOn ?? null
+    if (input.zusReportedOn) out.zusReported = true
+  }
+  if (input.zusReported !== undefined) {
+    out.zusReported = input.zusReported ?? null
+    if (!input.zusReported) out.zusReportedOn = null
+  }
+  return out
+}
+
 function datesIssues(d: { startDate: string; exitDate?: string | null; contractEndDate?: string | null; probationEndDate?: string | null }): string[] {
   const issues: string[] = []
   for (const k of ['exitDate', 'contractEndDate', 'probationEndDate'] as const) {
@@ -450,6 +464,7 @@ export const updateEmployment = defineAction(
       fixedTermWithReason: f.boolean({ label: 'Objective reason' }),
       contractKind: f.enum(CONTRACT_KINDS, { label: 'Kind of contract' }),
       zusReported: f.boolean({ label: 'ZUS OSW and RIA filed', description: 'Poland, employments that began 1999–2018: the file is kept 10 years instead of 50.' }),
+      zusReportedOn: date('ZUS RIA filed on', 'Poland, employments that began 1999–2018: the day the RIA report was filed; the file is kept 10 years from the end of that year. Sets ZUS OSW and RIA filed.'),
       jobDescription: f.text({ maxLength: 4000, label: 'Job description' }),
       collectiveAgreement: f.string({ maxLength: 200, label: 'Collective agreement' }),
       executive: f.boolean({ label: 'Executive (§ 5(3) BetrVG)', description: 'Germany: the person is an executive under § 5(3) BetrVG; the works council does not represent them.' }),
@@ -459,11 +474,11 @@ export const updateEmployment = defineAction(
     const scope = await requireAnyHr(ctx)
     // Whether the ZUS reports were filed decides how long a Polish file is kept, so HR may record it after the exit too.
     const given = Object.keys(input).filter((k) => k !== 'employment' && (input as Record<string, unknown>)[k] !== undefined)
-    if (given.length === 1 && given[0] === 'zusReported') {
+    if (given.length && given.every((k) => k === 'zusReported' || k === 'zusReportedOn')) {
       const ended = await ctx.db.collection('employments').get(input.employment)
       if (!ended) throw notFound('Employment')
       requireHrOf(scope, ended)
-      return ctx.db.collection('employments').update(ended.id, { zusReported: input.zusReported ?? null })
+      return ctx.db.collection('employments').update(ended.id, zusPatch(input))
     }
     const e = await requireRunning(ctx, input.employment)
     requireHrOf(scope, e)
@@ -481,7 +496,8 @@ export const updateEmployment = defineAction(
     const leaveSeniority = input.leaveSeniorityFrom === undefined ? (e.leaveSeniorityFrom ?? null) : input.leaveSeniorityFrom
     if (leaveSeniority && leaveSeniority > startDate) issues.push(`leaveSeniorityFrom: must not be after startDate (${startDate})`)
     if (issues.length) throw invalid('The dates do not fit together', issues)
-    const patch: EmploymentPatch = patchOf(input, ['personnelNumber', 'relationship', 'startDate', 'seniorityDate', 'leaveSeniorityFrom', 'probationEndDate', 'probationOutcome', 'contractEndDate', 'fixedTermWithReason', 'contractKind', 'zusReported', 'jobDescription', 'collectiveAgreement', 'executive'])
+    const patch: EmploymentPatch = patchOf(input, ['personnelNumber', 'relationship', 'startDate', 'seniorityDate', 'leaveSeniorityFrom', 'probationEndDate', 'probationOutcome', 'contractEndDate', 'fixedTermWithReason', 'contractKind', 'jobDescription', 'collectiveAgreement', 'executive'])
+    Object.assign(patch, zusPatch(input))
     for (const k of ['personnelNumber', 'jobDescription', 'collectiveAgreement'] as const) if (k in patch) patch[k] = trimmed(patch[k] as string | null)
     const end = next.contractEndDate ?? null
     if (end !== (e.contractEndDate ?? null)) {

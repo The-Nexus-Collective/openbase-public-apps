@@ -429,6 +429,8 @@ export function EmploymentFields({ employment: e, hr, withState = false }: { emp
   const update = useAction(app, 'updateEmployment')
   // HR of another legal entity reads this employment only as the person's manager or as the person themself.
   const editable = hr && e.hr && e.state !== 'left'
+  // The ZUS reports are often filed after the exit, so HR records them on an ended employment too (PL32).
+  const zusEditable = hr && e.hr
   const save = (field: string) => (value: string | string[]) => void attempt(() => update.run({ employment: e.id, [field]: typeof value === 'string' ? value.trim() || null : value }))
   const masked = new Set(e.masked ?? [])
   // Asked only where the legal entity's country counts leave by seniority built up before (PQ3); a German entity never sees it.
@@ -470,7 +472,10 @@ export function EmploymentFields({ employment: e, hr, withState = false }: { emp
         {date(t('contractEndDate'), 'contractEndDate')}
         {e.legalEntityCountry === 'PL' && e.startDate >= '1999-01-01' && e.startDate < '2019-01-01' && !masked.has('zusReported') ? (
           <>
-            <Property label={t('zusReported')} type="checkbox" value={e.zusReported ? 'true' : 'false'} readOnly={!editable} onChange={editable ? (v) => void attempt(() => update.run({ employment: e.id, zusReported: v === 'true' })) : undefined} />
+            <Property label={t('zusReported')} type="checkbox" value={e.zusReported ? 'true' : 'false'} readOnly={!zusEditable} onChange={zusEditable ? (v) => void attempt(() => update.run({ employment: e.id, zusReported: v === 'true' })) : undefined} />
+            {e.zusReported || e.zusReportedOn ? (
+              <DayProperty label={t('zusReportedOn')} value={e.zusReportedOn} editable={Boolean(zusEditable)} onSave={(v) => void attempt(() => update.run({ employment: e.id, zusReportedOn: v }))} />
+            ) : null}
             <Text size="sm" tone="muted">
               {t('zusReportedHint')}
             </Text>

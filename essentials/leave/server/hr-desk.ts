@@ -6,7 +6,7 @@ import { typeOfAbsence } from '../shared/catalog'
 import type { CountedDay } from '../shared/counting'
 import { giveBack, restore, type GivenBack } from '../shared/duties'
 import { queueSync, tell } from './absences'
-import { accountLines, isNoCountry, ownSickness, stateOf, yearsOf, type AccountState } from './account'
+import { accountLines, isNoCountry, ownSickness, pausedOf, stateOf, yearsOf, type AccountState } from './account'
 import { accountOf, formats, getEmployment, personOf, type Employment } from './hr'
 import { exitOf, monthLines } from './payroll'
 import { inNumber } from '../shared/strings'
@@ -303,7 +303,7 @@ export const findings = defineAction(
       const { lines } = accountLines(state)
       for (const year of yearsOf(state)) {
         const left = round(lines.filter((l) => l.year === year && l.part === 'statutory').reduce((s, l) => s + l.left, 0), 4)
-        const after = state.pack.afterYear({ facts: state.facts, year, left, notices: state.notices, sick: state.sick })
+        const after = state.pack.afterYear({ facts: state.facts, year, left, notices: state.notices, sick: state.sick, paused: pausedOf(state) })
         add(e, person, after.deadlines.filter((d) => d.on <= state.today).map((d) => ({ rule: d.rule, severity: 'warning' as const, to: 'hr' as const, on: d.on, data: { year, left } })))
         const bookings = state.absences
           .filter((a) => a.state === 'approved' && (a.amount ?? 0) > 0 && yearOf(a.startDate) === year)

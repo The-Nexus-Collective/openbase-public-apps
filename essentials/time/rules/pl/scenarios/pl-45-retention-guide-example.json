@@ -1,0 +1,17 @@
+{
+  "id": "pl-45",
+  "obligations": [
+    "PL32"
+  ],
+  "title": "Begun from 2019 and left on 15 June 2026: kept until 31 December 2036",
+  "fn": "retention",
+  "facts": {
+    "start": "2019-04-01",
+    "exit": "2026-06-15"
+  },
+  "input": {
+    "record": "entry",
+    "date": "2026-05-10"
+  },
+  "expect": "2036-12-31"
+}

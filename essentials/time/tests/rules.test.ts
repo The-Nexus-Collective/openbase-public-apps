@@ -85,7 +85,7 @@ function run(pack: TimePack, s: Scenario): unknown {
     case 'reportAbsence':
       return pack.reportAbsence?.({ facts, on: input.on as string, dayOfRun: (input.dayOfRun as number | undefined) ?? 1 }) ?? null
     case 'retention':
-      return pack.retention({ record: input.record as string, facts, date: input.date as string })
+      return pack.retention({ record: input.record as string, facts, date: input.date as string, fileFrom: (input.fileFrom as string | undefined) ?? null })
     default:
       throw new Error(`no function ${s.fn}`)
   }

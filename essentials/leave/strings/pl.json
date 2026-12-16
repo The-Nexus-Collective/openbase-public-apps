@@ -194,7 +194,7 @@
   "rule_pl-PL9-reminder": "{name} ma {days} {unit} zaległego urlopu z {year}: należy go udzielić do 30 września",
   "rule_pl-PL9-overdue": "Masz {days} {unit} zaległego urlopu z {year}. Należy go wykorzystać do 30 września.",
   "rule_pl-PL9-deadline": "Zaległego urlopu z {year} nie udzielono do 30 września",
-  "rule_pl-PL10-time-barred": "Urlop z {year} może być przedawniony: zamyka go tylko HR, z uzasadnieniem",
+  "rule_pl-PL10-time-barred": "Urlop z {year} może być przedawniony: zanim HR go zamknie z uzasadnieniem, sprawdź, czy pracownik został poinformowany o dniach i mógł je wykorzystać",
   "rule_pl-PL11-unbroken": "Żadna część urlopu z {year} nie trwa {days} kolejnych dni kalendarzowych",
   "rule_pl-PL11-no-plan": "Nic z {year} nie ma jeszcze w planie urlopów",
   "rule_pl-PL27-employer-days": "Dni choroby opłacone przez pracodawcę w tym roku",

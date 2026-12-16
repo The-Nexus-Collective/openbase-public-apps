@@ -21,7 +21,7 @@ describe('how long a Polish employment’s documentation is kept, for other apps
       hireNow({ firstName: 'Gerd', lastName: unique('Akte'), legalEntity: germany.id, startDate: '2020-01-01' }),
     ])
     await settle()
-    expect(await hr.action<Retention>('polishRetentionFor', { employment: old.id })).toEqual({ employment: old.id, years: 50, deleteFrom: '2077-02-01' })
+    expect(await hr.action<Retention>('polishRetentionFor', { employment: old.id })).toEqual({ employment: old.id, years: 50, deleteFrom: '2076-05-01' })
     await hr.action('updateEmployment', { employment: old.id, zusReported: true })
     expect(await hr.action<Retention>('polishRetentionFor', { employment: old.id })).toEqual({ employment: old.id, years: 10, deleteFrom: '2037-02-01' })
     expect(await hr.action<Retention>('polishRetentionFor', { employment: recent.id })).toEqual({ employment: recent.id, years: 10, deleteFrom: null })
@@ -37,5 +37,15 @@ describe('how long a Polish employment’s documentation is kept, for other apps
       await hr.action('saveReaderApps', { apps: [] })
       await settle()
     }
+  }, UPKEEP_MS)
+
+  it('[S314] after the exit HR enters the day the ZUS RIA report was filed: the file is kept 10 years from the end of that year', async () => {
+    const polish = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Raport Sp. z o.o.'), country: 'PL' })
+    const made = await hr.action<Hired>('hire', { relationship: 'employee', firstName: 'Ewa', lastName: unique('Raport'), legalEntity: polish.id, startDate: '2012-02-01', exitDate: '2026-04-30' })
+    await settle()
+    await hr.action('updateEmployment', { employment: made.id, zusReportedOn: '2028-03-15' })
+    expect(await hr.action<Retention>('polishRetentionFor', { employment: made.id })).toEqual({ employment: made.id, years: 10, deleteFrom: '2039-02-01' })
+    await hr.action('updateEmployment', { employment: made.id, zusReported: false })
+    expect(await hr.action<Retention>('polishRetentionFor', { employment: made.id })).toEqual({ employment: made.id, years: 50, deleteFrom: '2076-05-31' })
   }, UPKEEP_MS)
 })

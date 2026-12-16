@@ -3,7 +3,7 @@
   "obligations": [
     "PL32"
   ],
-  "title": "For older hires without the ZUS statements, 50 years",
+  "title": "HR's flag keeps the records 50 years from the day the employment ended",
   "fn": "retention",
   "facts": {
     "exit": "2027-03-31",
@@ -19,5 +19,5 @@
     "record": "entry",
     "date": "2026-05-10"
   },
-  "expect": "2077-12-31"
+  "expect": "2077-03-31"
 }

@@ -8,7 +8,7 @@ import { birthKey, certificateKey, pastRetention, yearEnd, yearKept, type UntilO
 import { inNumber, strings, type Key } from '../shared/strings'
 import { askApproval, countedFrom, OPEN_AHEAD_DAYS, periodVars, recounted, tell } from './absences'
 import { sameDays, totalOf, type CountedDay } from '../shared/counting'
-import { accountLines, longAbsences, ownSickness, standing, stateOf, syncAccount, yearsOf, type AccountState } from './account'
+import { accountLines, bookingsIn, longAbsences, ownSickness, standing, stateOf, syncAccount, yearsOf, type AccountState } from './account'
 import { extraLeave, factsOf, needsPermit, payrollInsurance, polishRetention, type Employment } from './hr'
 import { giveBackFor } from './hr-desk'
 import { listAll, type Ctx, type Rec } from './model'
@@ -326,7 +326,7 @@ async function reductionsFor(ctx: Ctx, state: AccountState, person: string, unti
   if (!absences.length) return
   const known = new Set((await listAll(ctx, 'reductions', { employment: state.employment.ref })).map((r) => `${r.year}:${r.rule}:${r.from}`))
   for (const year of yearsOf(state).filter((y) => yearKept(untilOf, y, state.today))) {
-    for (const r of state.pack.reductions({ facts: state.facts, year, absences })) {
+    for (const r of state.pack.reductions({ facts: state.facts, year, absences, bookings: bookingsIn(state, year) })) {
       if (r.amount <= 0 || known.has(`${year}:${r.rule}:${r.because.from}`)) continue
       await ctx.db.collection('reductions').insert({ person, employment: state.employment.ref, year, amount: round(r.amount, 4), from: r.because.from, to: r.because.to, rule: r.rule, mode: r.mode, state: 'open' })
     }
@@ -334,18 +334,13 @@ async function reductionsFor(ctx: Ctx, state: AccountState, person: string, unti
 }
 
 /**
- * The pack's retention, with HR Core's answer for a Polish employment that ended (PL32, OP34): 50 years there count
- * as HR's flag `records-50-years`, which still forces 50 where HR set it; and nothing goes before the first day
- * HR Core lets the documentation go (after the month the person may collect it).
+ * The pack's retention, with HR Core's answer for a Polish employment that ended (PL32, OP34): the first day HR Core
+ * lets the documentation go, which the pack keeps the records to where the law counts them as part of it.
  */
 async function retentionOf(ctx: Ctx, state: AccountState): Promise<UntilOf> {
   const answer = state.facts.exit ? await polishRetention(ctx, state.employment.ref) : null
-  const facts: Facts = answer?.years === 50 ? { ...state.facts, flags: [...state.facts.flags, { kind: 'records-50-years', from: state.facts.start, to: null }] } : state.facts
-  const notBefore = answer?.deleteFrom ? addDays(answer.deleteFrom, -1) : null
-  return (record, date) => {
-    const until = state.pack.retention({ record, facts, date })
-    return until && notBefore && until < notBefore ? notBefore : until
-  }
+  const fileFrom = answer?.deleteFrom ?? null
+  return (record, date) => state.pack.retention({ record, facts: state.facts, date, fileFrom })
 }
 
 /**

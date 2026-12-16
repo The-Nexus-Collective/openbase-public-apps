@@ -1,0 +1,29 @@
+{
+  "id": "pl16-childcare-after-acquired",
+  "obligations": [
+    "PL16",
+    "PL26"
+  ],
+  "title": "Childcare leave April to June, begun after the year's leave was acquired: the 26 days stay",
+  "fn": "reductions",
+  "facts": {
+    "leaveSeniority": {
+      "years": 12,
+      "on": "2020-01-01"
+    }
+  },
+  "input": {
+    "year": 2027,
+    "absences": [
+      {
+        "type": "pl.childcare-leave",
+        "span": {
+          "from": "2027-04-01",
+          "to": "2027-06-30"
+        },
+        "partTimeWork": false
+      }
+    ]
+  },
+  "expect": []
+}
