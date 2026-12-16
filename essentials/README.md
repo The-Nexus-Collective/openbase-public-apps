@@ -42,6 +42,7 @@ them against the SDK of the same commit.
 | [`references`](references/README.md) | HR References: German job references, final and interim, drafted from text modules by the manager's assessment, printed for a handwritten signature and filed in the personnel file; holds `reference@1` for Offboarding; being built (OPEN-204); experimental |
 | [`compensation`](compensation/README.md) | HR Compensation: salary bands per job of HR Core's catalog, positions in band with the compa-ratio at full time, and the job evaluation into pay categories of equal value (Directive 2023/970); reads pay from HR Core as the HR person using it; being built (OPEN-281); experimental |
 | [`app-store-admin`](app-store-admin/README.md) | App Store Admin: the publisher's back office (ADR 0094): the workspace's apps with their state here and in the App Store, and the requests people send about them; holds the publisher service and `publisher-request@1`; experimental, held back while we try it |
+| [`sales-inbox`](sales-inbox/README.md) | Private OpenBase.one inbox for service and order entry consultations, held out of the store |
 
 The HR apps follow the UI rules in [`docs/designs/hr-bundle/ui-rules.md`](../docs/designs/hr-bundle/ui-rules.md), with a UI review before a pull request is ready; `node scripts/essentials/ui-rules.mjs [app...]` checks part of them, run by hand.
 
