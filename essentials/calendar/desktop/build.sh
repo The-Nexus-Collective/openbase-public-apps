@@ -80,10 +80,10 @@ for size in 16 32 128 256 512; do
   sips -z $((size * 2)) $((size * 2)) "$icon" --out "$iconset/icon_${size}x${size}@2x.png" >/dev/null
 done
 iconutil -c icns -o "$app/Contents/Resources/$name.icns" "$iconset"
-# The words are the iPhone app's, its name in each language too: one table per language for both.
+# iOS uses its App Store name. Finder keeps the Mac app's localized name.
 for lang in en de pl nb; do
   mkdir -p "$app/Contents/Resources/$lang.lproj"
-  cp "$ios/Calendar/Resources/$lang.lproj/Localizable.strings" "$ios/Calendar/Resources/$lang.lproj/InfoPlist.strings" \
+  cp "$ios/Calendar/Resources/$lang.lproj/Localizable.strings" "$here/packaging/macos/$lang.lproj/InfoPlist.strings" \
     "$app/Contents/Resources/$lang.lproj/"
 done
 cp "$here/LICENSE-MIT" "$here/LICENSE-APACHE" "$app/Contents/Resources/"

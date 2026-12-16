@@ -18,9 +18,10 @@ only draws what it computed.
   hours; a repeating one asks which occurrences. The arrows go through the events, Return edits,
   Delete asks to remove, ⌘D duplicates, ⌘Z undoes the last change and ⌘F searches the loaded
   weeks.
-- **Words.** The iPhone app's `Localizable.strings` and `InfoPlist.strings` (its name) in English,
-  German, Polish and Norwegian, copied into the program by `build.sh`. `scripts/ios/check-words.py essentials/calendar/ios/Calendar`
-  checks the keys of both apps.
+- **Words.** `build.sh` copies the shared iPhone `Localizable.strings` and the Mac's own
+  `packaging/macos/<language>.lproj/InfoPlist.strings` into the bundle for English, German, Polish
+  and Norwegian. Finder shows the localized name while iOS uses the App Store name.
+  `scripts/ios/check-words.py essentials/calendar/ios/Calendar` checks the shared strings.
 - **Sign-in.** The account is the one of every OpenBase.one program on the Mac: while the launcher
   runs it hands it over, otherwise the engine reads the keychain. Signing in goes through the
   system's sign-in sheet (`ASWebAuthenticationSession`), as on the phone.
