@@ -587,14 +587,18 @@ internal sealed class TimeGrid
 /// with a dashed edge; a selected event is solid.
 internal sealed partial class Block : Grid
 {
+    /// The title and the time below it need their padding (6), the title's line (16), the spacing
+    /// (1) and the time's line (15); a shorter event shows both on one line, or the time is cut off.
+    private const double TwoLines = 38;
+
     public Block(EventRow row, double height, bool selected)
     {
         var tint = new Tint(row.Color);
         var invited = row.Response == "NEEDS-ACTION";
         var ink = selected ? new SolidColorBrush(Colors.White) : Ui.Of(tint.Ink);
         var start = Days.Time(Days.Of(row.Start));
-        var text = new StackPanel { Spacing = 1, Padding = new Thickness(invited ? 6 : 8, height < 32 ? 2 : 4, 4, 2) };
-        if (height < 32)
+        var text = new StackPanel { Spacing = 1, Padding = new Thickness(invited ? 6 : 8, height < TwoLines ? 2 : 4, 4, 2) };
+        if (height < TwoLines)
         {
             var line = new TextBlock { FontSize = 11, Foreground = ink, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1 };
             line.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = start + " " });
