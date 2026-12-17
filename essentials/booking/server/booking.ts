@@ -49,6 +49,7 @@ export type BookInput = {
   name: string
   email: string
   message?: string | null
+  hostNote?: string | null
   answers?: BookingAnswers | null
   phone?: string | null
   timeZone: string
@@ -111,7 +112,7 @@ function queryWindowUtc(fromDate: string, toDate: string, timeZone: string): { f
 /** A guest link to the booking's call, valid until a week after it ends (the platform keeps links at most 89 days). */
 async function videoLink(ctx: Ctx, bookingId: string, guestName: string, endIso: string): Promise<string> {
   const expires = Math.min(new Date(endIso).getTime() + 7 * 86_400_000, Date.now() + 89 * 86_400_000)
-  const invite = await ctx.meetings.invite({ collection: 'bookings', record: bookingId, label: guestName, expiresAt: new Date(expires).toISOString() })
+  const invite = await ctx.meetings.invite({ collection: 'bookings', record: bookingId, label: guestName.slice(0, 120), expiresAt: new Date(expires).toISOString() })
   return invite.url
 }
 
@@ -270,6 +271,8 @@ export async function bookSlot(ctx: Ctx, input: BookInput): Promise<BookResult> 
             guestName,
             guestEmail,
             guestTimeZone: safeZone(input.timeZone),
+            hostNote: input.hostNote?.trim() || null,
+            hostMailState: 'pending',
             locale,
             message,
             answers,
@@ -402,6 +405,7 @@ export async function cancelBookingRecord(
       : {
           status: 'cancelled',
           cancelledBy: by,
+          hostMailState: by === 'guest' ? 'pending' : null,
           cancelReason: cleanReason,
           manageToken: null,
           mailState: 'pending',
@@ -520,6 +524,8 @@ export async function rescheduleBookingRecord(ctx: Ctx, booking: BookingRecord, 
     calendarUid: putResult.uid,
     etag: putResult.etag,
     meetingUrl,
+    hostMailState: 'pending',
+    rescheduledAt: new Date().toISOString(),
     mailState: 'pending',
     remindedFor: null,
   }))

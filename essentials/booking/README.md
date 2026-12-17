@@ -4,6 +4,8 @@ Public booking pages on your calendar: workspace members choose a public handle,
 
 Booking is an official OpenBase.one app that workspaces install from the App Store, marked experimental there. `design.json` holds its collections, actions, rules and scenarios; `domain.md` summarizes the domain rules.
 
+Booking sends the host a separate email through the workspace member directory when a guest books, reschedules or cancels. The guest confirmation and reminder include the video link for video calls. The reminder defaults to one hour before the meeting and follows the event type setting. The optional guest-supplied `hostNote` goes only to the host. It is omitted from public responses, guest emails and the calendar. Treat the contents as unverified guest input.
+
 Its live calendar tests need the platform's calendar service (`ctx.calendars.app`, ADR 0096), so `scripts/essentials/test.ts` skips the full integration suite locally and runs it on the platform when published; pure unit tests for the slot engine, holds, mails, and tokens run locally with `npm --prefix essentials/booking run test`.
 
 The public address in links is recorded the first time an admin opens the live app; until then mails carry no manage link and the home page says so.

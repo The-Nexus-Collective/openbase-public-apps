@@ -303,6 +303,8 @@ export function toPublicHost(host: HostRecord): PublicHost {
 
 export function toPublicType(et: EventTypeRecord): PublicType {
   return {
+    acceptsHostNote: true,
+    reminder: et.reminder ?? 60,
     id: et.id,
     slug: et.slug,
     title: et.title,

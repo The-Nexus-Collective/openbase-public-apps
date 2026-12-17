@@ -62,6 +62,7 @@ function createFakeEnv() {
   const calEvents = new Map<string, { calendar: string; uid: string; etag: string; start: string; end: string; summary: string; description: string; attendees: { address: string; name?: string }[]; conferences: { url: string; label?: string }[]; allDay: boolean; transparent: boolean; status: string | null }>()
   let calPutMode: 'ok' | 'fail' = 'ok'
   let mailMode: 'ok' | 'limit' | 'fail' = 'ok'
+  const hostMails: Array<{ toPeople: string[]; subject: string; text: string; html: string; idempotencyKey?: string }> = []
   const sentMails: Array<{ to: string[]; subject: string; text: string; html: string; idempotencyKey?: string; account?: string }> = []
   const timers = new Map<string, { trigger: string; key: string; at: string; data: unknown }>()
   const notifications: Array<{ to?: string[]; title: string; body?: string; key: string }> = []
@@ -193,10 +194,15 @@ function createFakeEnv() {
         return { id: `inv-${input.record}`, label: null, createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 86_400_000).toISOString(), revokedAt: null, url: `https://meet.example.test/g/${input.record}` }
       },
     },
+    people: { async get() { return { locale: 'de' } } },
     mailboxes: {
-      async send(msg: { account?: string; to: string[]; subject: string; text: string; html: string; idempotencyKey?: string }) {
+      async send(msg: (typeof sentMails)[number] | (typeof hostMails)[number]) {
         if (mailMode === 'limit') throw new OpenBaseError(429, 'limit', 'Daily limit reached')
         if (mailMode === 'fail') throw new OpenBaseError(503, 'unavailable', 'Mail down')
+        if ('toPeople' in msg) {
+          hostMails.push(msg)
+          return { messageId: 'owner', recipients: [], suppressed: [] }
+        }
         sentMails.push(msg)
         return { messageId: `msg-${sentMails.length}`, recipients: msg.to, suppressed: [] }
       },
@@ -271,6 +277,7 @@ function createFakeEnv() {
     tables,
     calEvents,
     sentMails,
+    hostMails,
     timers,
     notifications,
     host,
@@ -294,6 +301,53 @@ function futureMondayDate(): string {
 }
 
 describe('booking server workflow', () => {
+  it('sends the owner the private context once and keeps it out of the invite and guest mails', async () => {
+    const env = createFakeEnv()
+    const start = `${futureMondayDate()}T10:00:00.000Z`
+    const { booking, token } = await bookSlot(env.ctx, {
+      handle: 'ada', slug: 'intro', start, name: 'Guest', email: 'guest@example.test',
+      locale: 'en', timeZone: 'UTC', requestId: 'private-note-0001', message: 'Automation',
+      hostNote: 'Test <Company> & 10–49', answers: { topic: 'Sales' },
+    })
+    await syncBookingMail(env.ctx, booking.id)
+    await syncBookingMail(env.ctx, booking.id)
+    await sendBookingReminder(env.ctx, booking.id, start)
+    expect(env.hostMails).toHaveLength(1)
+    const owner = env.hostMails[0]!
+    expect(owner.toPeople).toEqual([env.host.owner])
+    expect(owner.subject).toContain('Neue Buchung')
+    for (const detail of ['guest@example.test', 'Automation', 'Sales', '10–49', booking.meetingUrl!]) expect(owner.text).toContain(detail)
+    expect(owner.html).toContain('&lt;Company&gt; &amp;')
+    expect(owner.html).not.toContain(token)
+    expect(JSON.stringify([booking, ...env.calEvents.values(), ...env.sentMails])).not.toContain('10–49')
+    expect(env.sentMails).toHaveLength(2)
+    for (const guest of env.sentMails) {
+      expect(guest.html).toContain(booking.meetingUrl)
+      expect(guest.text).toContain('No account or download needed')
+    }
+  })
+
+  it('retries a failed owner delivery without repeating the guest confirmation', async () => {
+    const env = createFakeEnv()
+    const { booking } = await bookSlot(env.ctx, {
+      handle: 'ada', slug: 'intro', start: `${futureMondayDate()}T11:00:00.000Z`,
+      name: 'Guest', email: 'guest@example.test', timeZone: 'UTC', requestId: 'host-retry-000001',
+      answers: { topic: 'Sales' },
+    })
+    const send = env.ctx.mailboxes.send
+    env.ctx.mailboxes.send = async input => {
+      if (input.toPeople) throw new Error('Temporary failure')
+      return send(input)
+    }
+    await syncBookingMail(env.ctx, booking.id)
+    expect(env.tables.bookings[0]).toMatchObject({ mailState: 'sent', hostMailState: 'failed' })
+    env.ctx.mailboxes.send = send
+    await syncBookingMail(env.ctx, booking.id)
+    expect(env.sentMails).toHaveLength(1)
+    expect(env.hostMails[0]?.subject).toContain('Neue Buchung')
+    expect(env.tables.bookings[0]?.hostMailState).toBe('sent')
+  })
+
   it('[S5] books a slot atomically, creates video link + calendar invite, mails guest, sets reminder, and handles requestId retries', async () => {
     const env = createFakeEnv()
     const day = futureMondayDate()

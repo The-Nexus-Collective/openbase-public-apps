@@ -106,6 +106,7 @@ const book = defineAction(
       name: f.string({ required: true, maxLength: 160 }),
       email: f.string({ required: true, maxLength: 254 }),
       message: f.text({ maxLength: 2_000 }),
+      hostNote: f.text({ maxLength: 1_000, description: 'Additional guest details for the host only. Omitted from the calendar and guest correspondence.' }),
       answers: f.json<BookingAnswers>({
         description: 'Answers to custom booking questions keyed by question id; strings for text/longtext/select and boolean for checkbox, e.g. {"topic":"Demo"}.',
       }),

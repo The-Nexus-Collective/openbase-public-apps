@@ -20,6 +20,9 @@ export type MailStrings = {
   videoCall: string
   phoneCall: string
   joinVideo: string
+  guestHint: string
+  hostHint: string
+  hostDetails: string
   reason: string
   manage: string
   footer: string
@@ -54,6 +57,9 @@ const en: MailStrings = {
   videoCall: 'Video call',
   phoneCall: 'Phone',
   joinVideo: 'Join video call',
+  guestHint: 'Open the link in your browser and enter your name. The host will let you in. No account or download needed.',
+  hostHint: 'Open the link while signed in to your workspace to let your guest in.',
+  hostDetails: 'Guest details',
   reason: 'Reason',
   manage: 'Reschedule or cancel',
   footer: 'You received this mail because this address was used to book {title} with {host}.',
@@ -87,7 +93,10 @@ const de: MailStrings = {
   where: 'Wo',
   videoCall: 'Videoanruf',
   phoneCall: 'Telefon',
-  joinVideo: 'Videoanruf beitreten',
+  joinVideo: 'Am Videogespräch teilnehmen',
+  guestHint: 'Öffne den Link im Browser und gib deinen Namen ein. Der Gastgeber lässt dich herein. Keine Anmeldung oder Installation erforderlich.',
+  hostHint: 'Melde dich bei OpenBase an und öffne den Link, um deinen Gast hereinzulassen.',
+  hostDetails: 'Angaben des Gastes',
   reason: 'Grund',
   manage: 'Verschieben oder stornieren',
   footer: 'Du bekommst diese Mail, weil mit dieser Adresse {title} bei {host} gebucht wurde.',
@@ -122,6 +131,9 @@ const pl: MailStrings = {
   videoCall: 'Rozmowa wideo',
   phoneCall: 'Telefon',
   joinVideo: 'Dołącz do rozmowy wideo',
+  guestHint: 'Otwórz link w przeglądarce i wpisz swoje imię. Gospodarz wpuści Cię na spotkanie. Nie potrzebujesz konta ani aplikacji.',
+  hostHint: 'Zaloguj się do swojego obszaru roboczego i otwórz link, aby wpuścić gościa.',
+  hostDetails: 'Dane gościa',
   reason: 'Powód',
   manage: 'Zmień termin lub anuluj',
   footer: 'Otrzymujesz tę wiadomość, ponieważ ten adres został użyty do rezerwacji {title} u {host}.',
@@ -155,7 +167,10 @@ const nb: MailStrings = {
   where: 'Hvor',
   videoCall: 'Videosamtale',
   phoneCall: 'Telefon',
-  joinVideo: 'Bli med i videosamtale',
+  joinVideo: 'Bli med i videosamtalen',
+  guestHint: 'Åpne lenken i nettleseren og skriv inn navnet ditt. Verten slipper deg inn. Du trenger ingen konto eller app.',
+  hostHint: 'Åpne lenken mens du er logget inn i arbeidsområdet for å slippe inn gjesten.',
+  hostDetails: 'Opplysninger fra gjesten',
   reason: 'Begrunnelse',
   manage: 'Flytt eller avbestill',
   footer: 'Du får denne e-posten fordi denne adressen ble brukt til å bestille {title} hos {host}.',
