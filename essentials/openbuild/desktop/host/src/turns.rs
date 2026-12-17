@@ -24,6 +24,8 @@ pub struct Turn {
 #[serde(rename_all = "camelCase")]
 pub struct TurnSession {
     pub model: String,
+    /// The model for OpenCode's side tasks; the platform decides whether that is the session's own.
+    pub small_model: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -150,13 +152,14 @@ mod tests {
 
     #[test]
     fn the_turn_reads_as_the_platform_writes_it() {
-        let wire = r#"{"session":{"id":"s1","model":"claude-opus-5-5","isNewApp":true,"locale":"de"},"app":{"slug":"urlaub","name":"Urlaub"},
+        let wire = r#"{"session":{"id":"s1","model":"claude-opus-5-5","smallModel":"claude-haiku-5-5","isNewApp":true,"locale":"de"},"app":{"slug":"urlaub","name":"Urlaub"},
             "tenant":{"slug":"acme"},"turn":{"id":"t1","generation":2,"seq":1},"sessionKey":"obs_x","modelToken":"obm_y",
             "platformUrl":"https://app.openbase.one","leaseSeconds":120,"recap":null}"#;
         let turn: Turn = serde_json::from_str(wire).unwrap();
         assert_eq!(turn.app.slug, "urlaub");
         assert_eq!(turn.turn.generation, 2);
         assert_eq!(turn.session.model, "claude-opus-5-5");
+        assert_eq!(turn.session.small_model.as_deref(), Some("claude-haiku-5-5"));
         assert_eq!(turn.tenant.slug, "acme");
     }
 

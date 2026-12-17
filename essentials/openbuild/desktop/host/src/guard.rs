@@ -15,8 +15,8 @@ pub const APP_ORIGIN: &str = "oc://renderer";
 const BROWSER_TUNNEL_PATH: &str = "/api/experimental/browser/tunnel";
 const BROWSER_TUNNEL_TICKET: &str = "x-opencode-browser-ticket";
 
-/// The small model OpenCode asks for side tasks (titles, summaries); the gateway allows it next
-/// to the session's model (`SMALL_BUILD_MODEL` in apps/workspace-portal/src/lib/build-sessions/models.ts).
+/// The small model OpenCode asks for side tasks (titles, summaries), when the turn names none;
+/// the gateway allows it next to the session's model (`SMALL_BUILD_MODEL` in packages/gateway/src/models.ts).
 pub const SMALL_MODEL: &str = "claude-haiku-5-5";
 /// The two models OpenCode knows (config.rs); which model each is, the platform decides per turn.
 pub const MODEL: &str = "openbuild";
@@ -225,10 +225,10 @@ pub fn percent_decode(s: &str) -> String {
 
 /// The request body for the gateway: OpenCode's model names become the turn's model or the small
 /// one, so the platform, not the computer, picks the model.
-pub fn gateway_body(body: &[u8], session_model: &str) -> Option<Vec<u8>> {
+pub fn gateway_body(body: &[u8], session_model: &str, small_model: &str) -> Option<Vec<u8>> {
     let mut value: serde_json::Value = serde_json::from_slice(body).ok()?;
     let asked = value.get("model").and_then(|m| m.as_str()).unwrap_or(MODEL);
-    let model = if asked == MODEL_SMALL { SMALL_MODEL } else { session_model };
+    let model = if asked == MODEL_SMALL { small_model } else { session_model };
     value.as_object_mut()?.insert("model".into(), serde_json::Value::String(model.into()));
     serde_json::to_vec(&value).ok()
 }
@@ -347,12 +347,15 @@ mod tests {
         assert_eq!(prompt_session("POST", "/api/session/a/b/prompt"), None);
         assert_eq!(prompt_text(br#"{"text":"  Eine Urlaubsliste  ","files":[]}"#).as_deref(), Some("Eine Urlaubsliste"));
         assert_eq!(prompt_text(br#"{"text":"  "}"#), None);
-        let body = gateway_body(br#"{"model":"openbuild","max_tokens":10}"#, "claude-opus-5-5").unwrap();
+        let body = gateway_body(br#"{"model":"openbuild","max_tokens":10}"#, "claude-opus-5-5", SMALL_MODEL).unwrap();
         assert!(String::from_utf8(body).unwrap().contains(r#""model":"claude-opus-5-5""#));
-        let small = gateway_body(br#"{"model":"openbuild-small"}"#, "claude-opus-5-5").unwrap();
+        let small = gateway_body(br#"{"model":"openbuild-small"}"#, "claude-opus-5-5", SMALL_MODEL).unwrap();
         assert!(String::from_utf8(small).unwrap().contains(SMALL_MODEL));
-        let other = gateway_body(br#"{"model":"gpt-9"}"#, "claude-sonnet-5-5").unwrap();
+        let other = gateway_body(br#"{"model":"gpt-9"}"#, "claude-sonnet-5-5", SMALL_MODEL).unwrap();
         assert!(String::from_utf8(other).unwrap().contains("claude-sonnet-5-5"));
+        // A workspace that chose one model builds and does its side tasks with it.
+        let chosen = gateway_body(br#"{"model":"openbuild-small"}"#, "gpt-6-3-astra", "gpt-6-3-astra").unwrap();
+        assert!(String::from_utf8(chosen).unwrap().contains(r#""model":"gpt-6-3-astra""#));
     }
 
     #[test]

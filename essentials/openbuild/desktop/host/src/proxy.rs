@@ -228,7 +228,8 @@ fn model(ws: &Workspace, path: &str, headers: &Headers, body: &[u8], out: &mut d
     if path != "/llm/v1/messages" {
         return anthropic_error(out, 404, "not found");
     }
-    let Some(body) = guard::gateway_body(body, &active.turn.session.model) else {
+    let session = &active.turn.session;
+    let Some(body) = guard::gateway_body(body, &session.model, session.small_model.as_deref().unwrap_or(guard::SMALL_MODEL)) else {
         return anthropic_error(out, 400, "invalid request body");
     };
     let url = format!("{}/api/build-llm/v1/messages", ws.desktop.api().origin());
