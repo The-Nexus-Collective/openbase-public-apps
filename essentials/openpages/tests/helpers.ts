@@ -31,6 +31,15 @@ export async function settle(): Promise<void> {
   await client.triggers.settle()
 }
 
+/** Settles triggers until the import is no longer under way: each of its steps queues the next. */
+export async function settleImport(by: typeof client, id: string): Promise<void> {
+  for (let round = 0; round < 12; round++) {
+    await settle()
+    const phase = (await by.collection('imports').get(id))?.phase
+    if (phase !== 'planning' && phase !== 'creating' && phase !== 'filling') return
+  }
+}
+
 afterEach(settle)
 
 /** Records one test sets up for itself, made before it runs with their triggers settled. */

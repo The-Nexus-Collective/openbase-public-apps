@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { client, settle } from './helpers'
+import { client, settleImport } from './helpers'
 
 const SITE = 'https://acme-test.atlassian.net'
 const MEDIA = 'https://api.media.atlassian.com'
@@ -24,7 +24,7 @@ describe('importing from Confluence', () => {
     const account = (await client.action<Spaces>('confluenceSpaces', {})).connections.find((c) => c.site === SITE)!.id
     expect((await client.action<Spaces>('confluenceSpaces', { account })).spaces.map((s) => s.key)).toEqual(['TEAM'])
     const started = await client.action<{ id: string }>('startImport', { asSpace: true, confluence: { account, space: 'TEAM' } })
-    await settle()
+    await settleImport(client, started.id)
     const space = await client.collection('pages').get((await client.collection('imports').get(started.id))!.parent!)
     const [guide] = await client.collection('pages').list({ where: { parent: space!.id, status: 'active' } })
     expect([space?.kind, space?.title, guide?.title]).toEqual(['space', 'Team Home', 'Guide'])

@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { strToU8, zipSync } from 'fflate'
-import { as, client, settle } from './helpers'
+import { as, client, settleImport } from './helpers'
 import { zipParts } from '../shared/zip-parts'
 
 type Entered = { own: string }
@@ -30,7 +30,7 @@ async function imported(title: string, files: Record<string, Uint8Array>) {
     employee.files.upload(new Blob([zip as Uint8Array<ArrayBuffer>], { type: 'application/zip' }), { collection: 'imports', field: 'archive', name: 'export.zip' }),
   ])
   const started = await employee.action<ImportState>('startImport', { parent, archive: archive.id })
-  await settle()
+  await settleImport(employee, started.id)
   const state = await employee.collection('imports').get(started.id)
   expect(state).toMatchObject({ phase: 'done' })
   expect(state?.error ?? null).toBeNull()
@@ -59,7 +59,7 @@ describe('bringing in other formats', () => {
       employee.files.upload(new Blob([zip as Uint8Array<ArrayBuffer>], { type: 'application/zip' }), { collection: 'imports', field: 'archive', name: 'export.zip' }),
     ])
     const started = await employee.action<ImportState>('startImport', { parent, archive: archive.id })
-    await settle()
+    await settleImport(employee, started.id)
     const state = await employee.collection('imports').get(started.id)
     expect(state).toMatchObject({ phase: 'done', total: 2 })
     expect(state?.error ?? null).toBeNull()
@@ -75,7 +75,7 @@ describe('bringing in other formats', () => {
     })
     const archive = await client.files.upload(new Blob([zip as Uint8Array<ArrayBuffer>], { type: 'application/zip' }), { collection: 'imports', field: 'archive', name: 'export.zip' })
     const started = await client.action<ImportState>('startImport', { asSpace: true, archive: archive.id })
-    await settle()
+    await settleImport(client, started.id)
     const state = await client.collection('imports').get(started.id)
     expect(state).toMatchObject({ phase: 'done' })
     const space = await client.collection('pages').get(state!.parent!)
@@ -135,7 +135,7 @@ describe('bringing in other formats', () => {
       ...parts.slice(1).map((p, i) => upload(p, 'importItems', `export.part${i + 2}.zip`)),
     ])
     const started = await employee.action<ImportState>('startImport', { parent, archive: archive.id, parts: more.map((m) => m.id), left: ['Space/attachments/2/video.mp4'] })
-    await settle()
+    await settleImport(employee, started.id)
     const state = (await employee.collection('imports').get(started.id)) as unknown as ImportState
     expect(state).toMatchObject({ phase: 'done', skipped: ['Space/attachments/2/video.mp4'] })
     expect(state.error ?? null).toBeNull()

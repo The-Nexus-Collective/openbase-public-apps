@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { strToU8, zipSync } from 'fflate'
 import type { FileRef } from '@openbase/app-sdk'
-import { as, client, people, prepared, settle } from './helpers'
+import { as, client, people, prepared, settleImport } from './helpers'
 import { lyingZip } from './zips'
 
 type Entered = { own: string; company: string }
@@ -35,7 +35,7 @@ async function imported(by: ReturnType<typeof as>, parent: string, files: Record
   const zip = files instanceof Uint8Array ? files : zipSync(files)
   const archive = await by.files.upload(new Blob([zip as Uint8Array<ArrayBuffer>], { type: 'application/zip' }), { collection: 'imports', field: 'archive', name: 'export.zip' })
   const started = await by.action<ImportState>('startImport', { parent, archive: archive.id })
-  await settle()
+  await settleImport(by, started.id)
   return importState(by, started.id)
 }
 
@@ -325,7 +325,7 @@ describe('steps of an import', () => {
   it('[S138] makes each page once when the queued steps run at the same time', async () => {
     const { place, state: started } = atOnce
     expect(started).toMatchObject({ phase: 'planning' })
-    await Promise.all([settle(), settle()])
+    await Promise.all([settleImport(colleague, started.id), settleImport(colleague, started.id)])
     expect(await importState(colleague, started.id)).toMatchObject({ phase: 'done', made: 2, filled: 2 })
     const made = await colleague.collection('pages').list({ where: { parent: place, status: 'active' }, limit: 100 })
     expect(made.map((p) => p.title).sort()).toEqual(['Note 0', 'Note 1'])
@@ -335,18 +335,18 @@ describe('steps of an import', () => {
   it('[S138] stops when its place is deleted before its pages are made, and goes on after the stop where it was', async () => {
     const started = await startNotes('Imports stopped', 3)
     await colleague.action('archivePage', { id: started.place })
-    await settle()
+    await settleImport(colleague, started.state.id)
     expect(await importState(colleague, started.state.id)).toMatchObject({ phase: 'creating', made: 0 })
     await colleague.action('restorePage', { id: started.place })
     expect((await colleague.action<ImportState>('resumeImport', { import: started.state.id })).phase).toBe('creating')
-    await settle()
+    await settleImport(colleague, started.state.id)
     expect(await importState(colleague, started.state.id)).toMatchObject({ phase: 'done', made: 3, filled: 3 })
     expect((await colleague.collection('pages').list({ where: { parent: started.place, status: 'active' }, limit: 100 })).map((p) => p.title).sort()).toEqual(['Note 0', 'Note 1', 'Note 2'])
   })
 
   const brought = prepared(async () => {
     const started = await startNotes('Imports to discard', 1)
-    await settle()
+    await settleImport(colleague, started.state.id)
     return { place: started.place, state: await importState(colleague, started.state.id) }
   })
 
