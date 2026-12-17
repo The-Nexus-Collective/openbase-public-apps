@@ -121,6 +121,8 @@ case "$target" in
     fi
     ;;
   windows-x64)
+    # The window's icon as Windows shows programs, as the .exe's (brand/render.sh).
+    "$sdk/windows-icon.sh" png "$app/icons/openpdf.ico" "$app/icons/hicolor/256x256/apps/openpdf.png"
     # The C runtime goes into the program: a Windows without the Visual C++ Redistributable has no VCRUNTIME140.dll.
     RUSTFLAGS="${RUSTFLAGS:-} -C target-feature=+crt-static" cargo build --release -p openbase-pdf --target x86_64-pc-windows-msvc
     sign() {
