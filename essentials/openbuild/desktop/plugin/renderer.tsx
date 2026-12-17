@@ -96,6 +96,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     siteDetail: (tenant, slug) => bridge.siteDetail({ tenant, slug }),
     goLive: (tenant, slug, input) => bridge.goLive({ tenant, slug, ...input }),
     reveal: (tenant, directory) => bridge.reveal({ tenant, directory }),
+    rename: (tenant, slug, name) => bridge.rename({ tenant, slug, name }),
     remove: (tenant, input) => bridge.remove({ tenant, ...input }),
     openFolder: (tenant) => bridge.openFolder({ tenant }),
     fail,

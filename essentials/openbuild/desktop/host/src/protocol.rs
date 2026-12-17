@@ -78,6 +78,11 @@ pub enum Command {
         tenant: String,
         directory: String,
     },
+    Rename {
+        tenant: String,
+        slug: String,
+        name: String,
+    },
     /// Deletes a draft's folder, or asks the platform to delete an app and then removes its folder.
     Remove {
         tenant: String,
@@ -102,6 +107,7 @@ impl Command {
                 | Command::Manage { .. }
                 | Command::SiteDetail { .. }
                 | Command::GoLive { .. }
+                | Command::Rename { .. }
                 | Command::Remove { .. }
         )
     }
@@ -210,6 +216,13 @@ mod tests {
         let r: Request = serde_json::from_str(r#"{"id":9,"op":"reveal","tenant":"t1","directory":"/apps/crm"}"#).unwrap();
         assert_eq!(r.command, Command::Reveal { tenant: "t1".into(), directory: "/apps/crm".into() });
         assert!(!r.command.is_slow());
+    }
+
+    #[test]
+    fn rename_carries_the_workspace_slug_and_new_name() {
+        let r: Request = serde_json::from_str(r#"{"id":10,"op":"rename","tenant":"t1","slug":"crm","name":"Übersicht"}"#).unwrap();
+        assert_eq!(r.command, Command::Rename { tenant: "t1".into(), slug: "crm".into(), name: "Übersicht".into() });
+        assert!(r.command.is_slow());
     }
 
     #[test]

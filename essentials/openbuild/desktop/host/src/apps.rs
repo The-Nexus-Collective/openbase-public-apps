@@ -39,6 +39,8 @@ pub struct RemoteApp {
     pub icon_image: Option<String>,
     pub published: bool,
     pub has_preview: bool,
+    #[serde(default)]
+    pub can_rename: bool,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -238,6 +240,15 @@ pub fn manage_entry(desktop: &Desktop, tenant: &str, slug: &str, path: Option<&s
     desktop.call(tenant, |api, token| api.web_entry(token, &owned))
 }
 
+pub fn rename(desktop: &Desktop, tenant: &str, slug: &str, name: &str) -> Result<serde_json::Value, openbase_desktop::ApiError> {
+    if !is_slug(slug) {
+        return Err(openbase_desktop::ApiError::Invalid("not an app".into()));
+    }
+    desktop.call(tenant, |api, token| {
+        api.call_json("POST", &format!("/api/openbuild/apps/{slug}"), token, &serde_json::json!({ "action": "rename", "name": name }))
+    })
+}
+
 /// One website's detail (checklist) from OpenWebsite, for the go-live dialog.
 pub fn site_detail(desktop: &Desktop, tenant: &str, slug: &str) -> Result<serde_json::Value, openbase_desktop::ApiError> {
     if !is_slug(slug) {
@@ -321,7 +332,16 @@ mod tests {
             icon_image: None,
             published: false,
             has_preview: false,
+            can_rename: true,
         }
+    }
+
+    #[test]
+    fn rename_permission_defaults_to_off_for_older_servers() {
+        let mut wire = serde_json::to_value(remote("crm")).unwrap();
+        assert_eq!(wire["canRename"], true);
+        wire.as_object_mut().unwrap().remove("canRename");
+        assert!(!serde_json::from_value::<RemoteApp>(wire).unwrap().can_rename);
     }
 
     #[test]

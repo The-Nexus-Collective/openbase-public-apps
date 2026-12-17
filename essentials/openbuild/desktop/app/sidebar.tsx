@@ -1,11 +1,12 @@
 import { createEffect, createSignal, For, Match, Show, Switch, type JSX } from "solid-js"
 import { Button } from "@opencode/ui/button"
-import { useDialog } from "@opencode/ui/context/dialog"
+import { useDialog, useDialogLayer } from "@opencode/ui/context/dialog"
 import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
 import { Icon } from "@opencode/ui/icon"
 import { IconButton } from "@opencode/ui/icon-button"
 import { Loader } from "@opencode/ui/loader"
 import { Menu } from "@opencode/ui/menu"
+import { TextInput } from "@opencode/ui/text-input"
 import { Tooltip } from "@opencode/ui/tooltip"
 import { WORKSPACE_PICKER_KEY, type BridgeWorkspace } from "@opencode/gui-plugins/openbase/store"
 import { useSettingsDialog } from "@/settings/command"
@@ -320,11 +321,85 @@ function Section(props: { title: string; entries: AppEntry[]; build: OpenBuild; 
   )
 }
 
-function AppActions(props: { entry: AppEntry; build: OpenBuild; onDelete: () => void }) {
+function RenameDialog(props: { name: string; save: (name: string) => Promise<void> }) {
+  const dialog = useDialog()
+  const layer = useDialogLayer()
+  const close = () => dialog.close(layer?.id)
+  const [name, setName] = createSignal(props.name)
+  const [busy, setBusy] = createSignal(false)
+  const [failed, setFailed] = createSignal(false)
+  const valid = () => {
+    const value = name().trim()
+    return value !== props.name && value.length <= 80 && /[\p{L}\p{N}\p{S}]/u.test(value) && !/[\p{Cc}\p{Zl}\p{Zp}\u202a-\u202e\u2066-\u2069]/u.test(value)
+  }
+  const submit = async () => {
+    if (busy() || !valid()) return
+    setBusy(true)
+    setFailed(false)
+    try {
+      await props.save(name().trim())
+      close()
+    } catch {
+      setFailed(true)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Dialog fit>
+      <DialogHeader hideClose>
+        <DialogTitleGroup title={t("app.rename.title")} />
+      </DialogHeader>
+      <form
+        class="contents"
+        onSubmit={(event) => {
+          event.preventDefault()
+          void submit()
+        }}
+      >
+        <DialogBody class="gap-3 px-4">
+          <TextInput
+            appearance="large"
+            class="!w-full self-stretch"
+            aria-label={t("app.rename.title")}
+            value={name()}
+            maxlength={80}
+            disabled={busy()}
+            autofocus
+            autocomplete="off"
+            onFocus={(event) => event.currentTarget.select()}
+            onInput={(event) => {
+              setName(event.currentTarget.value)
+              setFailed(false)
+            }}
+          />
+          <p class="text-[13px] text-v2-text-text-muted">{t("app.rename.hint")}</p>
+          <Show when={failed()}>
+            <p role="alert" class="text-[13px] text-v2-state-fg-danger">{t("app.rename.failed")}</p>
+          </Show>
+        </DialogBody>
+        <DialogFooter>
+          <Button type="button" variant="ghost" disabled={busy()} onClick={close}>
+            {t("app.rename.cancel")}
+          </Button>
+          <Button type="submit" variant={busy() ? "loading" : "contrast"} disabled={busy() || !valid()}>
+            {t("app.rename.save")}
+          </Button>
+        </DialogFooter>
+      </form>
+    </Dialog>
+  )
+}
+
+function AppActions(props: { entry: AppEntry; build: OpenBuild; onRename: () => void; onDelete: () => void }) {
   return (
     <>
       <Show when={props.entry.app}>
         {(app) => <Menu.Item onSelect={() => void props.build.manage(app().slug)}>{t("manage.action")}</Menu.Item>}
+      </Show>
+      <Show when={props.entry.app?.canRename}>
+        <Menu.Item onSelect={props.onRename}>{t("app.rename")}</Menu.Item>
       </Show>
       <Show when={props.entry.site}>
         {(site) => (
@@ -441,6 +516,12 @@ function AppRow(props: { entry: AppEntry; build: OpenBuild; badge?: boolean }) {
     const route = layout.route()
     return route.type === "session" ? route.sessionId : undefined
   }
+  const askRename = () => {
+    const app = props.entry.app
+    const workspace = tenant()
+    if (!app?.canRename || !workspace) return
+    return dialog.show(() => <RenameDialog name={app.name} save={(name) => props.build.rename(workspace, app.slug, name)} />)
+  }
   const askDelete = () => dialog.show(() => <DeleteDialog entry={props.entry} build={props.build} onClose={() => dialog.close()} />)
   const mark = () =>
     props.build.opening() === props.entry.key ? (
@@ -466,7 +547,7 @@ function AppRow(props: { entry: AppEntry; build: OpenBuild; badge?: boolean }) {
         </Menu.Context.Trigger>
         <Menu.Context.Portal>
           <Menu.Context.Content>
-            <AppActions entry={props.entry} build={props.build} onDelete={askDelete} />
+            <AppActions entry={props.entry} build={props.build} onRename={askRename} onDelete={askDelete} />
           </Menu.Context.Content>
         </Menu.Context.Portal>
       </Menu.Context>
@@ -481,7 +562,7 @@ function AppRow(props: { entry: AppEntry; build: OpenBuild; badge?: boolean }) {
           />
           <Menu.Portal>
             <Menu.Content>
-              <AppActions entry={props.entry} build={props.build} onDelete={askDelete} />
+              <AppActions entry={props.entry} build={props.build} onRename={askRename} onDelete={askDelete} />
             </Menu.Content>
           </Menu.Portal>
         </Menu>

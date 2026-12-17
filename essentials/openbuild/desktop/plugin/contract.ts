@@ -59,6 +59,7 @@ export const BuildableApp = Schema.Struct({
   iconImage: Schema.NullOr(Schema.String),
   published: Schema.Boolean,
   hasPreview: Schema.Boolean,
+  canRename: Schema.Boolean,
   directory: Schema.optional(Schema.String),
   /** Where the person previews and publishes it on OpenBase.one. */
   managePath: Schema.String,
@@ -168,6 +169,7 @@ export const OpenBase = Ipc.define({
       output: GoLiveResult,
     },
     reveal: { input: Schema.Struct({ tenant: Schema.NonEmptyString, directory: Schema.String }) },
+    rename: { input: Schema.Struct({ tenant: Schema.NonEmptyString, slug: Schema.NonEmptyString, name: Schema.NonEmptyString }) },
     remove: {
       input: Schema.Struct({
         tenant: Schema.NonEmptyString,

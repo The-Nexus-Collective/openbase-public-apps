@@ -309,6 +309,7 @@ impl Bridge {
                 open_folder(&dir);
                 Ok(serde_json::Value::Null)
             }
+            Command::Rename { tenant, slug, name } => apps::rename(&self.desktop, &tenant, &slug, &name).map_err(|e| turns::refusal(&e)),
             Command::Remove { tenant, directory, slug } => self.remove(&tenant, directory, slug),
             Command::Icon { tenant, sha } => self.icons.get(&self.desktop, &tenant, &sha).map(serde_json::Value::String).map_err(|e| e.to_string()),
         }

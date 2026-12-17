@@ -35,6 +35,7 @@ export type OpenBuildBridge = {
     slug: string,
     input?: { legalPagesConfirmed?: boolean; appContractsConfirmed?: boolean },
   ): Promise<import("./contract").GoLiveResult>
+  rename(tenant: string, slug: string, name: string): Promise<void>
   /** Opens one app's folder in the file manager, when it sits in the workspace folder. */
   reveal(tenant: string, directory: string): Promise<void>
   /**

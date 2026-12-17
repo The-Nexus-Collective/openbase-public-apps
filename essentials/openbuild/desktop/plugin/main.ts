@@ -39,6 +39,7 @@ type Command =
       readonly appContractsConfirmed?: boolean
     }
   | { readonly op: "reveal"; readonly tenant: string; readonly directory: string }
+  | { readonly op: "rename"; readonly tenant: string; readonly slug: string; readonly name: string }
   | { readonly op: "remove"; readonly tenant: string; readonly directory?: string; readonly slug?: string }
   | { readonly op: "icon"; readonly tenant: string; readonly sha: string }
 
@@ -110,6 +111,7 @@ const setup: Plugin.MainSetup = (ctx) => {
         appContractsConfirmed: input.appContractsConfirmed,
       }).then((value) => Schema.decodeUnknownSync(GoLiveResult)(value)),
     reveal: (input) => call({ op: "reveal", tenant: input.tenant, directory: input.directory }).then(() => undefined),
+    rename: (input) => call({ op: "rename", tenant: input.tenant, slug: input.slug, name: input.name }).then(() => undefined),
     remove: (input) =>
       call({ op: "remove", tenant: input.tenant, directory: input.directory, slug: input.slug }).then((value) =>
         Schema.decodeUnknownSync(Removal)(value),

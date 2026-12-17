@@ -318,6 +318,11 @@ function createOpenBuild(bridge: OpenBuildBridge) {
     void bridge.reveal(ws.tenant, directory).catch(fail)
   }
 
+  const rename = async (tenant: string, slug: string, name: string) => {
+    await bridge.rename(tenant, slug, name)
+    if (tenant === current()?.tenant) refresh()
+  }
+
   const remove = (entry: AppEntry) => {
     const ws = current()
     if (!ws) return Promise.resolve({ removed: false, reason: "blocked" })
@@ -340,6 +345,7 @@ function createOpenBuild(bridge: OpenBuildBridge) {
     siteDetail,
     goLive,
     reveal,
+    rename,
     remove,
     workspaces,
     current,
