@@ -95,14 +95,13 @@ export type RecordClass = (typeof RECORD_CLASSES)[number]
 
 /**
  * A value of a pack's table on a day, as the rules dialog shows it: the checks read the law only through this (or the
- * pack's own `values`), never a number of their own. A day before the table's first row reads that row, which the law
- * had before too (the rows say "in force earlier"). Throws when no row of the key exists: a bug in the table.
+ * pack's own `values`), never a number of their own. A day before the table's first row reads that row (rules/core).
+ * Throws when no row of the key exists: a bug in the table.
  */
 export function lawValue<T extends Value>(pack: Pick<PackBase, 'values'>, key: string, on: Day): T {
   const rows = pack.values.filter((v) => v.key === key)
   if (!rows.length) throw new Error(`no row of ${key} in the pack`)
-  const first = rows.map((v) => v.validFrom).sort()[0]!
-  return createValues(rows).get<T>(key, on < first ? first : on)
+  return createValues(rows).get<T>(key, on)
 }
 
 /** A money value of a pack's table. Throws when the row is not money: a bug in the table, never a default. */

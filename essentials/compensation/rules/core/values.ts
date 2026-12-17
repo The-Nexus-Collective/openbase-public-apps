@@ -2,7 +2,10 @@
 import { addDays, isDay } from './dates'
 import { VALUE_UNITS, type DatedValue, type Day, type Money, type PackBase, type Room, type Span, type Value, type Values } from './types'
 
-/** Thrown when a calculation reads a value no row covers, or two rows cover. A bug in the table, never a default. */
+/**
+ * Thrown when a calculation reads a value of a key the table has no row of, no row covers between two rows, or two
+ * rows cover. A bug in the table, never a default.
+ */
 export class MissingValue extends Error {
   constructor(
     readonly key: string,
@@ -16,27 +19,47 @@ export class MissingValue extends Error {
 
 const covers = (row: { validFrom: Day; validUntil: Day | null }, on: Day) => row.validFrom <= on && (row.validUntil === null || on <= row.validUntil)
 
-/** The table of a pack, read by date. */
+/** The earliest `validFrom` of each key. */
+function firstDays(rows: readonly { key: string; validFrom: Day }[]): Map<string, Day> {
+  const out = new Map<string, Day>()
+  for (const r of rows) if (!out.has(r.key) || r.validFrom < out.get(r.key)!) out.set(r.key, r.validFrom)
+  return out
+}
+
+/**
+ * The table of a pack, read by date. A day before a key's first row reads that row: a company that moves in brings
+ * records from before the pack starts, and the pack's earliest law is the closest it knows. A rule whose value must
+ * not reach back (a minimum wage) skips the days before its pack's first day itself.
+ */
 export function createValues(rows: readonly DatedValue[]): Values {
   const byKey = new Map<string, DatedValue[]>()
   for (const row of rows) byKey.set(row.key, [...(byKey.get(row.key) ?? []), row])
+  const first = firstDays(rows)
+  const from = (key: string, on: Day): Day => {
+    const start = first.get(key)
+    return start !== undefined && on < start ? start : on
+  }
   return {
     get<T extends Value>(key: string, on: Day): T {
-      const hits = (byKey.get(key) ?? []).filter((r) => covers(r, on))
+      const at = from(key, on)
+      const hits = (byKey.get(key) ?? []).filter((r) => covers(r, at))
       if (hits.length !== 1) throw new MissingValue(key, on, hits.length)
       return hits[0]!.value as T
     },
     over(key: string, span: Span): readonly DatedValue[] {
+      const to = from(key, span.to)
       return (byKey.get(key) ?? [])
-        .filter((r) => r.validFrom <= span.to && (r.validUntil === null || span.from <= r.validUntil))
+        .filter((r) => r.validFrom <= to && (r.validUntil === null || span.from <= r.validUntil))
         .sort((a, b) => a.validFrom.localeCompare(b.validFrom))
     },
   }
 }
 
-/** The room of `key` valid on `on`, or null when a company may not move it. */
+/** The room of `key` valid on `on`, or null when a company may not move it. A day before the key's first room reads that room, as values do. */
 export function roomOf(rooms: readonly Room[], key: string, on: Day): Room | null {
-  return rooms.find((r) => r.key === key && covers(r, on)) ?? null
+  const start = firstDays(rooms.filter((r) => r.key === key)).get(key)
+  const at = start !== undefined && on < start ? start : on
+  return rooms.find((r) => r.key === key && covers(r, at)) ?? null
 }
 
 /** The amount and currency of a money value, or null when it is not one. */

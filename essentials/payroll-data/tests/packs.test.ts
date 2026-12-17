@@ -94,8 +94,9 @@ describe('country packs', () => {
     expect(unverified(PACKS.PL!).map((r) => r.key).sort()).toEqual(['pl.funds.exemptAgeMen', 'pl.funds.exemptAgeWomen', 'pl.sick.employerDaysOver50'])
   })
 
-  it('a value read on a day outside every row is an error, never a default', () => {
-    expect(() => createValues(PACKS.DE!.values).get('de.pay.minimumWage', '2024-06-01')).toThrow(/no row/)
+  it('a value of a key the pack has no row of is an error, never a default; a day before the first row reads that row', () => {
+    expect(() => createValues(PACKS.DE!.values).get('pl.pay.minimumWage', '2026-06-01')).toThrow(/no row/)
+    expect(moneyOf(createValues(PACKS.DE!.values).get('de.pay.minimumWage', '2024-06-01'))).toEqual(moneyOf(createValues(PACKS.DE!.values).get('de.pay.minimumWage', '2025-01-01')))
   })
 
   it.each(['de', 'pl'])('every obligation the %s pack carries has a scenario, and every scenario names a known obligation', (cc) => {

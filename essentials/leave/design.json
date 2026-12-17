@@ -4575,6 +4575,17 @@
       "given": "The same employee, with approved childcare leave from 1 January to 31 March 2029",
       "when": "HR for leave reads the findings on 2 October and on 30 December 2031",
       "then": "The 2027 days are not yet named on 2 October; from 30 December 2031 HR sees that they may be time-barred"
+    },
+    {
+      "id": "S138",
+      "rule": "R11",
+      "covers": [
+        "requestAbsence"
+      ],
+      "expect": "allowed",
+      "given": "A Polish employment since 2015, as a company moving in from another tool brings it",
+      "when": "HR books a sick day of November 2018, before the Polish pack's first day (2023-01-01)",
+      "then": "Every follow-up runs, reading the pack's earliest values for 2018, and the leave account is brought in line: this year's 26 days (208 hours) are granted"
     }
   ],
   "confirmed": true

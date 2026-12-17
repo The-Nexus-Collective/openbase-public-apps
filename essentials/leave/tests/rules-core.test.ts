@@ -43,9 +43,16 @@ describe('dated values', () => {
     expect(values.over('xx.leave.base', { from: '2026-06-01', to: '2027-06-01' }).map((r) => r.value)).toEqual([20, 22])
   })
 
+  it('a day before the first row reads that row, for records from before the pack starts', () => {
+    const values = createValues(rows)
+    expect(values.get('xx.leave.base', '2018-03-05')).toBe(20)
+    expect(values.over('xx.leave.base', { from: '2018-01-01', to: '2018-12-31' }).map((r) => r.value)).toEqual([20])
+    expect(values.over('xx.leave.base', { from: '2018-01-01', to: '2027-01-01' }).map((r) => r.value)).toEqual([20, 22])
+  })
+
   it('no row, or two, is an error, never a silent default', () => {
-    const values = createValues([...rows, row('xx.leave.base', 21, '2027-06-01')])
-    expect(() => values.get('xx.leave.base', '2022-12-31')).toThrow(MissingValue)
+    const values = createValues([...rows, row('xx.leave.base', 21, '2027-06-01'), row('xx.leave.gap', 1, '2023-01-01', '2023-12-31'), row('xx.leave.gap', 2, '2025-01-01')])
+    expect(() => values.get('xx.leave.gap', '2024-06-01')).toThrow(MissingValue)
     expect(() => values.get('xx.leave.unknown', '2026-01-01')).toThrow(MissingValue)
     expect(() => values.get('xx.leave.base', '2027-07-01')).toThrow(/2 rows/)
   })
@@ -113,6 +120,11 @@ describe('rooms', () => {
   it('a law that later raises the floor wins from its date', () => {
     expect(clampSetting({ rooms, values, key: 'xx.leave.days', value: 21, on: '2026-06-01', basis: 'company' })).toEqual({ value: 21, clamped: false })
     expect(clampSetting({ rooms, values, key: 'xx.leave.days', value: 21, on: '2027-01-01', basis: 'company' })).toEqual({ value: 22, clamped: true })
+  })
+
+  it('a day before the first room reads that room', () => {
+    expect(check('xx.time.period', 5, '2018-03-05')).toMatchObject({ ok: false, reason: 'above', limit: 4 })
+    expect(clampSetting({ rooms, values, key: 'xx.leave.days', value: 19, on: '2018-03-05', basis: 'company' })).toEqual({ value: 20, clamped: true })
   })
 
   it('a key without a room is no legal value', () => {

@@ -4577,6 +4577,28 @@
         "importStart",
         "importHeaderRow"
       ]
+    },
+    {
+      "id": "S166",
+      "rule": "R13",
+      "covers": [
+        "saveEntry"
+      ],
+      "expect": "allowed",
+      "given": "A Polish employment since 2015",
+      "when": "HR records 10 hours on a day of 2018 and of 2022 from the archive, before the Polish pack's first day (2023-01-01)",
+      "then": "Each workday is computed with the pack's earliest values: 600 minutes worked, the paid break counted as work; no follow-up fails"
+    },
+    {
+      "id": "S167",
+      "rule": "R13",
+      "covers": [
+        "saveEntry"
+      ],
+      "expect": "allowed",
+      "given": "A German employment since 2016",
+      "when": "HR records 12 hours without a break on a day of 2019 from the archive, before the German pack's first day (2023-01-01)",
+      "then": "The workday is computed with the pack's earliest values and shows the daily maximum of 10 hours and the missing 45-minute break; no follow-up fails"
     }
   ],
   "answers": {},

@@ -238,12 +238,13 @@ export function checklist(p: PersonMonth, input: CloseInput): Check[] {
     // Full calendar months without pay end the insurance and need an interruption report (PD28, PD56): this month and the ones before it the pack counts.
     if (country === 'DE' && a.category === 'unpaid' && a.to === to && a.startDate <= addMonths(from, 1 - lawValue<number>(pack, 'de.ss.interruptionAfterFullMonths', from))) out.push(at('de.PD56.unpaid-month', 'warning', { from: a.startDate, to: a.endDate }))
   }
-  // Country checks of the pack: the minimum wage and the pay band, hints only.
+  // Country checks of the pack: the minimum wage and the pay band, hints only. Their amounts change every year, so a
+  // month before the pack's first day is not checked: the pack's earliest amounts would be wrong for it.
   const base = baseOn(p.basePay, to)
   const regular = monthly(base)
   const hours = typeof p.time?.workedHours === 'number' ? (p.time.workedHours as number) : null
   const category = (p.master.category?.category as string | undefined) ?? null
-  if (runs(p, to)) {
+  if (runs(p, to) && from >= pack.firstDay) {
     const counting = regular
     for (const f of pack.minimumWage({ facts: input.facts, pay: { month: from, counting, hourly: base?.interval === 'hour' ? base.amount : null, hours }, category })) out.push(at(f.rule, f.severity === 'info' ? 'info' : 'warning', f.data))
     for (const f of pack.payBand({ facts: input.facts, month: from, regular, category }).findings) out.push(at(f.rule, f.severity === 'info' ? 'info' : 'warning', f.data))
