@@ -7,7 +7,13 @@ namespace CalendarApp;
 /// names all-day events by their dates in the Gregorian calendar (`yyyy-mm-dd`).
 internal static class Days
 {
-    public static DateTime Start(DateTime time) => DateTime.SpecifyKind(time.ToLocalTime().Date, DateTimeKind.Local);
+    /// The local midnight of a time. A time of no kind, as the date pickers give, is already the
+    /// person's own: read as UTC it would be the day before west of Greenwich.
+    public static DateTime Start(DateTime time) =>
+        DateTime.SpecifyKind((time.Kind == DateTimeKind.Utc ? time.ToLocalTime() : time).Date, DateTimeKind.Local);
+
+    /// A day a date picker gave, as a local midnight.
+    public static DateTime Picked(DateTimeOffset picked) => DateTime.SpecifyKind(picked.Date, DateTimeKind.Local);
 
     public static DateTime Today => Start(DateTime.Now);
 

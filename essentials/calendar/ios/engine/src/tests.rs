@@ -195,6 +195,25 @@ fn an_invitation_takes_only_the_persons_reminders_and_its_removal_is_final() {
 }
 
 #[test]
+fn an_invitation_saved_without_changed_reminders_keeps_them() {
+    let engine = demo();
+    until("the events", || engine.events().items.len() == 13);
+    let review = find(&engine, "Quarterly review").unwrap();
+    engine.save(EventDraft { key: Some(review.key.clone()), reminders: Some(vec![30]), ..draft_of(&engine, "") });
+    notice(&engine, "Saved.");
+    engine.save_with_result("unchanged".into(), EventDraft { key: Some(review.key.clone()), reminders: None, ..draft_of(&engine, "") });
+    let mut result = None;
+    until("the save result", || {
+        result = engine.take_save_result();
+        result.is_some()
+    });
+    assert!(result.unwrap().saved);
+    engine.open(review.key);
+    until("the reminders", || engine.event().is_some_and(|e| !e.loading));
+    assert_eq!(engine.event().unwrap().reminders, vec![30]);
+}
+
+#[test]
 fn one_occurrence_of_a_series_is_deleted() {
     let engine = demo();
     until("the events", || engine.events().items.len() == 13);

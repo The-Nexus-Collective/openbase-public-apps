@@ -945,8 +945,16 @@ impl Core {
         input["etag"] = json!(o.etag);
         let undo_of = Some((o.calendar.clone(), o.uid.clone()));
         if !o.editable {
-            // Only the organizer changes an invitation; the person keeps their own reminders.
-            input["event"] = json!({ "reminders": draft.reminders.clone().unwrap_or_default() });
+            // Only the organizer changes an invitation; the person keeps their own reminders. The
+            // server replaces them with what it gets, so a save that changed none sends nothing.
+            let Some(reminders) = &draft.reminders else {
+                if let Some(request) = request {
+                    self.save_result = Some(SaveResult { request, saved: true });
+                    self.dirty |= NOTICE;
+                }
+                return;
+            };
+            input["event"] = json!({ "reminders": reminders });
             self.change(workspace, "save", input, Outcome { ok: t.saved, failed: t.not_saved, reopen: Some(key.clone()), request }, undo_of);
             return;
         }

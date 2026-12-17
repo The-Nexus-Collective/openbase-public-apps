@@ -292,16 +292,16 @@ internal sealed class TimeGrid
         public int Columns { get; set; } = 1;
     }
 
-    /// The timed events of the day, each in a column of the group it overlaps with.
+    /// The timed events of the day, each in a column of the group it overlaps with. They stand at
+    /// their clock times, as the hour labels, the drags and the line of now do: on a day the clocks
+    /// change, elapsed time would put them an hour off.
     private List<Place> Placed(DateTime day)
     {
-        var start = Days.Seconds(day);
-        var end = Days.Seconds(Days.Add(1, day));
         var items = model.Rows(day).Where(r => !r.AllDay).Select(r =>
         {
-            var from = Math.Max(r.Start, start);
-            var to = Math.Max(Math.Min(r.End, end), from + 15 * 60);
-            return new Place(r, (from - start) / 3600.0 * Hour, Math.Max((to - from) / 3600.0 * Hour, 18));
+            var top = Math.Max(Y(day, Days.Of(r.Start)), 0);
+            var bottom = Math.Min(Y(day, Days.Of(r.End)), 24 * Hour);
+            return new Place(r, top, Math.Max(bottom - top, 18));
         }).OrderBy(p => p.Top).ThenByDescending(p => p.Height).ToList();
         var group = new List<Place>();
         var ends = new List<double>();
@@ -477,7 +477,10 @@ internal sealed class TimeGrid
 
     private static DateTime Later(DateTime end, DateTime start) => end > start.AddMinutes(Step) ? end : start.AddMinutes(Step);
 
-    private double Y(int index, DateTime time) => (time - days[index]).TotalHours * Hour;
+    private double Y(int index, DateTime time) => Y(days[index], time);
+
+    /// How far down a day's column a time stands, by the clock: local times subtract as they read.
+    private static double Y(DateTime day, DateTime time) => (time - day).TotalHours * Hour;
 
     /// The time now: a red label in the hours, a red line across today and a faint one across the
     /// other days.

@@ -164,6 +164,8 @@ internal sealed class Editor
     private readonly StackPanel custom = new() { Spacing = 10, Visibility = Visibility.Collapsed };
     private readonly ComboBox calendar;
     private readonly Action refillCalendars;
+    private readonly ComboBox showAs;
+    private readonly ToggleSwitch video;
     private readonly StackPanel reminders = new() { Spacing = 8 };
     private readonly StackPanel guests = new() { Spacing = 6 };
     private readonly TextBlock busy = new() { Foreground = Ui.Theme("SystemFillColorCautionBrush"), FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
@@ -183,11 +185,16 @@ internal sealed class Editor
         readOnly = state.Kind == EditorState.Mode.Reminders;
         (repeat, refillRepeat) = Fields.RepeatBox(state, ShowCustom, Changed);
         (calendar, refillCalendars) = Fields.CalendarBox(model, state, all, Changed);
+        showAs = Fields.ShowAsBox(state);
+        video = new ToggleSwitch { Header = L("Video meeting"), IsOn = state.Video, IsEnabled = !readOnly };
         Build();
         model.SuggestionsChanged += Suggestions;
         model.AvailabilityChanged += ShowGuests;
         AskBusy();
     }
+
+    /// The times are right, and guests have a calendar that sends their invitations.
+    private bool Ready => state.Valid && !state.AwaitsCalendar(Fields.Calendars(model, state, all));
 
     private string Heading => state.Kind switch
     {
@@ -206,11 +213,11 @@ internal sealed class Editor
             PrimaryButtonText = state.IsNew ? L("Add") : L("Save"),
             CloseButtonText = L("Cancel"),
             DefaultButton = ContentDialogButton.Primary,
-            IsPrimaryButtonEnabled = state.Valid,
+            IsPrimaryButtonEnabled = editor.Ready,
         };
         dialog.Resources["ContentDialogMaxWidth"] = 640.0;
         editor.ValidChanged += valid => dialog.IsPrimaryButtonEnabled = valid;
-        dialog.PrimaryButtonClick += (_, _) => editor.TakeTypedGuest();
+        dialog.PrimaryButtonClick += (_, e) => e.Cancel = editor.TakeTypedGuest();
         try
         {
             if (await dialogs.Show(dialog) == ContentDialogResult.Primary) await dialogs.Save(model, state);
@@ -253,10 +260,8 @@ internal sealed class Editor
 
         calendar.IsEnabled = !readOnly && !(state.Kind == EditorState.Mode.Edit && state.HadGuests);
         view.Children.Add(calendar);
-        var showAs = Fields.ShowAsBox(state);
         showAs.IsEnabled = !readOnly;
         view.Children.Add(showAs);
-        var video = new ToggleSwitch { Header = L("Video meeting"), IsOn = state.Video, IsEnabled = !readOnly };
         video.Toggled += (_, _) => state.Video = video.IsOn;
         view.Children.Add(video);
 
@@ -314,10 +319,15 @@ internal sealed class Editor
         return grid;
     }
 
+    /// Shows what the state now holds: adding the first guest can turn video on, all day can show
+    /// the event as free, and new times change which guests are busy.
     private void Changed()
     {
         refillCalendars();
-        ValidChanged?.Invoke(state.Valid);
+        video.IsOn = state.Video;
+        showAs.SelectedIndex = state.Transparent ? 1 : 0;
+        ShowGuests();
+        ValidChanged?.Invoke(Ready);
         AskBusy();
     }
 
@@ -350,7 +360,7 @@ internal sealed class Editor
     {
         if (updating) return;
         var current = start ? state.Start : state.End;
-        var next = (day?.Date ?? current.Date) + (time ?? current.TimeOfDay);
+        var next = (day is DateTimeOffset picked ? Days.Picked(picked) : current.Date) + (time ?? current.TimeOfDay);
         if (start)
         {
             var length = state.End - state.Start;
@@ -418,20 +428,23 @@ internal sealed class Editor
         if (!state.Invite(draft, Fields.Calendars(model, state, all))) return;
         guest.Text = "";
         guest.ItemsSource = null;
-        ShowGuests();
         Changed();
     }
 
-    /// A typed address still in the field goes with the save.
-    private void TakeTypedGuest()
+    /// A typed address still in the field goes with the save. True when that changed the calendar
+    /// or asks for one: the dialog stays open so the person sees where the event goes.
+    private bool TakeTypedGuest()
     {
-        if (guest.Text.Trim().Length > 0) state.Invite(new GuestDraft(guest.Text, "", false), Fields.Calendars(model, state, all));
+        if (guest.Text.Trim().Length == 0) return false;
+        var before = state.Calendar;
+        Invite(new GuestDraft(guest.Text, "", false));
+        return state.Calendar != before || !Ready;
     }
 
     /// Asks for the guests' busy times around the event, when they or the time changed.
     private void AskBusy()
     {
-        var question = state.AllDay || readOnly ? "" : state.Workspace + string.Join(",", state.Guests.Select(g => g.Address)) + Days.Seconds(state.Start);
+        var question = state.AllDay || readOnly ? "" : state.Workspace + string.Join(",", state.Guests.Select(g => g.Address)) + Days.Seconds(state.Start) + "-" + Days.Seconds(state.End);
         if (question == asked) return;
         asked = question;
         var addresses = question.Length == 0 ? [] : state.Guests.Select(g => g.Address).ToArray();
@@ -501,7 +514,6 @@ internal sealed class Editor
                 menu.Items.Add(Ui.Item(L("Remove"), () =>
                 {
                     state.Guests.RemoveAll(x => x.Address == address);
-                    ShowGuests();
                     Changed();
                 }, "\uE74D"));
                 var more = Ui.IconButton("\uE712", L("More"), () => { });
@@ -534,7 +546,7 @@ internal sealed class Editor
             rule = Finished(next, start);
             state.Rule = rule;
             refillRepeat();
-            ValidChanged?.Invoke(state.Valid);
+            ValidChanged?.Invoke(Ready);
         }
 
         var every = new TextBlock { Text = Texts.FrequencyText(rule.Frequency, rule.Interval), VerticalAlignment = VerticalAlignment.Center };
@@ -636,7 +648,7 @@ internal sealed class Editor
             Apply(rule with
             {
                 Count = end == 2 ? (uint)Math.Clamp(double.IsNaN(count.Value) ? 10 : count.Value, 1, 999) : null,
-                Until = end == 1 ? until.Date?.Date ?? Days.Add(90, start) : null,
+                Until = end == 1 ? (until.Date is DateTimeOffset last ? Days.Picked(last) : Days.Add(90, start)) : null,
             });
             Show();
         }

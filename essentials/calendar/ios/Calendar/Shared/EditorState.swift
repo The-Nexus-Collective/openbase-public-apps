@@ -125,15 +125,15 @@ struct EditorState: Identifiable {
         guests.append(guest)
     }
 
-    /// Invites a mail address; a calendar that sends no invitations gives way to one that does.
-    /// False when the address is none.
+    /// Invites a mail address; a calendar that sends no invitations gives way to one of the same
+    /// workspace that does. The event never moves to another workspace by itself: the person picks
+    /// that calendar. False when the address is none.
     mutating func invite(_ guest: GuestDraft, calendars: [CalendarView]) -> Bool {
         let address = guest.address.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard address.wholeMatch(of: /[^\s@<>()",;:]+@[^\s@<>()",;:]+\.[^\s@<>()",;:]+/) != nil else { return false }
         add(GuestDraft(address: address, name: guest.name, optional: guest.optional))
         if let current = calendars.first(where: { $0.workspace == workspace && $0.id == calendar }), !current.canSend,
-           let sending = calendars.first(where: { $0.canSend }) {
-            workspace = sending.workspace
+           let sending = calendars.first(where: { $0.canSend && $0.workspace == workspace }) {
             calendar = sending.id
         }
         return true

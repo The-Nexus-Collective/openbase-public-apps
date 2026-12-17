@@ -16,14 +16,16 @@ internal static class QuickEditor
         var panel = new StackPanel { Spacing = 12, Width = 440, Padding = new Thickness(4) };
         var flyout = new Flyout { Content = panel, Placement = FlyoutPlacementMode.RightEdgeAlignedTop };
         var add = new Button { Content = L("Add"), Style = (Style)Application.Current.Resources["AccentButtonStyle"], IsEnabled = state.Valid };
-        void Valid() => add.IsEnabled = state.Valid;
+        // The times are right, and guests have a calendar that sends their invitations.
+        bool Ready() => state.Valid && !state.AwaitsCalendar(Fields.Calendars(model, state, all));
+        void Valid() => add.IsEnabled = Ready();
 
         var title = new TextBox { PlaceholderText = L("New event"), FontSize = 18, FontWeight = FontWeights.SemiBold };
         title.TextChanged += (_, _) => state.Title = title.Text;
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(title, L("Title"));
         panel.Children.Add(title);
         // Guests need a calendar that sends invitations.
-        var (calendar, refillCalendars) = Fields.CalendarBox(model, state, all, () => { });
+        var (calendar, refillCalendars) = Fields.CalendarBox(model, state, all, () => Valid());
         panel.Children.Add(calendar);
 
         var startDay = new CalendarDatePicker { Date = new DateTimeOffset(state.Start.Date), Header = L("Starts") };
@@ -75,11 +77,11 @@ internal static class QuickEditor
             updating = false;
             Valid();
         }
-        void Moved(DateTime? day, TimeSpan? time, bool start)
+        void Moved(DateTimeOffset? day, TimeSpan? time, bool start)
         {
             if (updating) return;
             var current = start ? state.Start : state.End;
-            var next = (day ?? current.Date) + (time ?? current.TimeOfDay);
+            var next = (day is DateTimeOffset picked ? Days.Picked(picked) : current.Date) + (time ?? current.TimeOfDay);
             if (start)
             {
                 var span = state.End - state.Start;
@@ -93,9 +95,9 @@ internal static class QuickEditor
             }
             Times();
         }
-        startDay.DateChanged += (_, e) => Moved(e.NewDate?.Date, null, true);
+        startDay.DateChanged += (_, e) => Moved(e.NewDate, null, true);
         startTime.SelectedTimeChanged += (_, e) => Moved(null, e.NewTime, true);
-        endDay.DateChanged += (_, e) => Moved(e.NewDate?.Date, null, false);
+        endDay.DateChanged += (_, e) => Moved(e.NewDate, null, false);
         endTime.SelectedTimeChanged += (_, e) => Moved(null, e.NewTime, false);
         allDay.Checked += (_, _) => { state.AllDay = true; Times(); };
         allDay.Unchecked += (_, _) => { state.AllDay = false; Times(); };
@@ -104,12 +106,20 @@ internal static class QuickEditor
         var guest = new TextBox { PlaceholderText = L("Add guests by email") };
         var invited = Ui.Label("", 12, Ui.Secondary, wrap: true);
         invited.MaxLines = 2;
-        void Invite()
+        var video = new ToggleSwitch { IsOn = state.Video, OnContent = L("Video meeting"), OffContent = L("Add video meeting") };
+        video.Toggled += (_, _) => state.Video = video.IsOn;
+        // True when the guest changed the calendar or asks for one: the person sees where the
+        // event goes before it is added.
+        bool Invite()
         {
-            if (!state.Invite(new GuestDraft(guest.Text, "", false), all)) return;
+            var before = state.Calendar;
+            if (!state.Invite(new GuestDraft(guest.Text, "", false), Fields.Calendars(model, state, all))) return false;
             guest.Text = "";
             invited.Text = string.Join(", ", state.Guests.Select(g => g.Name.Length == 0 ? g.Address : g.Name));
+            video.IsOn = state.Video;
             refillCalendars();
+            Valid();
+            return state.Calendar != before || !Ready();
         }
         guest.KeyDown += (_, e) =>
         {
@@ -122,8 +132,6 @@ internal static class QuickEditor
         var location = new TextBox { PlaceholderText = L("Location") };
         location.TextChanged += (_, _) => state.Location = location.Text;
         panel.Children.Add(location);
-        var video = new ToggleSwitch { IsOn = state.Video, OnContent = L("Video meeting"), OffContent = L("Add video meeting") };
-        video.Toggled += (_, _) => state.Video = video.IsOn;
         panel.Children.Add(video);
 
         var buttons = new Grid { ColumnSpacing = 8, Margin = new Thickness(0, 4, 0, 0) };
@@ -149,14 +157,13 @@ internal static class QuickEditor
         cancel.Click += (_, _) => flyout.Hide();
         add.Click += (_, _) =>
         {
-            if (guest.Text.Length > 0) Invite();
-            if (!state.Valid) return;
+            if ((guest.Text.Length > 0 && Invite()) || !Ready()) return;
             then = () => model.Save(state, Scope.All);
             flyout.Hide();
         };
         title.KeyDown += (_, e) =>
         {
-            if (e.Key != Windows.System.VirtualKey.Enter || !state.Valid) return;
+            if (e.Key != Windows.System.VirtualKey.Enter || !Ready()) return;
             e.Handled = true;
             then = () => model.Save(state, Scope.All);
             flyout.Hide();

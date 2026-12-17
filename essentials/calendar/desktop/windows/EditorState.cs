@@ -146,21 +146,29 @@ internal sealed partial class EditorState
         Guests.Add(guest);
     }
 
-    /// Invites a mail address; a calendar that sends no invitations gives way to one that does.
-    /// False when the address is none.
+    /// Invites a mail address; a calendar that sends no invitations gives way to one of the same
+    /// workspace that does, unless the event had guests and stays where it is. The event never
+    /// moves to another workspace by itself: there the person picks the calendar
+    /// (`AwaitsCalendar`). False when the address is none.
     public bool Invite(GuestDraft guest, IReadOnlyList<CalendarView> calendars)
     {
         var address = guest.Address.Trim().ToLowerInvariant();
         if (!Address().IsMatch(address)) return false;
         Add(new GuestDraft(address, guest.Name, guest.Optional));
-        var current = calendars.FirstOrDefault(c => c.Workspace == Workspace && c.Id == Calendar);
-        if (current is { CanSend: false } && calendars.FirstOrDefault(c => c.CanSend) is CalendarView sending)
+        if (!HadGuests && Current(calendars) is { CanSend: false } && calendars.FirstOrDefault(c => c.CanSend && c.Workspace == Workspace) is CalendarView sending)
         {
-            Workspace = sending.Workspace;
             Calendar = sending.Id;
         }
         return true;
     }
+
+    /// Guests wait for a calendar that sends their invitations, and only another workspace has
+    /// one: the event saves once the person picks it.
+    public bool AwaitsCalendar(IReadOnlyList<CalendarView> calendars) =>
+        !HadGuests && Guests.Count > 0 && Current(calendars) is { CanSend: false } && calendars.Any(c => c.CanSend);
+
+    private CalendarView? Current(IReadOnlyList<CalendarView> calendars) =>
+        calendars.FirstOrDefault(c => c.Workspace == Workspace && c.Id == Calendar);
 
     public void ToggleOptional(string address)
     {
