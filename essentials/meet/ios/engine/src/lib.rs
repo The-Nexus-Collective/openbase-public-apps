@@ -1,8 +1,8 @@
-//! Meet's engine for the iPhone and iPad app, the Android app (`../../android`) and the Mac
-//! program (`../../desktop`): the
+//! Meet's engine for the iPhone and iPad app, the Android app (`../../android`) and the Mac and
+//! Windows programs (`../../desktop`): the
 //! account shared by every OpenBase.one app on the device, the meetings of every workspace the
 //! person belongs to in one list, getting in by a code, and the call itself, which runs in the app
-//! with the same room protocol as the browser and Teams. The apps (SwiftUI, Jetpack Compose) call the same
+//! with the same room protocol as the browser and Teams. The apps (SwiftUI, Jetpack Compose, WinUI) call the same
 //! [`Engine`] through UniFFI and only draw what it computed.
 //!
 //! The engine talks to Meet in each workspace exactly as its screens in the browser do (its
@@ -38,7 +38,7 @@ use serde_json::{Value, json};
 
 use crate::core::{Command, Input, Meet, Shared};
 use crate::meet::{Act, JoinChoice, MeetingView, REACTIONS};
-use crate::meet_room::{MeetingDevices, VideoFrame};
+use crate::meet_room::{MeetingDevices, ScreenSourceView, VideoFrame};
 pub use crate::secrets::{SecretRead, SecretStore, use_secret_store};
 use crate::view::{AccountView, EnterView, HomeView, Phase, RoomChange, RoomView};
 
@@ -147,6 +147,13 @@ impl Engine {
         *pending = None;
         self.send(Command::FinishSignIn(handed.map_err(|e| e.to_string()), verifier));
         true
+    }
+
+    /// Signs in through the browser, which comes back to a port on this computer: for Windows,
+    /// which has no sign-in sheet. The account goes to the system's credential store for every
+    /// OpenBase.one program here.
+    pub fn sign_in_with_browser(&self) {
+        self.send(Command::SignInWithBrowser);
     }
 
     pub fn cancel_sign_in(&self) {
@@ -315,6 +322,20 @@ impl Engine {
         MeetingDevices { microphones, speakers }
     }
 
+    /// Switches the call to another microphone (an id of [`Engine::meeting_devices`]).
+    pub fn meeting_use_microphone(&self, id: String) {
+        if let Some(room) = self.shared.room.lock().unwrap_or_else(PoisonError::into_inner).clone() {
+            room.use_microphone(&id);
+        }
+    }
+
+    /// Switches the call to another speaker (an id of [`Engine::meeting_devices`]).
+    pub fn meeting_use_speaker(&self, id: String) {
+        if let Some(room) = self.shared.room.lock().unwrap_or_else(PoisonError::into_inner).clone() {
+            room.use_speaker(&id);
+        }
+    }
+
     /// Asks the hosts again after they said no.
     pub fn ask_meeting_again(&self) {
         self.send(Command::Meet(Meet::AskAgain));
@@ -333,6 +354,22 @@ impl Engine {
     /// [`Engine::meeting_push_camera`].
     pub fn meeting_camera(&self, on: bool) {
         self.act(Act::Camera(on));
+    }
+
+    /// Shares a screen (or a window) with the call: `source` from [`Engine::meeting_screen_sources`],
+    /// none lets the system ask where it asks itself.
+    pub fn meeting_share_screen(&self, window: bool, source: Option<u64>) {
+        self.act(Act::Screen(window, source));
+    }
+
+    pub fn meeting_stop_screen(&self) {
+        self.act(Act::StopScreen);
+    }
+
+    /// The screens or windows the person may share; empty where the system asks itself or calls
+    /// do not run in the app.
+    pub fn meeting_screen_sources(&self, window: bool) -> Vec<ScreenSourceView> {
+        self.shared.connector.as_ref().map_or_else(Vec::new, |connector| connector.screen_sources(window))
     }
 
     pub fn meeting_hand(&self, raised: bool) {

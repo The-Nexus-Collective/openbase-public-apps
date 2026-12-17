@@ -1,9 +1,11 @@
-# Meet for the Mac
+# Meet for the Mac and Windows
 
-Meet's Mac program: SwiftUI (`macos/`) on the Rust engine the iPhone and iPad app runs on
-(`../ios/engine`, exposed through UniFFI, with the call in LiveKit's WebRTC as in Teams). The
-engine talks to Meet in every workspace of the account as the person, joins their meetings into
-one list and runs the call; the program only draws what it computed.
+Meet's programs: SwiftUI on the Mac (`macos/`) and WinUI 3 in C# on Windows (`windows/`), both on
+the Rust engine the iPhone and iPad app runs on (`../ios/engine`, exposed through UniFFI, with the
+call in LiveKit's WebRTC as in Teams). The engine talks to Meet in every workspace of the account
+as the person, joins their meetings into one list and runs the call; the programs only draw what
+it computed. `desktop: { program: true, targets: ['macos-universal', 'windows-x64'] }`; on Linux
+the launcher opens Meet in its own window.
 
 - **One code for both apps.** `macos/Sources/OpenMeet/Shared` is a link to `../ios/OpenMeet/Shared`:
   the model, the meeting with its links, people and settings, the new-meeting, join and waiting
@@ -32,9 +34,8 @@ one list and runs the call; the program only draws what it computed.
 - **Sign-in.** The account is the one of every OpenBase.one program on the Mac: while the launcher
   runs it hands it over, otherwise the engine reads the keychain. Signing in goes through the
   system's sign-in sheet (`ASWebAuthenticationSession`), as on the phone.
-- **Only the Mac.** `desktop: { program: true, targets: ['macos-universal'] }`: on Windows and Linux
-  the launcher opens Meet in its own window. A signed build has the hardened runtime, so
-  `packaging/macos/OpenMeet.entitlements` opens the camera and the microphone.
+- **Signed.** A signed build has the hardened runtime, so `packaging/macos/OpenMeet.entitlements`
+  opens the camera and the microphone.
 
 ## Run it
 
@@ -57,4 +58,44 @@ and the glass comes out white. `OPENBASE_ORIGIN=http://localhost:3000` signs in 
 local platform instead of openbase.one.
 
 The package, as the desktop build machines build it: `OPENBASE_DESKTOP_SDK=<repo>/desktop
-./build.sh macos-universal out` writes `openmeet-<version>-macos-universal.dmg`.
+./build.sh macos-universal out` writes `meet-<version>-macos-universal.dmg`.
+
+## Windows
+
+`windows/` is the same program for Windows, drawn in WinUI 3 the way Teams' and Calendar's Windows
+apps are: the engine as `openmeet_engine.dll` with the call (`--features media`), its C# bindings
+from `uniffi-bindgen-cs` (`windows/Engine`, written by `build.sh`, not kept), and the windows in
+code, in Windows 11's look.
+
+- **What it draws.** The main window on Mica with search in the title bar (`MainWindow.cs`); the
+  pane at the left with a new meeting and joining with a code, a running call whose window is
+  closed (its time, the microphone and camera, opening it again and leaving), the meetings and the
+  calendars' video meetings by day, and you with the shown workspaces at its foot (`Sidebar.cs`);
+  the open meeting beside it with going in, its link, guest link and code, who asks to come in,
+  the hosts' settings and its people (`RoomPane.cs`); the new-meeting, join and confirm dialogs
+  (`Dialogs.cs`). The call has a dark window of its own (`CallWindow.cs`): before going in the
+  camera's picture and the microphone, speaker and camera to use; in the call the tiles, the
+  shared screen large, the controls in a panel at the foot (microphone, camera, sharing a screen or
+  a window, the hand, reactions, devices, the moderators' recording and ending, leaving), and the
+  people or the chat in a panel at the side, opened from the title bar. `Model.cs` is the Mac's
+  `Model.swift` in C#; the camera is Windows' own (`Media.cs`) and goes to the engine as frames.
+- **Keys.** As on the Mac, with Ctrl for ⌘: Ctrl+N, Ctrl+J, Ctrl+F, Ctrl+R or F5, Ctrl+Shift+0 to 9
+  for the workspaces; Ctrl+D mutes, Ctrl+E turns the camera on or off, Ctrl+Shift+H raises the hand.
+  The arrows, Enter and Esc go through the meetings while no field has the keys.
+- **Words.** The iPhone app's `Localizable.strings`, copied beside the program
+  (`Words\<language>.strings`) and read at start (`Words.cs`), in the language picked in the
+  launcher for every OpenBase.one program, else Windows' own. `check-words.py` counts the C# keys
+  too.
+- **Sign-in.** The account of every OpenBase.one program on the computer, from the launcher's hub or
+  the Windows credential store. Signing in opens the browser and comes back on a loopback port
+  (`Engine.SignInWithBrowser`, the desktop SDK's sign-in).
+- **Links.** The installer registers `openmeet:`, the links Calendar opens for its video meetings.
+  One Meet runs at a time: a second one started with a link hands it to the first over a pipe only
+  the same person can open, and quits.
+
+`build.sh windows-x64 out` (Git Bash on Windows with the MSVC Rust toolchain, the .NET 8 SDK and
+WiX 5) writes `meet-<version>-windows-x64.msi`, or a portable ZIP without WiX; the portable ZIP
+registers no `openmeet:` links. The engine builds in `C:/om` unless `CARGO_TARGET_DIR` says
+otherwise, as WebRTC's paths are too long for `cl.exe` deeper down. The pull request's
+`desktop: build` label builds it on CI's Windows machine; a Mac cannot compile WinUI.
+`meet.exe --demo` opens the sample meetings and call.

@@ -49,6 +49,8 @@ pub type Inbox = Sender<Input>;
 pub enum Command {
     Listen(Box<dyn Listener>),
     SigningIn,
+    /// A computer without a sign-in sheet: the browser, back to a loopback port.
+    SignInWithBrowser,
     FinishSignIn(Result<Handed, String>, String),
     CancelSignIn,
     /// With the Android installation whose notification registration goes too.
@@ -516,6 +518,7 @@ impl Core {
                     self.dirty |= ACCOUNT;
                 }
             }
+            Command::SignInWithBrowser => self.sign_in_with_browser(),
             Command::FinishSignIn(handed, verifier) => self.finish_sign_in(handed, verifier),
             Command::CancelSignIn => {
                 if self.phase == Phase::SigningIn {
@@ -566,6 +569,21 @@ impl Core {
 
     fn ids(&self) -> Vec<String> {
         self.spaces.iter().map(|s| s.id.clone()).collect()
+    }
+
+    fn sign_in_with_browser(&mut self) {
+        let Acct::Server(desktop) = &self.account else { return };
+        if self.phase != Phase::SignedOut {
+            return;
+        }
+        self.phase = Phase::SigningIn;
+        self.problem = None;
+        self.dirty |= ACCOUNT;
+        let (desktop, inbox) = (Arc::clone(desktop), self.inbox.clone());
+        let _ = std::thread::Builder::new().name("openmeet-sign-in".into()).spawn(move || {
+            let done = desktop.sign_in().map_err(|e| lang::sign_in_error(&e));
+            let _ = inbox.send(Input::Done(Done::SignedIn(done)));
+        });
     }
 
     fn finish_sign_in(&mut self, handed: Result<Handed, String>, verifier: String) {

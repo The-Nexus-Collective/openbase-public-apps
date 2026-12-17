@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Meet's Windows installer (WiX v5+), built by build.sh windows-x64 with
+       wix build -arch x64 -d Version=… -d BinDir=… -d IconPath=… -d Site=… meet.wxs
+     BinDir is the self-contained WinUI publish folder (meet.exe, the engine, the words, the
+     .NET and Windows App SDK runtimes, the licences); meet.exe is the name the launcher looks
+     for (the program's id). Dual scope like the launcher's: it asks for a per-machine install the
+     first time and keeps the scope on updates. The openmeet: links Calendar opens for its video
+     meetings start meet.exe, which hands them to the Meet that runs already. -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Meet" Manufacturer="OpenBase.one" Version="$(var.Version)" UpgradeCode="6B524146-29D9-49D4-9DB0-A6F011BC279C"
+           Scope="perUserOrMachine" Compressed="yes" Language="1033">
+    <SummaryInformation Description="Meet" Manufacturer="OpenBase.one" />
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of Meet is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Icon Id="Meet.ico" SourceFile="$(var.IconPath)" />
+    <Property Id="ARPPRODUCTICON" Value="Meet.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="$(var.Site)" />
+    <Property Id="ARPURLUPDATEINFO" Value="$(var.Site)" />
+    <SetProperty Id="ARPINSTALLLOCATION" Value="[INSTALLFOLDER]" After="CostFinalize" />
+
+    <StandardDirectory Id="ProgramFiles6432Folder">
+      <Directory Id="OpenbaseFolder" Name="Openbase">
+        <Directory Id="INSTALLFOLDER" Name="Meet" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="OpenbaseMenuFolder" Name="Openbase" />
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="Meet" Level="1">
+      <ComponentGroupRef Id="MeetFiles" />
+    </Feature>
+  </Package>
+
+  <Fragment>
+    <ComponentGroup Id="MeetFiles" Directory="INSTALLFOLDER">
+      <Component Id="MeetApp" Guid="CB0133D3-1858-429A-B654-837228C89763">
+        <File Id="MeetExe" Name="meet.exe" Source="$(var.BinDir)\meet.exe" KeyPath="yes" />
+        <RegistryValue Root="HKMU" Key="Software\Microsoft\Windows\CurrentVersion\App Paths\meet.exe" Value="[#MeetExe]" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\OpenBase.one\Meet" Name="InstallDir" Value="[INSTALLFOLDER]" Type="string" />
+      </Component>
+
+      <!-- The openmeet: links, for this person or everyone as the scope is. -->
+      <Component Id="MeetLinks" Guid="4704367C-9EF4-41FD-919A-3CCAD0AC0B50">
+        <RegistryValue Root="HKMU" Key="Software\Classes\openmeet" Value="URL:Meet" Type="string" KeyPath="yes" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\openmeet" Name="URL Protocol" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\openmeet\DefaultIcon" Value="&quot;[#MeetExe]&quot;,0" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\openmeet\shell\open\command" Value="&quot;[#MeetExe]&quot; &quot;%1&quot;" Type="string" />
+      </Component>
+
+      <!-- Its own component with a registry key path, so uninstall removes the shortcut. -->
+      <Component Id="MeetStartMenu" Directory="OpenbaseMenuFolder" Guid="AF7765CE-6D0C-4617-AE6C-35789F07FE6A">
+        <Shortcut Id="MeetStartMenuShortcut" Name="Meet" Target="[#MeetExe]" WorkingDirectory="INSTALLFOLDER" Icon="Meet.ico" IconIndex="0" />
+        <RemoveFolder Id="RemoveOpenbaseMenuFolder" On="uninstall" />
+        <RegistryValue Root="HKMU" Key="Software\OpenBase.one\Meet\Shortcuts" Name="StartMenu" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+
+      <Files Include="$(var.BinDir)\**">
+        <Exclude Files="$(var.BinDir)\meet.exe" />
+      </Files>
+    </ComponentGroup>
+  </Fragment>
+</Wix>

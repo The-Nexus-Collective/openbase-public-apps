@@ -141,7 +141,7 @@ export default defineApp({
   icon: 'video',
   color: 'green',
   category: 'communication',
-  desktop: { name: 'Meet', program: true, targets: ['macos-universal'] },
+  desktop: { name: 'Meet', program: true, targets: ['macos-universal', 'windows-x64'] },
   services: ['meetings', 'calendars', 'contacts', 'mailboxes', 'ai'],
   collections: { rooms, members, requests, prefs, captures, captureSounds, transcribers },
   contracts: {

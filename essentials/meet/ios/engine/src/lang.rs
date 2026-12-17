@@ -51,6 +51,9 @@ pub struct Texts {
     pub unexpected: &'static str,
     pub server_says: &'static str,
     pub sign_in_failed: &'static str,
+    pub sign_in_no_workspace: &'static str,
+    pub sign_in_timed_out: &'static str,
+    pub sign_in_browser: &'static str,
     pub sign_out_failed: &'static str,
     pub created: &'static str,
     pub not_created: &'static str,
@@ -92,6 +95,9 @@ const EN: Texts = Texts {
     unexpected: "Unexpected answer from the server.",
     server_says: "The server answers with {}.",
     sign_in_failed: "The sign-in failed: {}",
+    sign_in_no_workspace: "You are not in a workspace yet. Create one in the browser or ask to be invited.",
+    sign_in_timed_out: "The sign-in in the browser was not finished.",
+    sign_in_browser: "The browser could not be opened.",
     sign_out_failed: "Couldn’t sign out. Try again.",
     created: "Meeting created.",
     not_created: "The meeting was not created: {}",
@@ -133,6 +139,9 @@ const DE: Texts = Texts {
     unexpected: "Unerwartete Antwort vom Server.",
     server_says: "Der Server antwortet mit {}.",
     sign_in_failed: "Die Anmeldung ist fehlgeschlagen: {}",
+    sign_in_no_workspace: "Du bist noch in keinem Workspace. Lege im Browser einen an oder lass dich einladen.",
+    sign_in_timed_out: "Die Anmeldung im Browser wurde nicht abgeschlossen.",
+    sign_in_browser: "Der Browser ließ sich nicht öffnen.",
     sign_out_failed: "Die Abmeldung ist fehlgeschlagen. Versuche es erneut.",
     created: "Besprechung erstellt.",
     not_created: "Die Besprechung wurde nicht erstellt: {}",
@@ -174,6 +183,9 @@ const PL: Texts = Texts {
     unexpected: "Nieoczekiwana odpowiedź serwera.",
     server_says: "Serwer odpowiada kodem {}.",
     sign_in_failed: "Logowanie nie powiodło się: {}",
+    sign_in_no_workspace: "Nie należysz jeszcze do żadnego obszaru roboczego. Utwórz go w przeglądarce lub poproś o zaproszenie.",
+    sign_in_timed_out: "Logowanie w przeglądarce nie zostało dokończone.",
+    sign_in_browser: "Nie udało się otworzyć przeglądarki.",
     sign_out_failed: "Nie udało się wylogować. Spróbuj ponownie.",
     created: "Utworzono spotkanie.",
     not_created: "Nie utworzono spotkania: {}",
@@ -215,6 +227,9 @@ const NB: Texts = Texts {
     unexpected: "Uventet svar fra serveren.",
     server_says: "Serveren svarer med {}.",
     sign_in_failed: "Innloggingen mislyktes: {}",
+    sign_in_no_workspace: "Du er ikke med i et arbeidsområde ennå. Opprett et i nettleseren eller be om en invitasjon.",
+    sign_in_timed_out: "Innloggingen i nettleseren ble ikke fullført.",
+    sign_in_browser: "Nettleseren kunne ikke åpnes.",
     sign_out_failed: "Kunne ikke logge ut. Prøv igjen.",
     created: "Møtet er opprettet.",
     not_created: "Møtet ble ikke opprettet: {}",
@@ -272,6 +287,24 @@ pub fn error(e: &ApiError) -> String {
         ApiError::Status(_, message) if !message.is_empty() => message.clone(),
         ApiError::Status(code, _) => fill(t.server_says, &code.to_string()),
         ApiError::Locked | ApiError::Invalid(_) => t.unexpected.into(),
+    }
+}
+
+/// Why a sign-in in the browser did not finish, as the person reads it.
+pub fn sign_in_error(e: &openbase_desktop::signin::SignInError) -> String {
+    use openbase_desktop::signin::SignInError;
+    let t = t();
+    match e {
+        SignInError::NoWorkspace => t.sign_in_no_workspace.into(),
+        SignInError::TimedOut => t.sign_in_timed_out.into(),
+        SignInError::Browser(why) => {
+            log::warn!("no browser for the sign-in: {why}");
+            t.sign_in_browser.into()
+        }
+        SignInError::Failed(why) => {
+            log::warn!("sign-in failed: {why}");
+            t.unexpected.into()
+        }
     }
 }
 
