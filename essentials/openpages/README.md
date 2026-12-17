@@ -1183,7 +1183,7 @@ Slack notifications people set up, to origins a workspace admin allowed
   which part holds each file, so links and files work across parts, and
   the caps over all steps grow with the number of parts (up to 40 parts and
   2,000 pages). Its first step unpacks only the pages; the other files are
-  checked as they are unpacked when their pages are filled. The first `runImport` step reads the archive's own index,
+  checked as they are unpacked when their pages are filled. The first step reads the archive's own index,
   refuses files whose bytes overlap, unpacks every file once in 8 KB slices
   and counts what comes out: a file past 20 MB or 200 times its packed size,
   more than 100 MB in all, more than 3,000 files or 500 pages, a table with
@@ -1195,8 +1195,9 @@ Slack notifications people set up, to origins a workspace admin allowed
   other reported. The pages it holds are worked out then and kept as
   `imports.plan`; later steps unpack only the files they need, with what
   they unpack and read counted on the import over all steps.
-- `runImport` takes one step at a time (a second call while a step runs
-  answers the state as it is): twenty pages made, then ten filled with text,
+- An import takes its steps by itself on the server, one at a time, as the
+  person who started it, and goes on by itself after a step that stopped for
+  a passing reason (up to three times: after 30 s, 2 min and 10 min): twenty pages made, then ten filled with text,
   pictures and links. Each page is claimed in `importItems` before it is
   made, so a retried step reuses it. Pages keep their nesting, a CSV becomes
   a database whose property types are guessed (select, multi-select, number,
@@ -1465,7 +1466,6 @@ Every action is a described contract, so the assistant can do what the screens d
 | `setSiteIcon` | write | The icon browsers show in the tab of every published page, or none; admins only. |
 | `searchSite` | read | Public: the published pages search engines may find that match every word. |
 | `startImport` | write | Starts bringing in a Notion export after checking the archive. |
-| `runImport` | write | The next step of an import, one at a time. |
 | `resumeImport` | write | Lets an import that stopped part way go on. |
 | `discardImport` | write | Deletes the pages an import made and ends it. |
 | `setCell` | write | One property value of a row, checked against its type. |

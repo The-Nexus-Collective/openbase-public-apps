@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { strToU8, zipSync } from 'fflate'
 import type { FileRef } from '@openbase/app-sdk'
-import { as, client, people, prepared } from './helpers'
+import { as, client, people, prepared, settle } from './helpers'
 import { lyingZip } from './zips'
 
 type Entered = { own: string; company: string }
@@ -26,12 +26,17 @@ async function blocksOf(by: ReturnType<typeof as>, page: string): Promise<{ id: 
   return JSON.parse(await (await by.files.download(content.id)).text()).blocks
 }
 
-async function runImport(by: ReturnType<typeof as>, parent: string, files: Record<string, Uint8Array> | Uint8Array): Promise<ImportState> {
+async function importState(by: ReturnType<typeof as>, id: string): Promise<ImportState> {
+  const r = await by.collection('imports').get(id)
+  return { id, phase: r!.phase, total: r!.total ?? 0, made: r!.made ?? 0, filled: r!.filled ?? 0, error: r!.error ?? null, resumable: r!.phase === 'failed' && !!r!.failedIn } as ImportState
+}
+
+async function imported(by: ReturnType<typeof as>, parent: string, files: Record<string, Uint8Array> | Uint8Array): Promise<ImportState> {
   const zip = files instanceof Uint8Array ? files : zipSync(files)
   const archive = await by.files.upload(new Blob([zip as Uint8Array<ArrayBuffer>], { type: 'application/zip' }), { collection: 'imports', field: 'archive', name: 'export.zip' })
-  let state = await by.action<ImportState>('startImport', { parent, archive: archive.id })
-  for (let i = 0; i < 50 && (state.phase === 'planning' || state.phase === 'creating' || state.phase === 'filling'); i++) state = await by.action<ImportState>('runImport', { import: state.id })
-  return state
+  const started = await by.action<ImportState>('startImport', { parent, archive: archive.id })
+  await settle()
+  return importState(by, started.id)
 }
 
 let ids: Entered = { own: '', company: '' }
@@ -227,7 +232,7 @@ describe('bringing in a Notion export', () => {
 
   beforeAll(async () => {
     place = (await colleague.action<Made>('createPage', { parent: colleagueOwn, title: 'Notion import' })).id
-    state = await runImport(colleague, place, {
+    state = await imported(colleague, place, {
       [`Wiki ${a}.md`]: strToU8(`# Wiki\n\nStart here. Read [Onboarding](Wiki%20${a}/Onboarding%20${b}.md).\n\n![diagram](Wiki%20${a}/diagram.png)\n`),
       [`Wiki ${a}/Onboarding ${b}.md`]: strToU8('# Onboarding\n\nDay one: laptop.\n'),
       [`Wiki ${a}/diagram.png`]: PIXEL,
@@ -279,11 +284,11 @@ describe('bringing in a Notion export', () => {
 describe('refusing archives', () => {
   it('[S137] refuses archives that reach outside themselves or unpack to far more than they hold, an export in several parts, a table that is too wide and an archive with nothing to bring in', async () => {
     const [escaping, bomb, parts, wide, empty] = await Promise.all([
-      runImport(colleague, colleagueOwn, { '../evil.md': strToU8('# Evil\n') }),
-      runImport(colleague, colleagueOwn, lyingZip({ 'Big.md': new Uint8Array(2_000_000) })),
-      runImport(colleague, colleagueOwn, zipSync({ 'Part-1.zip': zipSync({ 'A.md': strToU8('# A') }), 'Part-2.zip': zipSync({ 'B.md': strToU8('# B') }) })),
-      runImport(colleague, colleagueOwn, { 'Wide.csv': strToU8(Array.from({ length: 78 }, (_, i) => `c${i}`).join(',') + '\nx\n') }),
-      runImport(colleague, colleagueOwn, { 'notes.rtf': strToU8('hello') }),
+      imported(colleague, colleagueOwn, { '../evil.md': strToU8('# Evil\n') }),
+      imported(colleague, colleagueOwn, lyingZip({ 'Big.md': new Uint8Array(2_000_000) })),
+      imported(colleague, colleagueOwn, zipSync({ 'Part-1.zip': zipSync({ 'A.md': strToU8('# A') }), 'Part-2.zip': zipSync({ 'B.md': strToU8('# B') }) })),
+      imported(colleague, colleagueOwn, { 'Wide.csv': strToU8(Array.from({ length: 78 }, (_, i) => `c${i}`).join(',') + '\nx\n') }),
+      imported(colleague, colleagueOwn, { 'notes.rtf': strToU8('hello') }),
     ])
     expect(escaping).toMatchObject({ phase: 'failed' })
     expect(escaping.error).toMatch(/outside/)
@@ -317,49 +322,32 @@ describe('steps of an import', () => {
 
   const atOnce = prepared(() => startNotes('Imports at once', 2))
 
-  it('[S138] makes each page once when steps run at the same time', async () => {
-    const started = atOnce
-    const place = started.place
-    let state = started.state
-    expect(state).toMatchObject({ phase: 'planning' })
-    for (let i = 0; i < 20 && state.phase !== 'done'; i++) {
-      const both = await Promise.all([colleague.action<ImportState>('runImport', { import: state.id }), colleague.action<ImportState>('runImport', { import: state.id })])
-      state = both.find((b) => b.phase === 'done') ?? both.sort((a, b) => b.made + b.filled - (a.made + a.filled))[0]!
-      if (state.phase === 'failed') break
-    }
-    expect(state).toMatchObject({ phase: 'done', made: 2, filled: 2 })
+  it('[S138] makes each page once when the queued steps run at the same time', async () => {
+    const { place, state: started } = atOnce
+    expect(started).toMatchObject({ phase: 'planning' })
+    await Promise.all([settle(), settle()])
+    expect(await importState(colleague, started.id)).toMatchObject({ phase: 'done', made: 2, filled: 2 })
     const made = await colleague.collection('pages').list({ where: { parent: place, status: 'active' }, limit: 100 })
     expect(made.map((p) => p.title).sort()).toEqual(['Note 0', 'Note 1'])
     expect((await colleague.action<Read>('readPage', { page: made.find((p) => p.title === 'Note 1')!.id })).markdown).toContain('Text 1.')
   })
 
-  const deletedOnTheWay = prepared(async () => {
+  it('[S138] stops when its place is deleted before its pages are made, and goes on after the stop where it was', async () => {
     const started = await startNotes('Imports stopped', 3)
-    const planned = await colleague.action<ImportState>('runImport', { import: started.state.id })
-    return { place: started.place, planned, partway: await colleague.action<ImportState>('runImport', { import: planned.id }) }
-  })
-
-  it('[S138] stops where it was when its place is deleted on the way, and goes on after the stop where it was', async () => {
-    const started = deletedOnTheWay
-    expect(started.planned).toMatchObject({ phase: 'creating', total: 3 })
-    let state = started.partway
-    expect(state).toMatchObject({ phase: 'creating', made: 2 })
     await colleague.action('archivePage', { id: started.place })
-    state = await colleague.action<ImportState>('runImport', { import: state.id })
-    expect(state).toMatchObject({ phase: 'failed', resumable: true, made: 2 })
+    await settle()
+    expect(await importState(colleague, started.state.id)).toMatchObject({ phase: 'creating', made: 0 })
     await colleague.action('restorePage', { id: started.place })
-    state = await colleague.action<ImportState>('resumeImport', { import: state.id })
-    expect(state.phase).toBe('creating')
-    for (let i = 0; i < 10 && state.phase !== 'done' && state.phase !== 'failed'; i++) state = await colleague.action<ImportState>('runImport', { import: state.id })
-    expect(state).toMatchObject({ phase: 'done', made: 3, filled: 3 })
+    expect((await colleague.action<ImportState>('resumeImport', { import: started.state.id })).phase).toBe('creating')
+    await settle()
+    expect(await importState(colleague, started.state.id)).toMatchObject({ phase: 'done', made: 3, filled: 3 })
     expect((await colleague.collection('pages').list({ where: { parent: started.place, status: 'active' }, limit: 100 })).map((p) => p.title).sort()).toEqual(['Note 0', 'Note 1', 'Note 2'])
   })
 
   const brought = prepared(async () => {
     const started = await startNotes('Imports to discard', 1)
-    let state = started.state
-    for (let i = 0; i < 10 && state.phase !== 'done' && state.phase !== 'failed'; i++) state = await colleague.action<ImportState>('runImport', { import: state.id })
-    return { place: started.place, state }
+    await settle()
+    return { place: started.place, state: await importState(colleague, started.state.id) }
   })
 
   it('[S138] deletes what an import made, and only for the person who brought it in', async () => {

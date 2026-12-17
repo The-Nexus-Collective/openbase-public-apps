@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { strToU8, zipSync } from 'fflate'
-import { as } from './helpers'
+import { as, settle } from './helpers'
 import { zipParts } from '../shared/zip-parts'
 
 type Entered = { own: string }
@@ -29,9 +29,11 @@ async function imported(title: string, files: Record<string, Uint8Array>) {
     employee.action<{ id: string }>('createPage', { parent: own, title }),
     employee.files.upload(new Blob([zip as Uint8Array<ArrayBuffer>], { type: 'application/zip' }), { collection: 'imports', field: 'archive', name: 'export.zip' }),
   ])
-  let state = await employee.action<ImportState>('startImport', { parent, archive: archive.id })
-  for (let i = 0; i < 30 && state.phase !== 'done' && state.phase !== 'failed'; i++) state = await employee.action<ImportState>('runImport', { import: state.id })
-  expect(state).toMatchObject({ phase: 'done', error: null })
+  const started = await employee.action<ImportState>('startImport', { parent, archive: archive.id })
+  await settle()
+  const state = await employee.collection('imports').get(started.id)
+  expect(state).toMatchObject({ phase: 'done' })
+  expect(state?.error ?? null).toBeNull()
   const children = await employee.collection('pages').list({ where: { parent, status: 'active' } })
   return children.map((c) => ({ title: String(c.title), kind: c.kind, body: String(c.body ?? '') }))
 }
@@ -45,6 +47,25 @@ describe('bringing in other formats', () => {
     })
     expect(inside.map((c) => c.title).sort()).toEqual(['Guide', 'Home'])
     expect(inside.find((c) => c.title === 'Home')!.body).toMatch(/See \[\[[a-z0-9-]+\|the guide\]\]\./)
+  })
+
+  it('[S915] goes on by itself once started, while the person only reads how it stands', async () => {
+    const zip = zipSync({
+      'Space/Home_1.html': strToU8('<html><head><title>Team : Home</title></head><body><p>See <a href="Guide_2.html">the guide</a>.</p></body></html>'),
+      'Space/Guide_2.html': strToU8('<html><head><title>Team : Guide</title></head><body><p>Do it.</p></body></html>'),
+    })
+    const [{ id: parent }, archive] = await Promise.all([
+      employee.action<{ id: string }>('createPage', { parent: own, title: 'Imports on their own' }),
+      employee.files.upload(new Blob([zip as Uint8Array<ArrayBuffer>], { type: 'application/zip' }), { collection: 'imports', field: 'archive', name: 'export.zip' }),
+    ])
+    const started = await employee.action<ImportState>('startImport', { parent, archive: archive.id })
+    await settle()
+    const state = await employee.collection('imports').get(started.id)
+    expect(state).toMatchObject({ phase: 'done', total: 2 })
+    expect(state?.error ?? null).toBeNull()
+    const children = await employee.collection('pages').list({ where: { parent, status: 'active' } })
+    expect(children.map((c) => String(c.title)).sort()).toEqual(['Guide', 'Home'])
+    expect(String(children.find((c) => c.title === 'Home')!.body)).toMatch(/See \[\[[a-z0-9-]+\|the guide\]\]\./)
   })
 
   it('[S271] brings in Evernote notes as pages', async () => {
@@ -95,9 +116,11 @@ describe('bringing in other formats', () => {
       upload(parts[0]!, 'imports', 'export.zip'),
       ...parts.slice(1).map((p, i) => upload(p, 'importItems', `export.part${i + 2}.zip`)),
     ])
-    let state = await employee.action<ImportState>('startImport', { parent, archive: archive.id, parts: more.map((m) => m.id), left: ['Space/attachments/2/video.mp4'] })
-    for (let i = 0; i < 30 && state.phase !== 'done' && state.phase !== 'failed'; i++) state = await employee.action<ImportState>('runImport', { import: state.id })
-    expect(state).toMatchObject({ phase: 'done', error: null, skipped: ['Space/attachments/2/video.mp4'] })
+    const started = await employee.action<ImportState>('startImport', { parent, archive: archive.id, parts: more.map((m) => m.id), left: ['Space/attachments/2/video.mp4'] })
+    await settle()
+    const state = (await employee.collection('imports').get(started.id)) as unknown as ImportState
+    expect(state).toMatchObject({ phase: 'done', skipped: ['Space/attachments/2/video.mp4'] })
+    expect(state.error ?? null).toBeNull()
     const children = await employee.collection('pages').list({ where: { parent, status: 'active' } })
     const body = (title: string) => String(children.find((c) => c.title === title)!.body ?? '')
     expect(body('Home')).toMatch(/See \[\[[a-z0-9-]+\|the guide\]\]\./)

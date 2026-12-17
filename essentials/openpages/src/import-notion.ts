@@ -9,9 +9,8 @@ export type ImportProgress = { id: string | null; phase: 'uploading' | 'planning
 type ImportState = ImportProgress & { id: string }
 
 const LOCAL_BYTES = 512 * 1024 * 1024
-const STEPS_MAX = 400
+const POLL_MS = 3_000
 const RETRY_WAITS_MS = [2_000, 5_000, 15_000, 30_000]
-const BUSY_WAIT_MS = 5_000
 const ACCEPTED = ['.zip', '.md', '.txt', '.html', '.htm', '.docx', '.csv', '.tsv', '.xlsx', '.ods', '.enex', '.epub', '.opml']
 
 export async function asArchive(name: string, bytes: Uint8Array): Promise<Uint8Array> {
@@ -36,10 +35,15 @@ export async function withRetries<T>(call: () => Promise<T>, waits = RETRY_WAITS
 export function useNotionImport() {
   const client = useClient(app)
   const startImport = useCall<ImportState>('startImport')
-  const runImport = useCall<ImportState>('runImport')
   const resumeImport = useCall<ImportState>('resumeImport')
   const discardImport = useCall<ImportState>('discardImport')
   const [progress, setProgress] = useState<ImportProgress | null>(null)
+
+  const importStatus = async (id: string): Promise<ImportState> => {
+    const r = await client.collection('imports').get(id)
+    if (!r) throw new Error('The import is gone')
+    return { id, phase: r.phase, total: r.total ?? 0, made: r.made ?? 0, filled: r.filled ?? 0, error: r.error ?? null, resumable: r.phase === 'failed' && !!r.failedIn, skipped: r.skipped ?? [] }
+  }
 
   const start = async (parent: string): Promise<ImportProgress | null> => {
     const local = await readLocalFile({ accept: ACCEPTED, maxBytes: LOCAL_BYTES })
@@ -73,10 +77,10 @@ export function useNotionImport() {
       let state = await first()
       last = state
       setProgress(state)
-      for (let step = 0; step < STEPS_MAX && (state.phase === 'planning' || state.phase === 'creating' || state.phase === 'filling'); step++) {
+      while (state.phase === 'planning' || state.phase === 'creating' || state.phase === 'filling') {
+        await pause(POLL_MS)
         const id = state.id
-        state = await withRetries(() => runImport.run({ import: id }))
-        if (state.phase === last.phase && state.made === last.made && state.filled === last.filled) await pause(BUSY_WAIT_MS)
+        state = await withRetries(() => importStatus(id))
         last = state
         setProgress(state)
       }
@@ -90,7 +94,7 @@ export function useNotionImport() {
 
   const resume = (id: string) =>
     steps(async () => {
-      const state = await runImport.run({ import: id })
+      const state = await importStatus(id)
       return state.phase === 'failed' && state.resumable ? resumeImport.run({ import: id }) : state
     })
   const discard = async (id: string) => {

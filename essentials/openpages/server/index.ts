@@ -1609,7 +1609,7 @@ async function importById(ctx: Ctx, id: string): Promise<ImportRecord> {
 const startImportAction = defineAction(
   app,
   {
-    description: 'Starts bringing in a Notion export (the .zip of Markdown and CSV, uploaded into `imports.archive`) as pages inside `parent`. The import starts in `planning`; `runImport` then checks the whole archive, works out the pages and brings them in step by step. The person needs to be allowed to change the place.',
+    description: 'Starts bringing in a Notion export (the .zip of Markdown and CSV, uploaded into `imports.archive`) as pages inside `parent`. The import starts in `planning` and goes on by itself, one step after another on the server; read `imports` for how it stands: it checks the whole archive, works out the pages and brings them in step by step. The person needs to be allowed to change the place.',
     effect: 'write',
     input: {
       parent: f.ref('pages', { required: true }),
@@ -1625,54 +1625,82 @@ const startImportAction = defineAction(
     const left = Array.isArray(input.left) ? input.left.filter((p): p is string => typeof p === 'string').map((p) => p.slice(0, 300)).slice(0, 20) : []
     const record = (await imports(ctx).insert({ person: ctx.user.id, parent: input.parent, archive: input.archive, phase: 'planning', made: 0, filled: 0, skipped: left } as never)) as unknown as ImportRecord
     await Promise.all(parts.map((archive, i) => ctx.db.collection('importItems').insert({ import: record.id, key: partKey(i + 1), archive } as never)))
+    await importLater(ctx, { id: record.id })
     return importState(record)
   },
 )
 
-const runImportAction = defineAction(
-  app,
-  {
-    description: 'Takes the next step of an import: first checks the archive and works out its pages, then makes up to twenty pages per step, then fills up to ten with their text, pictures and links. Call it again until `phase` is done or failed. One step runs at a time; a call while one runs answers the state as it is.',
-    effect: 'write',
-    input: { import: f.ref('imports', { required: true }) },
-  },
-  async (input, ctx) => {
-    const record = await importById(ctx, input.import)
-    if (record.phase !== 'planning' && record.phase !== 'creating' && record.phase !== 'filling') return importState(record)
-    const held = await holdLease(ctx, record)
-    if (!held) return importState(record)
-    const budget = budgetOf(held)
-    const save = (patch: Record<string, unknown>) => imports(ctx).update(held.id, { ...patch, running: null, unpacked: budget.bytes, read: budget.input } as never) as unknown as Promise<ImportRecord>
-    try {
-      if (held.phase === 'planning') {
-        const { total, plan, archive, skipped } = await prepare(ctx, held)
-        return importState(await save({ phase: 'creating', total, plan, archive, skipped }))
-      }
-      const plan = await planOf(ctx, held)
-      if (held.phase === 'creating') {
-        const { made, done } = await createStep(ctx, held, plan)
-        return importState(await save({ made, phase: done ? 'filling' : 'creating' }))
-      }
-      const { filled, done } = await fillStep(ctx, held, plan, budget)
-      return importState(await save({ filled, phase: done ? 'done' : 'filling' }))
-    } catch (err) {
-      const { error, resumable } = failureOf(err)
-      return importState(await save({ phase: 'failed', error, failedIn: resumable ? held.phase : null }))
+const IMPORT_RETRY_WAITS_MS = [30_000, 120_000, 600_000]
+const IMPORT_BUSY_WAIT_MS = 15_000
+
+type Importing = { id: string; attempt?: number }
+
+const importLater = (ctx: Ctx, work: Importing, wait = 0) => ctx.timers.set({ trigger: 'continueWork', key: `import:${work.id}`, at: new Date(Date.now() + wait), data: { importing: work } })
+
+async function continueImport(ctx: Ctx, work: Importing): Promise<void> {
+  let step: Awaited<ReturnType<typeof importStep>>
+  try {
+    step = await importStep(ctx, work.id)
+  } catch (err) {
+    console.error('openpages: an import step could not run', err)
+    const attempt = (work.attempt ?? 0) + 1
+    const wait = IMPORT_RETRY_WAITS_MS[attempt - 1]
+    if (wait !== undefined) await importLater(ctx, { id: work.id, attempt }, wait)
+    return
+  }
+  const { state, ran } = step
+  if (state.phase === 'planning' || state.phase === 'creating' || state.phase === 'filling') return void (await importLater(ctx, { id: work.id }, ran ? 0 : IMPORT_BUSY_WAIT_MS))
+  if (state.phase !== 'failed' || !state.resumable) return
+  const attempt = work.attempt ?? 0
+  const wait = IMPORT_RETRY_WAITS_MS[attempt]
+  const record = await importById(ctx, work.id)
+  if (wait === undefined || !record.failedIn) return
+  await imports(ctx).update(work.id, { phase: record.failedIn, error: null, failedIn: null }, { expectedVersion: record.version })
+  await importLater(ctx, { id: work.id, attempt: attempt + 1 }, wait)
+}
+
+async function importStep(ctx: Ctx, id: string): Promise<{ state: ReturnType<typeof importState>; ran: boolean }> {
+  const record = await importById(ctx, id)
+  if (record.phase !== 'planning' && record.phase !== 'creating' && record.phase !== 'filling') return { state: importState(record), ran: false }
+  const held = await holdLease(ctx, record)
+  if (!held) return { state: importState(record), ran: false }
+  const budget = budgetOf(held)
+  const save = (patch: Record<string, unknown>) => imports(ctx).update(held.id, { ...patch, running: null, unpacked: budget.bytes, read: budget.input } as never) as unknown as Promise<ImportRecord>
+  try {
+    if (held.phase === 'planning') {
+      const { total, plan, archive, skipped } = await prepare(ctx, held)
+      return { state: importState(await save({ phase: 'creating', total, plan, archive, skipped })), ran: true }
     }
-  },
-)
+    const plan = await planOf(ctx, held)
+    if (held.phase === 'creating') {
+      const { made, done } = await createStep(ctx, held, plan)
+      return { state: importState(await save({ made, phase: done ? 'filling' : 'creating' })), ran: true }
+    }
+    const { filled, done } = await fillStep(ctx, held, plan, budget)
+    return { state: importState(await save({ filled, phase: done ? 'done' : 'filling' })), ran: true }
+  } catch (err) {
+    const { error, resumable } = failureOf(err)
+    return { state: importState(await save({ phase: 'failed', error, failedIn: resumable ? held.phase : null })), ran: true }
+  }
+}
 
 const resumeImportAction = defineAction(
   app,
   {
-    description: 'Lets an import that stopped part way go on from where it stopped; `runImport` then takes the next step. An archive that was refused does not go on.',
+    description: 'Lets an import that stopped part way go on by itself from where it stopped, or one waiting to try again go on now. An archive that was refused does not go on.',
     effect: 'write',
     input: { import: f.ref('imports', { required: true }) },
   },
   async (input, ctx) => {
     const record = await importById(ctx, input.import)
+    if (record.phase === 'planning' || record.phase === 'creating' || record.phase === 'filling') {
+      await importLater(ctx, { id: record.id })
+      return importState(record)
+    }
     if (record.phase !== 'failed' || !record.failedIn) throw refused('not_resumable', 'This import cannot go on; bring the archive in again')
-    return importState((await imports(ctx).update(record.id, { phase: record.failedIn, error: null, failedIn: null }, { expectedVersion: record.version })) as unknown as ImportRecord)
+    const resumed = (await imports(ctx).update(record.id, { phase: record.failedIn, error: null, failedIn: null }, { expectedVersion: record.version })) as unknown as ImportRecord
+    await importLater(ctx, { id: record.id })
+    return importState(resumed)
   },
 )
 
@@ -1687,6 +1715,7 @@ const discardImportAction = defineAction(
     const record = await importById(ctx, input.import)
     if (record.phase === 'discarded') return { ...importState(record), deleted: 0 }
     if (record.running && Date.parse(record.running) > Date.now() - 120_000) throw refused('busy', 'A step of this import is under way; try again in a moment')
+    await ctx.timers.cancel({ trigger: 'continueWork', key: `import:${record.id}` })
     const deleted = await discard(ctx, record)
     return { ...importState((await imports(ctx).update(record.id, { phase: 'discarded', running: null })) as unknown as ImportRecord), deleted }
   },
@@ -2863,7 +2892,7 @@ const continueWork = defineTrigger(
   { on: { timer: true }, as: 'actor', description: 'Goes on in steps, as whoever started it, with work too large for one action: deleting or restoring pages below one, emptying deleted properties, converting values, copying databases and properties, sharing rows by rules, reminders of dated rows, linking rows back, unpublishing for members, exports' },
   async (event, ctx) => {
     if (event.kind !== 'timer') return
-    const data = event.data as { exporting?: Exporting; cascade?: Cascade; clearing?: Clearing; converting?: Conversion; dropping?: Dropping; duplicating?: Duplicating; copying?: Copying; rowAccess?: RowAccessWork; reminding?: Reminding; keepingRules?: KeepingRules; pairing?: Pairing; takingDown?: TakingDown } | null
+    const data = event.data as { exporting?: Exporting; cascade?: Cascade; clearing?: Clearing; converting?: Conversion; dropping?: Dropping; duplicating?: Duplicating; copying?: Copying; rowAccess?: RowAccessWork; reminding?: Reminding; keepingRules?: KeepingRules; pairing?: Pairing; takingDown?: TakingDown; importing?: Importing } | null
     if (data?.exporting) await continueExport(ctx, data.exporting)
     else if (data?.cascade) await cascade(ctx, data.cascade)
     else if (data?.clearing) await continueClearing(ctx, data.clearing)
@@ -2876,6 +2905,7 @@ const continueWork = defineTrigger(
     else if (data?.keepingRules) await keepRulesBelow(ctx, data.keepingRules)
     else if (data?.pairing) await continuePairing(ctx, data.pairing)
     else if (data?.takingDown) await takeDownMembers(ctx, data.takingDown)
+    else if (data?.importing) await continueImport(ctx, data.importing)
   },
 )
 
@@ -3029,7 +3059,6 @@ export default createWorker(app, {
     exportPdf: exportPdfAction,
     pdfExport: pdfExportAction,
     startImport: startImportAction,
-    runImport: runImportAction,
     resumeImport: resumeImportAction,
     discardImport: discardImportAction,
     setCells: setCellsAction,

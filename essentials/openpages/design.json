@@ -2140,10 +2140,6 @@
       "effect": "write",
       "description": "Starts bringing in a Notion export into a place the person may change; the archive is checked in the first step."
     },
-    "runImport": {
-      "effect": "write",
-      "description": "Takes the next step of an import: checks the archive and works out its pages, then makes pages, then fills them with their text, pictures and links."
-    },
     "resumeImport": {
       "effect": "write",
       "description": "Lets an import that stopped part way go on from where it stopped."
@@ -2909,7 +2905,6 @@
         "imports.running",
         "imports.unpacked",
         "resumeImport",
-        "runImport",
         "startImport"
       ]
     },
@@ -3217,7 +3212,6 @@
       "text": "An import also brings in HTML pages (as a Confluence export) with their links to each other, Evernote notes, EPUB books and OPML outlines as pages, and Excel and OpenDocument sheets as databases, under the same limits as a Notion export; an archive too large for one upload comes in as parts of one import, with its links and files across parts, and files too large to bring in are named as left out. Starter pages are made in the person's language with the day and the person filled in; a new workspace gets them in its space on its first entry.",
       "enforcedBy": [
         "startImport",
-        "runImport",
         "fromStarter",
         "addStarters"
       ]
@@ -3281,6 +3275,15 @@
       "enforcedBy": [
         "exportWorkspace",
         "workspaceExport"
+      ]
+    },
+    {
+      "id": "R853",
+      "text": "Once started or resumed, an import takes its steps by itself on the server, as the person who started it, so it goes on when the browser is closed. After a step that stopped for a reason that can pass, it goes on by itself up to three times, waiting longer each time, and counts again from the next step that went through. Deleting an import stops it.",
+      "enforcedBy": [
+        "startImport",
+        "resumeImport",
+        "discardImport"
       ]
     }
   ],
@@ -4556,8 +4559,7 @@
       "id": "S136",
       "rule": "R63",
       "covers": [
-        "startImport",
-        "runImport"
+        "startImport"
       ],
       "expect": "allowed",
       "given": "a Notion export with a page inside a page, a picture, and a database with rows",
@@ -4568,8 +4570,7 @@
       "id": "S137",
       "rule": "R63",
       "covers": [
-        "startImport",
-        "runImport"
+        "startImport"
       ],
       "expect": "refused",
       "given": "archives that name a file outside themselves, one whose headers say a file is small while it unpacks to tens of megabytes, one in several parts, one with a table of two hundred thousand columns, and one with no pages",
@@ -4580,14 +4581,14 @@
       "id": "S138",
       "rule": "R63",
       "covers": [
-        "runImport",
+        "startImport",
         "resumeImport",
         "discardImport"
       ],
       "expect": "allowed",
-      "given": "an import of six pages whose place is deleted after its first step (two pages a step in tests)",
-      "when": "the step stops, the place comes back and the import goes on with two steps running at the same time each round, and then its pages are deleted",
-      "then": "it stopped as one that can go on, each page is made once with its text, and deleting takes all six; someone else cannot delete it and a deleted import does not go on"
+      "given": "an import of notes whose place is deleted before its pages are made",
+      "when": "its steps run, the place comes back and the import is resumed, the queued steps run twice at the same time, and then its pages are deleted",
+      "then": "it waits to go on by itself, and going on now after the place is back makes each page once with its text; deleting takes all of them; someone else cannot delete it and a deleted import does not go on"
     },
     {
       "id": "S139",
@@ -5389,8 +5390,7 @@
       "id": "S271",
       "rule": "R92",
       "covers": [
-        "startImport",
-        "runImport"
+        "startImport"
       ],
       "expect": "allowed",
       "given": "an archive of HTML pages, Evernote notes, an Excel or OpenDocument sheet, an EPUB book or an OPML outline",
@@ -5401,8 +5401,7 @@
       "id": "S909",
       "rule": "R92",
       "covers": [
-        "startImport",
-        "runImport"
+        "startImport"
       ],
       "expect": "allowed",
       "given": "a Confluence export too large for one upload, cut into parts in the browser",
@@ -5899,6 +5898,17 @@
       "given": "a share link a member made on their private page, which the admin may not change",
       "when": "an admin turns publishing off for members",
       "then": "the link ends"
+    },
+    {
+      "id": "S915",
+      "rule": "R853",
+      "covers": [
+        "startImport"
+      ],
+      "expect": "allowed",
+      "given": "an export of two linked HTML pages",
+      "when": "someone starts its import, the queued work runs, and they read how it stands",
+      "then": "it ends done with both pages made and filled, with nobody taking its steps"
     }
   ],
   "answers": {},
