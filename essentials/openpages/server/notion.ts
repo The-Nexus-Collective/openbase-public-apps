@@ -11,7 +11,7 @@ const ID = /\s([0-9a-f]{32})$/
 const CREATE_BATCH = 20
 const FILL_BATCH = 10
 const FILL_STEP_MS = 45_000
-const FILES_PER_PAGE = 50
+const FILES_PER_PAGE = 500
 const PLAN_BYTES = 4_000_000
 const PAGES_MAX = 2_000
 const PARTS_OPEN = 2
@@ -476,7 +476,7 @@ async function filledBody(ctx: Ctx, page: PageState, item: Planned, plan: Plan, 
   const body = withoutHead(markdownOfFile(found.entry.path, inflate(found.archive.bytes, found.entry, budget, found.limits), budget, virtual ? Number(virtual[2]) : null), item.kind === 'row')
   const uploads = new Map<string, string>()
   const swaps = new Map<string, string>()
-  const kept = new Map((await ctx.db.collection('assets').list({ where: { page: page.id }, limit: FILES_PER_PAGE * 2 })).map((a) => [a.file.name, a.file.id] as const))
+  const kept = new Map((await ctx.db.collection('assets').list({ where: { page: page.id }, limit: FILES_PER_PAGE })).map((a) => [a.file.name, a.file.id] as const))
   for (const m of body.matchAll(LINK)) {
     const [all, bang, text, href] = m as unknown as [string, string, string, string]
     if (swaps.has(all)) continue
@@ -492,7 +492,7 @@ async function filledBody(ctx: Ctx, page: PageState, item: Planned, plan: Plan, 
     let id = uploads.get(target) ?? kept.get(nameOf(target).slice(0, 200))
     if (!id) {
       if (Date.now() > until) throw new OutOfTime()
-      const file = uploads.size < FILES_PER_PAGE ? await locate(target) : null
+      const file = kept.size + uploads.size < FILES_PER_PAGE ? await locate(target) : null
       if (!file) {
         swaps.set(all, text)
         continue
