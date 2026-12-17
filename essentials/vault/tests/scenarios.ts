@@ -3,7 +3,9 @@ import { createClient } from '@openbase/app-sdk/client'
 import { createTestClient, TEST_PAGE_SIZE, TEST_PEOPLE } from '@openbase/app-sdk/testing'
 import type { RecordOf } from '@openbase/app-sdk'
 import app from '../openbase.app'
-import { Identity, VaultKey, type LockedProfile } from '../src/crypto/vault'
+import { createAccessKey, Identity, VaultKey, type LockedProfile } from '../src/crypto/vault'
+import { openCliKey, sealCliKey } from '../src/crypto/cli-keys'
+import { cliKeyExpiry, MAX_CLI_KEY_DAYS } from '../src/cli-keys'
 import { buildShareSnapshot, openShare, sealShare } from '../src/crypto/share'
 import { EMPTY } from '../src/item'
 import type { Responses } from '../src/dtos'
@@ -778,6 +780,52 @@ export function vaultScenarios(makeClient: (as: 'employee' | 'colleague' | 'memb
     expect((await alice.action<{ items: Deleted[] }>('listDeletedItems', { vault: row.id })).items.map((item) => item.id)).toContain(removed.id)
     await expect(bob.action('listItems', { vault: row.id })).rejects.toThrow()
     await expect(visitor.collection('shares').get(share.share.id).catch(() => null)).resolves.toBeNull()
+  })
+  it('[S33] an access key carries only the vaults it names, and opens them without the master password', async () => {
+    const t = await team()
+    const item = await save(t, alice, { title: 'Deploy key', password: testSecret })
+    const access = await createAccessKey()
+    const cliKeyId = crypto.randomUUID()
+    const created = await alice.action<Responses['createCliKey']>('createCliKey', {
+      keyId: cliKeyId, label: 'CI', expiresAt: cliKeyExpiry(90), vaults: sealCliKey(cliKeyId, access.bytes, [{ id: t.vault.id, key: t.key }]),
+    })
+    expect(created.key).toMatchObject({ keyId: cliKeyId, label: 'CI', vaults: [t.vault.id] })
+
+    const listed = await alice.action<Responses['listCliKeys']>('listCliKeys')
+    expect(listed.keys.map((key) => key.keyId)).toContain(cliKeyId)
+    expect(JSON.stringify(listed)).not.toContain(access.token)
+    expect(JSON.stringify(listed)).not.toContain('"key"')
+
+    const fetched = await alice.action<Responses['getCliKey']>('getCliKey', { keyId: cliKeyId })
+    const opened = openCliKey(cliKeyId, access.bytes, fetched.vaults)
+    cleanup.push(...opened.map((vault) => vault.key))
+    const page = await allItems(alice, t.vault.id)
+    const record = page.items.find((row) => row.id === item.id)!
+    const plain = opened[0]!.key.decrypt(JSON.parse(record.payload), { vaultId: t.key.vaultId, itemId: record.keyId, keyVersion: 1, revision: record.version })
+    try { expect(JSON.parse(new TextDecoder().decode(plain)).password).toBe(testSecret) } finally { plain.fill(0) }
+
+    await expect(bob.action('getCliKey', { keyId: cliKeyId })).rejects.toThrow()
+    expect((await bob.action<Responses['listCliKeys']>('listCliKeys')).keys.map((key) => key.keyId)).not.toContain(cliKeyId)
+
+    expect(await alice.action<Responses['revokeCliKey']>('revokeCliKey', { keyId: cliKeyId })).toEqual({ revoked: true })
+    await expect(alice.action('getCliKey', { keyId: cliKeyId })).rejects.toThrow()
+    expect((await alice.action<Responses['listCliKeys']>('listCliKeys')).keys.map((key) => key.keyId)).not.toContain(cliKeyId)
+  })
+  it('[S34] refuses access keys for a foreign vault, a stale key version, an unreal expiry and a vault in rotation', async () => {
+    const access = await createAccessKey()
+    const t = await team()
+    const mint = (api: Api, vaults: Array<{ id: string; key: VaultKey }>, expiresAt = cliKeyExpiry(30)) => {
+      const keyId = crypto.randomUUID()
+      return api.action('createCliKey', { keyId, label: 'CI', expiresAt, vaults: sealCliKey(keyId, access.bytes, vaults) })
+    }
+    const own = [{ id: t.vault.id, key: t.key }]
+    await expect(mint(bob, [{ id: privateVault.id, key: privateKey }])).rejects.toThrow()
+    await expect(mint(alice, [{ id: t.vault.id, key: t.next }])).rejects.toThrow()
+    await expect(mint(alice, own, new Date(Date.now() + (MAX_CLI_KEY_DAYS + 35) * 86_400_000).toISOString())).rejects.toThrow()
+    await expect(mint(alice, own, new Date(Date.now() - 1000).toISOString())).rejects.toThrow()
+    const { t: rotatingTeam } = await rotating(1)
+    await expect(mint(alice, [{ id: rotatingTeam.vault.id, key: rotatingTeam.key }])).rejects.toThrow()
+    expect((await alice.action<Responses['listCliKeys']>('listCliKeys')).keys.filter((key) => key.label === 'CI')).toEqual([])
   })
 
 }

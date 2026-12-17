@@ -135,6 +135,22 @@ export const preferences = defineCollection({
   },
 })
 
+export const cliKeys = defineCollection({
+  label: 'Command-line access keys', titles: { de: 'Zugriffsschlüssel der Kommandozeile', pl: 'Klucze dostępu wiersza poleceń', nb: 'Tilgangsnøkler for kommandolinjen' },
+  classification: 'personal',
+  access: { owner: 'person', read: ['owner'], write: ['owner'] },
+  unique: [['keyId']],
+  writes: 'actions',
+  trash: { purgeAfterDays: 1 },
+  fields: {
+    person: f.person({ required: true }),
+    keyId: f.string({ required: true, maxLength: 36 }),
+    label: f.string({ required: true, maxLength: 80 }),
+    vaults: f.text({ required: true, maxLength: 20000 }),
+    expiresAt: f.string({ required: true, maxLength: 40 }),
+  },
+})
+
 export const shares = defineCollection({
   label: "Shared links", titles: { de: 'Geteilte Links', pl: 'Udostępnione linki', nb: 'Delte lenker' },
   classification: "internal",
@@ -152,4 +168,4 @@ export const shares = defineCollection({
   },
 })
 
-export default defineApp({ name: 'Vault', description: 'Personal and shared encrypted vaults', icon: 'lock', color: 'blue', collections: { profiles, publicKeys, vaults, vaultPurgeJobs, keyGrants, items, attachments, preferences, shares }, desktop: { name: 'Vault', program: true, targets: ['macos-universal'] }, clients: [{ id: 'chrome', name: 'Vault for Chrome', redirectUris: ['https://ckphgbcdlfdeknoepoemikedjbnffpfn.chromiumapp.org/'] }] })
+export default defineApp({ name: 'Vault', description: 'Personal and shared encrypted vaults', icon: 'lock', color: 'blue', collections: { profiles, publicKeys, vaults, vaultPurgeJobs, keyGrants, items, attachments, preferences, cliKeys, shares }, desktop: { name: 'Vault', program: true, targets: ['macos-universal'] }, clients: [{ id: 'chrome', name: 'Vault for Chrome', redirectUris: ['https://ckphgbcdlfdeknoepoemikedjbnffpfn.chromiumapp.org/'] }] })

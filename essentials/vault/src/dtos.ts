@@ -1,4 +1,5 @@
 import type { HistoryTruncation } from './recovery-limits'
+import { MAX_CLI_KEY_LABEL } from './cli-keys'
 import type { ShareLink } from '@openbase/app-sdk/server'
 import { f, type InputOfFields, type RecordOf } from '@openbase/app-sdk'
 import type app from '../openbase.app'
@@ -42,6 +43,10 @@ export const requests = {
   abortRotation: { vault: required(), expectedVersion: versionField() },
   rotationStatus: { vault: required() },
   shareItem: { vault: required(), expectedVersion: f.number({ integer: true, min: 1 }), item: required(), keyId: required(), payload: ciphertext('share'), expiresAt: f.string({ required: true, maxLength: 40 }), maxOpens: f.number({ integer: true, min: 1, max: 1 }) },
+  createCliKey: { keyId: required(), label: f.string({ required: true, maxLength: MAX_CLI_KEY_LABEL }), vaults: f.json({ required: true, description: 'Array of { id: vault record UUID, keyId: its client UUID, keyVersion: its current key version, key: that vault key sealed under the access key } for 1 to 20 vaults. Requires an unlocked local client; the access key itself never reaches the server.' }), expiresAt: f.string({ required: true, maxLength: 40 }) },
+  listCliKeys: {},
+  getCliKey: { keyId: required() },
+  revokeCliKey: { keyId: required() },
   listShares: { vault: required(), item: f.string({ maxLength: 36 }) },
   revokeShare: { id: required() },
 }
@@ -49,6 +54,8 @@ export const requests = {
 export type ActionName = keyof typeof requests
 export type Request<A extends ActionName> = InputOfFields<(typeof requests)[A]>
 
+export type SealedVaultKey = { id: string; keyId: string; keyVersion: number; key: string }
+export type ListedCliKey = { keyId: string; label: string; vaults: string[]; createdAt: string; expiresAt: string }
 export type ImportRow = { keyId: string; payload: string }
 export type UpdateRow = { id: string; keyId: string; expectedItemVersion: number; payload: string }
 export type RotateRow = { id: string; expectedItemVersion: number; payload: string; attachmentDescriptor?: string }
@@ -130,6 +137,10 @@ export type Responses = {
   abortRotation: { results: Array<Removed | Changed> }
   rotationStatus: RotationStatus
   shareItem: { url: string; share: ShareSummary; link: ShareLink }
+  createCliKey: { key: ListedCliKey }
+  listCliKeys: { keys: ListedCliKey[] }
+  getCliKey: { keyId: string; vaults: SealedVaultKey[]; expiresAt: string }
+  revokeCliKey: { revoked: boolean }
   listShares: { items: ListedShare[] }
   revokeShare: { revoked: boolean }
 }

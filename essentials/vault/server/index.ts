@@ -3,10 +3,11 @@ import { createWorker, defineAction, defineTrigger, OpenBaseError, pageSize, typ
 import app from '../openbase.app'
 import { encrypted, invalid, publicKey, uuid } from './envelopes'
 import { MAX_BATCH, MAX_BATCH_CHARS } from '../src/batches'
+import { MAX_CLI_KEYS, MAX_CLI_KEY_DAYS, MAX_CLI_KEY_VAULTS } from '../src/cli-keys'
 import { dateValid } from '../src/field-kinds'
 import { IDLE_OPTIONS } from '../src/preferences'
 import type { ShareLink } from '@openbase/app-sdk/server'
-import { requests, type Batch, type Changed, type DeletedItem, type HistoryVersion, type ImportRow, type ListedShare, type Removed, type Responses, type RotateRow, type ShareRecord, type UpdateRow } from '../src/dtos'
+import { requests, type Batch, type Changed, type DeletedItem, type HistoryVersion, type ImportRow, type ListedCliKey, type ListedShare, type Removed, type Responses, type RotateRow, type SealedVaultKey, type ShareRecord, type UpdateRow } from '../src/dtos'
 
 type Context = ActionContext<typeof app.collections>
 type Operation = AtomicRecordOperation<typeof app.collections>
@@ -182,7 +183,7 @@ const savePreferences = defineAction(app, {
   return data
 })
 const getPublicKey = defineAction(app, { description: 'Read a workspace member public key for fingerprint verification before sharing.', effect: 'read', input: requests.getPublicKey }, (input, ctx): Promise<Responses['getPublicKey']> => enrolled(ctx, input.person))
-const listVaults = defineAction(app, { description: 'List your accessible vaults. Names require local unlocking in the Vault app. The assistant cannot encrypt, decrypt, create vaults from names, or handle passwords or keys. Guide users to the Vault screen for setup, unlock, creation, item edits, sharing and rotation. There is NO master-password reset or recovery, including by administrators or support.', effect: 'read', input: requests.listVaults }, async (_input, ctx): Promise<Responses['listVaults']> =>
+const listVaults = defineAction(app, { description: 'List your accessible vaults. Names require local unlocking in the Vault app. The assistant cannot encrypt, decrypt, create vaults from names, or handle passwords or keys. Guide users to the Vault screen for setup, unlock, creation, item edits, sharing and rotation. There is NO master-password reset or recovery, including by administrators or support.', effect: 'read', api: true, input: requests.listVaults }, async (_input, ctx): Promise<Responses['listVaults']> =>
   (await ctx.db.collection('vaults').list({ limit: 500 })).filter((vault) => !vault.deletionPending))
 const createVault = defineAction(app, {
   description: 'Create a vault with a locally encrypted name and a key encrypted for you: your one personal vault, which is never shared, or a vault you may share. Requires the unlocked Vault screen to encrypt locally; assistants must guide users there, never request secrets or invent encrypted inputs.', effect: 'write',
@@ -197,7 +198,7 @@ const createVault = defineAction(app, {
   ] }) as Promise<Responses['createVault']>
 })
 const listItems = defineAction(app, {
-  description: 'Read one page of encrypted items and your encrypted vault-key grants (current and, during a rotation, pending). Pass `next` as `after` for the following page. No plaintext credentials are returned.', effect: 'read',
+  description: 'Read one page of encrypted items and your encrypted vault-key grants (current and, during a rotation, pending). Pass `next` as `after` for the following page. No plaintext credentials are returned.', effect: 'read', api: true,
   input: requests.listItems,
 }, async (input, ctx): Promise<Responses['listItems']> => {
   const vault = await vaultFor(ctx, input.vault)
@@ -234,7 +235,7 @@ const resolveItemLink = defineAction(app, {
   return visible(aliases[0]!)
 })
 const saveItem = defineAction(app, {
-  description: 'Save a locally encrypted login or note. Owners and editors only; refuses stale versions and pending key rotation. Requires the unlocked Vault screen to encrypt locally; assistants must guide users there, never request secrets or invent encrypted inputs.', effect: 'write',
+  description: 'Save a locally encrypted login or note. Owners and editors only; refuses stale versions and pending key rotation. Requires the unlocked Vault screen to encrypt locally; assistants must guide users there, never request secrets or invent encrypted inputs.', effect: 'write', api: true,
   input: requests.saveItem,
 }, async (input, ctx): Promise<Responses['saveItem']> => {
   const vault = await vaultFor(ctx, input.vault, input.expectedVersion)
@@ -372,7 +373,7 @@ const updateItems = defineAction(app, {
   return { results: slim(results as Row[]) as Batch['results'] }
 })
 const deleteItem = defineAction(app, {
-  description: 'Delete an encrypted item as its vault owner or editor, with concurrency checks. Editors cannot delete while a key rotation is required; the owner can, so an item that cannot be re-encrypted never blocks the rotation.', effect: 'write',
+  description: 'Delete an encrypted item as its vault owner or editor, with concurrency checks. Editors cannot delete while a key rotation is required; the owner can, so an item that cannot be re-encrypted never blocks the rotation.', effect: 'write', api: true,
   input: requests.deleteItem,
 }, async (input, ctx): Promise<Responses['deleteItem']> => {
   const vault = await vaultFor(ctx, input.vault, input.expectedVersion)
@@ -628,6 +629,87 @@ const revokeShare = defineAction(app, {
   return { revoked: true }
 })
 
+const MAX_CLI_KEY_TTL_MS = MAX_CLI_KEY_DAYS * 24 * 60 * 60 * 1000
+function cliKeyExpiry(value: string, now = Date.now()): string {
+  const match = ISO_DATETIME.exec(value)
+  if (!match || !dateValid(match[1]!)) invalid(`An access key expires in the future, at most ${MAX_CLI_KEY_DAYS} days ahead`)
+  const ms = Date.parse(value)
+  if (Number.isNaN(ms) || ms <= now || ms > now + MAX_CLI_KEY_TTL_MS) invalid(`An access key expires in the future, at most ${MAX_CLI_KEY_DAYS} days ahead`)
+  return value
+}
+async function sealedVaults(ctx: Context, value: unknown): Promise<SealedVaultKey[]> {
+  if (!Array.isArray(value) || !value.length || value.length > MAX_CLI_KEY_VAULTS) invalid(`An access key carries 1 to ${MAX_CLI_KEY_VAULTS} vaults`)
+  const rows = value.map((row): SealedVaultKey => {
+    if (!row || typeof row !== 'object' || Array.isArray(row)) invalid()
+    const { id, keyId, keyVersion, key } = row as Record<string, unknown>
+    if (typeof id !== 'string' || typeof keyId !== 'string' || typeof key !== 'string') invalid()
+    if (!Number.isSafeInteger(keyVersion) || (keyVersion as number) < 1) invalid()
+    return { id: uuid(id), keyId: uuid(keyId), keyVersion: keyVersion as number, key: encrypted(key, 'item') }
+  })
+  const ids = rows.map((row) => row.id)
+  if (new Set(ids).size !== rows.length) invalid('An access key names each vault once')
+  const named = new Map((await ctx.db.collection('vaults').list({ where: { id: { in: ids } }, limit: ids.length })).map((vault) => [vault.id, vault]))
+  for (const row of rows) {
+    const vault = named.get(row.id)
+    if (!vault) throw new OpenBaseError(404, 'not_found', 'Vault not found')
+    if (vault.deletionPending || vault.rotationRequired || vault.pendingKeyVersion) invalid('Finish or cancel the key rotation of this vault before making an access key for it')
+    // A key sealed under a version a rotation has replaced would open nothing.
+    if (vault.keyId !== row.keyId || vault.keyVersion !== row.keyVersion) conflict()
+  }
+  return rows
+}
+const listedCliKey = (key: { keyId: string; label: string; vaults: string; createdAt: string; expiresAt: string }): ListedCliKey => ({
+  keyId: key.keyId,
+  label: key.label,
+  vaults: (JSON.parse(key.vaults) as SealedVaultKey[]).map((vault) => vault.id),
+  createdAt: key.createdAt,
+  expiresAt: key.expiresAt,
+})
+async function ownCliKeys(ctx: Context) {
+  const keys = await ctx.db.collection('cliKeys').list({ where: { person: ctx.user.id }, limit: 100 })
+  return keys.filter((key) => Date.parse(key.expiresAt) > Date.now())
+}
+const createCliKey = defineAction(app, {
+  description: 'Make an access key for the command-line tool: the keys of the vaults you name, each sealed locally under a key only you hold, so a headless run never needs your master password. Requires the unlocked Vault screen; assistants must guide users there, never request secrets or invent sealed keys.', effect: 'write',
+  input: requests.createCliKey,
+}, async (input, ctx): Promise<Responses['createCliKey']> => {
+  uuid(input.keyId)
+  const label = input.label.trim()
+  if (!label) invalid('An access key needs a name')
+  const expiresAt = cliKeyExpiry(input.expiresAt)
+  const [vaults, held] = await Promise.all([sealedVaults(ctx, input.vaults), ownCliKeys(ctx)])
+  if (held.length >= MAX_CLI_KEYS) invalid(`At most ${MAX_CLI_KEYS} access keys; revoke one first`)
+  if (held.some((key) => key.keyId === input.keyId)) conflict()
+  const saved = await ctx.db.collection('cliKeys').insert({ person: ctx.user.id, keyId: input.keyId, label, vaults: JSON.stringify(vaults), expiresAt })
+  return { key: listedCliKey(saved) }
+})
+const listCliKeys = defineAction(app, {
+  description: 'List your own access keys for the command-line tool: name, vaults and expiry. The sealed vault keys themselves are never returned here.', effect: 'read',
+  input: requests.listCliKeys,
+}, async (_input, ctx): Promise<Responses['listCliKeys']> => {
+  const keys = await ownCliKeys(ctx)
+  return { keys: keys.map(listedCliKey).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)) }
+})
+const getCliKey = defineAction(app, {
+  description: 'Read the sealed vault keys of one of your own access keys, for a headless command-line run. They open only with the access key itself, which the server never sees; an expired key returns nothing.', effect: 'read', api: true,
+  input: requests.getCliKey,
+}, async (input, ctx): Promise<Responses['getCliKey']> => {
+  const key = (await ctx.db.collection('cliKeys').list({ where: { person: ctx.user.id, keyId: uuid(input.keyId) }, limit: 1 }))[0]
+  if (!key) throw new OpenBaseError(404, 'not_found', 'Access key not found')
+  if (Date.parse(key.expiresAt) <= Date.now()) throw new OpenBaseError(403, 'expired', 'This access key has expired')
+  return { keyId: key.keyId, vaults: JSON.parse(key.vaults) as SealedVaultKey[], expiresAt: key.expiresAt }
+})
+const revokeCliKey = defineAction(app, {
+  description: 'Revoke one of your own access keys for the command-line tool and remove its sealed vault keys at once. A run holding that key stops at its next call.', effect: 'write',
+  input: requests.revokeCliKey,
+}, async (input, ctx): Promise<Responses['revokeCliKey']> => {
+  const key = (await ctx.db.collection('cliKeys').list({ where: { person: ctx.user.id, keyId: uuid(input.keyId) }, limit: 1 }))[0]
+  if (!key) return { revoked: false }
+  await ctx.db.collection('cliKeys').delete(key.id)
+  await ctx.db.collection('cliKeys').purge(key.id).catch(() => {})
+  return { revoked: true }
+})
+
 const VAULT_RECOVERY_MS = 30 * 24 * 60 * 60 * 1000
 const listVaultRecovery = defineAction(app, {
   description: 'Owner only: list encrypted labels of your shared vaults awaiting deletion or still in their 30-day recovery period. Only an unlocked Vault client may decrypt labels.',
@@ -774,5 +856,5 @@ const sweepRetiredVaults = defineTrigger(app, { on: { schedule: 'hourly', minute
   if (jobs.length) await ctx.timers.set({ trigger: 'purgeVaultBatch', key: 'vault-recovery', at: now, data: jobs.map((job) => job.id) })
 })
 
-export const actions = { listVaultRecovery, deleteSharedVault, restoreSharedVault, setupProfile, getProfile, getPreferences, savePreferences, getPublicKey, createVault, listVaults, listItems, resolveItemLink, saveItem, getAttachment, prepareAttachment, saveAttachment, importItems, updateItems, deleteItem, listDeletedItems, restoreItem, itemHistory, grantAccess, revokeAccess, changeRole, startRotation, rotateItems, finishRotation, relabelVault, abortRotation, rotationStatus, shareItem, listShares, revokeShare }
+export const actions = { listVaultRecovery, deleteSharedVault, restoreSharedVault, setupProfile, getProfile, getPreferences, savePreferences, getPublicKey, createVault, listVaults, listItems, resolveItemLink, saveItem, getAttachment, prepareAttachment, saveAttachment, importItems, updateItems, deleteItem, listDeletedItems, restoreItem, itemHistory, grantAccess, revokeAccess, changeRole, startRotation, rotateItems, finishRotation, relabelVault, abortRotation, rotationStatus, shareItem, listShares, revokeShare, createCliKey, listCliKeys, getCliKey, revokeCliKey }
 export default createWorker(app, { actions, triggers: { purgeVaultBatch, sweepRetiredVaults } })

@@ -304,6 +304,54 @@
       ],
       "writes": "actions"
     },
+    "cliKeys": {
+      "label": "Command-line access keys",
+      "classification": "personal",
+      "trash": {
+        "purgeAfterDays": 1
+      },
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true
+        },
+        "keyId": {
+          "type": "string",
+          "required": true,
+          "maxLength": 36
+        },
+        "label": {
+          "type": "string",
+          "required": true,
+          "maxLength": 80
+        },
+        "vaults": {
+          "type": "text",
+          "required": true,
+          "maxLength": 20000
+        },
+        "expiresAt": {
+          "type": "string",
+          "required": true,
+          "maxLength": 40
+        }
+      },
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner"
+        ],
+        "write": [
+          "owner"
+        ]
+      },
+      "unique": [
+        [
+          "keyId"
+        ]
+      ],
+      "writes": "actions"
+    },
     "shares": {
       "label": "Shared links",
       "classification": "internal",
@@ -531,6 +579,22 @@
     "saveAttachment": {
       "effect": "write",
       "description": "Attach a client-encrypted file and encrypted descriptor to a current Vault entry under optimistic revision and key checks."
+    },
+    "createCliKey": {
+      "effect": "write",
+      "description": "Store an access key for the command-line tool: the key of each named vault, sealed locally under a key only the caller holds. Never receive the access key itself; refuse a vault the caller cannot open, a replaced key version or a vault in rotation."
+    },
+    "listCliKeys": {
+      "effect": "read",
+      "description": "List the caller’s own access keys: name, vaults and expiry, never the sealed keys."
+    },
+    "getCliKey": {
+      "effect": "read",
+      "description": "Read the sealed vault keys of one of the caller’s own access keys, for a headless run. They open only with the access key, which the server never sees."
+    },
+    "revokeCliKey": {
+      "effect": "write",
+      "description": "Revoke one of the caller’s own access keys and remove its sealed vault keys at once."
     }
   },
   "rules": [
@@ -687,6 +751,17 @@
         "deleteSharedVault",
         "listVaultRecovery",
         "restoreSharedVault"
+      ]
+    },
+    {
+      "id": "R14",
+      "text": "A person may give a headless run an access key instead of their master password: an unlocked client seals the key of each vault they name under a 32-byte key shown once, bound to that access key's identifier and the vault's current key version, and sends only the sealed keys. A key names at most 20 vaults and expires within a year; a person holds at most 20 keys. Minting is refused for a vault the person cannot open, for a replaced key version and for a vault in rotation or awaiting deletion. Only its own person reads the sealed keys back or revokes them, and revoking removes them at once.",
+      "enforcedBy": [
+        "createCliKey",
+        "listCliKeys",
+        "getCliKey",
+        "revokeCliKey",
+        "cliKeys.access"
       ]
     }
   ],
@@ -1105,6 +1180,31 @@
       "given": "A shared vault has items, item trash, other members and an item link",
       "when": "The owner confirms deletion and later restores the vault",
       "then": "Only the owner recovers it; no online access for old members or links"
+    },
+    {
+      "id": "S33",
+      "rule": "R14",
+      "expect": "allowed",
+      "covers": [
+        "createCliKey",
+        "listCliKeys",
+        "getCliKey",
+        "revokeCliKey"
+      ],
+      "given": "A person has an item in a shared vault they own",
+      "when": "They mint an access key for that vault alone, read its sealed keys back and open them with the access key",
+      "then": "The sealed keys open that vault's items without the master password, another member can neither list nor read the key, and revoking it stops the next read"
+    },
+    {
+      "id": "S34",
+      "rule": "R14",
+      "expect": "refused",
+      "covers": [
+        "createCliKey"
+      ],
+      "given": "A person can open their own vaults and a key rotation is pending in another",
+      "when": "They mint an access key for a vault they cannot open, for a replaced key version, with an expiry in the past or beyond a year, or for the vault in rotation",
+      "then": "Vault refuses each one and stores no access key"
     }
   ],
   "answers": {

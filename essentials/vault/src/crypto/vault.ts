@@ -104,6 +104,9 @@ function profileContext(p: Pick<LockedProfile, 'personId' | 'publicKey'>): strin
 function ownContext(p: Pick<Identity, 'personId' | 'publicKey'>, purpose: string): string {
   return JSON.stringify(['vault-own-v1', id(p.personId), p.publicKey, id(purpose)])
 }
+function cliKeyContext(cliKeyId: string, vaultId: string, keyVersion: number): string {
+  return JSON.stringify(['vault-cli-key-v1', id(cliKeyId), id(vaultId), version(keyVersion)])
+}
 function seal(plain: Uint8Array, key: Uint8Array, context: string): Ciphertext {
   const nonce = randomBytes(NONCE_BYTES)
   const encrypted = xchacha20poly1305(key, nonce, utf8(context)).encrypt(plain)
@@ -276,6 +279,18 @@ export class VaultKey {
     const hex = bytesToHex(bytes)
     return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
   }
+  /** Seals this key under an access key of the command-line tool, bound to that key's id and this vault's version. */
+  sealUnder(accessKey: Uint8Array, cliKeyId: string): Ciphertext {
+    if (accessKey.length !== KEY_BYTES) throw new VaultCryptoError()
+    return seal(this.#assertContext(this), accessKey, cliKeyContext(cliKeyId, this.vaultId, this.keyVersion))
+  }
+  /** The other side of [`sealUnder`]: what a headless client opens with the access key it was given. */
+  static openSealed(envelope: Ciphertext, accessKey: Uint8Array, cliKeyId: string, context: Pick<GrantContext, 'vaultId' | 'keyVersion'>): VaultKey {
+    if (accessKey.length !== KEY_BYTES) throw new VaultCryptoError()
+    const bytes = open(envelope, accessKey, cliKeyContext(cliKeyId, id(context.vaultId), version(context.keyVersion)), KEY_BYTES)
+    if (bytes.length !== KEY_BYTES) throw new VaultCryptoError()
+    return new VaultKey(bytes, context)
+  }
   equals(other: VaultKey): boolean {
     if (!this.#key || !other.#key) throw new VaultCryptoError('Vault is locked')
     return this.vaultId === other.vaultId && this.keyVersion === other.keyVersion && nacl.verify(this.#key, other.#key)
@@ -286,6 +301,16 @@ export class VaultKey {
     this.#key = null
   }
   toJSON(): never { throw new VaultCryptoError('An unlocked vault key cannot be serialized') }
+}
+
+export async function createAccessKey(): Promise<{ bytes: Uint8Array; token: string }> {
+  await ready()
+  const bytes = randomBytes(KEY_BYTES)
+  return { bytes, token: encode(bytes) }
+}
+
+export function accessKeyBytes(token: string): Uint8Array {
+  return decode(token, KEY_BYTES)
 }
 
 export async function publicKeyFingerprint(publicKey: string): Promise<string> {

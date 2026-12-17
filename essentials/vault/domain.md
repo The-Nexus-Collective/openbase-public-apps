@@ -277,3 +277,33 @@ and offline copies cannot be recalled.
 - When The owner confirms deletion and later restores the vault
 - Then Online access stops, only the owner can recover the items during the recovery window, and neither memberships nor old links return
 - Covers: deleteSharedVault, listVaultRecovery, restoreSharedVault
+
+
+### R14: Access keys for the command-line tool
+
+A person may give a headless run - a server, a continuous integration job, an
+agent on another machine - an access key instead of their master password. An
+unlocked Vault client makes a 32-byte key, seals the key of each vault the
+person names under it, bound to that access key's identifier and the vault's
+current key version, and sends only the sealed keys; the access key itself is
+shown once and never reaches the server. A key names at most 20 vaults and
+expires within a year, and a person holds at most 20 keys. Minting is refused
+for a vault the person cannot open, for a key version a rotation has replaced
+and for a vault in rotation or awaiting deletion. Only its own person reads
+the sealed keys back or revokes them, and revoking removes them at once. A
+stolen access key stops at its next call, but what it already decrypted cannot
+be recalled until that vault's key is rotated.
+
+### S33 (R14)
+
+- Given A person has an item in a shared vault they own
+- When They mint an access key for that vault alone, read its sealed keys back and open them with the access key
+- Then The sealed keys open that vault's items without the master password, another member can neither list nor read the key, and revoking it stops the next read
+- Covers: createCliKey, listCliKeys, getCliKey, revokeCliKey
+
+### S34 (R14) - refused
+
+- Given A person can open their own vaults and a key rotation is pending in another
+- When They mint an access key for a vault they cannot open, for a replaced key version, with an expiry in the past or beyond a year, or for the vault in rotation
+- Then Vault refuses each one and stores no access key
+- Covers: createCliKey

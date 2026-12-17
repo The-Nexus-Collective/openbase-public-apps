@@ -5,6 +5,7 @@ import { DeletedPage } from './pages/deleted'
 import { AllItemsPage } from './pages/all-items'
 import { WatchtowerPage } from './pages/watchtower'
 import { SharedItemPage } from './pages/shared'
+import { SettingsPage } from './pages/settings'
 import { useVaultNavigation } from './navigation'
 import { shellChanged } from './session-state'
 import { titles } from './i18n'
@@ -17,6 +18,7 @@ mountApp({
     '/watchtower': { title: 'Watchtower', titles: titles('watchtower'), icon: 'eye', component: WatchtowerPage, visitors: false },
     '/import': { title: 'Import', titles: titles('importNav'), icon: 'upload', component: ImportPage, mobile: false, visitors: false },
     '/deleted': { title: 'Recently deleted', titles: titles('recentlyDeleted'), icon: 'trash', component: DeletedPage, visitors: false },
+    '/settings': { title: 'Settings', titles: titles('settings'), icon: 'settings', component: SettingsPage, visitors: false },
     '/s/:id': { title: 'Shared item', titles: titles('sharedItem'), icon: 'link', component: SharedItemPage, sidebar: false },
   },
   navigation: useVaultNavigation,
