@@ -936,6 +936,7 @@ const strings: Strings = {
   noTemplates: 'Noch keine Vorlagen',
   noTemplatesHint: 'Markiere eine Seite in ihrem Menü als Vorlage, dann wird sie hier angeboten.',
   importNotion: 'Importieren: Notion, Confluence, Evernote, HTML, Word, Excel, ODS, CSV, EPUB, OPML',
+  importAsSpace: 'Als neuen Bereich importieren: Confluence, Notion, …',
   notionImported: '{count} Seiten importiert',
   notionFailed: 'Der Export konnte nicht importiert werden',
   notionProgress: '{made} von {total} Seiten erstellt, {filled} gefüllt…',

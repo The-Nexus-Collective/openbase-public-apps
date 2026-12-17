@@ -77,7 +77,7 @@ import { continueExport, startWorkspaceExport, workspaceExportOf, type Exporting
 import { fillAuto, fillLater, fillWithAi } from './autofill'
 import { pages } from './pages'
 import { enter, importFile, movePage, newPage, requireShare, restoreInto, INVITE_LEVELS, inviteToPage, setInherit, sharePage, sharing, sidebar, tree, writableParent, findPages, FIND_KINDS, type FindKind } from './tree'
-import { createSpace, setSpaceAccess, syncCard } from './spaces'
+import { createSpace, mayCreateSpaces, setSpaceAccess, syncCard } from './spaces'
 import { spaceActions } from './space-actions'
 import { accessActions, requireDesign, tellAccessRequested } from './access'
 import { publishOptionActions } from './publish-options'
@@ -1596,7 +1596,7 @@ const pdfRenderedTrigger = defineTrigger(
   },
 )
 
-const importState = (r: ImportRecord) => ({ id: r.id, phase: r.phase, total: r.total ?? 0, made: r.made ?? 0, filled: r.filled ?? 0, error: r.error ?? null, resumable: r.phase === 'failed' && !!r.failedIn, skipped: r.skipped ?? [] })
+const importState = (r: ImportRecord) => ({ id: r.id, place: r.parent, phase: r.phase, total: r.total ?? 0, made: r.made ?? 0, filled: r.filled ?? 0, error: r.error ?? null, resumable: r.phase === 'failed' && !!r.failedIn, skipped: r.skipped ?? [] })
 
 const imports = (ctx: Ctx) => ctx.db.collection('imports')
 
@@ -1609,21 +1609,28 @@ async function importById(ctx: Ctx, id: string): Promise<ImportRecord> {
 const startImportAction = defineAction(
   app,
   {
-    description: 'Starts bringing in a Notion export (the .zip of Markdown and CSV, uploaded into `imports.archive`) as pages inside `parent`. The import starts in `planning` and goes on by itself, one step after another on the server; read `imports` for how it stands: it checks the whole archive, works out the pages and brings them in step by step. The person needs to be allowed to change the place.',
+    description: 'Starts bringing in a Notion export (the .zip of Markdown and CSV, uploaded into `imports.archive`) as pages inside `parent`, or with `asSpace` as a new private space: the only top page of the export becomes the space, or a space named after the archive holds its top pages. The import starts in `planning` and goes on by itself, one step after another on the server; read `imports` for how it stands: it checks the whole archive, works out the pages and brings them in step by step. The person needs to be allowed to change the place, or to create spaces.',
     effect: 'write',
     input: {
-      parent: f.ref('pages', { required: true }),
+      parent: f.ref('pages'),
+      asSpace: f.boolean({ description: 'Bring the export in as a new private space instead of into `parent`' }),
       archive: f.string({ required: true, maxLength: 64 }),
       parts: f.json<string[]>({ description: `Further parts of an archive too large for one upload, each uploaded into \`importItems.archive\`, at most ${MAX_PARTS - 1}` }),
       left: f.json<string[]>({ description: 'Paths the browser left out of the parts because they are too large to bring in' }),
     },
   },
   async (input, ctx) => {
-    requireImportable(await writableParent(ctx, input.parent))
+    if (input.asSpace) {
+      if (input.parent) throw invalid('An import as a new space goes into no other place', ['parent'])
+      if (!(await mayCreateSpaces(ctx))) throw new OpenBaseError(403, 'forbidden', 'Only workspace admins create spaces here')
+    } else {
+      if (!input.parent) throw invalid('Say where the pages go', ['parent'])
+      requireImportable(await writableParent(ctx, input.parent))
+    }
     const parts = input.parts ?? []
     if (!Array.isArray(parts) || parts.length >= MAX_PARTS || parts.some((id) => typeof id !== 'string' || id.length > 64)) throw invalid(`At most ${MAX_PARTS - 1} further parts`, ['parts'])
     const left = Array.isArray(input.left) ? input.left.filter((p): p is string => typeof p === 'string').map((p) => p.slice(0, 300)).slice(0, 20) : []
-    const record = (await imports(ctx).insert({ person: ctx.user.id, parent: input.parent, archive: input.archive, phase: 'planning', made: 0, filled: 0, skipped: left } as never)) as unknown as ImportRecord
+    const record = (await imports(ctx).insert({ person: ctx.user.id, parent: input.parent ?? null, asSpace: input.asSpace === true, archive: input.archive, phase: 'planning', made: 0, filled: 0, skipped: left } as never)) as unknown as ImportRecord
     await Promise.all(parts.map((archive, i) => ctx.db.collection('importItems').insert({ import: record.id, key: partKey(i + 1), archive } as never)))
     await importLater(ctx, { id: record.id })
     return importState(record)

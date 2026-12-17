@@ -599,6 +599,7 @@ const en = {
   noTemplates: 'No templates yet',
   noTemplatesHint: 'Mark a page as a template in its menu, and it is offered here.',
   importNotion: 'Import: Notion, Confluence, Evernote, HTML, Word, Excel, ODS, CSV, EPUB, OPML',
+  importAsSpace: 'Import as a new space: Confluence, Notion, …',
   notionImported: 'Brought in {count} pages',
   notionFailed: 'The export could not be brought in',
   notionProgress: 'Made {made} of {total} pages, filled {filled}…',

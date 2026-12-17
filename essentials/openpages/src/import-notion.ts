@@ -5,7 +5,7 @@ import app from '../openbase.app'
 import { PART_LIMITS, zipParts } from '../shared/zip-parts'
 import { useCall } from './call'
 
-export type ImportProgress = { id: string | null; phase: 'uploading' | 'planning' | 'creating' | 'filling' | 'done' | 'failed' | 'discarded'; total: number; made: number; filled: number; error: string | null; resumable: boolean; skipped?: string[]; uploaded?: number; parts?: number }
+export type ImportProgress = { id: string | null; place?: string | null; phase: 'uploading' | 'planning' | 'creating' | 'filling' | 'done' | 'failed' | 'discarded'; total: number; made: number; filled: number; error: string | null; resumable: boolean; skipped?: string[]; uploaded?: number; parts?: number }
 type ImportState = ImportProgress & { id: string }
 
 const LOCAL_BYTES = 512 * 1024 * 1024
@@ -42,10 +42,10 @@ export function useNotionImport() {
   const importStatus = async (id: string): Promise<ImportState> => {
     const r = await client.collection('imports').get(id)
     if (!r) throw new Error('The import is gone')
-    return { id, phase: r.phase, total: r.total ?? 0, made: r.made ?? 0, filled: r.filled ?? 0, error: r.error ?? null, resumable: r.phase === 'failed' && !!r.failedIn, skipped: r.skipped ?? [] }
+    return { id, place: r.parent ?? null, phase: r.phase, total: r.total ?? 0, made: r.made ?? 0, filled: r.filled ?? 0, error: r.error ?? null, resumable: r.phase === 'failed' && !!r.failedIn, skipped: r.skipped ?? [] }
   }
 
-  const start = async (parent: string): Promise<ImportProgress | null> => {
+  const start = async (into: { parent: string } | { asSpace: true }): Promise<ImportProgress | null> => {
     const local = await readLocalFile({ accept: ACCEPTED, maxBytes: LOCAL_BYTES })
     if (!local) return null
     setProgress({ id: null, phase: 'uploading', total: 0, made: 0, filled: 0, error: null, resumable: false })
@@ -67,7 +67,7 @@ export function useNotionImport() {
         uploading(i + 1)
         parts.push((await upload(bytes, 'importItems', i + 1)).id)
       }
-      return startImport.run({ parent, archive: archive.id, ...(split ? { parts, left: split.left } : {}) })
+      return startImport.run({ ...into, archive: archive.id, ...(split ? { parts, left: split.left } : {}) })
     })
   }
 

@@ -3285,6 +3285,14 @@
         "resumeImport",
         "discardImport"
       ]
+    },
+    {
+      "id": "R854",
+      "text": "An import can make a new private space instead of going into a place: the only top page of the export becomes the space, with its text and the pages below it, or a space named after the archive holds the export's top pages when it has several. Only someone who may create spaces imports this way, and deleting the import deletes the space it made.",
+      "enforcedBy": [
+        "startImport",
+        "discardImport"
+      ]
     }
   ],
   "scenarios": [
@@ -5909,6 +5917,17 @@
       "given": "an export of two linked HTML pages",
       "when": "someone starts its import, the queued work runs, and they read how it stands",
       "then": "it ends done with both pages made and filled, with nobody taking its steps"
+    },
+    {
+      "id": "S916",
+      "rule": "R854",
+      "covers": [
+        "startImport"
+      ],
+      "expect": "allowed",
+      "given": "a Notion export with one top page and a page below it",
+      "when": "a workspace admin imports it as a new space",
+      "then": "a private space with the top page's title and text holds the page below it, and an import naming both a place and a new space is refused"
     }
   ],
   "answers": {},

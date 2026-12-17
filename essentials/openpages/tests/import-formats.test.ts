@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { strToU8, zipSync } from 'fflate'
-import { as, settle } from './helpers'
+import { as, client, settle } from './helpers'
 import { zipParts } from '../shared/zip-parts'
 
 type Entered = { own: string }
@@ -66,6 +66,24 @@ describe('bringing in other formats', () => {
     const children = await employee.collection('pages').list({ where: { parent, status: 'active' } })
     expect(children.map((c) => String(c.title)).sort()).toEqual(['Guide', 'Home'])
     expect(String(children.find((c) => c.title === 'Home')!.body)).toMatch(/See \[\[[a-z0-9-]+\|the guide\]\]\./)
+  })
+
+  it('[S916] brings an export in as a new private space, its only top page becoming the space', async () => {
+    const zip = zipSync({
+      'Handbook 0123456789abcdef0123456789abcdef.md': strToU8('# Handbook\n\nWelcome.'),
+      'Handbook 0123456789abcdef0123456789abcdef/Guide fedcba9876543210fedcba9876543210.md': strToU8('# Guide\n\nDo it.'),
+    })
+    const archive = await client.files.upload(new Blob([zip as Uint8Array<ArrayBuffer>], { type: 'application/zip' }), { collection: 'imports', field: 'archive', name: 'export.zip' })
+    const started = await client.action<ImportState>('startImport', { asSpace: true, archive: archive.id })
+    await settle()
+    const state = await client.collection('imports').get(started.id)
+    expect(state).toMatchObject({ phase: 'done' })
+    const space = await client.collection('pages').get(state!.parent!)
+    expect(space).toMatchObject({ kind: 'space', title: 'Handbook' })
+    expect(String(space!.body)).toContain('Welcome.')
+    const inside = await client.collection('pages').list({ where: { parent: state!.parent!, status: 'active' } })
+    expect(inside.map((c) => String(c.title))).toEqual(['Guide'])
+    await expect(employee.action('startImport', { asSpace: true, parent: own, archive: archive.id })).rejects.toMatchObject({ status: 422 })
   })
 
   it('[S271] brings in Evernote notes as pages', async () => {

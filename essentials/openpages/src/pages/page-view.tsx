@@ -87,7 +87,8 @@ import { NewDatabaseDialog } from './new-database'
 import { PageReader } from './page-reader'
 import type { ExportComment, ExportFormat } from '../exporting'
 import { renderDiagram } from '../canvas/mermaid'
-import { useNotionImport, type ImportProgress } from '../import-notion'
+import { useNotionImport } from '../import-notion'
+import { ImportDialogs } from '../import-dialogs'
 import type { Exported } from '../../server/exporting'
 import type { PdfExport, PdfSize } from '../../server/pdf'
 import { isNoAccess, NoAccess } from './no-access'
@@ -133,12 +134,6 @@ export function PageView({ params }: { params: Record<string, string> }) {
   if (!me.user) return <Page title={t.page} />
   if (me.user.role === 'visitor') return <PageReader id={params.id ?? ''} block={params.block ?? null} />
   return <MemberPageView params={params} />
-}
-
-function importProgressText(t: Strings, progress: ImportProgress): string {
-  if (progress.phase === 'uploading') return progress.parts ? fill(t.notionUploading, { part: String(progress.uploaded! + 1), parts: String(progress.parts) }) : t.notionPreparing
-  if (progress.phase === 'planning' || progress.total === 0) return t.notionReading
-  return fill(t.notionProgress, { made: String(progress.made), filled: String(progress.filled), total: String(progress.total) })
 }
 
 function headerTrail(path: { id: string; title: string }[]): { label: string; path?: string }[] {
@@ -868,7 +863,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     }
     await view.refresh()
   }
-  const importNotion = async () => imported(await notion.start(page.id))
+  const importNotion = async () => imported(await notion.start({ parent: page.id }))
   const goOn = async (id: string) => imported(await notion.resume(id))
   const dropImport = async (id: string) => {
     try {
@@ -1864,33 +1859,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
         </Section>
       </Dialog>
 
-      <Dialog open={notion.progress !== null && notion.progress.phase !== 'done' && notion.progress.phase !== 'failed'} title={t.importNotion} onClose={() => {}}>
-        {notion.progress ? <Text>{importProgressText(t, notion.progress)}</Text> : null}
-      </Dialog>
-
-      <Dialog
-        open={notion.progress?.phase === 'failed'}
-        title={t.notionFailed}
-        onClose={() => notion.clear()}
-        actions={
-          <>
-            {notion.progress?.id && notion.progress.made ? (
-              <Button variant="danger" onPress={() => void dropImport(notion.progress!.id!)}>
-                {t.notionDiscard}
-              </Button>
-            ) : null}
-            {notion.progress?.id && notion.progress.resumable ? (
-              <Button variant="primary" onPress={() => void goOn(notion.progress!.id!)}>
-                {t.notionResume}
-              </Button>
-            ) : (
-              <Button onPress={() => notion.clear()}>{t.cancel}</Button>
-            )}
-          </>
-        }
-      >
-        <Text>{notion.progress?.error ?? t.notionFailed}</Text>
-      </Dialog>
+      <ImportDialogs progress={notion.progress} title={t.importNotion} onClear={() => notion.clear()} onResume={(id) => void goOn(id)} onDiscard={(id) => void dropImport(id)} />
 
       <Dialog
         open={moving !== undefined}

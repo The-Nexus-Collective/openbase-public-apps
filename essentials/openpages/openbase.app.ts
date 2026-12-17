@@ -834,7 +834,8 @@ export const imports = defineCollection({
   access: { owner: 'person', read: ['owner', 'app'], write: ['owner', 'app'] },
   fields: {
     person: f.person({ required: true, label: 'Person' }),
-    parent: f.ref('pages', { required: true, label: 'Into', description: 'The space or page the imported pages go into.' }),
+    parent: f.ref('pages', { label: 'Into', description: 'The space or page the imported pages go into; for an import as a new space, the space it made.' }),
+    asSpace: f.boolean({ label: 'As a new space', description: 'The import makes a new private space: its only top page becomes the space, or a space named after the archive holds its top pages.' }),
     archive: f.file({ accept: ['application/zip', 'application/x-zip-compressed'], maxSizeMb: 25, label: 'Archive', description: 'The exported .zip, Markdown and CSV.' }),
     plan: f.file({ accept: ['application/json'], maxSizeMb: 5, label: 'Plan', description: 'The pages the archive holds and where each goes, worked out once when the import starts.' }),
     phase: f.enum(['planning', 'creating', 'filling', 'done', 'failed', 'discarded'], { required: true, label: 'Phase' }),

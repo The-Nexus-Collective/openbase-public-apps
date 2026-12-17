@@ -4,6 +4,7 @@ import { confluencePage, confluenceParent, confluenceSpaceIndex, confluenceTitle
 import { addProperty, addRow, createDatabase, databaseById } from './database'
 import { archivePage, editPage, isConflict, pageById, pagesByIds, refused, sized, type Ctx, type PageState } from './engine'
 import type { DatabaseProperty, PropertyType } from '../openbase.app'
+import { createSpace } from './spaces'
 import { pageIn, writableParent } from './tree'
 import { bodyFits, fitBody, sha256 } from './wiki'
 
@@ -131,7 +132,8 @@ export async function planArchive(texts: Map<string, string>, limits: Limits = A
 export type ImportRecord = {
   id: string
   version: number
-  parent: string
+  parent: string | null
+  asSpace?: boolean | null
   archive: FileRef | null
   plan?: FileRef | null
   phase: 'planning' | 'creating' | 'filling' | 'done' | 'failed' | 'discarded'
@@ -401,8 +403,22 @@ async function claim(ctx: Ctx, record: ImportRecord, key: string, filled: boolea
   }
 }
 
+async function placeImportedSpace(ctx: Ctx, record: ImportRecord, roots: Planned[], claims: Map<string, Claim>): Promise<void> {
+  if (!record.asSpace || record.parent) return
+  const only = roots.length === 1 && roots[0]!.kind === 'page' ? roots[0]! : null
+  const title = only ? only.title : titleText(nameOf(record.archive?.name ?? '').replace(/\.zip$/i, ''))
+  const space = (await createSpace(ctx, { title, access: 'none', type: 'private' })).id
+  record.parent = space
+  await ctx.db.collection('imports').update(record.id, { parent: space })
+  if (!only) return
+  const held = claims.get(only.key) ?? (await claim(ctx, record, only.key, !only.md))
+  await ctx.db.collection('importItems').update(held.id, { page: space })
+  claims.set(only.key, { ...held, page: space })
+}
+
 export async function createStep(ctx: Ctx, record: ImportRecord, plan: Plan): Promise<{ made: number; done: boolean }> {
   const claims = await claimsOf(ctx, record.id)
+  const roots = plan.items.filter((item) => !item.parent)
   const children = new Map<string, Planned[]>()
   for (const item of plan.items) if (item.parent) children.set(item.parent, [...(children.get(item.parent) ?? []), item])
   // The pages of a step mostly share a parent: each parent is checked once a step, not once per page.
@@ -414,6 +430,7 @@ export async function createStep(ctx: Ctx, record: ImportRecord, plan: Plan): Pr
     parents.set(id, parent)
     return parent
   }
+  await placeImportedSpace(ctx, record, roots, claims)
   let count = 0
   for (const item of plan.items) {
     if (claims.get(item.key)?.page) continue
@@ -578,6 +595,13 @@ export async function holdLease(ctx: Ctx, record: ImportRecord): Promise<ImportR
 export async function discard(ctx: Ctx, record: ImportRecord): Promise<number> {
   const claims = await claimsOf(ctx, record.id)
   const made = new Set([...claims.values()].map((c) => c.page).filter((p): p is string => !!p))
+  if (record.asSpace && record.parent) {
+    const space = await pageById(ctx, record.parent)
+    if (space && space.status === 'active') {
+      await archivePage(ctx, space)
+      return made.size
+    }
+  }
   let archived = 0
   for (const id of made) {
     const page = await pageById(ctx, id)

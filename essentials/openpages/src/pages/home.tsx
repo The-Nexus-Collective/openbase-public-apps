@@ -8,6 +8,8 @@ import { fill, useDate, useStrings, type Strings } from '../i18n'
 import { byTitle, ofType, PAGE_SORTS, PAGE_TYPES, privatePages, sharedPages, sortPages, type PageSort, type PageType } from '../library'
 import { QuickFind } from '../quick-find'
 import { errorText, useConfirm } from '../shared'
+import { useNotionImport, type ImportProgress } from '../import-notion'
+import { ImportDialogs } from '../import-dialogs'
 import { localDay } from './page-header'
 import { moveTargets } from './page-view'
 import { SpaceSettings } from './space-settings'
@@ -80,6 +82,7 @@ function Pages({ start, within = null }: { start: View; within?: string | null }
   const [entered, setEntered] = useState<EnterResult | null>(null)
   const createPage = useCall<{ id: string }>('createPage')
   const createSpace = useCall<{ id: string }>('createSpace')
+  const importing = useNotionImport()
   const move = useCall('movePage')
   const archive = useCall('archivePage')
   const restore = useCall('restorePage')
@@ -152,6 +155,23 @@ function Pages({ start, within = null }: { start: View; within?: string | null }
     }
   }
 
+  const importedSpace = async (done: ImportProgress | null) => {
+    if (done?.phase !== 'done') return
+    importing.clear()
+    void notify(fill(t.notionImported, { count: String(done.made) }))
+    if (done.skipped?.length) void notify(fill(t.notionSkipped, { names: done.skipped.join(', ') }))
+    if (done.place) navigate(`/pages/${done.place}`)
+  }
+  const importSpace = async () => importedSpace(await importing.start({ asSpace: true }))
+  const dropImportedSpace = async (id: string) => {
+    try {
+      await importing.discard(id)
+      void notify(t.notionDiscarded)
+    } catch (err) {
+      void notify(errorText(err, t))
+    }
+  }
+
   const create = async () => {
     if (!creating || !creating.title.trim()) return
     const made = creating.kind === 'space' ? createSpace.run({ title: creating.title, access: creating.type === 'open' ? creating.access : 'none', type: creating.type, ...(creating.description.trim() ? { description: creating.description.trim() } : {}) }) : createPage.run({ parent: creating.parent, title: creating.title, ready: true })
@@ -188,9 +208,10 @@ function Pages({ start, within = null }: { start: View; within?: string | null }
           variant="primary"
           items={[
             { id: 'page', label: t.newPage, icon: 'document', disabled: !home },
-            ...(spaces.data?.create ? [{ id: 'space', label: t.newSpace, icon: 'folder' }] : []),
+            ...(spaces.data?.create ? [{ id: 'space', label: t.newSpace, icon: 'folder' }, { id: 'importSpace', label: t.importAsSpace, icon: 'upload' }] : []),
           ]}
           onSelect={(id) => {
+            if (id === 'importSpace') void importSpace()
             if (id === 'page' && home) setCreating({ kind: 'page', parent: home, title: '' })
             if (id === 'space') setCreating({ kind: 'space', title: '', access: 'edit', type: 'open', description: '' })
           }}
@@ -385,6 +406,8 @@ function Pages({ start, within = null }: { start: View; within?: string | null }
           )}
         </>
       )}
+
+      <ImportDialogs progress={importing.progress} title={t.importAsSpace} onClear={() => importing.clear()} onResume={(id) => void importing.resume(id).then(importedSpace)} onDiscard={(id) => void dropImportedSpace(id)} />
 
       <Dialog
         open={creating !== null}

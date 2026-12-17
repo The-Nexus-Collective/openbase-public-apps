@@ -936,6 +936,7 @@ const strings: Strings = {
   noTemplates: 'Brak szablonów',
   noTemplatesHint: 'Oznacz stronę jako szablon w jej menu, a pojawi się tutaj.',
   importNotion: 'Importuj: Notion, Confluence, Evernote, HTML, Word, Excel, ODS, CSV, EPUB, OPML',
+  importAsSpace: 'Importuj jako nową przestrzeń: Confluence, Notion, …',
   notionImported: 'Zaimportowano {count} stron',
   notionFailed: 'Nie udało się zaimportować eksportu',
   notionProgress: 'Utworzono {made} z {total} stron, wypełniono {filled}…',

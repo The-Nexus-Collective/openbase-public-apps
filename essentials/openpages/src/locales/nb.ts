@@ -936,6 +936,7 @@ const strings: Strings = {
   noTemplates: 'Ingen maler ennå',
   noTemplatesHint: 'Merk en side som mal i menyen, så tilbys den her.',
   importNotion: 'Importer: Notion, Confluence, Evernote, HTML, Word, Excel, ODS, CSV, EPUB, OPML',
+  importAsSpace: 'Importer som nytt område: Confluence, Notion, …',
   notionImported: '{count} sider importert',
   notionFailed: 'Eksporten kunne ikke importeres',
   notionProgress: 'Laget {made} av {total} sider, fylt {filled}…',
