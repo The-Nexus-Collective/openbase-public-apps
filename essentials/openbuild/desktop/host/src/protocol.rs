@@ -42,10 +42,13 @@ pub enum Command {
         #[serde(rename = "durationMs")]
         duration_ms: u32,
     },
-    /// The folder of an app, made and opened as a project when it has none yet.
+    /// The folder of an app or website, made and opened as a project when it has none yet.
     OpenApp {
         tenant: String,
         slug: String,
+        /// A website of OpenWebsite: its folder is marked as one, so its first message claims a website turn.
+        #[serde(default)]
+        site: bool,
     },
     /// An app's icon (its sha256) as a `data:` URL.
     Icon {
@@ -208,7 +211,9 @@ mod tests {
         assert_eq!(r.command, Command::SignIn);
         assert!(serde_json::from_str::<Request>(r#"{"id":5,"op":"shell","cmd":"rm"}"#).is_err());
         let r: Request = serde_json::from_str(r#"{"id":6,"op":"openApp","tenant":"t1","slug":"crm"}"#).unwrap();
-        assert_eq!(r.command, Command::OpenApp { tenant: "t1".into(), slug: "crm".into() });
+        assert_eq!(r.command, Command::OpenApp { tenant: "t1".into(), slug: "crm".into(), site: false });
+        let r: Request = serde_json::from_str(r#"{"id":7,"op":"openApp","tenant":"t1","slug":"rabc0123456789abcdef0","site":true}"#).unwrap();
+        assert_eq!(r.command, Command::OpenApp { tenant: "t1".into(), slug: "rabc0123456789abcdef0".into(), site: true });
         assert!(r.command.is_slow());
         let r: Request = serde_json::from_str(r#"{"id":8,"op":"remove","tenant":"t1","directory":"/apps/Neue App"}"#).unwrap();
         assert_eq!(r.command, Command::Remove { tenant: "t1".into(), directory: Some("/apps/Neue App".into()), slug: None });

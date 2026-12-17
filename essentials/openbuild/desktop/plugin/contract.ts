@@ -147,7 +147,15 @@ export const OpenBase = Ipc.define({
       input: Schema.Struct({ tenant: Schema.NonEmptyString, audio: Schema.NonEmptyString, durationMs: Schema.Number }),
       output: Dictation,
     },
-    openApp: { input: Schema.Struct({ tenant: Schema.NonEmptyString, slug: Schema.NonEmptyString }), output: Directory },
+    openApp: {
+      input: Schema.Struct({
+        tenant: Schema.NonEmptyString,
+        slug: Schema.NonEmptyString,
+        /** A website of OpenWebsite, whose folder and first message are a website's, not an app's. */
+        site: Schema.optional(Schema.Boolean),
+      }),
+      output: Directory,
+    },
     icon: { input: Schema.Struct({ tenant: Schema.NonEmptyString, sha: Schema.String }), output: Schema.String },
     manage: {
       input: Schema.Struct({

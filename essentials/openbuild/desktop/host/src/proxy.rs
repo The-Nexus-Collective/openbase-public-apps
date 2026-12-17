@@ -360,11 +360,11 @@ fn begin_turn(ws: &Workspace, base: &str, auth: &str, chat: &str, body: &[u8]) -
             .into(),
         ));
     }
-    let marked = if project.is_none() { apps::read_marker(&dir) } else { None };
-    let target = match &project {
-        Some((slug, _, true)) => Some(turns::Target::Site(slug.as_str())),
-        Some((slug, _, false)) => Some(turns::Target::App(slug.as_str())),
-        None => marked.as_deref().map(turns::Target::App),
+    let folder = apps::folder_of(&dir);
+    let target = match &folder {
+        apps::Folder::Site(slug) => Some(turns::Target::Site(slug.as_str())),
+        apps::Folder::App(slug) => Some(turns::Target::App(slug.as_str())),
+        apps::Folder::Draft => None,
     };
     let turn = turns::start(&ws.desktop, &ws.tenant, &text, &turns::uuid(), target).map_err(|e| (status_of(&e), turns::refusal(&e)))?;
     if let Some(url) = &turn.platform_url {
@@ -373,7 +373,7 @@ fn begin_turn(ws: &Workspace, base: &str, auth: &str, chat: &str, body: &[u8]) -
     *ws.active.lock().unwrap() = Some(Active { chat: chat.to_string(), turn: turn.clone() });
     ws.changed();
     if project.is_none()
-        && let Err(e) = clone_into(ws, &turn, &dir)
+        && let Err(e) = clone_into(ws, &turn, &dir, matches!(folder, apps::Folder::Site(_)))
     {
         finish(ws, false, Some("clone_failed"));
         return Err((502, e.message()));
@@ -431,18 +431,20 @@ impl SetupError {
     }
 }
 
-/// A first message already created the remote app. A retry in this chat must target it even if setup fails.
-fn remember_app(dir: &Path, slug: &str) -> std::io::Result<()> {
-    if apps::read_marker(dir).as_deref() != Some(slug) {
-        std::fs::File::create_new(dir.join(apps::MARKER))?.write_all(slug.as_bytes())?;
+/// A first message already created the remote app or website. A retry in this chat must target it,
+/// as the same kind, even if setup fails.
+fn remember_app(dir: &Path, slug: &str, site: bool) -> std::io::Result<()> {
+    let marker = if site { apps::SITE_MARKER } else { apps::MARKER };
+    if apps::read_marker(dir, marker).as_deref() != Some(slug) {
+        std::fs::File::create_new(dir.join(marker))?.write_all(slug.as_bytes())?;
     }
     Ok(())
 }
 
 /// Fetches a new app into its (empty) folder with the CLI, which reaches the platform through
 /// this proxy, then names the platform itself in openbase.json, which the app's repository keeps.
-fn clone_into(ws: &Workspace, turn: &Turn, dir: &Path) -> Result<(), SetupError> {
-    remember_app(dir, &turn.app.slug)?;
+fn clone_into(ws: &Workspace, turn: &Turn, dir: &Path, site: bool) -> Result<(), SetupError> {
+    remember_app(dir, &turn.app.slug, site)?;
     let staging = ws.state.join("clone");
     let _ = std::fs::remove_dir_all(&staging);
     let env = ws.env.lock().unwrap().clone();
@@ -467,6 +469,7 @@ fn clone_into(ws: &Workspace, turn: &Turn, dir: &Path) -> Result<(), SetupError>
     }
     std::fs::remove_dir_all(&staging)?;
     let _ = std::fs::remove_file(dir.join(apps::MARKER));
+    let _ = std::fs::remove_file(dir.join(apps::SITE_MARKER));
     if let Some(platform) = &turn.platform_url {
         fix_platform(dir, &ws.proxy_url(), platform)?;
     }
@@ -757,11 +760,11 @@ mod tests {
     fn retry_after_failed_setup_keeps_the_app_of_the_first_message() {
         let dir = std::env::temp_dir().join(format!("openbuild-retry-{}", turns::uuid()));
         std::fs::create_dir(&dir).unwrap();
-        remember_app(&dir, "directory").unwrap();
+        remember_app(&dir, "directory", false).unwrap();
         assert_eq!(apps::folder_of(&dir), apps::Folder::App("directory".into()));
-        remember_app(&dir, "directory").unwrap();
-        assert!(remember_app(&dir, "another").is_err());
-        assert_eq!(apps::read_marker(&dir).as_deref(), Some("directory"));
+        remember_app(&dir, "directory", false).unwrap();
+        assert!(remember_app(&dir, "another", false).is_err());
+        assert_eq!(apps::read_marker(&dir, apps::MARKER).as_deref(), Some("directory"));
         std::fs::remove_dir_all(dir).unwrap();
     }
 

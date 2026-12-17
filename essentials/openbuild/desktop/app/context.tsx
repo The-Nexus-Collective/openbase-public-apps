@@ -224,7 +224,7 @@ function createOpenBuild(bridge: OpenBuildBridge) {
     setOpening(entry.key)
     try {
       const slug = entry.app?.slug ?? entry.site?.slug
-      const dir = entry.directory ?? (slug ? (await bridge.openApp(ws.tenant, slug)).directory : undefined)
+      const dir = entry.directory ?? (slug ? (await bridge.openApp(ws.tenant, slug, Boolean(entry.site))).directory : undefined)
       if (!dir) return
       if (!entry.directory) {
         setMade((known) => ({ ...known, [folderKey(dir)]: entry.key }))

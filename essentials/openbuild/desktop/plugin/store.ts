@@ -20,7 +20,7 @@ export type OpenBuildBridge = {
   /** Resolves once the workspace's server is ready, false when it could not start. */
   connect(tenant: string): Promise<boolean>
   newApp(tenant: string): Promise<{ directory: string }>
-  openApp(tenant: string, slug: string): Promise<{ directory: string }>
+  openApp(tenant: string, slug: string, site?: boolean): Promise<{ directory: string }>
   apps(tenant: string): Promise<AppListing>
   canDictate(tenant: string): Promise<boolean>
   transcribe(tenant: string, audio: string, durationMs: number): Promise<typeof import("./contract").Dictation.Type>

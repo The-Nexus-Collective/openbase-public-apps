@@ -29,7 +29,8 @@ type Command =
   | { readonly op: "signIn" | "addWorkspace" | "refreshWorkspaces" | "signOut" }
   | { readonly op: "start" | "stop" | "newApp" | "openFolder" | "apps" | "canDictate"; readonly tenant: string }
   | { readonly op: "transcribe"; readonly tenant: string; readonly audio: string; readonly durationMs: number }
-  | { readonly op: "openApp" | "siteDetail"; readonly tenant: string; readonly slug: string }
+  | { readonly op: "openApp"; readonly tenant: string; readonly slug: string; readonly site?: boolean }
+  | { readonly op: "siteDetail"; readonly tenant: string; readonly slug: string }
   | { readonly op: "manage"; readonly tenant: string; readonly slug: string; readonly path?: string }
   | {
       readonly op: "goLive"
@@ -95,7 +96,7 @@ const setup: Plugin.MainSetup = (ctx) => {
     transcribe: (input) =>
       call({ op: "transcribe", tenant: input.tenant, audio: input.audio, durationMs: input.durationMs }).then(Schema.decodeUnknownSync(Dictation)),
     openApp: (input) =>
-      call({ op: "openApp", tenant: input.tenant, slug: input.slug }).then((value) => Schema.decodeUnknownSync(Directory)(value)),
+      call({ op: "openApp", tenant: input.tenant, slug: input.slug, site: input.site }).then((value) => Schema.decodeUnknownSync(Directory)(value)),
     manage: (input) =>
       call({ op: "manage", tenant: input.tenant, slug: input.slug, path: input.path }).then((value) =>
         Schema.decodeUnknownSync(Schema.String)(value),

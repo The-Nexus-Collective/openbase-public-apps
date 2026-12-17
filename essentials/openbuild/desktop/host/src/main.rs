@@ -287,9 +287,9 @@ impl Bridge {
             }
             Command::CanDictate { tenant } => dictation::available(&self.desktop, &tenant),
             Command::Transcribe { tenant, audio, duration_ms } => Ok(dictation::transcribe(&self.desktop, &tenant, &audio, duration_ms)),
-            Command::OpenApp { tenant, slug } => {
+            Command::OpenApp { tenant, slug, site } => {
                 let ws = self.workspace(&tenant)?;
-                let dir = apps::folder_for(&ws.root, &slug).map_err(|e| e.to_string())?;
+                let dir = apps::folder_for(&ws.root, &slug, site).map_err(|e| e.to_string())?;
                 ws.register_project(&dir);
                 Ok(serde_json::json!({ "directory": dir.to_string_lossy() }))
             }

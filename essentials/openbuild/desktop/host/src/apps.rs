@@ -13,6 +13,9 @@ use serde::{Deserialize, Serialize};
 /// A folder of an app that is not fetched yet: the first message clones the app into it.
 pub const MARKER: &str = ".openbuild-app";
 
+/// The same for a website, whose first message claims its turn as a website, not as an app.
+pub const SITE_MARKER: &str = ".openbuild-site";
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Remote {
@@ -93,18 +96,31 @@ pub struct Listing {
     pub drafts: Vec<Draft>,
 }
 
-/// What a folder of the workspace holds: an app (by its slug) or a new app that has none yet.
+/// What a folder of the workspace holds: an app or a website (by its slug), or a new app that has none yet.
 #[derive(Debug, PartialEq)]
 pub enum Folder {
     App(String),
+    Site(String),
     Draft,
 }
 
-pub fn folder_of(dir: &Path) -> Folder {
-    if let Some((app, _, _)) = read_project(dir) {
-        return Folder::App(app);
+impl Folder {
+    pub fn slug(&self) -> Option<&str> {
+        match self {
+            Folder::App(slug) | Folder::Site(slug) => Some(slug),
+            Folder::Draft => None,
+        }
     }
-    match read_marker(dir) {
+}
+
+pub fn folder_of(dir: &Path) -> Folder {
+    if let Some((app, _, site)) = read_project(dir) {
+        return if site { Folder::Site(app) } else { Folder::App(app) };
+    }
+    if let Some(slug) = read_marker(dir, SITE_MARKER) {
+        return Folder::Site(slug);
+    }
+    match read_marker(dir, MARKER) {
         Some(slug) => Folder::App(slug),
         None => Folder::Draft,
     }
@@ -120,8 +136,8 @@ pub fn read_project(dir: &Path) -> Option<(String, String, bool)> {
     ))
 }
 
-pub fn read_marker(dir: &Path) -> Option<String> {
-    let slug = std::fs::read_to_string(dir.join(MARKER)).ok()?.trim().to_string();
+pub fn read_marker(dir: &Path, marker: &str) -> Option<String> {
+    let slug = std::fs::read_to_string(dir.join(marker)).ok()?.trim().to_string();
     is_slug(&slug).then_some(slug)
 }
 
@@ -145,7 +161,7 @@ pub fn merge(root: &Path, build: RemoteBuild, remote: Vec<RemoteApp>, sites: Vec
     let mut drafts = Vec::new();
     for dir in folders(root) {
         match folder_of(&dir) {
-            Folder::App(slug) => {
+            Folder::App(slug) | Folder::Site(slug) => {
                 local.entry(slug).or_insert(dir);
             }
             Folder::Draft => drafts.push(Draft {
@@ -278,12 +294,13 @@ pub fn go_live(
     desktop.call(tenant, |api, token| api.call_json("POST", &format!("/api/openbuild/sites/{slug}/go-live"), token, &body))
 }
 
-/// The folder of an app, made now (with the marker) when it has none on this computer yet.
-pub fn folder_for(root: &Path, slug: &str) -> std::io::Result<PathBuf> {
+/// The folder of an app or website, made now (with the marker) when it has none on this computer yet.
+pub fn folder_for(root: &Path, slug: &str, site: bool) -> std::io::Result<PathBuf> {
     if !is_slug(slug) {
         return Err(std::io::Error::other("not an app"));
     }
-    if let Some(dir) = folders(root).into_iter().find(|d| folder_of(d) == Folder::App(slug.to_string())) {
+    if let Some(dir) = folders(root).into_iter().find(|d| folder_of(d).slug() == Some(slug)) {
+        mark(&dir, slug, site)?;
         return Ok(dir);
     }
     let dir = (1..)
@@ -291,8 +308,21 @@ pub fn folder_for(root: &Path, slug: &str) -> std::io::Result<PathBuf> {
         .find(|d| !d.exists())
         .unwrap_or_else(|| root.join(slug));
     std::fs::create_dir_all(&dir)?;
-    std::fs::write(dir.join(MARKER), slug)?;
+    mark(&dir, slug, site)?;
     Ok(dir)
+}
+
+/// Names a folder that holds no checkout yet, so its first message claims the turn of that app or
+/// website. A folder with openbase.json says it itself, and a folder opened again as the other kind
+/// (a website first listed before OpenWebsite said so) loses the marker it had.
+fn mark(dir: &Path, slug: &str, site: bool) -> std::io::Result<()> {
+    if read_project(dir).is_some() {
+        return Ok(());
+    }
+    let (wanted, other) = if site { (SITE_MARKER, MARKER) } else { (MARKER, SITE_MARKER) };
+    std::fs::write(dir.join(wanted), slug)?;
+    let _ = std::fs::remove_file(dir.join(other));
+    Ok(())
 }
 
 /// App icons as `data:` URLs, kept for the run: an icon's hash names its content.
@@ -383,18 +413,41 @@ mod tests {
         assert_eq!(out.sites[0].directory.as_deref(), Some(dir.to_string_lossy().as_ref()));
         assert_eq!(out.sites[0].remote.slug, "reabc");
         assert_eq!(read_project(&dir), Some(("reabc".into(), "acme".into(), true)));
+        assert_eq!(folder_of(&dir), Folder::Site("reabc".into()));
         std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
     fn an_app_gets_one_folder_with_the_marker_until_it_is_fetched() {
         let root = scratch("folder");
-        let dir = folder_for(&root, "lager").unwrap();
-        assert_eq!(read_marker(&dir).as_deref(), Some("lager"));
-        assert_eq!(folder_for(&root, "lager").unwrap(), dir);
-        assert!(folder_for(&root, "../etc").is_err());
+        let dir = folder_for(&root, "lager", false).unwrap();
+        assert_eq!(read_marker(&dir, MARKER).as_deref(), Some("lager"));
+        assert_eq!(folder_for(&root, "lager", false).unwrap(), dir);
+        assert!(folder_for(&root, "../etc", false).is_err());
         std::fs::create_dir_all(root.join("crm")).unwrap();
-        assert_eq!(folder_for(&root, "crm").unwrap(), root.join("crm-2"));
+        assert_eq!(folder_for(&root, "crm", false).unwrap(), root.join("crm-2"));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_website_gets_a_folder_of_its_own_kind() {
+        let root = scratch("site-folder");
+        let dir = folder_for(&root, "r2e3e27123adf15e01169", true).unwrap();
+        assert_eq!(read_marker(&dir, SITE_MARKER).as_deref(), Some("r2e3e27123adf15e01169"));
+        assert_eq!(read_marker(&dir, MARKER), None);
+        assert_eq!(folder_of(&dir), Folder::Site("r2e3e27123adf15e01169".into()));
+        assert_eq!(folder_for(&root, "r2e3e27123adf15e01169", true).unwrap(), dir);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_folder_first_opened_as_an_app_becomes_its_website() {
+        let root = scratch("site-remark");
+        let dir = folder_for(&root, "rabc0123456789abcdef0", false).unwrap();
+        assert_eq!(folder_of(&dir), Folder::App("rabc0123456789abcdef0".into()));
+        assert_eq!(folder_for(&root, "rabc0123456789abcdef0", true).unwrap(), dir);
+        assert_eq!(folder_of(&dir), Folder::Site("rabc0123456789abcdef0".into()));
+        assert_eq!(read_marker(&dir, MARKER), None);
         std::fs::remove_dir_all(root).unwrap();
     }
 
