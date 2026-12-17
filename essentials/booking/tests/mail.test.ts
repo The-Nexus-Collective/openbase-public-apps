@@ -48,6 +48,15 @@ describe('localized mails and tokens', () => {
     }
   })
 
+  it('uses the host name once when the event title already names the host', () => {
+    const title = 'Kostenloses Erstgespräch mit Ada Lovelace'
+    for (const locale of LOCALES) {
+      const guest = { ...baseBooking, locale }
+      const mail = composeBookingMail('confirmed', guest, { ...eventType, title }, host, null)
+      for (const part of [mail.subject, mail.text, mail.html]) expect(part.match(/Ada Lovelace/g)).toHaveLength(1)
+    }
+  })
+
   it('omits duplicate host time zone row when guest and host share the same zone and escapes HTML', () => {
     const mail = composeBookingMail(
       'confirmed',

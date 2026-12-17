@@ -85,13 +85,16 @@ export function composeBookingMail(
   const active = kind === 'confirmed' || kind === 'rescheduled' || kind === 'reminder'
   const videoLink = active && booking.meetingUrl && /^https:\/\//i.test(booking.meetingUrl) ? booking.meetingUrl : null
 
-  const vars = { title: eventType.title, host: host.name, name: booking.guestName }
+  const words = (value: string) => value.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim()
+  const named = ` ${words(eventType.title)} `.includes(` ${words(host.name)} `)
+  const title = named ? eventType.title : fill(s.titleWithHost, { title: eventType.title, host: host.name })
+  const vars = { title, host: host.name, name: booking.guestName }
   const subject = fill(
     {
       confirmed: s.confirmedSubject,
       rescheduled: s.rescheduledSubject,
       cancelled_by_guest: s.cancelledByGuestSubject,
-      cancelled_by_host: s.cancelledByHostSubject,
+      cancelled_by_host: booking.cancelReason ? s.hostMessageSubject : s.cancelledByHostSubject,
       reminder: s.reminderSubject,
     }[kind],
     vars,
@@ -108,7 +111,7 @@ export function composeBookingMail(
   )
 
   const rows: Array<[string, string]> = [
-    [s.with, host.name],
+    ...(!named ? ([[s.with, host.name]] as Array<[string, string]>) : []),
     [s.when, guestWhen],
     ...(hostWhen ? ([[s.hostTime, hostWhen]] as Array<[string, string]>) : []),
     ...(where ? ([[s.where, where]] as Array<[string, string]>) : []),
@@ -116,17 +119,16 @@ export function composeBookingMail(
   ]
 
   return renderMail({
-    locale: booking.locale, subject, title: eventType.title, caption: host.name,
+    locale: booking.locale, subject, title: eventType.title,
     hello: fill(s.hello, vars), lead, rows, videoLink, hint: s.guestHint,
     manageUrl: active ? manageUrl : null, footer: fill(s.footer, vars),
   })
 }
 
-function renderMail({ locale, subject, title, caption, hello, lead, rows, videoLink, hint, manageUrl, footer }: {
+function renderMail({ locale, subject, title, hello, lead, rows, videoLink, hint, manageUrl, footer }: {
   locale: Locale
   subject: string
   title: string
-  caption: string
   hello: string
   lead: string
   rows: Array<[string, string]>
@@ -137,6 +139,8 @@ function renderMail({ locale, subject, title, caption, hello, lead, rows, videoL
 }) {
   const s = mailStrings(locale)
   const text = [
+    title,
+    '',
     hello,
     '',
     lead,
@@ -149,7 +153,6 @@ function renderMail({ locale, subject, title, caption, hello, lead, rows, videoL
 
   const html = `<!doctype html><html lang="${esc(locale)}"><body style="margin:0;background:#f4f4f5;padding:24px 12px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#111111">
 <div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:16px;padding:32px">
-<p style="margin:0 0 6px;color:#71717a;font-size:13px">${esc(caption)}</p>
 <h1 style="margin:0 0 18px;font-size:22px;line-height:1.25">${esc(title)}</h1>
 <p style="margin:0 0 8px">${esc(hello)}</p>
 <p style="margin:0 0 22px;line-height:1.55">${esc(lead)}</p>
@@ -218,7 +221,7 @@ async function mailHost(ctx: Ctx, kind: BookingMailKind, booking: BookingRecord,
   const details = [answers, booking.hostNote].filter(Boolean).join('\n\n')
   if (active && details) rows.push([s.hostDetails, details])
   const mail = renderMail({
-    locale, subject: title, title: eventType.title, caption: host.name,
+    locale, subject: title, title: eventType.title,
     hello: fill(s.hello, { name: host.name }), lead: body, rows, videoLink, hint: s.hostHint,
   })
   return sendMail(ctx, { toPeople: [host.owner], ...mail, idempotencyKey: `host:${booking.id}:${key}` })
@@ -255,7 +258,8 @@ export async function syncBookingMail(ctx: Ctx, bookingId: string): Promise<void
   const key = bookingMailKey(booking)
   // Existing bookings have no host mail state. Never backfill them on unrelated record changes.
   const hostDue = booking.hostMailState && booking.hostMailState !== 'sent'
-  if (!key || (booking.mailedKey === key && !hostDue)) return
+  const guestDue = booking.mailedKey !== key && !(booking.status === 'cancelled' && booking.mailState == null)
+  if (!key || (!guestDue && !hostDue)) return
   const kind = mailKindFor(booking)
   if (!kind) return
   const [eventType, host] = await Promise.all([
@@ -264,11 +268,11 @@ export async function syncBookingMail(ctx: Ctx, bookingId: string): Promise<void
   ])
   if (!eventType || !host) return
 
-  const guestDue = booking.mailedKey !== key
+  const notify = booking.hostMailState === 'pending' || (!booking.hostMailState && guestDue)
   const [state, hostState] = await Promise.all([
     guestDue ? deliverMail(ctx, kind, booking, eventType, host, `${booking.id}:${key}`) : booking.mailState,
     hostDue ? mailHost(ctx, kind, booking, eventType, host, key) : booking.hostMailState,
-    guestDue && notifyHost(ctx, kind, booking, eventType, host, key),
+    notify && notifyHost(ctx, kind, booking, eventType, host, key),
   ])
   if (state !== booking.mailState || hostState !== booking.hostMailState || (guestDue && state === 'sent')) {
     await ctx.db.collection('bookings').update(booking.id, {

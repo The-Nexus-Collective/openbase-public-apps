@@ -539,7 +539,7 @@ describe('booking server workflow', () => {
     await syncBookingMail(env.ctx, moved.booking.id)
     expect(env.sentMails[env.sentMails.length - 1]!.subject).toContain('Rescheduled: Intro Call')
 
-    // Guest cancel removes calendar event, clears holds, cancels timer, clears manageToken, and mails guest
+    // Guest cancel removes calendar event, clears holds, cancels timer, clears manageToken, and notifies the host
     const record2 = (await bookingByToken(env.ctx, booked.token))!
     const cancelled = await cancelBookingRecord(env.ctx, record2, 'guest', 'Cannot make it')
     expect(cancelled.status).toBe('cancelled')
@@ -550,8 +550,48 @@ describe('booking server workflow', () => {
     expect(env.tables.bookings[0]!.manageToken).toBeNull()
 
     await syncBookingMail(env.ctx, record2.id)
-    expect(env.sentMails[env.sentMails.length - 1]!.subject).toContain('Cancelled: Intro Call')
-    expect(env.sentMails[env.sentMails.length - 1]!.text).toContain('Cannot make it')
+    expect(env.sentMails).toHaveLength(2)
+    expect(env.hostMails.at(-1)?.text).toContain('Cannot make it')
+  })
+
+  async function bookingToCancel() {
+    const env = createFakeEnv()
+    const { token } = await bookSlot(env.ctx, {
+      handle: 'ada', slug: 'intro', start: `${futureMondayDate()}T11:00:00.000Z`,
+      name: 'Guest', email: 'guest@example.test', timeZone: 'UTC', requestId: 'cancel-note-0001',
+      answers: { topic: 'Sales' }, locale: 'de',
+    })
+    const record = (await bookingByToken(env.ctx, token))!
+    return { env, record }
+  }
+
+  it('sends only the calendar cancellation to the guest and notifies the host once even on a trigger retry', async () => {
+    const { env, record } = await bookingToCancel()
+    await cancelBookingRecord(env.ctx, record, 'guest', 'Unable to attend')
+    await syncBookingMail(env.ctx, record.id)
+    await syncBookingMail(env.ctx, record.id)
+    expect(env.calEvents.size).toBe(0)
+    expect(env.sentMails).toHaveLength(0)
+    expect(env.hostMails).toHaveLength(1)
+    expect(env.hostMails[0]?.text).toContain('Unable to attend')
+    expect(env.notifications).toHaveLength(1)
+  })
+
+  it('does not send a second cancellation when the host leaves no note', async () => {
+    const { env, record } = await bookingToCancel()
+    await cancelBookingRecord(env.ctx, record, 'host', '  ')
+    await syncBookingMail(env.ctx, record.id)
+    expect(env.sentMails).toHaveLength(0)
+    expect(env.hostMails).toHaveLength(0)
+  })
+
+  it('falls back to a guest email if there was no calendar event left to cancel', async () => {
+    const { env, record } = await bookingToCancel()
+    env.calEvents.clear()
+    await cancelBookingRecord(env.ctx, record, 'host')
+    await syncBookingMail(env.ctx, record.id)
+    expect(env.sentMails).toHaveLength(1)
+    expect(env.sentMails[0]?.subject).toContain('Storniert')
   })
 
   it('records mailState limit and failed without crashing triggers', async () => {
@@ -583,6 +623,7 @@ describe('booking server workflow', () => {
     expect(cancelled.booking.cancelledBy).toBe('host')
     await syncBookingMail(env.ctx, rec.id)
     expect(env.tables.bookings[0]!.mailState).toBe('sent')
-    expect(env.sentMails[env.sentMails.length - 1]!.text).toContain('Ada Lovelace cancelled your booking')
+    expect(env.sentMails.at(-1)?.subject).toContain('Cancellation note')
+    expect(env.sentMails.at(-1)?.text).toContain('Out sick')
   })
 })

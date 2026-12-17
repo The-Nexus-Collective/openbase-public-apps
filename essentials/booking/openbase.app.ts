@@ -162,7 +162,7 @@ export const holds = defineCollection({
 })
 
 export default defineApp({
-  name: 'Booking',
+  name: 'OpenBase Booking',
   subtitle: 'Public booking pages on your calendar',
   description:
     'Share public booking pages linked to your calendar. Visitors pick a free time without signing in, get a calendar invitation and confirmation mail, and can cancel or reschedule through their link.',

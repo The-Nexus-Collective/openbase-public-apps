@@ -383,9 +383,11 @@ export async function cancelBookingRecord(
   // A booking still being confirmed has no calendar event to remove yet; its confirmation decides.
   if (booking.status === 'pending') throw conflict('cannot_change', 'This booking is still being confirmed; try again in a moment')
 
+  let calendarCancelled = false
   if (booking.calendar && booking.calendarUid) {
     try {
       await ctx.calendars.app.remove(booking.calendar, booking.calendarUid)
+      calendarCancelled = true
     } catch (err) {
       // If the event was already removed from the calendar externally, continue cancelling the booking.
       if (!(err instanceof Error && 'code' in err && (err as { code?: string }).code === 'not_found')) {
@@ -399,6 +401,8 @@ export async function cancelBookingRecord(
   await ctx.timers.cancel({ trigger: 'remind', key: reminderKey(booking.id) }).catch(() => undefined)
 
   const cleanReason = reason?.trim().slice(0, 1_000) || null
+  // The calendar already cancels for attendees. It cannot carry a personal note from the host.
+  const guestMail = !calendarCancelled || (by === 'host' && !!cleanReason)
   const updated = await updateBookingRetried(ctx, booking, (cur) =>
     cur.status !== 'confirmed'
       ? null
@@ -408,7 +412,7 @@ export async function cancelBookingRecord(
           hostMailState: by === 'guest' ? 'pending' : null,
           cancelReason: cleanReason,
           manageToken: null,
-          mailState: 'pending',
+          mailState: guestMail ? 'pending' : null,
         },
   )
 

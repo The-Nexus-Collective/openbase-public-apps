@@ -6,6 +6,8 @@ Booking is an official OpenBase.one app that workspaces install from the App Sto
 
 Booking sends the host a separate email through the workspace member directory when a guest books, reschedules or cancels. The guest confirmation and reminder include the video link for video calls. The reminder defaults to one hour before the meeting and follows the event type setting. The optional guest-supplied `hostNote` goes only to the host. It is omitted from public responses, guest emails and the calendar. Treat the contents as unverified guest input.
 
+The workspace noreply sender uses the manifest name OpenBase Booking. A successful calendar removal handles the guest cancellation. Booking sends a separate message if the host left a note, or falls back to email if there was no calendar event to remove. A guest's cancellation reason goes to the host.
+
 Its live calendar tests need the platform's calendar service (`ctx.calendars.app`, ADR 0096), so `scripts/essentials/test.ts` skips the full integration suite locally and runs it on the platform when published; pure unit tests for the slot engine, holds, mails, and tokens run locally with `npm --prefix essentials/booking run test`.
 
 The public address in links is recorded the first time an admin opens the live app; until then mails carry no manage link and the home page says so.
