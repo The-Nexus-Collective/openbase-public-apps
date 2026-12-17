@@ -195,6 +195,22 @@ export function yearsOf(state: AccountState): number[] {
   return out
 }
 
+/**
+ * The pack's deadlines that have come for each leave year with statutory days left (PL9, PL10). A year with days
+ * left keeps its deadlines after it left the years the account is kept for: Polish days may be time-barred more
+ * than four years after their year, and later still after childcare leave.
+ */
+export function deadlinesDue(state: AccountState, lines: readonly Line[]): { year: number; left: number; on: Day; rule: string }[] {
+  const open = lines.filter((l) => l.part === 'statutory' && l.left > 0).map((l) => l.year)
+  const years = [...new Set([...yearsOf(state), ...open])].sort((a, b) => a - b)
+  const paused = pausedOf(state)
+  return years.flatMap((year) => {
+    const left = round(lines.filter((l) => l.year === year && l.part === 'statutory').reduce((s, l) => s + l.left, 0), 4)
+    const after = state.pack.afterYear({ facts: state.facts, year, left, notices: state.notices, sick: state.sick, paused })
+    return after.deadlines.filter((d) => d.on <= state.today).map((d) => ({ year, left, on: d.on, rule: d.rule }))
+  })
+}
+
 /** When a part of a year expires: the pack decides the statutory part; the policy the contractual and company parts. */
 export function expiryOf(state: AccountState, year: number, part: Part): Day | null {
   const after = state.pack.afterYear({ facts: state.facts, year, left: 0, notices: state.notices, sick: state.sick, protection: protectionOf(state) })

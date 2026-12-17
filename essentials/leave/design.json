@@ -2657,7 +2657,8 @@
         "requestAbsence",
         "recalculate",
         "decideReduction",
-        "account"
+        "account",
+        "findings"
       ]
     },
     {
@@ -4552,6 +4553,28 @@
         "importStart",
         "importHeaderRow"
       ]
+    },
+    {
+      "id": "S136",
+      "rule": "R18",
+      "covers": [
+        "findings"
+      ],
+      "expect": "allowed",
+      "given": "A Polish employee who books no leave, with 160 hours of 2027 still left on 2 October 2031",
+      "when": "HR for leave reads the findings",
+      "then": "HR sees that the 2027 days may be time-barred since 1 October 2031, though 2027 lies more than three years back"
+    },
+    {
+      "id": "S137",
+      "rule": "R18",
+      "covers": [
+        "findings"
+      ],
+      "expect": "allowed",
+      "given": "The same employee, with approved childcare leave from 1 January to 31 March 2029",
+      "when": "HR for leave reads the findings on 2 October and on 30 December 2031",
+      "then": "The 2027 days are not yet named on 2 October; from 30 December 2031 HR sees that they may be time-barred"
     }
   ],
   "confirmed": true

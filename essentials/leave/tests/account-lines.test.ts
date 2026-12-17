@@ -4,7 +4,8 @@ import { dePack } from '../rules/de/pack'
 import type { LeavePack } from '../rules/leave'
 import { neutralPack } from '../rules/neutral'
 import { plPack } from '../rules/pl/pack'
-import { accountLines, planAccount, policyIn, type AccountState } from '../server/account'
+import { typesFor } from '../shared/catalog'
+import { accountLines, deadlinesDue, planAccount, policyIn, type AccountState } from '../server/account'
 
 const facts = (over: Partial<Facts> = {}): Facts => ({
   employment: 'e',
@@ -166,5 +167,37 @@ describe('expired days (OPEN-262)', () => {
     const after = state({ ...s, posted: synced(state({ ...s, posted: granted, today: '2027-04-01' })), today: '2027-04-01' })
     expect(line(after, 2026, 'statutory')).toMatchObject({ granted: 20, taken: 8, expired: 12, left: 0 })
     expect(line(after, 2026, 'contractual')).toMatchObject({ granted: 10, taken: 0, expired: 10, left: 0 })
+  })
+})
+
+describe('Polish days that may be time-barred (PL10)', () => {
+  /** P04 of the demo company: Polish, full time, books no leave; the daily run syncs the account each year. */
+  const p04 = (over: Partial<AccountState> = {}) =>
+    state({
+      pack: plPack,
+      unit: { unit: 'hours', hoursPerDay: 8, partDays: 'below-one-day' },
+      facts: facts({ country: 'PL', start: '2024-03-01', workingTime: [{ from: '2024-03-01', to: null, kind: 'fixed', weeklyHours: 40, daysPerWeek: 5, fte: 1, contractualLeave: null }] }),
+      types: typesFor(plPack.types, []),
+      ...over,
+    })
+  const through = (s: AccountState, days: readonly string[]) => days.reduce((acc, today) => ({ ...acc, today, posted: synced({ ...acc, today }) }), s)
+  const SYNCS = ['2026-12-07', '2027-01-04', '2028-01-03', '2029-01-02', '2030-01-02', '2031-01-02']
+
+  it('[S136] HR sees on 2 October 2031 that the 160 hours of 2027 may be time-barred, though the year left the account’s window', () => {
+    const on = { ...through(p04(), SYNCS), today: '2031-10-02' }
+    const { lines } = accountLines(on)
+    expect(lines.find((l) => l.year === 2027 && l.part === 'statutory')?.left).toBe(160)
+    expect(deadlinesDue(on, lines)).toContainEqual({ year: 2027, left: 160, on: '2031-10-01', rule: 'pl.PL10.time-barred' })
+  })
+
+  it('[S137] three months of childcare leave in 2029 move the day the 2027 hours may be time-barred to 30 December 2031', () => {
+    const childcare = { id: 'c', type: 'pl.childcare-leave', healthType: null, state: 'approved', startDate: '2029-01-01', endDate: '2029-03-31', amount: 0, days: [] } as unknown as AccountState['absences'][number]
+    const synced2031 = through(p04({ absences: [childcare] }), SYNCS)
+    const barred = (today: string) => {
+      const on = { ...synced2031, today }
+      return deadlinesDue(on, accountLines(on).lines).filter((d) => d.year === 2027 && d.rule === 'pl.PL10.time-barred')
+    }
+    expect(barred('2031-10-02')).toEqual([])
+    expect(barred('2031-12-30')).toEqual([{ year: 2027, left: 160, on: '2031-12-30', rule: 'pl.PL10.time-barred' }])
   })
 })

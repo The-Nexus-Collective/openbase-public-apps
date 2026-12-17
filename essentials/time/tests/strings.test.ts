@@ -40,6 +40,13 @@ describe('languages', () => {
     expect(strings.byLanguage('appName')).toMatchObject({ en: 'HR Time', de: 'HR Zeiterfassung', pl: 'HR Czas pracy', nb: 'HR Arbeidstid' })
   })
 
+  it('names the HR apps by their store name in each language, never the English one', () => {
+    const english = /\bHR (Leave|Time|Payroll data|Compensation|References)\b|\bApprovals\b/
+    for (const language of PLATFORM_LANGUAGES.filter((l) => l !== 'en')) {
+      expect(Object.entries(strings.table(language)!).filter(([, text]) => english.test(text)).map(([key]) => key), language).toEqual([])
+    }
+  })
+
   it('a language pack the workspace chose comes before the app’s own table', () => {
     const t = strings.for('nl', { fallback: 'en', packs: { nl: { appName: 'Tijdregistratie' } } })
     expect(t.language).toBe('nl')

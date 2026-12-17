@@ -6,7 +6,7 @@ import { typeOfAbsence } from '../shared/catalog'
 import type { CountedDay } from '../shared/counting'
 import { giveBack, restore, type GivenBack } from '../shared/duties'
 import { queueSync, tell } from './absences'
-import { accountLines, isNoCountry, ownSickness, pausedOf, stateOf, yearsOf, type AccountState } from './account'
+import { accountLines, deadlinesDue, isNoCountry, ownSickness, stateOf, yearsOf, type AccountState } from './account'
 import { accountOf, formats, getEmployment, personOf, type Employment } from './hr'
 import { exitOf, monthLines } from './payroll'
 import { inNumber } from '../shared/strings'
@@ -301,10 +301,8 @@ export const findings = defineAction(
       for (const c of certificates.filter((x) => x.employment === e.ref && x.dueFrom && x.dueFrom <= state.today)) add(e, person, [{ rule: 'core.L10.certificate-missing', severity: 'warning', to: 'hr', on: c.dueFrom!, data: { absence: c.absence } }])
       for (const r of open.filter((x) => x.employment === e.ref)) add(e, person, [{ rule: 'core.L17.reduction-open', severity: 'info', to: 'hr', data: { year: r.year, amount: r.amount, reduction: r.id } }])
       const { lines } = accountLines(state)
+      add(e, person, deadlinesDue(state, lines).map((d) => ({ rule: d.rule, severity: 'warning' as const, to: 'hr' as const, on: d.on, data: { year: d.year, left: d.left } })))
       for (const year of yearsOf(state)) {
-        const left = round(lines.filter((l) => l.year === year && l.part === 'statutory').reduce((s, l) => s + l.left, 0), 4)
-        const after = state.pack.afterYear({ facts: state.facts, year, left, notices: state.notices, sick: state.sick, paused: pausedOf(state) })
-        add(e, person, after.deadlines.filter((d) => d.on <= state.today).map((d) => ({ rule: d.rule, severity: 'warning' as const, to: 'hr' as const, on: d.on, data: { year, left } })))
         const bookings = state.absences
           .filter((a) => a.state === 'approved' && (a.amount ?? 0) > 0 && yearOf(a.startDate) === year)
           .map((a) => ({ type: typeOfAbsence(a), span: { from: a.startDate, to: a.endDate }, amount: a.amount ?? 0, days: ((a.days ?? []) as CountedDay[]).map((d) => ({ date: d.date, amount: d.amount })) }))
