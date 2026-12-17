@@ -114,6 +114,22 @@ describe('import', () => {
     expect(done.canUndo).toBe(true)
   })
 
+  it('[S317] HR imports a spreadsheet whose table starts below a title and an empty row, and may pick the row the column names are in', async () => {
+    const tag = unique('head').replace(/\W/g, '').toLowerCase()
+    const title = 'HOUSE OF HEALTH – MITARBEITER-STAMMDATEN'
+    const file = csv([[title], [], ['Vorname', 'Nachname', 'E-Mail (Arbeit)', 'Eintritt'], ['Anna', 'Muster', `anna-${tag}@x.de`, '01.04.2026'], ['Jonas', 'Beispiel', `jonas-${tag}@x.de`, '01.05.2026']])
+    const run = await hr.action<Run & { headerRow: number }>('importStart', { target: 'people', file: await upload(hr, 'Stammdaten.csv', file) })
+    expect(run).toMatchObject({ headerRow: 3, mapping: { firstName: 0, lastName: 1, workEmail: 2, startDate: 3 } })
+    expect(await hr.action('importHeaderRow', { run: run.id, headerRow: 1 })).toMatchObject({ headerRow: 1, columns: [title], mapping: {} })
+    expect(await hr.action('importHeaderRow', { run: run.id, headerRow: 3 })).toMatchObject({ mapping: { firstName: 0, lastName: 1, workEmail: 2, startDate: 3 } })
+    await hr.action('importCheck', { run: run.id })
+    await settle()
+    const done = await runIt(hr, run.id)
+    expect(done.counts).toMatchObject({ created: 2 })
+    expect(done.rows.map((r) => [r.line, r.status])).toEqual([[4, 'created'], [5, 'created']])
+    expect(await hr.collection('employees').list({ where: { workEmail: `jonas-${tag}@x.de` } })).toHaveLength(1)
+  })
+
   it('[S217] a second import finds people by work email, else by personnel number and legal entity, and updates or leaves them as the person chose', async () => {
     const tag = unique('re').replace(/\W/g, '').toLowerCase()
     const entity = await hr.action<{ id: string; name: string }>('saveLegalEntity', { name: unique('Reimport GmbH') })

@@ -2364,6 +2364,10 @@
       "effect": "write",
       "description": "Reads an uploaded CSV or Excel file (upload it for importRuns.source first; at most 10000 rows and 25 MB) and proposes which column fills which field. Files that go with the list (upload them for the target's attachments field) are named in attachments. Returns the run with its columns, the proposed mapping and the first rows. Nothing is written into the target yet."
     },
+    "importHeaderRow": {
+      "effect": "write",
+      "description": "Reads an import’s file again with its column names in another row, when the one found below a title is wrong, and proposes the mapping anew. Nothing is written into Leave yet."
+    },
     "importCheck": {
       "effect": "write",
       "description": "Starts the dry run of an import with a mapping (column index by field key): every row is read, checked by the app’s rules without writing anything, and given what it would do. Runs in steps in the background; read importStatus. The run can start only after a dry run of the same file and mapping."
@@ -4537,6 +4541,17 @@
       "given": "Eight people in HR Core, three with an account, and the Personio people list of S312 of HR Core, which keeps per absence type three columns: the remaining balance (empty when it is 0), the balance before planned days and the planned days",
       "when": "HR for leave imports the file as balances without changing the mapping",
       "then": "The person and the paid vacation type's three columns map on their own and other types stay out; each remaining balance is reached or waits for the account, an empty remaining balance is the one before planned days less the planned days, and a person without any balance of the type is skipped with the reason"
+    },
+    {
+      "id": "S135",
+      "rule": "R19",
+      "given": "A file of absences with a title line and an empty line above its column names",
+      "when": "HR starts the import, then picks the title line as the row of the column names",
+      "then": "The column names are found in row 3 and mapped; with row 1 only the title is offered and nothing is mapped",
+      "covers": [
+        "importStart",
+        "importHeaderRow"
+      ]
     }
   ],
   "confirmed": true

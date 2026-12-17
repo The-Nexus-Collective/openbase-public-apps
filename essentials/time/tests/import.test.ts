@@ -94,6 +94,14 @@ describe('import of opening overtime balances (T11, ADR 0014)', () => {
     expect(await hr.collection('importWaits').list({ where: { run: checked.id }, limit: 5 })).toEqual([])
   })
 
+  it('[S165] a file whose table starts below a title and an empty row is read from its column names, and HR may pick another row', async () => {
+    const file = new TextEncoder().encode(['Überstunden zum Start', '', 'Vorname;Nachname;E-Mail;Überstunden (bestätigt)', 'Jürgen;Weiß;juergen.weiss@lindenhof-demo.test;12,5'].join('\n'))
+    const run = await hr.action<Run & { headerRow: number }>('importStart', { target: 'balances', file: await upload(hr, 'ueberstunden.csv', file) })
+    expect(run).toMatchObject({ headerRow: 3, columns: ['Vorname', 'Nachname', 'E-Mail', 'Überstunden (bestätigt)'] })
+    expect(Object.keys(run.mapping).sort()).toEqual(['hours', 'person'])
+    expect(await hr.action('importHeaderRow', { run: run.id, headerRow: 1 })).toMatchObject({ headerRow: 1, columns: ['Überstunden zum Start'], mapping: {} })
+  })
+
 })
 
 describe('import of opening overtime balances again, in English', () => {

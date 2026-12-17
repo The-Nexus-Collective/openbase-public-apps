@@ -1,5 +1,5 @@
 import { f } from '@openbase/app-sdk'
-import { defineImport, parseNumber, readTable, type ImportField, type ImportLookup, type ImportRow, type ImportTarget, type ImportWritten, type WrittenRecord } from '@openbase/app-sdk/import'
+import { defineImport, lineOf, parseNumber, readTable, type ImportField, type ImportLookup, type ImportRow, type ImportTarget, type ImportWritten, type WrittenRecord } from '@openbase/app-sdk/import'
 import app from '../openbase.app'
 import { dateIn, inEffect } from '../shared/dates'
 import { countryCodeOf } from '../shared/country-names'
@@ -488,7 +488,7 @@ async function writeExtras(ctx: Ctx, e: Rec<'employments'>, row: ImportRow, isNe
 
 /**
  * The rows of the file, as far as supervisors named by name need them: who each row is and whom it names. A
- * supervisor whose row comes later in the file is set once that row is written. Read once per run and mapping.
+ * supervisor whose row comes later in the file is set once that row is written. Read once per run, header row and mapping.
  */
 type FileRow = { line: number; key: string | null; names: string[]; manager: string | null; dotted: string | null }
 const fileRows = new Map<string, Promise<FileRow[]>>()
@@ -507,15 +507,15 @@ async function rowsOfFile(ctx: Ctx, run: string): Promise<FileRow[]> {
   const r = await runOf(ctx, run)
   if (!r) return []
   const mapping = (r.mapping ?? {}) as Record<string, number>
-  const id = `${run}:${JSON.stringify(mapping)}`
+  const id = `${run}:${r.headerRow ?? ''}:${JSON.stringify(mapping)}`
   let rows = fileRows.get(id)
   if (!rows) {
     rows = (async () => {
       const { bytes } = await ctx.files.read((r.source as { id: string }).id)
-      const sheet = readTable(bytes)
+      const sheet = readTable(bytes, { headerRow: r.headerRow })
       const cell = (cells: string[], k: string) => (mapping[k] !== undefined && mapping[k]! >= 0 ? (cells[mapping[k]!] ?? '').trim() || null : null)
       return sheet.rows.map((cells, i) => ({
-        line: i + 2,
+        line: lineOf(sheet, i),
         key: (cell(cells, 'workEmail') ?? cell(cells, 'personnelNumber'))?.toLowerCase() ?? null,
         names: namesOf({ firstName: cell(cells, 'firstName'), lastName: cell(cells, 'lastName'), displayName: cell(cells, 'displayName') }),
         manager: cell(cells, 'manager'),
@@ -712,6 +712,7 @@ export const people: Target = {
   fields: personFields,
   lookups,
   needs: [['workEmail', 'personnelNumber']],
+  needsToCreate: [['firstName'], ['lastName'], ['startDate']],
   key: (v) => (typeof v.workEmail === 'string' ? lower(v.workEmail) : null),
   allowed: async (ctx) => void (await importScope(readingOnce(ctx as Ctx))),
   async check(row, c) {

@@ -1797,6 +1797,10 @@
       "effect": "write",
       "description": "Reads an uploaded CSV or Excel file (upload it for importRuns.source first; at most 10000 rows and 25 MB) and proposes which column fills which field. Files that go with the list (upload them for the target's attachments field) are named in attachments. Returns the run with its columns, the proposed mapping and the first rows. Nothing is written into the target yet."
     },
+    "importHeaderRow": {
+      "effect": "write",
+      "description": "Reads an import’s file again with its column names in another row, when the one found below a title is wrong, and proposes the mapping anew. Nothing is written into the CRM yet."
+    },
     "importStatus": {
       "effect": "read",
       "description": "An import’s state, progress, counts, the values its dry run found missing, its report file, and its rows of the latest step with their status and reason (failed ones first with only: problems)."
@@ -2922,6 +2926,17 @@
       "given": "an organization with an externalId exists and a CSV of people supplies givenName, familyName (without Name), salutation, formOfAddress, language, externalIds and organization",
       "when": "an admin runs dry run, imports the people and runs importUndo",
       "then": "people are created with derived name, normalized language, formOfAddress, externalIds and linked affiliation, and importUndo cleanly removes them"
+    },
+    {
+      "id": "S49",
+      "rule": "R16",
+      "given": "A file of organizations with a title line and an empty line above its column names",
+      "when": "an admin starts the import, then picks the title line as the row of the column names",
+      "then": "The column names are found in row 3 and mapped; with row 1 only the title is offered and nothing is mapped",
+      "covers": [
+        "importStart",
+        "importHeaderRow"
+      ]
     }
   ],
   "answers": {},

@@ -42,6 +42,14 @@ describe('import at go-live (L23, ADR 0014)', () => {
     expect(vacation).toMatchObject({ state: 'approved', amount: 5, bookedBy: people.admin.id })
   })
 
+  it('[S135] a file whose table starts below a title and an empty row is read from its column names, and HR may pick another row', async () => {
+    const file = ['Urlaub 2030', '', 'person;type;from;until', 'employee@acme.test;Vacation;2030-06-03;2030-06-07'].join('\n')
+    const run = await hr.action<Run & { headerRow: number; columns: string[]; mapping: Record<string, number> }>('importStart', { target: 'absences', file: await upload(hr, 'absences.csv', file) })
+    expect(run).toMatchObject({ headerRow: 3, columns: ['person', 'type', 'from', 'until'], total: 1 })
+    expect(Object.keys(run.mapping).sort()).toEqual(['endDate', 'person', 'startDate', 'type'])
+    expect(await hr.action('importHeaderRow', { run: run.id, headerRow: 1 })).toMatchObject({ headerRow: 1, columns: ['Urlaub 2030'], mapping: {} })
+  })
+
   it('[S35] HR imports the balance at go-live; Leave books the difference so the account shows it, and the run can be undone', async () => {
     const run = await dryRun(hr, 'balances', ['person;year;part;left', 'employee@acme.test;2026;contractual;7.5'].join('\n'))
     expect(run.counts).toMatchObject({ create: 1 })

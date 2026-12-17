@@ -5175,6 +5175,10 @@
       "effect": "write",
       "description": "Reads an uploaded CSV or Excel file (at most 10,000 rows and 25 MB) and proposes which column fills which field; writes nothing into HR Core yet."
     },
+    "importHeaderRow": {
+      "effect": "write",
+      "description": "Reads an import’s file again with its column names in another row, when the one found below a title is wrong, and proposes the mapping anew; writes nothing into HR Core yet."
+    },
     "importCheck": {
       "effect": "write",
       "description": "Starts the dry run of an import with a mapping: every row checked by HR Core’s rules, nothing written."
@@ -9725,6 +9729,20 @@
       "then": "Every new person has the manager in their reporting line, every new employment is read by the manager and reached by the HR team, and each is in the directory",
       "covers": [
         "hire"
+      ]
+    },
+    {
+      "id": "S317",
+      "rule": "R71",
+      "given": "A master-data sheet as HR keeps it in Excel: a title row and an empty row above the table, Anna and Jonas below it",
+      "when": "HR uploads it, picks the title row by mistake, then the row with the column names again, and runs the import",
+      "then": "The column names are found in row 3 and mapped; with row 1 only the title is offered; back on row 3 both people are created and the rows are named 4 and 5 as the spreadsheet shows them",
+      "covers": [
+        "importStart",
+        "importHeaderRow",
+        "importCheck",
+        "importRun",
+        "importStatus"
       ]
     }
   ],

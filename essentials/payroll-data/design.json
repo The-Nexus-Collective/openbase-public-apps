@@ -1884,6 +1884,10 @@
       "effect": "write",
       "description": "Reads an uploaded CSV or Excel file (upload it for importRuns.source first; at most 10000 rows and 25 MB) and proposes which column fills which field. Files that go with the list (upload them for the target's attachments field) are named in attachments. Returns the run with its columns, the proposed mapping and the first rows. Nothing is written into the target yet."
     },
+    "importHeaderRow": {
+      "effect": "write",
+      "description": "Reads an import’s file again with its column names in another row, when the one found below a title is wrong, and proposes the mapping anew. Nothing is written into the payroll data yet."
+    },
     "importStatus": {
       "effect": "read",
       "description": "An import’s state, progress, counts, the values its dry run found missing, its report file, and its rows of the latest step with their status and reason (failed ones first with only: problems)."
@@ -3651,6 +3655,17 @@
       "given": "Eight employments in HR Core found by work email, five with a DATEV number, and the Personio people list of S312 of HR Core: Lohnsteuerklasse, Kinderfreibetrag and Steuerpflichtige Kirchenzugehörigkeit twice each (an empty first column), Krankenversicherung with the insurer's name, Art der Krankenversicherung, Personengruppenschlüssel 101 and 106 with their meaning, the contribution group in four columns (KV, RV, AV, PV), Haupt- oder Nebenarbeitgeber, IBAN and BIC; the externals without payroll data",
       "when": "HR Payroll checks the file, picks the second column of the two duplicates by hand, and runs it",
       "then": "The insurer's name and the kind of insurance map apart and the four contribution columns become one key (0100 for the working student); `ev - Evangelische Kirchensteuer` is ev and `(Nicht kirchensteuerpflichtig)` none; the five numbered people are written and the three without payroll data skipped with the reason; the mapping proposed the empty first copy of the duplicates until the SDK takes the one with values"
+    },
+    {
+      "id": "S113",
+      "rule": "R27",
+      "given": "A master-data file with a title line and an empty line above its column names",
+      "when": "payroll starts the import, then picks the title line as the row of the column names",
+      "then": "The column names are found in row 3 and mapped; with row 1 only the title is offered and nothing is mapped",
+      "covers": [
+        "importStart",
+        "importHeaderRow"
+      ]
     }
   ],
   "answers": {},

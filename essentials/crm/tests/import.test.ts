@@ -60,6 +60,13 @@ describe('CSV/Excel import with dry run and undo', () => {
     await expect(admin.action('importContinue', { run: orgStart.id })).rejects.toMatchObject({ status: 409 })
   })
 
+  it('[S49] a file whose table starts below a title and an empty row is read from its column names, and the admin may pick another row', async () => {
+    const file = await uploadCsv(admin, 'orgs.csv', csv([['Kunden – Stand Dezember'], [], ['Name', 'Domain', 'Industry', 'Country'], ['Title Row GmbH', domainOf('imp-title'), 'Tech', 'DE']]))
+    const run = await admin.action<{ id: string; headerRow: number; columns: string[]; mapping: Record<string, number> }>('importStart', { target: 'organizations', file })
+    expect(run).toMatchObject({ headerRow: 3, columns: ['Name', 'Domain', 'Industry', 'Country'], mapping: { name: 0 } })
+    expect(await admin.action('importHeaderRow', { run: run.id, headerRow: 1 })).toMatchObject({ headerRow: 1, columns: ['Kunden – Stand Dezember'], mapping: {} })
+  })
+
   it('[S39] imports people linking organizations by domain and name with customerNumber, source and legalBasis', async () => {
     const d1 = domainOf('imp-porg1')
     const org2Name = `Import Lookup ${unique('co')}`

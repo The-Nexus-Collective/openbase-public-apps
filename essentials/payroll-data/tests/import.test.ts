@@ -48,6 +48,13 @@ describe('import at go-live (ADR 0014)', () => {
     expect(row?.source).toBe('import')
   })
 
+  it('[S113] a file whose table starts below a title and an empty row is read from its column names, and payroll may pick another row', async () => {
+    const file = ['Lohnstammdaten 2027', '', 'Personalnummer;Gültig ab;Steuer-ID', '1001;01.01.2027;86095742719'].join('\n')
+    const run = await hr.action<Run & { headerRow: number; columns: string[]; mapping: Record<string, number> }>('importStart', { target: 'masterData', file: await upload(hr, 'payroll.csv', file) })
+    expect(run).toMatchObject({ headerRow: 3, columns: ['Personalnummer', 'Gültig ab', 'Steuer-ID'], mapping: { person: 0, validFrom: 1, taxId: 2 } })
+    expect(await hr.action('importHeaderRow', { run: run.id, headerRow: 1 })).toMatchObject({ headerRow: 1, columns: ['Lohnstammdaten 2027'], mapping: {} })
+  })
+
   it('[S68] a German field in a Polish row and a wrong check digit fail alone; the run is undone within 7 days', async () => {
     const run = await dryRun(hr, ['person;validFrom;taxId;zusTitle;iban', '2001;2027-02-01;86095742719;;', '2001;2027-03-01;;011000;DE00 0000', '1001;2027-02-01;;;DE02120300000000202051'].join('\n'))
     expect(run.counts).toMatchObject({ create: 1 })
