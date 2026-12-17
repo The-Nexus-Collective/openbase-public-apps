@@ -13,11 +13,19 @@ enum Platform {
         #if os(iOS)
         UIApplication.shared.open(url) { done?($0) }
         #else
-        guard NSWorkspace.shared.urlForApplication(toOpen: url) != nil else {
+        guard let app = NSWorkspace.shared.urlForApplication(toOpen: url) else {
             done?(false)
             return
         }
-        done?(NSWorkspace.shared.open(url))
+        // Since macOS 14 an app comes to the front only when the active one yields to it. A
+        // meeting reaches here from the engine, after the click is over, so without this Meet or
+        // the browser takes the link behind Calendar's window and nothing seems to happen.
+        if let id = Bundle(url: app)?.bundleIdentifier {
+            NSApp.yieldActivation(toApplicationWithBundleIdentifier: id)
+        }
+        NSWorkspace.shared.open(url, configuration: NSWorkspace.OpenConfiguration()) { _, error in
+            Task { @MainActor in done?(error == nil) }
+        }
         #endif
     }
 
