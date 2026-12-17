@@ -1,0 +1,51 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Mail for Windows: WinUI 3 on the Rust engine the iPhone, iPad and Mac apps run on
+       (../../ios/engine). build.sh builds the engine's openmail_engine.dll and generates its C#
+       bindings into Engine/ (uniffi-bindgen-cs). The words are the iPhone and Mac apps' own
+       Localizable.strings, read at start. Mail bodies are drawn by WebView2, which comes with the
+       Windows App SDK and runs on the WebView2 runtime Windows ships. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <RootNamespace>MailApp</RootNamespace>
+    <AssemblyName>mail</AssemblyName>
+    <Product>Mail</Product>
+    <NeutralLanguage>en</NeutralLanguage>
+    <!-- The generated engine bindings read Rust's buffers through pointers. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- The program's ProductVersion is the release's version exactly, as the launcher checks it. -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <Company>OpenBase.one</Company>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\brand\mail.ico</ApplicationIcon>
+    <Platforms>x64</Platforms>
+    <PlatformTarget>x64</PlatformTarget>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <UseWinUI>true</UseWinUI>
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <SelfContained>true</SelfContained>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <!-- The generated bindings document every record field; their warnings are not ours. -->
+    <NoWarn>$(NoWarn);CS1591;CS8981;CS0618</NoWarn>
+    <EngineDll Condition="'$(EngineDll)' == ''">..\..\ios\engine\target\x86_64-pc-windows-msvc\release\openmail_engine.dll</EngineDll>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.6.250205002" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.1742" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="..\brand\mail.ico" Link="mail.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\ios\OpenMail\Resources\en.lproj\Localizable.strings" Link="Words\en.strings" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\ios\OpenMail\Resources\de.lproj\Localizable.strings" Link="Words\de.strings" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\ios\OpenMail\Resources\pl.lproj\Localizable.strings" Link="Words\pl.strings" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\ios\OpenMail\Resources\nb.lproj\Localizable.strings" Link="Words\nb.strings" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="$(EngineDll)" Link="openmail_engine.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="Exists('$(EngineDll)')" />
+  </ItemGroup>
+</Project>

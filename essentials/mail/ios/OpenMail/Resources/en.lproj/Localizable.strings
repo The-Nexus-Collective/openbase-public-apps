@@ -1,4 +1,4 @@
-/* Mail for iPhone, iPad and the Mac (essentials/mail/desktop). Keys are the English text; scripts/ios/check-words.py checks that every language has every key the app uses. */
+/* Mail for iPhone, iPad, the Mac and Windows (essentials/mail/desktop). Keys are the English text; scripts/ios/check-words.py checks that every language has every key the app uses. */
 
 "%1$@ of %2$@" = "%1$@ of %2$@";
 "%@ messages" = "%@ messages";
@@ -157,3 +157,14 @@
 "Turn on" = "Turn on";
 "Not now" = "Not now";
 "The signature is added below every new mail you write. Flights, trains, hotels, rental cars, tables and tickets from confirmations show as a card above the mail. With “Recognise bookings with AI” on, the subject, sender and text of other mail you open are sent to Anthropic’s Claude AI through OpenRouter." = "The signature is added below every new mail you write. Flights, trains, hotels, rental cars, tables and tickets from confirmations show as a card above the mail. With “Recognise bookings with AI” on, the subject, sender and text of other mail you open are sent to Anthropic’s Claude AI through OpenRouter.";
+"Mail" = "Mail";
+"Today" = "Today";
+"All workspaces" = "All workspaces";
+"%@ workspaces" = "%@ workspaces";
+"1 workspace" = "1 workspace";
+"You and your workspaces" = "You and your workspaces";
+"Copy link to mail" = "Copy link to mail";
+"Link copied" = "Link copied";
+"No results" = "No results";
+"%@ h" = "%@ h";
+"%@ min" = "%@ min";

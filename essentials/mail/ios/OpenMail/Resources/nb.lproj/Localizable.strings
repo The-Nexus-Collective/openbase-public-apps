@@ -1,4 +1,4 @@
-/* Mail for iPhone, iPad and the Mac (essentials/mail/desktop). Keys are the English text; scripts/ios/check-words.py checks that every language has every key the app uses. */
+/* Mail for iPhone, iPad, the Mac and Windows (essentials/mail/desktop). Keys are the English text; scripts/ios/check-words.py checks that every language has every key the app uses. */
 
 "%1$@ of %2$@" = "%1$@ av %2$@";
 "%@ messages" = "%@ meldinger";
@@ -157,3 +157,14 @@
 "Turn on" = "Slå på";
 "Not now" = "Ikke nå";
 "The signature is added below every new mail you write. Flights, trains, hotels, rental cars, tables and tickets from confirmations show as a card above the mail. With “Recognise bookings with AI” on, the subject, sender and text of other mail you open are sent to Anthropic’s Claude AI through OpenRouter." = "Signaturen legges til under hver nye e-post du skriver. Fly, tog, hoteller, leiebiler, bord og billetter fra bekreftelser vises som et kort over e-posten. Når «Gjenkjenn bestillinger med KI» er på, sendes emnet, avsenderen og teksten i annen e-post du åpner, via OpenRouter til KI-en Claude fra Anthropic.";
+"Mail" = "Mail";
+"Today" = "I dag";
+"All workspaces" = "Alle arbeidsområder";
+"%@ workspaces" = "%@ arbeidsområder";
+"1 workspace" = "1 arbeidsområde";
+"You and your workspaces" = "Du og arbeidsområdene dine";
+"Copy link to mail" = "Kopier lenke til e-posten";
+"Link copied" = "Lenken er kopiert";
+"No results" = "Ingen resultater";
+"%@ h" = "%@ t";
+"%@ min" = "%@ min";

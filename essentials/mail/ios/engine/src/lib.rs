@@ -1,4 +1,4 @@
-//! Mail's engine for the iPhone and iPad app, the Mac program and the Android app: the account
+//! Mail's engine for the iPhone and iPad app, the Mac and Windows programs and the Android app: the account
 //! shared by every OpenBase.one app on the device, the mailboxes of every workspace the person
 //! belongs to, all inboxes in one list, the local cache and the outbox. The apps (SwiftUI,
 //! Jetpack Compose) call the same [`Engine`] through UniFFI and only draw what it computed.
@@ -148,6 +148,13 @@ impl Engine {
         *pending = None;
         self.send(Command::FinishSignIn(handed.map_err(|e| e.to_string()), verifier));
         true
+    }
+
+    /// Signs in through the browser, which comes back to a port on this computer: for Windows,
+    /// which has no sign-in sheet. The account goes to the system's credential store for every
+    /// OpenBase.one program here.
+    pub fn sign_in_with_browser(&self) {
+        self.send(Command::SignInWithBrowser);
     }
 
     /// The person closed the sign-in sheet.

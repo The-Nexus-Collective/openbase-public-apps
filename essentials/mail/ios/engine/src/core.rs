@@ -53,6 +53,8 @@ const ACCOUNT_LANGUAGE: &str = "account-language";
 pub enum Command {
     Listen(Box<dyn Listener>),
     SigningIn,
+    /// A computer without a sign-in sheet: the browser, back to a loopback port.
+    SignInWithBrowser,
     FinishSignIn(Result<Handed, String>, String),
     CancelSignIn,
     SignOut(Option<String>),
@@ -532,6 +534,7 @@ impl Core {
                     self.dirty |= ACCOUNT;
                 }
             }
+            Command::SignInWithBrowser => self.sign_in_with_browser(),
             Command::FinishSignIn(handed, verifier) => self.finish_sign_in(handed, verifier),
             Command::CancelSignIn => {
                 if self.phase == Phase::SigningIn {
@@ -658,6 +661,21 @@ impl Core {
             }
             let preference = desktop.api().get_json::<Preference>("/api/me/locale", &token);
             Done::AccountLanguage(epoch, preference.ok().map(|p| p.language.or(p.locale).unwrap_or_default()))
+        });
+    }
+
+    fn sign_in_with_browser(&mut self) {
+        let Acct::Server(desktop) = &self.account else { return };
+        if self.phase != Phase::SignedOut {
+            return;
+        }
+        self.phase = Phase::SigningIn;
+        self.problem = None;
+        self.dirty |= ACCOUNT;
+        let (desktop, inbox) = (Arc::clone(desktop), self.inbox.clone());
+        let _ = std::thread::Builder::new().name("openmail-sign-in".into()).spawn(move || {
+            let done = desktop.sign_in().map_err(|e| lang::sign_in_error(&e));
+            let _ = inbox.send(Input::Done(Done::SignedIn(done)));
         });
     }
 

@@ -62,7 +62,7 @@ export default defineApp({
   icon: 'at',
   color: 'red',
   category: 'communication',
-  desktop: { name: 'Mail', program: true, targets: ['macos-universal'] },
+  desktop: { name: 'Mail', program: true, targets: ['macos-universal', 'windows-x64'] },
   services: ['mailboxes', 'calendars', 'contacts', 'ai'],
   models: ['anthropic/claude-haiku-5.5'],
   collections: { settings, files, bookings, arrivals },

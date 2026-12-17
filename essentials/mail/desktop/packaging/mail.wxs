@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mail's Windows installer (WiX v5+), built by build.sh windows-x64 with
+       wix build -arch x64 -d Version=… -d BinDir=… -d IconPath=… -d Site=… mail.wxs
+     BinDir is the self-contained WinUI publish folder (mail.exe, the engine, the words, the
+     .NET and Windows App SDK runtimes, the licences); mail.exe is the name the launcher looks
+     for (the program's id). Dual scope like the launcher's: it asks for a per-machine install the
+     first time and keeps the scope on updates. -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Mail" Manufacturer="OpenBase.one" Version="$(var.Version)" UpgradeCode="299C8C47-D01A-491F-BC76-067CB132504E"
+           Scope="perUserOrMachine" Compressed="yes" Language="1033">
+    <SummaryInformation Description="Mail" Manufacturer="OpenBase.one" />
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of Mail is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Icon Id="Mail.ico" SourceFile="$(var.IconPath)" />
+    <Property Id="ARPPRODUCTICON" Value="Mail.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="$(var.Site)" />
+    <Property Id="ARPURLUPDATEINFO" Value="$(var.Site)" />
+    <SetProperty Id="ARPINSTALLLOCATION" Value="[INSTALLFOLDER]" After="CostFinalize" />
+
+    <StandardDirectory Id="ProgramFiles6432Folder">
+      <Directory Id="OpenbaseFolder" Name="Openbase">
+        <Directory Id="INSTALLFOLDER" Name="Mail" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="OpenbaseMenuFolder" Name="Openbase" />
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="Mail" Level="1">
+      <ComponentGroupRef Id="MailFiles" />
+    </Feature>
+  </Package>
+
+  <Fragment>
+    <ComponentGroup Id="MailFiles" Directory="INSTALLFOLDER">
+      <Component Id="MailApp" Guid="B87C4956-93C8-4DA3-863F-AA6FB6E65ECC">
+        <File Id="MailExe" Name="mail.exe" Source="$(var.BinDir)\mail.exe" KeyPath="yes" />
+        <RegistryValue Root="HKMU" Key="Software\Microsoft\Windows\CurrentVersion\App Paths\mail.exe" Value="[#MailExe]" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\OpenBase.one\Mail" Name="InstallDir" Value="[INSTALLFOLDER]" Type="string" />
+      </Component>
+
+      <!-- Its own component with a registry key path, so uninstall removes the shortcut. -->
+      <Component Id="MailStartMenu" Directory="OpenbaseMenuFolder" Guid="76F10770-C0E9-4919-AFCE-173DF0271BDC">
+        <Shortcut Id="MailStartMenuShortcut" Name="Mail" Target="[#MailExe]" WorkingDirectory="INSTALLFOLDER" Icon="Mail.ico" IconIndex="0" />
+        <RemoveFolder Id="RemoveOpenbaseMenuFolder" On="uninstall" />
+        <RegistryValue Root="HKMU" Key="Software\OpenBase.one\Mail\Shortcuts" Name="StartMenu" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+
+      <Files Include="$(var.BinDir)\**">
+        <Exclude Files="$(var.BinDir)\mail.exe" />
+      </Files>
+    </ComponentGroup>
+  </Fragment>
+</Wix>

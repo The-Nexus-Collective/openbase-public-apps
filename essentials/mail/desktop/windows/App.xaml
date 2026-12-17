@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Application
+    x:Class="MailApp.App"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
+            </ResourceDictionary.MergedDictionaries>
+            <!-- Mail's own layers: the list a little grey, the mail on white paper, the picked row. -->
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="MailListLayerBrush" Color="#F9F9F9" />
+                    <SolidColorBrush x:Key="MailPaperBrush" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="MailPickedBrush" Color="#E8EEF6" />
+                    <SolidColorBrush x:Key="MailPickedHoverBrush" Color="#DEE6F1" />
+                    <SolidColorBrush x:Key="MailHairlineBrush" Color="#EDEDED" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="MailListLayerBrush" Color="#272727" />
+                    <SolidColorBrush x:Key="MailPaperBrush" Color="#1F1F1F" />
+                    <SolidColorBrush x:Key="MailPickedBrush" Color="#2F3A48" />
+                    <SolidColorBrush x:Key="MailPickedHoverBrush" Color="#36424F" />
+                    <SolidColorBrush x:Key="MailHairlineBrush" Color="#333333" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

@@ -1,9 +1,11 @@
-# Mail for the Mac
+# Mail for the Mac and Windows
 
-Mail's Mac program: SwiftUI (`macos/`) on the Rust engine the iPhone and iPad app runs on
-(`../ios/engine`, exposed through UniFFI). The engine reads the mailboxes of every workspace of the
-account as the person, joins their inboxes into one and keeps the local cache; the program only
-draws what it computed.
+Mail's programs (`one.openbase.mail`): SwiftUI on the Mac (`macos/`) and WinUI 3 in C# on Windows
+(`windows/`), both on the Rust engine the iPhone and iPad app runs on (`../ios/engine`, exposed
+through UniFFI). The engine reads the mailboxes of every workspace of the account as the person,
+joins their inboxes into one and keeps the local cache; the programs only draw what it computed.
+`desktop: { program: true, targets: ['macos-universal', 'windows-x64'] }`; on Linux the launcher
+opens Mail in its own window. The programs register no push device.
 
 - **One code for both apps.** `macos/Sources/OpenMail/Shared` is a link to `../ios/OpenMail/Shared`:
   the model, the mail body, the parts of the reader (the thread, the invitation, the booking card,
@@ -27,9 +29,7 @@ draws what it computed.
 - **Sign-in.** The account is the one of every OpenBase.one program on the Mac: while the launcher
   runs it hands it over, otherwise the engine reads the keychain. Signing in goes through the
   system's sign-in sheet (`ASWebAuthenticationSession`), as on the phone.
-- **Only the Mac.** `desktop: { program: true, targets: ['macos-universal'] }`: on Windows and Linux
-  the launcher opens Mail in its own window. New mail shows as the number on the Dock icon; the
-  Mac program registers no push device.
+- **New mail** shows as the number on the Dock icon.
 
 ## Run it
 
@@ -49,4 +49,45 @@ in its window, keeps a picture of each in `<dir>`, lists them in `tour.txt` and 
 `OPENBASE_ORIGIN=http://localhost:3000` signs in at a local platform instead of openbase.one.
 
 The package, as the desktop build machines build it: `OPENBASE_DESKTOP_SDK=<repo>/desktop
-./build.sh macos-universal out` writes `openmail-<version>-macos-universal.dmg`.
+./build.sh macos-universal out` writes `mail-<version>-macos-universal.dmg`.
+
+## Windows
+
+`windows/` is the same program for Windows, drawn in WinUI 3 the way Calendar's Windows app is
+(`essentials/calendar/desktop/windows`): the engine as `openmail_engine.dll`, its C# bindings from
+`uniffi-bindgen-cs` (`windows/Engine`, written by `build.sh`, not kept), and the window in code.
+
+- **What it draws.** The title bar on Mica with the search in its middle; the folders on Mica
+  with New mail on top, the joined lists, each workspace's accounts and folders and you at the
+  foot, whose menu shows all workspaces or one alone and opens the settings (`Sidebar.cs`); the
+  list on its grey layer, grouped by day, with Select and Filter (`MessageList.cs`); the open mail
+  on white paper with its command bar, the conversation, the invitation, the booking card
+  (`Bookings.cs`) and the attachments (`Reader.cs`); the original, Save to Drive and the settings
+  (`Sheets.cs`); and the composer, a window of its own per mail (`ComposeWindow.cs`,
+  `ComposerState.cs`). `Model.cs` is the Mac's `Model.swift` and `Desk.swift` in C#.
+- **The mail body.** `MailBody.cs` shows it in WebView2 as safely as the Mac's WKWebView: no
+  scripts of the mail's own, a content security policy, the page served from a name that does not
+  resolve, nothing loaded from the network unless the person shows the images, and no
+  navigation, frames, new windows, downloads or permissions. Links open in the browser. Opened
+  attachments carry the mark of the web, so Windows treats them as downloaded.
+- **Mouse and keys.** As on the Mac, with Ctrl for ⌘: Ctrl or Shift with a click picks several
+  mails; on a touch screen a swipe to the right marks read or unread, to the left archives or
+  deletes. Ctrl+N writes, Ctrl+R replies, Ctrl+Shift+R replies to all, Ctrl+Shift+F forwards,
+  Ctrl+Shift+A archives, Delete moves to the trash, Ctrl+Shift+U marks unread, Ctrl+Shift+L stars,
+  Ctrl+Shift+J marks as spam, Alt+↑ and Alt+↓ go to the newer and the older mail, Ctrl+Shift+N or
+  F5 refreshes, Ctrl+F or Ctrl+E searches, Ctrl+1 to 3 show all inboxes, unread and starred
+  mail, Ctrl+, opens the settings. In the composer Ctrl+Enter sends and Ctrl+W closes, keeping a
+  draft; files dropped on it are attached. The window's title counts the unread mail, where the
+  Mac shows it on the Dock.
+- **Words.** The iPhone app's `Localizable.strings`, copied beside the program
+  (`Words\<language>.strings`) and read at start (`Words.cs`), in the language picked in the
+  launcher for every OpenBase.one program, else Windows' own. `check-words.py` counts the C# keys
+  too.
+- **Sign-in.** The account of every OpenBase.one program on the computer, from the launcher's hub or
+  the Windows credential store. Signing in opens the browser and comes back on a loopback port
+  (`Engine.SignInWithBrowser`, the desktop SDK's sign-in).
+
+`build.sh windows-x64 out` (Git Bash on Windows with the MSVC Rust toolchain, the .NET 8 SDK and
+WiX 5) writes `mail-<version>-windows-x64.msi`, or a portable ZIP without WiX. The pull request's
+`desktop: build` label builds it on CI's Windows machine; a Mac cannot compile WinUI.
+`mail.exe --demo` opens the sample mail.
