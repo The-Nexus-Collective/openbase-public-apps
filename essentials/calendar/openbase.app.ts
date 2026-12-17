@@ -53,7 +53,7 @@ export default defineApp({
   icon: 'calendar',
   color: 'blue',
   category: 'communication',
-  desktop: { name: 'Calendar', program: true, targets: ['macos-universal'] },
+  desktop: { name: 'Calendar', program: true, targets: ['macos-universal', 'windows-x64'] },
   services: ['calendars', 'contacts', 'meetings'],
   collections: { prefs, calendarPrefs, calls },
   contracts: { asks: ['meeting@1'] },

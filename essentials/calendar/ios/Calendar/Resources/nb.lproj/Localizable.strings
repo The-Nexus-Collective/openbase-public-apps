@@ -3,7 +3,10 @@
 "%1$@ · %2$@" = "%1$@ · %2$@";
 "%@ (optional)" = "%@ (valgfritt)";
 "%@ before" = "%@ før";
+"%@ d" = "%@ d";
+"%@ h" = "%@ t";
 "%@ invited you. Are you going?" = "%@ har invitert deg. Blir du med?";
+"%@ min" = "%@ min";
 "+%@ more" = "+%@ til";
 "Accept" = "Godta";
 "Add" = "Legg til";
@@ -70,6 +73,7 @@
 "Going" = "Kommer";
 "Going: %@" = "Kommer: %@";
 "Going?" = "Kommer du?";
+"Guest link copied." = "Gjestelenken er kopiert.";
 "Guests" = "Gjester";
 "Guests are told it is cancelled." = "Gjestene får beskjed om at den er avlyst.";
 "Install Meet to join the video meeting." = "Installer Meet for å bli med i videomøtet.";

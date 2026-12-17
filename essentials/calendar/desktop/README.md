@@ -1,9 +1,11 @@
-# Calendar for the Mac
+# Calendar for the Mac and Windows
 
-Calendar's Mac program (`one.openbase.calendar`): SwiftUI (`macos/`) on the Rust engine the iPhone and iPad app runs on
-(`../ios/engine`, exposed through UniFFI). The engine talks to Calendar in every workspace of the
-account as the person, joins their calendars into one view and keeps the local cache; the program
-only draws what it computed.
+Calendar's programs (`one.openbase.calendar`): SwiftUI on the Mac (`macos/`) and WinUI 3 in C# on
+Windows (`windows/`), both on the Rust engine the iPhone and iPad app runs on (`../ios/engine`,
+exposed through UniFFI). The engine talks to Calendar in every workspace of the account as the
+person, joins their calendars into one view and keeps the local cache; the programs only draw what
+it computed. `desktop: { program: true, targets: ['macos-universal', 'windows-x64'] }`; on Linux
+the launcher opens Calendar in its own window.
 
 - **One code for both apps.** `macos/Sources/Calendar/Shared` is a link to `../ios/Calendar/Shared`:
   the model, the event, the editor, the calendar rows and the settings are the iPhone app's own
@@ -25,8 +27,6 @@ only draws what it computed.
 - **Sign-in.** The account is the one of every OpenBase.one program on the Mac: while the launcher
   runs it hands it over, otherwise the engine reads the keychain. Signing in goes through the
   system's sign-in sheet (`ASWebAuthenticationSession`), as on the phone.
-- **Only the Mac.** `desktop: { program: true, targets: ['macos-universal'] }`: on Windows and Linux
-  the launcher opens Calendar in its own window.
 
 ## Run it
 
@@ -48,3 +48,35 @@ platform instead of openbase.one.
 
 The package, as the desktop build machines build it: `OPENBASE_DESKTOP_SDK=<repo>/desktop
 ./build.sh macos-universal out` writes `calendar-<version>-macos-universal.dmg`.
+
+## Windows
+
+`windows/` is the same program for Windows, drawn in WinUI 3 the way Teams' Windows app is
+(`essentials/openteams/desktop/windows`): the engine as `calendar_engine.dll`, its C# bindings from
+`uniffi-bindgen-cs` (`windows/Engine`, written by `build.sh`, not kept), and the window in code.
+
+- **What it draws.** The sidebar with the month, the calendars (a click shows or hides one, its menu
+  shows it alone or picks its colour) and you with the shown workspaces at its foot
+  (`Sidebar.cs`); the day and week as columns of hours (`TimeGrid.cs`), the month
+  (`MonthGrid.cs`), the open event beside them (`Inspector.cs`), the new-event flyout
+  (`QuickEditor.cs`), the editor with custom repetition, reminders and guests' free and busy times
+  (`Editor.cs`) and the settings. `Model.cs`, `Board.cs` and `EditorState.cs` are the Mac's
+  `Model.swift`, `Board.swift` and `EditorState.swift` in C#.
+- **Mouse and keys.** As on the Mac, with Ctrl for ⌘: drag or double-click a free column, drag an
+  event or its lower edge, Ctrl+N, Ctrl+D, Ctrl+Z, Ctrl+F, Ctrl+1 to 3 for the views, Ctrl+T,
+  Ctrl+← and →, Ctrl+R or F5; Ctrl+Shift+0 to 9 pick the workspaces. The arrows, Enter, Delete and
+  Esc go through the events while no field has the keys.
+- **Words.** The iPhone app's `Localizable.strings`, copied beside the program
+  (`Words\<language>.strings`) and read at start (`Words.cs`), in the language picked in the
+  launcher for every OpenBase.one program, else Windows' own. `check-words.py` counts the C# keys
+  too.
+- **Sign-in.** The account of every OpenBase.one program on the computer, from the launcher's hub or
+  the Windows credential store. Signing in opens the browser and comes back on a loopback port
+  (`Engine.SignInWithBrowser`, the desktop SDK's sign-in).
+- **Video meetings** go to Meet through `openmeet://` where Meet is installed, else to the
+  meeting's link in the browser.
+
+`build.sh windows-x64 out` (Git Bash on Windows with the MSVC Rust toolchain, the .NET 8 SDK and
+WiX 5) writes `calendar-<version>-windows-x64.msi`, or a portable ZIP without WiX. The pull
+request's `desktop: build` label builds it on CI's Windows machine; a Mac cannot compile WinUI.
+`calendar.exe --demo` opens the sample calendars.

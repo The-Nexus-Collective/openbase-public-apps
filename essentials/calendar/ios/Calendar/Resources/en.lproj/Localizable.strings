@@ -3,7 +3,10 @@
 "%1$@ · %2$@" = "%1$@ · %2$@";
 "%@ (optional)" = "%@ (optional)";
 "%@ before" = "%@ before";
+"%@ d" = "%@ d";
+"%@ h" = "%@ h";
 "%@ invited you. Are you going?" = "%@ invited you. Are you going?";
+"%@ min" = "%@ min";
 "+%@ more" = "+%@ more";
 "Accept" = "Accept";
 "Add" = "Add";
@@ -70,6 +73,7 @@
 "Going" = "Going";
 "Going: %@" = "Going: %@";
 "Going?" = "Going?";
+"Guest link copied." = "Guest link copied.";
 "Guests" = "Guests";
 "Guests are told it is cancelled." = "Guests are told it is cancelled.";
 "Install Meet to join the video meeting." = "Install Meet to join the video meeting.";

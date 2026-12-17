@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Calendar's Windows installer (WiX v5+), built by build.sh windows-x64 with
+       wix build -arch x64 -d Version=… -d BinDir=… -d IconPath=… -d Site=… calendar.wxs
+     BinDir is the self-contained WinUI publish folder (calendar.exe, the engine, the words, the
+     .NET and Windows App SDK runtimes, the licences); calendar.exe is the name the launcher looks
+     for (the program's id). Dual scope like the launcher's: it asks for a per-machine install the
+     first time and keeps the scope on updates. -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Calendar" Manufacturer="OpenBase.one" Version="$(var.Version)" UpgradeCode="AE01A2BD-16AA-40CD-BE74-834C1C36824A"
+           Scope="perUserOrMachine" Compressed="yes" Language="1033">
+    <SummaryInformation Description="Calendar" Manufacturer="OpenBase.one" />
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of Calendar is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Icon Id="Calendar.ico" SourceFile="$(var.IconPath)" />
+    <Property Id="ARPPRODUCTICON" Value="Calendar.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="$(var.Site)" />
+    <Property Id="ARPURLUPDATEINFO" Value="$(var.Site)" />
+    <SetProperty Id="ARPINSTALLLOCATION" Value="[INSTALLFOLDER]" After="CostFinalize" />
+
+    <StandardDirectory Id="ProgramFiles6432Folder">
+      <Directory Id="OpenbaseFolder" Name="Openbase">
+        <Directory Id="INSTALLFOLDER" Name="Calendar" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="OpenbaseMenuFolder" Name="Openbase" />
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="Calendar" Level="1">
+      <ComponentGroupRef Id="CalendarFiles" />
+    </Feature>
+  </Package>
+
+  <Fragment>
+    <ComponentGroup Id="CalendarFiles" Directory="INSTALLFOLDER">
+      <Component Id="CalendarApp" Guid="9E656A7A-9606-403E-B921-9C2864D3F776">
+        <File Id="CalendarExe" Name="calendar.exe" Source="$(var.BinDir)\calendar.exe" KeyPath="yes" />
+        <RegistryValue Root="HKMU" Key="Software\Microsoft\Windows\CurrentVersion\App Paths\calendar.exe" Value="[#CalendarExe]" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\OpenBase.one\Calendar" Name="InstallDir" Value="[INSTALLFOLDER]" Type="string" />
+      </Component>
+
+      <!-- Its own component with a registry key path, so uninstall removes the shortcut. -->
+      <Component Id="CalendarStartMenu" Directory="OpenbaseMenuFolder" Guid="4B93BFCE-A797-4CBA-9BDF-6F9E8911AF4E">
+        <Shortcut Id="CalendarStartMenuShortcut" Name="Calendar" Target="[#CalendarExe]" WorkingDirectory="INSTALLFOLDER" Icon="Calendar.ico" IconIndex="0" />
+        <RemoveFolder Id="RemoveOpenbaseMenuFolder" On="uninstall" />
+        <RegistryValue Root="HKMU" Key="Software\OpenBase.one\Calendar\Shortcuts" Name="StartMenu" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+
+      <Files Include="$(var.BinDir)\**">
+        <Exclude Files="$(var.BinDir)\calendar.exe" />
+      </Files>
+    </ComponentGroup>
+  </Fragment>
+</Wix>

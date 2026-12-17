@@ -1,5 +1,5 @@
 //! Calendar's engine for the iPhone and iPad app, the Android app (`../../android`) and the Mac
-//! program (`../../desktop`): the account shared by every OpenBase.one app on the device, the
+//! and Windows programs (`../../desktop`): the account shared by every OpenBase.one app on the device, the
 //! calendars of every workspace the person belongs to, their events in one view, and the local
 //! cache. The apps (SwiftUI, Jetpack Compose) call the same [`Engine`] through UniFFI and only
 //! draw what it computed.
@@ -144,6 +144,13 @@ impl Engine {
         *pending = None;
         self.send(Command::FinishSignIn(handed.map_err(|e| e.to_string()), verifier));
         true
+    }
+
+    /// Signs in through the browser, which comes back to a port on this computer: for Windows,
+    /// which has no sign-in sheet. The account goes to the system's keychain for every
+    /// OpenBase.one program here.
+    pub fn sign_in_with_browser(&self) {
+        self.send(Command::SignInWithBrowser);
     }
 
     pub fn cancel_sign_in(&self) {

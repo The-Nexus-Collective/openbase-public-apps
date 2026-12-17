@@ -3,7 +3,10 @@
 "%1$@ · %2$@" = "%1$@ · %2$@";
 "%@ (optional)" = "%@ (optional)";
 "%@ before" = "%@ vorher";
+"%@ d" = "%@ T.";
+"%@ h" = "%@ Std.";
 "%@ invited you. Are you going?" = "%@ hat dich eingeladen. Nimmst du teil?";
+"%@ min" = "%@ Min.";
 "+%@ more" = "+%@ weitere";
 "Accept" = "Zusagen";
 "Add" = "Hinzufügen";
@@ -70,6 +73,7 @@
 "Going" = "Zugesagt";
 "Going: %@" = "Zugesagt: %@";
 "Going?" = "Nimmst du teil?";
+"Guest link copied." = "Gastlink kopiert.";
 "Guests" = "Gäste";
 "Guests are told it is cancelled." = "Die Gäste erfahren, dass er abgesagt ist.";
 "Install Meet to join the video meeting." = "Installiere Meet, um am Videomeeting teilzunehmen.";
