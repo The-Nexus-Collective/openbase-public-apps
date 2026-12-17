@@ -322,18 +322,16 @@ impl Engine {
         MeetingDevices { microphones, speakers }
     }
 
-    /// Switches the call to another microphone (an id of [`Engine::meeting_devices`]).
+    /// Switches the call to another microphone (an id of [`Engine::meeting_devices`]); joining
+    /// again after a lost connection keeps it.
     pub fn meeting_use_microphone(&self, id: String) {
-        if let Some(room) = self.shared.room.lock().unwrap_or_else(PoisonError::into_inner).clone() {
-            room.use_microphone(&id);
-        }
+        self.act(Act::MicrophoneDevice(id));
     }
 
-    /// Switches the call to another speaker (an id of [`Engine::meeting_devices`]).
+    /// Switches the call to another speaker (an id of [`Engine::meeting_devices`]); joining
+    /// again after a lost connection keeps it.
     pub fn meeting_use_speaker(&self, id: String) {
-        if let Some(room) = self.shared.room.lock().unwrap_or_else(PoisonError::into_inner).clone() {
-            room.use_speaker(&id);
-        }
+        self.act(Act::SpeakerDevice(id));
     }
 
     /// Asks the hosts again after they said no.

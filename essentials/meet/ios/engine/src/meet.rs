@@ -829,6 +829,18 @@ impl Meeting {
                     room.set_camera(on);
                 }
             }
+            Act::MicrophoneDevice(id) => {
+                if let Some(room) = &self.room {
+                    room.use_microphone(&id);
+                }
+                self.choice.microphone_device = Some(id);
+            }
+            Act::SpeakerDevice(id) => {
+                if let Some(room) = &self.room {
+                    room.use_speaker(&id);
+                }
+                self.choice.speaker_device = Some(id);
+            }
             Act::Screen(window, source) => {
                 if let Some(room) = &self.room {
                     room.share_screen(window, source);
@@ -1061,6 +1073,8 @@ fn person_view(p: &RoomPerson, faces: &HashMap<String, String>) -> MeetingPerson
 pub enum Act {
     Microphone(bool),
     Camera(bool),
+    MicrophoneDevice(String),
+    SpeakerDevice(String),
     /// A window instead of a screen, and which one; none lets the system ask.
     Screen(bool, Option<u64>),
     StopScreen,
@@ -1135,6 +1149,26 @@ mod tests {
         assert_eq!(m.open_url.as_deref(), Some("https://firma.openbase.one/meet/r1"));
         assert!(m.closed);
         assert_eq!(m.notice.as_deref(), Some(lang::t().meeting_browser_not_found));
+    }
+
+    #[test]
+    fn devices_switched_in_the_call_are_the_ones_a_reconnect_joins_with() {
+        let (inbox, _rx) = channel();
+        let start = Start {
+            tenant: "t".into(),
+            workspace: "Firma".into(),
+            reference: "meeting@1:meet:r1".into(),
+            link: None,
+            title: "Weekly".into(),
+            me: None,
+            room: None,
+        };
+        let mut m = Meeting::new(start, 1, Arc::new(Bare), inbox, crate::demo_meet::connector(), Arc::default(), 0.0);
+        m.begin(JoinChoice { microphone: true, microphone_device: Some("built-in".into()), speaker_device: None, camera: false }, 0.0);
+        m.act(Act::MicrophoneDevice("headset".into()), 1.0);
+        m.act(Act::SpeakerDevice("headset-out".into()), 1.0);
+        assert_eq!(m.choice.microphone_device.as_deref(), Some("headset"));
+        assert_eq!(m.choice.speaker_device.as_deref(), Some("headset-out"));
     }
 
     #[test]

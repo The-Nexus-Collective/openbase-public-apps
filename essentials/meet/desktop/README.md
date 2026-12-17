@@ -79,6 +79,11 @@ code, in Windows 11's look.
   a window, the hand, reactions, devices, the moderators' recording and ending, leaving), and the
   people or the chat in a panel at the side, opened from the title bar. `Model.cs` is the Mac's
   `Model.swift` in C#; the camera is Windows' own (`Media.cs`) and goes to the engine as frames.
+- **The call.** Closing the call's window before going in cancels it; after that it keeps the call
+  going, and the camera runs only while the window shows or the call sends it. A microphone or
+  speaker picked in the call stays when the engine joins again after a lost connection; "As set in
+  the system" switches to the one Windows uses for calls. A shared screen shows large as the engine
+  stages it (the newest), as on every other client.
 - **Keys.** As on the Mac, with Ctrl for ⌘: Ctrl+N, Ctrl+J, Ctrl+F, Ctrl+R or F5, Ctrl+Shift+0 to 9
   for the workspaces; Ctrl+D mutes, Ctrl+E turns the camera on or off, Ctrl+Shift+H raises the hand.
   The arrows, Enter and Esc go through the meetings while no field has the keys.

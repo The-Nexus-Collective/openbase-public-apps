@@ -9,6 +9,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using uniffi.openmeet_engine;
 using Windows.Graphics;
+using Windows.Media.Devices;
 using Windows.System;
 using Windows.UI;
 
@@ -18,7 +19,7 @@ namespace MeetApp;
 /// waiting to be let in, and in it with everyone's video, the controls in a panel at the foot and
 /// the people or the chat at the side. The meeting's name, how long the call runs and the panels
 /// are in the title bar. Closing the window keeps the call going; the main window then shows it
-/// at the top of its pane.
+/// at the top of its pane. Closing it before going in cancels the preview.
 internal sealed partial class CallWindow : Window
 {
     public static readonly Color Back = Color.FromArgb(255, 0x1C, 0x1C, 0x1C);
@@ -45,6 +46,7 @@ internal sealed partial class CallWindow : Window
     private readonly ToggleButton chatToggle = new() { Height = 32 };
     private readonly InfoBar notice = new() { IsClosable = true, Severity = InfoBarSeverity.Informational, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(24, 24, 24, 110) };
     private string shown = "";
+    private ulong sessionShown;
     private MeetingView? view;
     private string? panel;
     private bool shutting;
@@ -108,6 +110,7 @@ internal sealed partial class CallWindow : Window
             if (shutting) return;
             e.Cancel = true;
             Hide();
+            if (view?.Phase == MeetingPhase.Prejoin && !model.Closed) Engine.LeaveMeeting();
         };
         Closed += (_, _) =>
         {
@@ -136,6 +139,7 @@ internal sealed partial class CallWindow : Window
         if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } p) p.Restore();
         Activate();
         if (panel == "chat" && !model.Closed) Engine.MeetingChatOpen(true);
+        if (view != null) FollowCamera(view);
         Shown?.Invoke(true);
     }
 
@@ -143,6 +147,7 @@ internal sealed partial class CallWindow : Window
     {
         AppWindow.Hide();
         if (panel == "chat" && !model.Closed) Engine.MeetingChatOpen(false);
+        if (view != null) FollowCamera(view);
         Shown?.Invoke(false);
     }
 
@@ -260,14 +265,15 @@ internal sealed partial class CallWindow : Window
             MeetingPhase.Live or MeetingPhase.Reconnecting => "live",
             _ => "waiting",
         };
-        if (group != shown)
+        if (group != shown || v.Session != sessionShown)
         {
             shown = group;
+            sessionShown = v.Session;
             content.Children.Clear();
             tiles.Clear();
             arrangement = "";
             peopleSignature = "";
-            chatShown = -1;
+            chatDrawn = false;
             panelShown = null;
             if (group != "live" && panel != null)
             {
@@ -310,14 +316,15 @@ internal sealed partial class CallWindow : Window
         return menu;
     }
 
-    // The camera follows the call: the preview before going in, the own video in it.
+    // The camera follows the call: the preview before going in while the window shows, the own
+    // video in it.
 
     private void FollowCamera(MeetingView v)
     {
         var sending = v.Phase is MeetingPhase.Live or MeetingPhase.Connecting or MeetingPhase.Reconnecting;
         var wanted = v.Phase switch
         {
-            MeetingPhase.Prejoin or MeetingPhase.Joining or MeetingPhase.Asking or MeetingPhase.Waiting => cameraChoice,
+            MeetingPhase.Prejoin or MeetingPhase.Joining or MeetingPhase.Asking or MeetingPhase.Waiting => cameraChoice && AppWindow.IsVisible,
             _ => sending && v.Camera,
         };
         var engine = Engine;
@@ -347,7 +354,8 @@ internal sealed partial class CallWindow : Window
             RefreshPreview();
             return;
         }
-        var started = await camera.Start(Known(Store.Get("camera"), cameras.Select(c => c.Id)));
+        var started = await camera.Start(Store.Get("camera"));
+        // A later turn is queued behind this start in the camera and stops or replaces it.
         if (turn != cameraTurn) return;
         cameraLive = started;
         cameraProblem = !started;
@@ -371,6 +379,12 @@ internal sealed partial class CallWindow : Window
 
     /// A device kept from an earlier call, if it is still there; otherwise the system's.
     private static string? Known(string? id, IEnumerable<string> ids) => id != null && ids.Contains(id) ? id : null;
+
+    /// The call's device Windows uses for calls now, from its id there, which holds the audio
+    /// endpoint's id the call lists: the call switches to it when the person goes back to "As
+    /// set in the system" in the call, since it cannot follow the system by itself once switched.
+    private static string? SystemDevice(string windows, (string Id, string Name)[] devices) =>
+        devices.FirstOrDefault(d => d.Id.Length > 0 && windows.Contains(d.Id, StringComparison.OrdinalIgnoreCase)).Id;
 
     // Before going in
 
@@ -656,13 +670,15 @@ internal sealed partial class CallWindow : Window
             }
             menu.Items.Add(sub);
         }
-        Section(L("Microphone"), devices.Microphones.Select(d => (d.Id, d.Name)).ToArray(), "microphone", id =>
+        var microphones = devices.Microphones.Select(d => (d.Id, d.Name)).ToArray();
+        var speakers = devices.Speakers.Select(d => (d.Id, d.Name)).ToArray();
+        Section(L("Microphone"), microphones, "microphone", id =>
         {
-            if (id != null && !model.Closed) Engine.MeetingUseMicrophone(id);
+            if ((id ?? SystemDevice(MediaDevice.GetDefaultAudioCaptureId(AudioDeviceRole.Communications), microphones)) is string use && !model.Closed) Engine.MeetingUseMicrophone(use);
         });
-        Section(L("Speaker"), devices.Speakers.Select(d => (d.Id, d.Name)).ToArray(), "speaker", id =>
+        Section(L("Speaker"), speakers, "speaker", id =>
         {
-            if (id != null && !model.Closed) Engine.MeetingUseSpeaker(id);
+            if ((id ?? SystemDevice(MediaDevice.GetDefaultAudioRenderId(AudioDeviceRole.Communications), speakers)) is string use && !model.Closed) Engine.MeetingUseSpeaker(use);
         });
         Section(L("Camera"), cameras, "camera", _ => RestartCamera());
         _ = Refresh();
@@ -768,7 +784,7 @@ internal sealed partial class CallWindow : Window
             if (!tiles.TryGetValue(p.Identity, out var tile)) tiles[p.Identity] = tile = new Tile(model, camera, Tracked, Moderation);
             tile.Update(p, v.Moderator, p.Identity == v.Speaker && people.Length > 1 || p.Speaking);
         }
-        var sharer = people.FirstOrDefault(p => p.Screen != null);
+        var sharer = v.Stage is string staged ? people.FirstOrDefault(p => p.Screen == staged) : null;
         var key = $"{sharer?.Screen}|{string.Join(",", people.Select(p => p.Identity))}";
         if (key == arrangement || menusOpen > 0) return;
         arrangement = key;
@@ -832,7 +848,10 @@ internal sealed partial class CallWindow : Window
     private readonly ScrollViewer chatScroll = new();
     private readonly TextBox chatBox = new() { PlaceholderText = L("Message"), MaxLength = 2000, TextWrapping = TextWrapping.Wrap, AcceptsReturn = false };
     private Grid? chatInput;
-    private int chatShown = -1;
+    /// The newest message drawn, by its id: the engine keeps the newest messages only, so their
+    /// count stops growing once it drops the oldest.
+    private string? chatLast;
+    private bool chatDrawn;
     private readonly StackPanel peopleList = new() { Spacing = 2, Padding = new Thickness(14, 0, 14, 14) };
     private ScrollViewer? peopleScroll;
     private string peopleSignature = "";
@@ -859,7 +878,7 @@ internal sealed partial class CallWindow : Window
             side.Child = grid;
             if (panel == "chat") BuildChat(grid);
             if (panel == "people") BuildPeople(grid);
-            chatShown = -1;
+            chatDrawn = false;
             peopleSignature = "";
         }
         if (panel == "chat") UpdateChat(v);
@@ -920,10 +939,13 @@ internal sealed partial class CallWindow : Window
     /// New messages at the end: others' in grey, the person's own in blue, each with who and when.
     private void UpdateChat(MeetingView v)
     {
-        if (chatShown > v.Chat.Length || chatShown < 0)
+        var from = chatLast == null ? -1 : Array.FindIndex(v.Chat, l => l.Id == chatLast);
+        if (!chatDrawn || chatLast != null && from < 0)
         {
+            chatDrawn = true;
             chatLines.Children.Clear();
-            chatShown = 0;
+            chatLast = null;
+            from = -1;
         }
         if (v.Chat.Length == 0)
         {
@@ -936,10 +958,10 @@ internal sealed partial class CallWindow : Window
             }
             return;
         }
-        if (chatShown == 0) chatLines.Children.Clear();
-        for (; chatShown < v.Chat.Length; chatShown++)
+        if (from == v.Chat.Length - 1) return;
+        if (chatLast == null) chatLines.Children.Clear();
+        foreach (var line in v.Chat.Skip(from + 1))
         {
-            var line = v.Chat[chatShown];
             var block = new StackPanel { Spacing = 3, HorizontalAlignment = line.Own ? HorizontalAlignment.Right : HorizontalAlignment.Left };
             block.Children.Add(new TextBlock
             {
@@ -959,6 +981,8 @@ internal sealed partial class CallWindow : Window
             });
             chatLines.Children.Add(block);
         }
+        chatLast = v.Chat[^1].Id;
+        while (chatLines.Children.Count > v.Chat.Length) chatLines.Children.RemoveAt(0);
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => chatScroll.ChangeView(null, chatScroll.ScrollableHeight, null));
     }
 

@@ -52,6 +52,9 @@ internal sealed class Camera
     private Action<uint, uint, uint, byte[]>? push;
     private int processing;
     private DateTime last;
+    /// Starts and stops run one after the other in the order they were asked for, so a stop
+    /// asked while a start is still opening the camera closes what that start opened.
+    private Task queue = Task.CompletedTask;
 
     public bool Running { get; private set; }
 
@@ -75,10 +78,40 @@ internal sealed class Camera
         }
     }
 
-    /// Starts the camera (the given one, else the system's choice); false without permission or camera.
-    public async Task<bool> Start(string? device)
+    /// Starts the camera (the given one while it is there, else the system's choice); false
+    /// without permission or camera.
+    public Task<bool> Start(string? device) => InTurn(() => Open(device));
+
+    public Task Stop() => InTurn(async () =>
     {
-        await Stop();
+        await Close();
+        return true;
+    });
+
+    private Task<T> InTurn<T>(Func<Task<T>> step)
+    {
+        var next = After(queue, step);
+        queue = next;
+        return next;
+
+        static async Task<T> After(Task before, Func<Task<T>> step)
+        {
+            try
+            {
+                await before;
+            }
+            catch (Exception)
+            {
+                // A step that failed leaves the camera as it found it; the next one goes on.
+            }
+            return await step();
+        }
+    }
+
+    private async Task<bool> Open(string? device)
+    {
+        await Close();
+        if (device != null && !(await Devices()).Any(d => d.Id == device)) device = null;
         var capture = new MediaCapture();
         try
         {
@@ -118,7 +151,7 @@ internal sealed class Camera
         }
     }
 
-    public async Task Stop()
+    private async Task Close()
     {
         Running = false;
         var (reader, capture) = (this.reader, this.capture);
