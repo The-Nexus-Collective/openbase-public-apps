@@ -9,7 +9,7 @@ internal sealed class ComposerState
 {
     private readonly Model model;
     private readonly string session = Guid.NewGuid().ToString();
-    private readonly string initial;
+    private string initial;
     private CancellationTokenSource? saving;
     private SenderView? sender;
 
@@ -30,7 +30,7 @@ internal sealed class ComposerState
     {
         Draft = draft;
         this.model = model;
-        sender = draft.Sender ?? model.Senders.FirstOrDefault();
+        sender = draft.Sender ?? Senders.FirstOrDefault();
         To = string.Join(", ", draft.To);
         Cc = string.Join(", ", draft.Cc);
         Bcc = string.Join(", ", draft.Bcc);
@@ -43,7 +43,14 @@ internal sealed class ComposerState
         Touched = Text.Length > 0 && Text != model.SignatureBlock(sender?.Workspace);
     }
 
-    /// The signature follows the sender to another workspace, unless the person changed it.
+    /// The addresses it can go out from. An answer or a forward stays in the workspace of the mail
+    /// it carries: the server reads that mail from the sender's workspace.
+    public SenderView[] Senders => Draft.Reply is MessageRef carried
+        ? model.Senders.Where(s => s.Workspace == carried.Workspace).ToArray()
+        : model.Senders;
+
+    /// The signature follows the sender to another workspace, unless the person changed it; the
+    /// first sender puts it below a text not written yet.
     public SenderView? Sender
     {
         get => sender;
@@ -51,12 +58,35 @@ internal sealed class ComposerState
         {
             var old = sender;
             sender = value;
-            if (old == null || old == value || old.Workspace == value?.Workspace) return;
+            if (old == null)
+            {
+                if (Text.Trim().Length == 0) Text = model.SignatureBlock(value?.Workspace);
+                return;
+            }
+            if (old == value || old.Workspace == value?.Workspace) return;
             var before = model.SignatureBlock(old.Workspace);
             var after = model.SignatureBlock(value?.Workspace);
             if (before.Length > 0 && Text.EndsWith(before, StringComparison.Ordinal)) Text = Text[..^before.Length] + after;
             else if (before.Length == 0 && Text.Trim().Length == 0) Text = after;
         }
+    }
+
+    /// The mailboxes were still loading when the composer opened: it takes the first sender once
+    /// there is one. What was written meanwhile is saved now that it has somewhere to go.
+    public bool Adopt()
+    {
+        if (Finished || sender != null || Senders.FirstOrDefault() is not SenderView first) return false;
+        Sender = first;
+        if (Touched) Changed();
+        else initial = Fingerprint;
+        return true;
+    }
+
+    /// The account signed out: nothing of it is kept or sent.
+    public void Abandon()
+    {
+        saving?.Cancel();
+        Finished = true;
     }
 
     public string Title => Draft.Mode switch

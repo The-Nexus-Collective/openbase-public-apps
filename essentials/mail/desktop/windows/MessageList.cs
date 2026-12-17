@@ -469,7 +469,8 @@ internal sealed class MessageList
     private void MaybeMore()
     {
         var listing = model.Listing;
-        if (askedMore || !listing.More || listing.Loading || listing.Items.Length == 0 || scroller == null) return;
+        // A filter can leave a page empty while older pages still hold mail that matches.
+        if (askedMore || !listing.More || listing.Loading || scroller == null) return;
         if (scroller.VerticalOffset < scroller.ScrollableHeight - 240) return;
         askedMore = true;
         model.Engine.LoadMore();

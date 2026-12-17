@@ -7,6 +7,7 @@ import {
   SPECIAL,
   authChecks,
   formatRecipients,
+  headerAddresses,
   isAddress,
   normalizeSubject,
   type Account,
@@ -552,19 +553,37 @@ const discardDraft = defineAction(
   },
 )
 
+/** The blind copies a draft keeps: a mail's read leaves them out, its source has them. */
+async function draftBcc(ctx: Ctx, mailbox: string, uid: number): Promise<Person[]> {
+  try {
+    const { bytes } = await ctx.mailboxes.source(mailbox, uid)
+    return headerAddresses(new TextDecoder().decode(bytes), 'bcc').map((address) => ({ name: '', address }))
+  } catch (err) {
+    // TODO: a draft over 10 MB cannot be read whole; its blind copies need the mail service to name them.
+    if (err instanceof OpenBaseError && err.code === 'limit') return []
+    throw err
+  }
+}
+
 const draft = defineAction(
   app,
-  { description: 'Opens a draft to continue writing it: recipients, subject and text', effect: 'read', input: { mailbox: f.string({ required: true, maxLength: 200 }), uid: f.number({ required: true, integer: true, min: 1 }) } },
+  {
+    description: 'Opens a draft to continue writing it: recipients with blind copies, subject, text and the files attached',
+    effect: 'read',
+    input: { mailbox: f.string({ required: true, maxLength: 200 }), uid: f.number({ required: true, integer: true, min: 1 }) },
+  },
   async (input, ctx) => {
-    const [raw, { account }] = await Promise.all([ctx.mailboxes.read(input.mailbox, input.uid), accountOf(ctx, input.mailbox)])
+    const [raw, { account }, bcc] = await Promise.all([ctx.mailboxes.read(input.mailbox, input.uid), accountOf(ctx, input.mailbox), draftBcc(ctx, input.mailbox, input.uid)])
     return {
       account: account.id,
       from: raw.from[0]?.address ?? null,
       to: raw.to,
       cc: raw.cc,
+      bcc,
       subject: raw.subject,
       body: raw.text,
       inReplyTo: raw.inReplyTo,
+      attachments: raw.attachments.map(({ index, name, size }) => ({ index, name, size })),
     }
   },
 )

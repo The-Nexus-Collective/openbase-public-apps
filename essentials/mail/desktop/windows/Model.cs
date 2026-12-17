@@ -372,7 +372,7 @@ internal sealed class Model
 
     /// An attachment the person opened, saved by the engine: marked as come from the internet,
     /// it opens in the program Windows picks for it. Windows opens no program files this way;
-    /// those, and files no program takes, show in Explorer.
+    /// those, files no program takes and files that could not be marked show in Explorer.
     private async Task OpenFile(string path)
     {
         if (closed) return;
@@ -382,6 +382,10 @@ internal sealed class Model
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
         {
+            // Unmarked (a drive without alternate streams), Windows would not warn before it runs:
+            // the file is shown in Explorer instead of opened.
+            Reveal(path);
+            return;
         }
         try
         {

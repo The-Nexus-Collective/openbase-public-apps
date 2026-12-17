@@ -430,3 +430,84 @@ fn attachments_with_the_same_name_keep_their_own_contents() {
         assert_eq!(std::fs::read_to_string(&file.path).unwrap(), contents);
     }
 }
+
+fn demo_in(dir: &std::path::Path) -> Arc<Engine> {
+    let engine = Engine::new(Config { data_dir: dir.to_string_lossy().into_owned(), demo: true, origin: None });
+    engine.listen(Box::new(Ear(Arc::default())));
+    engine
+}
+
+#[test]
+fn a_mail_written_before_signing_out_is_neither_kept_nor_sent() {
+    let dir = tempfile::tempdir().unwrap().keep();
+    let engine = demo_in(&dir);
+    until("the inboxes", || engine.list().items.len() == 8);
+    let draft = engine.compose(ComposeMode::New).unwrap();
+    engine.sign_out();
+    engine.save_draft("c7".into(), outgoing(&draft, "Private"), true);
+    engine.send_mail("c8".into(), outgoing(&draft, "Private too"));
+    engine.unsend("none".into());
+    until("every command taken", || engine.take_notice().as_deref() == Some("The mail has already been sent."));
+    assert_eq!(engine.account().phase, Phase::SignedOut);
+    assert_eq!(engine.unsent(), 0);
+    let store = crate::store::Store::open(&dir.join("openmail.sqlite")).unwrap();
+    assert!(store.entries(crate::core::DRAFTS).is_empty(), "no draft waits for the next account");
+    assert!(store.queued().is_empty(), "no mail waits for the next account");
+}
+
+#[test]
+fn a_draft_opened_again_keeps_its_blind_copies_and_files() {
+    let dir = tempfile::tempdir().unwrap().keep();
+    let engine = demo_in(&dir);
+    until("the inboxes", || engine.list().items.len() == 8);
+    let file = dir.join("plan.pdf");
+    std::fs::write(&file, b"%PDF").unwrap();
+    let draft = engine.compose(ComposeMode::New).unwrap();
+    let mut mail = outgoing(&draft, "With the plan");
+    mail.bcc = vec!["mia@acme.example".into()];
+    mail.attachments = vec![crate::view::NewFile { path: file.to_string_lossy().into_owned(), name: "plan.pdf".into() }];
+    engine.save_draft("c9".into(), mail, true);
+    until("saved", || engine.take_notice().as_deref() == Some("Draft saved."));
+    show_drafts(&engine);
+    until("in the drafts", || engine.list().items.iter().any(|r| r.preview == "With the plan") && !engine.list().loading);
+    let row = engine.list().items.into_iter().find(|r| r.preview == "With the plan").unwrap();
+    engine.open_draft(row.reference);
+    let mut opened = None;
+    until("the draft in the composer", || {
+        opened = engine.take_compose();
+        opened.is_some()
+    });
+    let opened = opened.unwrap();
+    assert_eq!(opened.bcc, ["mia@acme.example"]);
+    assert_eq!(opened.attachments.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["plan.pdf"]);
+    assert!(std::path::Path::new(&opened.attachments[0].path).exists(), "the file is on this computer again");
+}
+
+#[test]
+fn an_answer_waits_for_the_whole_mail() {
+    let engine = demo();
+    until("the inboxes", || engine.list().items.len() == 8);
+    let support = engine.list().items.into_iter().find(|r| r.origin.starts_with("Support")).unwrap();
+    engine.open(support.reference);
+    until("the mail", || engine.message().is_some_and(|m| !m.loading));
+    let mut views = crate::core::Views { message: engine.message(), senders: engine.senders(), ..Default::default() };
+    assert!(crate::core::Core::compose_for(&views, ComposeMode::Reply).is_some());
+    for (loading, error) in [(true, None), (false, Some("Offline".to_string()))] {
+        let m = views.message.as_mut().unwrap();
+        (m.loading, m.error) = (loading, error);
+        for mode in [ComposeMode::Reply, ComposeMode::ReplyAll, ComposeMode::Forward] {
+            assert!(crate::core::Core::compose_for(&views, mode).is_none(), "only the summary is known");
+        }
+    }
+}
+
+#[test]
+fn another_search_asks_again() {
+    let engine = demo();
+    until("the inboxes", || engine.list().items.len() == 8);
+    engine.show(Place::Search { query: "photos".into() });
+    until("found", || engine.list().items.len() == 1 && !engine.list().loading);
+    engine.show(Place::Search { query: "budget".into() });
+    until("found again", || !engine.list().loading && engine.list().items.iter().any(|r| r.subject == "Budget 2027"));
+    assert!(engine.list().items.iter().all(|r| r.subject != "Photos from the workshop"), "nothing of the search before");
+}

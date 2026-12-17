@@ -45,7 +45,7 @@ const RETRY_EVERY: f64 = 30.0;
 /// Seconds to take a sent mail back when the person set nothing, as on the web.
 const UNDO_SECONDS: u32 = 5;
 /// The store's place for drafts that wait to be saved.
-const DRAFTS: &str = "drafts";
+pub(crate) const DRAFTS: &str = "drafts";
 /// The store's place for each workspace's settings.
 const PREFS: &str = "prefs";
 const ACCOUNT_LANGUAGE: &str = "account-language";
@@ -115,8 +115,8 @@ pub enum Done {
     Arrived(String),
     Thread { reference: MessageRef, result: Result<Thread, ApiError> },
     Bookings { reference: MessageRef, result: Result<Bookings, ApiError>, said: Option<&'static str> },
-    DraftSaved { session: String, closing: bool, result: Result<Saved, ApiError> },
-    DraftOpened { reference: MessageRef, result: Result<DraftData, ApiError> },
+    DraftSaved { session: String, closing: bool, result: Result<(Saved, Vec<(String, Value)>), ApiError> },
+    DraftOpened { reference: MessageRef, result: Result<(DraftData, Vec<NewFile>), ApiError> },
     Settings { tenant: String, result: Result<(String, Prefs), ApiError> },
     SettingsSaved { tenant: String, result: Result<Value, ApiError> },
     Browsed { folder: Option<String>, result: Result<DriveListing, ApiError> },
@@ -208,9 +208,13 @@ struct Drafting {
     tenant: String,
     saved: Option<MessageRef>,
     busy: bool,
+    /// What waits to be saved: the input of `saveDraft` with the composer's files under
+    /// `files`, and whether the composer closed.
     next: Option<(Value, bool)>,
     /// Sent or discarded: a draft that is saved after this is removed again.
     ended: bool,
+    /// The files this draft already uploaded, by path, so saving again sends only new ones.
+    uploaded: Vec<(String, Value)>,
 }
 
 /// A mail that waits in the outbox until it can no longer be taken back.
@@ -771,6 +775,10 @@ impl Core {
     fn show(&mut self, place: Place) {
         if place != self.place {
             self.filters = ListFilters::default();
+            // A search's folders hold the answer to one query; another query asks again.
+            if matches!(place, Place::Search { .. }) {
+                self.sources.clear();
+            }
         }
         self.place = place;
         self.list_error = None;
@@ -1452,6 +1460,10 @@ impl Core {
     /// The mail goes into the outbox at once, so nothing is lost; it leaves only once it can no
     /// longer be taken back.
     fn send(&mut self, mut mail: OutgoingMail, key: String, session: &str) {
+        if self.phase != Phase::Ready {
+            // Written before the account signed out: it never goes out under the next one.
+            return;
+        }
         let dir = self.data_dir.join("outbox").join(&key);
         let files = match stage_attachments(&dir, &mail.attachments) {
             Ok(files) => files,
@@ -1596,7 +1608,12 @@ impl Core {
     /// writes meanwhile is saved after it, on the draft the first save made. A save the server
     /// could not take waits on the phone and goes again when it is reachable.
     fn save_draft(&mut self, session: String, mail: OutgoingMail, closing: bool) {
-        let input = mail_input(&mail);
+        if self.phase != Phase::Ready {
+            // Written before the account signed out: it is not kept for the next one.
+            return;
+        }
+        let mut input = mail_input(&mail);
+        input["files"] = json!(mail.attachments);
         let i = match self.drafts.iter().position(|d| d.session == session) {
             Some(i) => i,
             None => {
@@ -1607,6 +1624,7 @@ impl Core {
                     busy: false,
                     next: None,
                     ended: false,
+                    uploaded: Vec::new(),
                 });
                 self.drafts.len() - 1
             }
@@ -1653,20 +1671,28 @@ impl Core {
         }
         d.busy = true;
         let session = d.session.clone();
+        let uploaded = d.uploaded.clone();
+        let files: Vec<NewFile> =
+            input.as_object_mut().and_then(|o| o.remove("files")).and_then(|f| serde_json::from_value(f).ok()).unwrap_or_default();
         self.job("draft", move || {
-            let result = backend
-                .action("saveDraft", &input, None)
-                .and_then(|v| serde_json::from_value::<Saved>(v).map_err(|e| ApiError::Invalid(e.to_string())));
+            let result = upload(backend.as_ref(), &files, uploaded).and_then(|uploaded| {
+                input["attachments"] = json!(refs_of(&files, &uploaded));
+                let saved = backend
+                    .action("saveDraft", &input, None)
+                    .and_then(|v| serde_json::from_value::<Saved>(v).map_err(|e| ApiError::Invalid(e.to_string())))?;
+                Ok((saved, uploaded))
+            });
             Done::DraftSaved { session, closing, result }
         });
     }
 
-    fn draft_saved(&mut self, session: &str, closing: bool, result: Result<Saved, ApiError>) {
+    fn draft_saved(&mut self, session: &str, closing: bool, result: Result<(Saved, Vec<(String, Value)>), ApiError>) {
         let Some(i) = self.drafts.iter().position(|d| d.session == session) else { return };
         self.drafts[i].busy = false;
         let tenant = self.drafts[i].tenant.clone();
         match result {
-            Ok(saved) => {
+            Ok((saved, uploaded)) => {
+                self.drafts[i].uploaded = uploaded;
                 let reference = MessageRef { workspace: tenant.clone(), mailbox: saved.mailbox, uid: saved.uid };
                 if self.drafts[i].ended {
                     self.drafts.remove(i);
@@ -1686,8 +1712,12 @@ impl Core {
                 self.overview(&tenant);
                 self.renew(Some(&tenant));
             }
+            Err(_) if self.drafts[i].ended => {
+                // Sent or thrown away meanwhile (sending moves its files): nothing is left to save.
+                self.drafts.remove(i);
+            }
             Err(e) => {
-                if self.drafts[i].next.is_none() && !self.drafts[i].ended {
+                if self.drafts[i].next.is_none() {
                     self.drafts[i].next = Some((self.draft_input_kept(session).unwrap_or(Value::Null), closing));
                 }
                 if matches!(e, ApiError::Network(_)) {
@@ -1730,7 +1760,15 @@ impl Core {
                             uid: u32::try_from(r.get("uid")?.as_u64()?).ok()?,
                         })
                     });
-                    self.drafts.push(Drafting { session: session.clone(), tenant, saved, busy: false, next: None, ended: false });
+                    self.drafts.push(Drafting {
+                        session: session.clone(),
+                        tenant,
+                        saved,
+                        busy: false,
+                        next: None,
+                        ended: false,
+                        uploaded: Vec::new(),
+                    });
                     self.drafts.len() - 1
                 }
             };
@@ -1770,16 +1808,29 @@ impl Core {
     fn open_draft(&mut self, reference: MessageRef) {
         let Some(space) = self.space(&reference.workspace) else { return };
         let backend = Arc::clone(&space.backend);
+        let dir = self.data_dir.join("files").join(format!("draft-{}", reference.uid));
         self.job("draft", move || {
             let result = backend
                 .read("draft", &json!({ "mailbox": reference.mailbox, "uid": reference.uid }))
-                .and_then(|v| serde_json::from_value::<DraftData>(v).map_err(|e| ApiError::Invalid(e.to_string())));
+                .and_then(|v| serde_json::from_value::<DraftData>(v).map_err(|e| ApiError::Invalid(e.to_string())))
+                .and_then(|d| {
+                    // The draft's files come along, so saving it again keeps them.
+                    let files = d
+                        .attachments
+                        .iter()
+                        .map(|a| {
+                            let path = fetch_attachment(backend.as_ref(), &reference, a.index, &a.name, &dir.join(a.index.to_string()))?;
+                            Ok(NewFile { name: a.name.clone(), path })
+                        })
+                        .collect::<Result<Vec<NewFile>, ApiError>>()?;
+                    Ok((d, files))
+                });
             Done::DraftOpened { reference, result }
         });
     }
 
-    fn draft_opened(&mut self, reference: MessageRef, result: Result<DraftData, ApiError>) {
-        let d = match result {
+    fn draft_opened(&mut self, reference: MessageRef, result: Result<(DraftData, Vec<NewFile>), ApiError>) {
+        let (d, files) = match result {
             Ok(d) => d,
             Err(e) => return self.say(lang::error(&e)),
         };
@@ -1795,13 +1846,13 @@ impl Core {
             sender,
             to: d.to.into_iter().map(|p| p.address).collect(),
             cc: d.cc.into_iter().map(|p| p.address).collect(),
-            bcc: Vec::new(),
+            bcc: d.bcc.into_iter().map(|p| p.address).collect(),
             subject: d.subject,
             body: d.body,
             mode: ComposeMode::New,
             reply: None,
             has_original_attachments: false,
-            attachments: Vec::new(),
+            attachments: files,
             forward_attachments: false,
             draft: Some(reference),
         });
@@ -1830,11 +1881,7 @@ impl Core {
             let mut input = body.get("input").cloned().unwrap_or(Value::Null);
             let result = (|| {
                 let files: Vec<NewFile> = body.get("files").cloned().and_then(|f| serde_json::from_value(f).ok()).unwrap_or_default();
-                let mut refs = Vec::new();
-                for f in files {
-                    let bytes = std::fs::read(&f.path).map_err(|e| ApiError::Invalid(e.to_string()))?;
-                    refs.push(backend.upload(&f.name, backend::content_type(&f.name), &bytes)?);
-                }
+                let refs = refs_of(&files, &upload(backend.as_ref(), &files, Vec::new())?);
                 if !refs.is_empty() {
                     input["attachments"] = json!(refs);
                 }
@@ -2433,7 +2480,8 @@ impl Core {
 
     /// How the composer starts for an answer to (or a forward of) the open mail.
     pub fn compose_for(views: &Views, mode: ComposeMode) -> Option<ComposeDraft> {
-        let m = views.message.as_ref()?;
+        // Only the whole mail knows its Reply-To, its copies and its attachments.
+        let m = views.message.as_ref().filter(|m| !m.loading && m.error.is_none())?;
         let senders = &views.senders;
         let mine: Vec<&SenderView> = senders.iter().filter(|s| s.workspace == m.reference.workspace).collect();
         let addressed = mine
@@ -2508,7 +2556,8 @@ fn mail_input(mail: &OutgoingMail) -> Value {
     if !mail.from.is_empty() {
         input["from"] = json!(mail.from);
     }
-    if let Some(r) = &mail.reply {
+    // A mailbox is named within its workspace: a mail of another workspace is not answered.
+    if let Some(r) = mail.reply.as_ref().filter(|r| r.workspace == mail.workspace) {
         input["replyMailbox"] = json!(r.mailbox);
         input["replyUid"] = json!(r.uid);
         if mail.mode == ComposeMode::Forward && mail.forward_attachments {
@@ -2542,6 +2591,24 @@ fn apply_prefs(prefs: &mut Prefs, patch: &Value) {
 }
 
 /// Keeps an attachment as a file of the app and saves it on the phone; answers its path.
+/// Uploads the files not uploaded yet; what was uploaded for files no longer there is dropped.
+fn upload(backend: &dyn Backend, files: &[NewFile], mut uploaded: Vec<(String, Value)>) -> Result<Vec<(String, Value)>, ApiError> {
+    uploaded.retain(|(path, _)| files.iter().any(|f| &f.path == path));
+    for f in files {
+        if uploaded.iter().any(|(path, _)| path == &f.path) {
+            continue;
+        }
+        let bytes = std::fs::read(&f.path).map_err(|e| ApiError::Invalid(e.to_string()))?;
+        uploaded.push((f.path.clone(), backend.upload(&f.name, backend::content_type(&f.name), &bytes)?));
+    }
+    Ok(uploaded)
+}
+
+/// The uploaded files in the order the person attached them.
+fn refs_of(files: &[NewFile], uploaded: &[(String, Value)]) -> Vec<Value> {
+    files.iter().filter_map(|f| uploaded.iter().find(|(path, _)| path == &f.path).map(|(_, r)| r.clone())).collect()
+}
+
 fn fetch_attachment(backend: &dyn Backend, reference: &MessageRef, index: u32, name: &str, dir: &std::path::Path) -> Result<String, ApiError> {
     let opened: Opened = serde_json::from_value(backend.action(
         "openAttachment",

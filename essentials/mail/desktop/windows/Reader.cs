@@ -166,9 +166,10 @@ internal sealed class Reader
     /// The command bar acts on the picked conversations or the open mail; menus fill as they open.
     private void Commands()
     {
-        var open = model.OpenMessage != null;
+        // Answering needs the whole mail (its Reply-To, copies and files), not the list's summary.
+        var whole = model.OpenMessage is { Loading: false, Error: null };
         var some = model.Targets().Length > 0;
-        reply.IsEnabled = replyAll.IsEnabled = forward.IsEnabled = open;
+        reply.IsEnabled = replyAll.IsEnabled = forward.IsEnabled = whole;
         archive.Visibility = model.Listing.Role == FolderRole.Archive ? Visibility.Collapsed : Visibility.Visible;
         archive.IsEnabled = trash.IsEnabled = some;
         Ui.Retitle(trash, "\uE74D", Texts.TrashLabel(model.Listing.Role));

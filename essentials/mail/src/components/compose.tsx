@@ -25,7 +25,7 @@ import { closeCompose, fileSize, openCompose, refreshAll, useCompose, useSetting
 
 type Field = 'to' | 'cc' | 'bcc'
 
-type DraftData = { account: string; from: string | null; to: Person[]; cc: Person[]; subject: string; body: string }
+type DraftData = { account: string; from: string | null; to: Person[]; cc: Person[]; bcc: Person[]; subject: string; body: string }
 
 type Outbox = ReturnType<typeof useOutbox>
 
@@ -151,9 +151,12 @@ function ComposeDialog({ request, accounts, outbox, i18n }: { request: ComposeRe
     if (s) setSender(s.value)
     setToChips(dedupePeople(d.to))
     setCcChips(dedupePeople(d.cc))
+    setBccChips(dedupePeople(d.bcc))
     setToText('')
     setCcText('')
+    setBccText('')
     if (d.cc.length) setShowCc(true)
+    if (d.bcc.length) setShowBcc(true)
     setSubject(d.subject)
     setBody(d.body)
   }, [stored.data, senders])

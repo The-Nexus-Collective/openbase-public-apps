@@ -165,9 +165,7 @@ const AUTH_DOMAIN: Record<AuthMethod, string[]> = { spf: ['smtp.mailfrom', 'enve
  * come from whoever handled the mail before and prove nothing.
  */
 export function authChecks(source: string): AuthCheck[] {
-  const end = source.search(/\r?\n\r?\n/)
-  const head = (end === -1 ? source : source.slice(0, end)).replace(/\r?\n[ \t]+/g, ' ')
-  const field = /^authentication-results:(.*)$/im.exec(head)?.[1]
+  const field = topHeader(source, 'authentication-results')
   if (!field) return []
   const found: { method: string; result: string; props: string }[] = []
   for (const part of field.replace(/\([^()]*\)/g, ' ').split(';').slice(1)) {
@@ -183,4 +181,17 @@ export function authChecks(source: string): AuthCheck[] {
     out.push({ method: method as AuthMethod, result, domain: domain ? domain.replace(/^.*@/, '').toLowerCase() : null })
   }
   return out
+}
+
+/** The first header of that name in a mail's source, its folded lines joined. */
+function topHeader(source: string, name: string): string | undefined {
+  const end = source.search(/\r?\n\r?\n/)
+  const head = (end === -1 ? source : source.slice(0, end)).replace(/\r?\n[ \t]+/g, ' ')
+  return new RegExp(`^${name}:(.*)$`, 'im').exec(head)?.[1]
+}
+
+/** The addresses of one header in a mail's source, such as the Bcc only a saved draft keeps. */
+export function headerAddresses(source: string, name: string): string[] {
+  const value = (topHeader(source, name) ?? '').replace(/"(?:[^"\\]|\\.)*"|\([^()]*\)/g, ' ')
+  return [...value.matchAll(/[^\s<>,;:"()]+@[^\s<>,;:"()]+/g)].map((m) => m[0].toLowerCase())
 }

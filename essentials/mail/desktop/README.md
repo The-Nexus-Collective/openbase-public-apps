@@ -69,7 +69,8 @@ The package, as the desktop build machines build it: `OPENBASE_DESKTOP_SDK=<repo
   scripts of the mail's own, a content security policy, the page served from a name that does not
   resolve, nothing loaded from the network unless the person shows the images, and no
   navigation, frames, new windows, downloads or permissions. Links open in the browser. Opened
-  attachments carry the mark of the web, so Windows treats them as downloaded.
+  attachments carry the mark of the web, so Windows treats them as downloaded; one that cannot be
+  marked shows in Explorer instead of opening.
 - **Mouse and keys.** As on the Mac, with Ctrl for ⌘: Ctrl or Shift with a click picks several
   mails; on a touch screen a swipe to the right marks read or unread, to the left archives or
   deletes. Ctrl+N writes, Ctrl+R replies, Ctrl+Shift+R replies to all, Ctrl+Shift+F forwards,
@@ -85,7 +86,8 @@ The package, as the desktop build machines build it: `OPENBASE_DESKTOP_SDK=<repo
   too.
 - **Sign-in.** The account of every OpenBase.one program on the computer, from the launcher's hub or
   the Windows credential store. Signing in opens the browser and comes back on a loopback port
-  (`Engine.SignInWithBrowser`, the desktop SDK's sign-in).
+  (`Engine.SignInWithBrowser`, the desktop SDK's sign-in). Signing out closes every composer
+  without keeping or sending what was written.
 
 `build.sh windows-x64 out` (Git Bash on Windows with the MSVC Rust toolchain, the .NET 8 SDK and
 WiX 5) writes `mail-<version>-windows-x64.msi`, or a portable ZIP without WiX. The pull request's

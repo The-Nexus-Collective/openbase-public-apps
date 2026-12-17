@@ -16,6 +16,8 @@ struct Mail {
     text: String,
     html: Option<String>,
     attachments: Vec<(String, String, u64)>,
+    /// Blind copies, which only a draft keeps.
+    bcc: Vec<String>,
 }
 
 struct State {
@@ -183,6 +185,7 @@ impl Demo {
                 },
                 text: text.into(),
                 attachments,
+                bcc: Vec::new(),
             });
         }
         if workspace == "acme" {
@@ -205,6 +208,7 @@ impl Demo {
                 text: text.into(),
                 html: None,
                 attachments: Vec::new(),
+                bcc: Vec::new(),
             };
             mail.push(note("anna:sent", 90, "Re: Budget 2027", "Thanks Mia, I will look at it on Thursday.", 8.0, false));
             mail.push(note("anna:drafts", 91, "Offsite agenda", "Day one: strategy. Day two: ", 2.0, true));
@@ -337,8 +341,10 @@ impl State {
             "from": m.summary.from.first().map(|p| p.address.clone()),
             "to": m.summary.to,
             "cc": [],
+            "bcc": m.bcc.iter().map(|a| json!({ "name": "", "address": a })).collect::<Vec<_>>(),
             "subject": m.summary.subject,
             "body": m.text,
+            "attachments": m.attachments.iter().enumerate().map(|(i, (n, _, s))| json!({ "index": i, "name": n, "size": s })).collect::<Vec<_>>(),
         }))
     }
 
@@ -365,7 +371,14 @@ impl State {
             },
             text: body,
             html: None,
-            attachments: Vec::new(),
+            attachments: input
+                .get("attachments")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .map(|f| (text(f, "name"), text(f, "contentType"), f.get("size").and_then(Value::as_u64).unwrap_or_default()))
+                .collect(),
+            bcc: strings(input, "bcc"),
         });
         json!({ "mailbox": format!("{account}:drafts"), "uid": self.next_uid })
     }
@@ -470,6 +483,7 @@ impl State {
             },
             text: body,
             attachments: Vec::new(),
+            bcc: Vec::new(),
         });
         json!({ "messageId": format!("<{}@demo>", self.next_uid), "recipients": to.iter().map(|p| p.address.clone()).collect::<Vec<_>>(), "suppressed": [] })
     }

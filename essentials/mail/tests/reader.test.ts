@@ -58,6 +58,8 @@ const SOURCE = [
   ' dkim=pass header.i=@example.org; dmarc=pass header.from=example.org;',
   'Authentication-Results: forged.example; spf=pass smtp.mailfrom=bank.example; dkim=pass header.d=bank.example',
   'From: Emil <emil@example.org>',
+  'Bcc: Mia <Mia@example.org>, "Lee, Kim (CEO)" <kim@example.org>,',
+  ' noah@example.org',
   'Subject: Signatur forespurt',
   '',
   'Gjennomgå og fullfør',
@@ -137,7 +139,7 @@ describe('server actions called by the assistant', () => {
               preview: 'Gjennomgå og fullfør',
               text: 'Gjennomgå og fullfør "Preinkubatoravtale TNC NORGE AS".',
               html: '<p>Gjennomgå og fullfør</p>',
-              attachments: [],
+              attachments: [{ index: 1, name: 'avtale.pdf', mediaType: 'application/pdf', size: 3 }],
             },
           }
         }
@@ -208,6 +210,15 @@ describe('server actions called by the assistant', () => {
     expect(original.checks.map((c) => `${c.method}=${c.result}`)).toEqual(['spf=pass', 'dkim=pass', 'dmarc=pass'])
     const large = await callWorker('original', { mailbox: 'acc-1/INBOX', uid: 43 }, true)
     expect(large.json.result).toEqual({ source: null, size: 0, checks: [] })
+  })
+
+  it('opens a draft again with its blind copies and files', async () => {
+    const out = await callWorker('draft', { mailbox: 'acc-1/INBOX', uid: 42 }, true)
+    expect(out.status).toBe(200)
+    expect(out.json.result).toMatchObject({
+      bcc: ['mia@example.org', 'kim@example.org', 'noah@example.org'].map((address) => ({ name: '', address })),
+      attachments: [{ index: 1, name: 'avtale.pdf', size: 3 }],
+    })
   })
 
   it('stops fetching folders once the mailbox account is found', async () => {

@@ -214,9 +214,13 @@ pub struct DraftData {
     #[serde(default)]
     pub cc: Vec<Person>,
     #[serde(default)]
+    pub bcc: Vec<Person>,
+    #[serde(default)]
     pub subject: String,
     #[serde(default)]
     pub body: String,
+    #[serde(default)]
+    pub attachments: Vec<Attachment>,
 }
 
 /// Where a saved draft now lies.

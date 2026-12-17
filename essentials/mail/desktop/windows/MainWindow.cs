@@ -235,6 +235,11 @@ internal sealed class MainWindow : Window
     private void ShowAccount()
     {
         var account = model.Account;
+        // What is being written belongs to the account: signing out closes it unsaved.
+        if (account.Phase != Phase.Ready)
+        {
+            foreach (var composer in ComposeWindow.Open.ToList()) composer.Abandon();
+        }
         shell.Visibility = account.Phase == Phase.Ready ? Visibility.Visible : Visibility.Collapsed;
         signIn.Visibility = account.Phase is Phase.SignedOut or Phase.SigningIn ? Visibility.Visible : Visibility.Collapsed;
         signInState.Children.Clear();

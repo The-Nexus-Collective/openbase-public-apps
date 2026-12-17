@@ -41,6 +41,9 @@ internal sealed class ComposeWindow : Window
         IsSpellCheckEnabled = true,
     };
     private readonly StackPanel files = new() { Spacing = 8 };
+    private readonly Border fromField = new() { VerticalAlignment = VerticalAlignment.Center };
+    private readonly Grid fromLine;
+    private string? shownSenders;
     private readonly Button send;
     private AutoSuggestBox? suggesting;
     private bool filling;
@@ -90,7 +93,9 @@ internal sealed class ComposeWindow : Window
         showBcc.Visibility = copies ? Visibility.Collapsed : Visibility.Visible;
         fields.Children.Add(bccLine);
         fields.Children.Add(Line(L("Subject"), subject));
-        if (From() is FrameworkElement from) fields.Children.Add(Line(L("From"), from));
+        fromLine = Line(L("From"), fromField);
+        fields.Children.Add(fromLine);
+        From();
         Grid.SetRow(fields, 1);
         root.Children.Add(fields);
 
@@ -173,9 +178,11 @@ internal sealed class ComposeWindow : Window
         root.Loaded += (_, _) => (draft.To.Length == 0 ? (Control)to : text).Focus(FocusState.Programmatic);
 
         model.SuggestionsChanged += Suggestions;
+        model.BoxesChanged += SendersChanged;
         Closed += (_, _) =>
         {
             model.SuggestionsChanged -= Suggestions;
+            model.BoxesChanged -= SendersChanged;
             Open.Remove(this);
             // Closed with the button or Ctrl+W: what was written stays as a draft.
             if (state.Touched) state.Close(true);
@@ -301,10 +308,15 @@ internal sealed class ComposeWindow : Window
         box.IsSuggestionListOpen = model.Suggestions.Length > 0;
     }
 
-    /// The address it goes out from, a choice when the person has several.
-    private FrameworkElement? From()
+    /// The address it goes out from, a choice when the person has several; drawn again only when
+    /// they change, so an open choice stays open.
+    private void From()
     {
-        var senders = model.Senders;
+        var senders = state.Senders;
+        var shown = string.Join("\u0001", senders.Select(s => s.Workspace + "/" + s.Account + "/" + s.Address)) + "\u0002" + state.Sender?.Address;
+        if (shown == shownSenders) return;
+        shownSenders = shown;
+        fromLine.Visibility = state.Sender == null ? Visibility.Collapsed : Visibility.Visible;
         if (senders.Length > 1)
         {
             var pick = new ComboBox { BorderThickness = new Thickness(0), Background = Ui.Clear, VerticalAlignment = VerticalAlignment.Center };
@@ -317,9 +329,31 @@ internal sealed class ComposeWindow : Window
                 if (text.Text != state.Text) text.Text = state.Text;
                 Changed();
             };
-            return pick;
+            fromField.Child = pick;
+            return;
         }
-        return state.Sender is SenderView only ? Ui.Label(only.Address, 14, Ui.Secondary) : null;
+        fromField.Child = state.Sender is SenderView only ? Ui.Label(only.Address, 14, Ui.Secondary) : null;
+    }
+
+    /// The mailboxes changed: the addresses it can go out from may have come or gone.
+    private void SendersChanged()
+    {
+        if (state.Finished) return;
+        if (state.Adopt())
+        {
+            filling = true;
+            text.Text = state.Text;
+            filling = false;
+        }
+        From();
+        send.IsEnabled = state.CanSend;
+    }
+
+    /// The account signed out: the window closes without keeping what was written.
+    public void Abandon()
+    {
+        state.Abandon();
+        Close();
     }
 
     /// The attached files as chips, each with a button that takes it off again.
