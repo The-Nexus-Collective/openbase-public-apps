@@ -10,7 +10,7 @@ import { accountLines, isNoCountry, stateOf } from './account'
 import { employmentsOf, formats, plannedDays } from './hr'
 import { usesPlan } from './plan'
 import { holidaysOf, keptHolidays, windowOf } from './holidays'
-import { forbidden, invalid, isHr, isPerson, listAll, manages, notFound, type Absence, type Ctx } from './model'
+import { forbidden, invalid, isHr, isPerson, listAll, manages, notFound, peopleNames, type Absence, type Ctx } from './model'
 import { runningEmployment, zonesOf } from './zones'
 
 /** An app calling absence@1 as itself must be allowed under Connected apps. */
@@ -130,10 +130,14 @@ export const absentDays = defineAction(
 
 const STATES = ['requested', 'approved', 'rejected', 'withdrawn', 'cancelled'] as const
 
-/** The fields of an absence the API answers; the platform masks what the reader may not see (the kind of sickness, comments). */
-const absenceOut = (a: Absence) => ({
+/**
+ * The fields of an absence the API answers; the platform masks what the reader may not see (the kind of sickness,
+ * comments). `personName` is the person's display name, as Leave's screens show it.
+ */
+const absenceOut = (a: Absence, names: ReadonlyMap<string, string>) => ({
   id: a.id,
   person: a.person,
+  personName: names.get(a.person) ?? null,
   employment: a.employment,
   type: a.type ?? null,
   healthType: a.healthType ?? null,
@@ -155,7 +159,7 @@ export const listAbsences = defineAction(
   app,
   {
     description:
-      'Absences that touch a period, as the caller may read them (L12): everyone sees that someone is away and the types HR shows; the person, their manager and HR see the type, sickness only as sick; the kind of sickness and comments only the person and HR (leave, health). Filter by person and state; at most 500, oldest first.',
+      'Absences that touch a period, as the caller may read them (L12): everyone sees that someone is away and the types HR shows; the person, their manager and HR see the type, sickness only as sick; the kind of sickness and comments only the person and HR (leave, health). Each names the person (`person`, their account) with their display name (`personName`). Filter by person and state; at most 500, oldest first.',
     effect: 'read',
     api: true,
     input: {
@@ -173,14 +177,15 @@ export const listAbsences = defineAction(
     if (input.person) where.person = input.person
     if (input.state) where.state = input.state
     const rows = (await ctx.db.collection('absences').list({ where: where as never, orderBy: { field: 'startDate', direction: 'asc' }, limit: 500 })) as Absence[]
-    return { absences: rows.map(absenceOut) }
+    const names = await peopleNames(ctx, rows.map((a) => a.person))
+    return { absences: rows.map((a) => absenceOut(a, names)) }
   },
 )
 
 export const getAbsence = defineAction(
   app,
   {
-    description: 'One absence by its id, as the caller may read it (see listAbsences).',
+    description: 'One absence by its id, as the caller may read it, with the person’s display name (see listAbsences).',
     effect: 'read',
     api: true,
     input: { id: f.string({ required: true, maxLength: 60, label: 'Absence' }) },
@@ -189,7 +194,7 @@ export const getAbsence = defineAction(
   async (input, ctx) => {
     const a = await ctx.db.collection('absences').get(input.id)
     if (!a) throw notFound('Absence')
-    return { absence: absenceOut(a) }
+    return { absence: absenceOut(a, await peopleNames(ctx, [a.person])) }
   },
 )
 

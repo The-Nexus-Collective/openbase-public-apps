@@ -1,4 +1,4 @@
-import { OpenBaseError, type ActionContext } from '@openbase/app-sdk/server'
+import { OpenBaseError, pageSize, type ActionContext } from '@openbase/app-sdk/server'
 import { APP_ACTOR_ID, type RecordOf } from '@openbase/app-sdk'
 import type app from '../openbase.app'
 
@@ -53,4 +53,23 @@ export async function listAll<K extends keyof Collections & string>(ctx: Ctx, na
     out.push(...page)
     if (page.length < 500) return out
   }
+}
+
+/** The platform answers at most this many people by id in one call. */
+const PEOPLE_PER_CALL = 200
+
+/**
+ * The display names of the people an answer names, read once for the whole answer, so a reader (the assistant, an
+ * agent) gets who it is beside each person reference without asking again: one call for up to 200 people, a page of
+ * 200 at a time for more. A person the workspace no longer has answers no name.
+ */
+export async function peopleNames(ctx: Ctx, ids: Iterable<string | null | undefined>): Promise<Map<string, string>> {
+  const wanted = [...new Set([...ids].filter((id): id is string => typeof id === 'string' && id.length > 0))]
+  const names = new Map<string, string>()
+  const size = pageSize(ctx, PEOPLE_PER_CALL)
+  for (let at = 0; at < wanted.length; at += size) {
+    const page = wanted.slice(at, at + size)
+    for (const p of await ctx.people.list({ ids: page, limit: page.length })) names.set(p.id, p.name)
+  }
+  return names
 }

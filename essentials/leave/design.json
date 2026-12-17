@@ -4586,6 +4586,18 @@
       "given": "A Polish employment since 2015, as a company moving in from another tool brings it",
       "when": "HR books a sick day of November 2018, before the Polish pack's first day (2023-01-01)",
       "then": "Every follow-up runs, reading the pack's earliest values for 2018, and the leave account is brought in line: this year's 26 days (208 hours) are granted"
+    },
+    {
+      "id": "S139",
+      "rule": "R31",
+      "covers": [
+        "listAbsences",
+        "getAbsence"
+      ],
+      "expect": "allowed",
+      "given": "A vacation day booked for a person",
+      "when": "HR lists that day's absences and gets one of them by id",
+      "then": "Each absence names the person's display name beside their account, so a reader needs no second lookup"
     }
   ],
   "confirmed": true

@@ -10,7 +10,7 @@ import { accountLines, deadlinesDue, isNoCountry, ownSickness, stateOf, yearsOf,
 import { accountOf, formats, getEmployment, personOf, type Employment } from './hr'
 import { exitOf, monthLines } from './payroll'
 import { inNumber } from '../shared/strings'
-import { conflict, invalid, isHealth, listAll, notFound, requireHealth, requireHr, type Absence, type Ctx } from './model'
+import { conflict, invalid, isHealth, listAll, notFound, peopleNames, requireHealth, requireHr, type Absence, type Ctx } from './model'
 import { overlapsLeave } from './duties'
 import { dayOf } from './zones'
 
@@ -172,13 +172,13 @@ export const exitFigures = defineAction(
   },
 )
 
-type Row = { personnelNumber: string; person: string; category: string; type: string; name: string | null; from: string; to: string; amount: number; unit: string; days: number; certificate: string }
+type Row = { personnelNumber: string; person: string; personName: string | null; category: string; type: string; name: string | null; from: string; to: string; amount: number; unit: string; days: number; certificate: string }
 
 export const monthExport = defineAction(
   app,
   {
     description:
-      'The absences of a month for the tax advisor or payroll (L19), one line per absence split at the month’s borders: personnel number, person, payroll category, type (its key, and a company type’s own name in name), first and last day in the month, what it takes in the month and the calendar days. For HR (leave, health) also the sick note’s state of a sick period (expected, received, none; empty for others). Approved absences only. HR for leave.',
+      'The absences of a month for the tax advisor or payroll (L19), one line per absence split at the month’s borders: personnel number, person, payroll category, type (its key, and a company type’s own name in name), first and last day in the month, what it takes in the month and the calendar days. `personName` is the person’s display name. For HR (leave, health) also the sick note’s state of a sick period (expected, received, none; empty for others). Approved absences only. HR for leave.',
     effect: 'read',
     api: true,
     input: { month: f.string({ required: true, maxLength: 7, label: 'Month', description: 'YYYY-MM.' }), legalEntity: f.string({ maxLength: 300, label: 'Legal entity' }) },
@@ -188,9 +188,11 @@ export const monthExport = defineAction(
     await requireHr(ctx)
     // The sick note's state is health data: only for HR (leave, health).
     const lines = await monthLines(ctx, input.month, input.legalEntity || null, await isHealth(ctx))
+    const names = await peopleNames(ctx, lines.map((l) => l.person))
     const rows: Row[] = lines.map((l) => ({
       personnelNumber: l.personnelNumber,
       person: l.person,
+      personName: names.get(l.person) ?? null,
       category: l.category,
       type: l.type,
       name: l.name ?? null,
@@ -205,7 +207,7 @@ export const monthExport = defineAction(
   },
 )
 
-type BalanceRow = { personnelNumber: string; person: string; year: number; part: string; granted: number; taken: number; expired: number; left: number; expiresOn: string; unit: string }
+type BalanceRow = { personnelNumber: string; person: string; personName: string | null; year: number; part: string; granted: number; taken: number; expired: number; left: number; expiresOn: string; unit: string }
 
 /** Reads at most this many pages of 100 employments for an export. */
 const MAX_EXPORT_PAGES = 20
@@ -214,7 +216,7 @@ export const balanceExport = defineAction(
   app,
   {
     description:
-      'The leave balances of every running employment HR Core lets the caller read, or of one legal entity (L19): one line per person, leave year and part (statutory, contractual, company) with what is granted, taken, expired and left, when it expires, in the account’s unit. HR for leave.',
+      'The leave balances of every running employment HR Core lets the caller read, or of one legal entity (L19): one line per person, leave year and part (statutory, contractual, company) with what is granted, taken, expired and left, when it expires, in the account’s unit; `personName` is the person’s display name. HR for leave.',
     effect: 'read',
     api: true,
     input: { legalEntity: f.string({ maxLength: 300, label: 'Legal entity' }), year: f.number({ integer: true, min: 2000, max: 2200, label: 'Leave year', description: 'Only this leave year; every open year when left out.' }) },
@@ -238,12 +240,14 @@ export const balanceExport = defineAction(
         if (!state) continue
         for (const l of accountLines(state).lines) {
           if (input.year && l.year !== input.year) continue
-          rows.push({ personnelNumber: typeof item.personnelNumber === 'string' ? item.personnelNumber : '', person, year: l.year, part: l.part, granted: l.granted, taken: l.taken, expired: l.expired, left: l.left, expiresOn: l.expiresOn ?? '', unit: state.unit.unit })
+          rows.push({ personnelNumber: typeof item.personnelNumber === 'string' ? item.personnelNumber : '', person, personName: null, year: l.year, part: l.part, granted: l.granted, taken: l.taken, expired: l.expired, left: l.left, expiresOn: l.expiresOn ?? '', unit: state.unit.unit })
         }
       }
       if (!page.next) break
       cursor = page.next
     }
+    const names = await peopleNames(ctx, rows.map((r) => r.person))
+    for (const r of rows) r.personName = names.get(r.person) ?? null
     return { rows: rows.sort((x, y) => x.personnelNumber.localeCompare(y.personnelNumber) || x.year - y.year || x.part.localeCompare(y.part)) }
   },
 )

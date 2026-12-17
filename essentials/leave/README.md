@@ -244,7 +244,10 @@ absences as the caller may read them (`listAbsences`, `getAbsence`), asking
 for, withdrawing, deciding and cancelling absences, who is absent, the types,
 HR's adjustments, month and balance exports, the absences of a legal entity's
 month for payroll, findings, exit figures, the legal entities, marking sick notes and the person sending theirs.
-Setup actions stay in the app.
+Setup actions stay in the app. The absences and the month and balance exports
+name each person by their account (`person`) and display name (`personName`),
+read once per call, so an agent or the assistant needs no second lookup to say
+who it is.
 
 ## Country rule packs
 
