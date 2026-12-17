@@ -6,7 +6,6 @@ let tileColors: [UInt32] = [0x2F6FED, 0x7A4DE0, 0x1E9E74, 0xD9822B, 0xC2416B, 0x
 
 struct WorkspacePane: View {
     @Environment(AppModel.self) private var model
-    @State private var offerTouchId = false
     @State private var offerAutoFill = false
 
     private var retry: some View {
@@ -54,28 +53,9 @@ struct WorkspacePane: View {
                 AccountButton().frame(width: 260).padding(8)
             }
         }
+        .modifier(TouchIDConfirmation(source: .workspace))
         .onChange(of: model.screen.state) { _, state in
-            guard state == .unlocked else { return }
-            guard model.biometrics, model.screen.touchId, !model.screen.quickUnlock, let workspace = model.account.current else {
-                hintAutoFill()
-                return
-            }
-            let key = "touchIdOffered.\(workspace)"
-            guard !UserDefaults.standard.bool(forKey: key) else {
-                hintAutoFill()
-                return
-            }
-            UserDefaults.standard.set(true, forKey: key)
-            offerTouchId = true
-        }
-        .alert(tr("workspace.offerTouchId"), isPresented: $offerTouchId) {
-            Button(tr("workspace.useTouchId")) {
-                model.engine.setQuickUnlock(enabled: true)
-                hintAutoFill()
-            }
-            Button(tr("workspace.notNow"), role: .cancel) { hintAutoFill() }
-        } message: {
-            Text(tr("workspace.offerTouchIdDetail", ["workspace": model.workspaceName]))
+            if state == .unlocked && model.touchIDSetup.target == nil { hintAutoFill() }
         }
         .alert(tr("workspace.offerAutoFill"), isPresented: $offerAutoFill) {
             Button(tr("workspace.turnOn")) { AutoFillSetup.turnOn() }
@@ -91,8 +71,9 @@ extension WorkspacePane {
         guard AutoFillSetup.available, Preferences.fillsPasswords, !UserDefaults.standard.bool(forKey: Preferences.autoFillHint) else { return }
         Task { @MainActor in
             guard !(await AutoFillSetup.enabled()) else { return }
-            UserDefaults.standard.set(true, forKey: Preferences.autoFillHint)
             try? await Task.sleep(for: .milliseconds(400))
+            guard model.screen.state == .unlocked, model.touchIDSetup.target == nil else { return }
+            UserDefaults.standard.set(true, forKey: Preferences.autoFillHint)
             offerAutoFill = true
         }
     }
@@ -150,17 +131,18 @@ struct AccountButton: View {
             ) { model.changeWorkspace(to: workspace.id) })
         }
         entries.append(.divider)
-        // Touch ID is turned on only for an open vault, which it then unlocks; off at any time.
+        // Settings and the account menu share the same workspace-bound confirmation.
         let quickUnlock = model.screen.quickUnlock
-        if model.screen.touchId && model.biometrics {
-            let changeable = quickUnlock || model.screen.state == .unlocked
+        if model.screen.touchId, let workspace = model.account.current {
+            let changeable = model.touchIDSetup.target == nil &&
+                (quickUnlock || model.screen.state == .locked || model.screen.state == .unlocked)
             entries.append(.choice(
                 tr("lock.touchId"),
                 chosen: quickUnlock,
                 picture: AnyView(Image(systemName: "touchid")),
                 enabled: changeable
             ) {
-                model.engine.setQuickUnlock(enabled: !quickUnlock)
+                model.changeTouchID(!quickUnlock, workspace: workspace, from: .workspace)
             })
         }
         entries.append(.item(tr("menu.settings")) { openSettings() })

@@ -9,7 +9,7 @@ async function unlocked(openPopup: () => Promise<Page>, locale = 'en'): Promise<
   const popup = await openPopup()
   await popup.getByRole('button', { name: 'Connect', exact: true }).click()
   await popup.getByLabel(t('masterPassword')).fill(OWNER.password)
-  await popup.getByRole('button', { name: t('unlock') }).click()
+  await popup.getByRole('button', { name: t('unlock'), exact: true }).click()
   await expect(popup.getByRole('searchbox', { name: t('searchAll') })).toBeVisible()
   await popup.close()
 }

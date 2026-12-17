@@ -10,7 +10,8 @@ import VaultHardwareKey
 @MainActor
 final class AppModel {
     let engine: Engine
-    let biometrics: Bool
+    var biometrics: Bool
+    var touchIDSetup = TouchIDSetup()
     let icons: WebsiteIcons
     private let bridge = Bridge()
     private let identities = CredentialIdentities()
@@ -488,6 +489,7 @@ final class AppModel {
         if self.account != account {
             if self.account.current != account.current {
                 hardwareAuthorization.cancel()
+                if touchIDSetup.target == nil { touchIDSetup.finish() }
                 vaultQuery = ""
                 vaultSearchPresented = false
             }
@@ -500,6 +502,11 @@ final class AppModel {
             vaultSearchPresented = false
         }
         if self.screen != screen { self.screen = screen }
+        if let target = touchIDSetup.target {
+            touchIDSetup.validate(workspace: account.current, current: engine.accessIsCurrent(generation: target.generation),
+                                  unlocked: screen.state == .unlocked)
+            if touchIDSetup.status == .interrupted, let message = touchIDMessage { say(message) }
+        }
         if fingerprintWorkspace != nil && shownFingerprint == nil { fingerprintWorkspace = nil }
         if screen.editor == nil {
             editorExit = EditorExit()

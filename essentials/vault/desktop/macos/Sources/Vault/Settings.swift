@@ -195,6 +195,7 @@ struct SettingsView: View {
             }
             developerTab.tabItem { Label(tr("settings.developer"), systemImage: "chevron.left.forwardslash.chevron.right") }
         }
+        .modifier(TouchIDConfirmation(source: .settings))
         .onChange(of: autoLock) { _, seconds in model.engine.setIdle(seconds: UInt64(seconds)) }
         .onChange(of: fillPasswords) { _, on in model.fillPasswordsChanged(on) }
         .onChange(of: websiteIcons) { _, on in model.setWebsiteIcons(on) }
@@ -326,17 +327,21 @@ struct SettingsView: View {
     }
 
     @ViewBuilder private var touchId: some View {
-        if model.screen.touchId && model.biometrics && model.account.current != nil {
+        if model.screen.touchId, let workspace = model.account.current {
             Toggle(isOn: Binding(
                 get: { model.screen.quickUnlock },
-                set: { model.engine.setQuickUnlock(enabled: $0) }
+                set: { model.changeTouchID($0, workspace: workspace, from: .settings) }
             )) {
                 Text(tr("settings.touchIdWorkspace", ["workspace": model.workspaceName]))
-                if !model.screen.quickUnlock && model.screen.state != .unlocked {
+                if let message = model.touchIDMessage {
+                    Text(message)
+                } else if case .saving = model.touchIDSetup.phase {
+                    Text(tr("settings.touchIdSaving"))
+                } else if !model.screen.quickUnlock && model.screen.state == .locked {
                     Text(tr("settings.touchIdUnlockFirst"))
                 }
             }
-            .disabled(!model.screen.quickUnlock && model.screen.state != .unlocked)
+            .disabled(model.touchIDSetup.target != nil || (!model.screen.quickUnlock && model.screen.state != .locked && model.screen.state != .unlocked))
             if model.screen.quickUnlock {
                 Toggle(isOn: Binding(
                     get: { model.screen.macPassword },

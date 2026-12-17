@@ -76,7 +76,7 @@ export class Passkeys {
   constructor(private readonly deps: PasskeyDeps) {}
 
   async #all(): Promise<Record<string, Pending>> {
-    const parsed = z.record(pendingSchema).safeParse((await this.deps.session.get('passkeys')).passkeys)
+    const parsed = z.record(z.string(), pendingSchema).safeParse((await this.deps.session.get('passkeys')).passkeys)
     const now = this.deps.now()
     return Object.fromEntries(Object.entries(parsed.success ? parsed.data : {}).filter(([, p]) => p.expires === null ? p.request.kind === 'get' && p.request.conditional : p.expires > now))
   }

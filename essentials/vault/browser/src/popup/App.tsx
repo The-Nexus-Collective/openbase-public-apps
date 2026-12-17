@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type K
 import { categoryOf, typeName } from '../../../src/item-types'
 import { monogram } from '../../../src/monogram'
 import { BrandIcon } from '../BrandIcon'
+import { INLINE_UNLOCK_MS } from '../inline-unlock'
 import { inlineUnlockId } from '../frames/location'
 import { CLIPBOARD_CHOICES, IDLE_CHOICES, MAX_SEARCH_QUERY, type Settings as SettingsValues } from '../config'
 import type { Blocked, CopyField, Detail, Entry } from '../keyring'
@@ -205,7 +206,7 @@ function Unlock({ ctx, onUnlocked, reload, onSettings, workspace, onBack, return
   }
   return (
     <>
-      <Header title={t('vault')} subtitle={t('locked')} onBack={onBack} t={t}>
+      <Header title={t('vault')} subtitle={t(returnToField && state.workspaces.some((w) => w.status === 'unlocked') ? 'unlockOthers' : 'locked')} onBack={onBack} t={t}>
         {onSettings && <IconButton icon="settings" label={t('settings')} onClick={onSettings} />}
       </Header>
       {!workspace && <Reconnect ctx={ctx} workspaces={state.workspaces.filter((w) => w.status === 'needs_connect')} onConnected={reload} />}
@@ -226,6 +227,9 @@ function Unlock({ ctx, onUnlocked, reload, onSettings, workspace, onBack, return
         {paired === 'unavailable' && <Banner tone="info">{t('pairedUnavailable')}</Banner>}
         {paired === 'cancelled' && <Banner tone="info">{t('pairedCancelled')}</Banner>}
         {paired === 'expired' && <Banner tone="info">{t('pairedExpired')}</Banner>}
+        {paired === 'profile_unavailable' && <Banner tone="info">{t('pairedProfileUnavailable')}</Banner>}
+        {paired === 'verification_failed' && <Banner tone="info">{t('pairedVerificationFailed')}</Banner>}
+        {paired === 'interrupted' && <Banner tone="info">{t('pairedInterrupted')}</Banner>}
         {paired === 'no_match' && <Banner tone="info">{t('pairedNoMatch')}</Banner>}
         {error && <Banner tone="danger">{error}</Banner>}
         <h2>{workspace ? t('unlockWorkspace', { workspace: workspace.name }) : t('unlockVault')}</h2>
@@ -762,6 +766,16 @@ function SettingsView({ ctx, onBack, reload, notify }: { ctx: Ctx; onBack: () =>
 
 export function App() {
   const fieldUnlock = inlineUnlockId(window.location.hash) !== null
+  useEffect(() => {
+    if (!fieldUnlock) return
+    const timeout = setTimeout(() => window.close(), INLINE_UNLOCK_MS)
+    const cancel = (event: globalThis.KeyboardEvent) => { if (event.key === 'Escape') window.close() }
+    window.addEventListener('keydown', cancel)
+    return () => {
+      clearTimeout(timeout)
+      window.removeEventListener('keydown', cancel)
+    }
+  }, [fieldUnlock])
   const returning = useRef(false)
   const returnToField = useCallback(() => {
     if (returning.current) return
@@ -779,10 +793,25 @@ export function App() {
     const timer = setTimeout(() => setSavedNotice(null), 4000)
     return () => clearTimeout(timer)
   }, [savedNotice])
+  const latestRead = useRef(0)
   const reload = useCallback(() => {
-    ask({ type: 'state' }).then(setState, () => setFailed(true))
+    // A read started before the Mac approval can finish after the session changed.
+    const read = ++latestRead.current
+    ask({ type: 'state' }).then(
+      (next) => {
+        if (read !== latestRead.current) return
+        setFailed(false)
+        setState(next)
+      },
+      () => { if (read === latestRead.current) setFailed(true) },
+    )
   }, [])
   useEffect(reload, [reload])
+  useEffect(() => {
+    if (!fieldUnlock) return
+    window.addEventListener('focus', reload)
+    return () => window.removeEventListener('focus', reload)
+  }, [fieldUnlock, reload])
   useEffect(() => {
     const changed = (changes: Record<string, chrome.storage.StorageChange>) => {
       if ('unlocked' in changes || 'passkeyReceipt' in changes) reload()
@@ -825,7 +854,7 @@ export function App() {
   // An inline popup is never a full-vault popup, even if a storage event
   // reports unlock before the individual operation has answered.
   if (fieldUnlock) {
-    return <main className="popup">{unlocked
+    return <main className="popup">{unlocked && !lockable
       ? <button type="button" className="button button-primary" onClick={returnToField}>{t('returnToField')}</button>
       : lockable
         ? <Unlock ctx={ctx} returnToField reload={reload} onUnlocked={returnToField} />

@@ -19,8 +19,8 @@ export const profileSchema = z.object({
 
 const trustSchema = z.object({
   profile: profileSchema.nullable(),
-  pins: z.record(z.string()),
-  versions: z.record(z.number().int().min(1)),
+  pins: z.record(z.string(), z.string()),
+  versions: z.record(z.string(), z.number().int().min(1)),
 })
 export type Trust = z.infer<typeof trustSchema>
 export const EMPTY_TRUST: Trust = { profile: null, pins: {}, versions: {} }
@@ -74,7 +74,7 @@ export class Store {
   }
 
   workspaces(): Promise<Record<string, Workspace>> {
-    return read(this.local, 'workspaces', z.record(workspaceSchema), {})
+    return read(this.local, 'workspaces', z.record(z.string(), workspaceSchema), {})
   }
   async workspace(slug: string): Promise<Workspace | null> {
     return (await this.workspaces())[slug] ?? null
@@ -132,7 +132,7 @@ export class Store {
   }
 
   unlocked(): Promise<Record<string, Unlocked>> {
-    return read(this.session, 'unlocked', z.record(unlockedSchema), {})
+    return read(this.session, 'unlocked', z.record(z.string(), unlockedSchema), {})
   }
   saveUnlocked(slug: string, value: Unlocked): Promise<void> {
     return this.#write(async () => this.session.set({ unlocked: { ...(await this.unlocked()), [slug]: value } }))
@@ -177,7 +177,7 @@ export class Store {
   }
 
   appSessions(): Promise<Record<string, AppSession>> {
-    return read(this.session, 'appSessions', z.record(appSessionSchema), {})
+    return read(this.session, 'appSessions', z.record(z.string(), appSessionSchema), {})
   }
   saveAppSession(slug: string, value: AppSession | null): Promise<void> {
     return this.#write(async () => {

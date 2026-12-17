@@ -25,9 +25,14 @@ fn hands_over_only_unlocked_identities_the_browser_asked_for_by_person_and_key()
     let (mut locked, locked_key, _) = session("person-cy", &clock);
     locked.lock();
     let asked = [
-        BrowserPerson { person_id: "person-ana".into(), public_key: ana_key },
-        BrowserPerson { person_id: "person-bo".into(), public_key: "someone-else".into() },
-        BrowserPerson { person_id: "person-cy".into(), public_key: locked_key },
+        BrowserPerson { workspace: "fixture".into(), origin: "https://example.test".into(), person_id: "person-ana".into(), public_key: ana_key },
+        BrowserPerson {
+            workspace: "fixture".into(),
+            origin: "https://example.test".into(),
+            person_id: "person-bo".into(),
+            public_key: "someone-else".into(),
+        },
+        BrowserPerson { workspace: "fixture".into(), origin: "https://example.test".into(), person_id: "person-cy".into(), public_key: locked_key },
     ];
     let found = identities([&mut ana, &mut bo, &mut locked].into_iter(), &asked);
     assert_eq!(found.len(), 1);
@@ -40,6 +45,9 @@ fn an_idle_session_gives_nothing() {
     let clock = Arc::new(ManualClock::default());
     let (mut ana, ana_key, _) = session("person-ana", &clock);
     clock.advance(Duration::from_secs(301));
-    let found = identities([&mut ana].into_iter(), &[BrowserPerson { person_id: "person-ana".into(), public_key: ana_key }]);
+    let found = identities(
+        [&mut ana].into_iter(),
+        &[BrowserPerson { workspace: "fixture".into(), origin: "https://example.test".into(), person_id: "person-ana".into(), public_key: ana_key }],
+    );
     assert!(found.is_empty());
 }

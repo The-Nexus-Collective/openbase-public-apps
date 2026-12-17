@@ -4,8 +4,7 @@ import { website } from './website'
 import { CLIPBOARD_CHOICES, IDLE_CHOICES, MAX_SEARCH_QUERY, type Settings } from './config'
 import type { MenuView, OfferView } from './inline'
 import { passkeyRequest, type PasskeyStart, type PasskeyView } from './passkeys'
-import type { Paired } from './pairing'
-import type { Blocked, CopyField, Destination, Detail, Entry, PasskeyRow, WorkspaceProblem } from './keyring'
+import type { Blocked, CopyField, Destination, Detail, Entry, PairingResult, PasskeyRow, WorkspaceProblem } from './keyring'
 import { draftId, newDraft, type NewDraft } from './new-draft'
 import { oneOf, profileSchema, type LockReason, type PasskeyReceipt } from './store'
 
@@ -71,7 +70,7 @@ export type Responses = {
   openAndFill: { filled: number }
   trust: null
   lock: null
-  pairedUnlock: { paired: Paired['kind']; unlocked: string[] }
+  pairedUnlock: PairingResult
   resumeInlineUnlock: { returned: boolean }
   settings: Settings
   disconnect: { revoked: boolean }
@@ -111,7 +110,7 @@ export type FrameRequest = z.infer<typeof frameRequest>
 export type FrameResponses = {
   frameSize: null
   frameLanguage: null
-  menuView: MenuView & { language: string; passkeys: PasskeyRow[] }
+  menuView: MenuView & { moreLocked: boolean; language: string; passkeys: PasskeyRow[] }
   menuDismiss: null
   menuUnlock: { opened: boolean }
   menuPick: { filled: boolean }
@@ -128,7 +127,7 @@ export type FrameResponses = {
 }
 
 export const contentRequest = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('menu'), field: z.enum(['login', 'new', 'code']) }),
+  z.object({ type: z.literal('menu'), field: z.enum(['login', 'new', 'code']), fromIcon: z.number().int().positive().optional() }),
   z.object({ type: z.literal('capture'), signIn: z.boolean(), username: z.string().max(1024), password: z.string().min(1).max(1024) }),
   z.object({ type: z.literal('signInResult'), hasCredentialFields: z.boolean(), navigation: z.boolean() }),
   z.object({ type: z.literal('hello') }),

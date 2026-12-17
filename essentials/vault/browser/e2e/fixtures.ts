@@ -13,13 +13,14 @@ type Fixtures = {
   openPopup: () => Promise<Page>
 }
 
-export const test = base.extend<Fixtures & { workspaceLocale: string | null; extraItems: number; siteUrl: string; twoWorkspaces: boolean }>({
+export const test = base.extend<Fixtures & { workspaceLocale: string | null; extraItems: number; siteUrl: string; secondSiteUrl: string; twoWorkspaces: boolean }>({
   workspaceLocale: [null, { option: true }],
   extraItems: [0, { option: true }],
   siteUrl: [`${ORIGIN}/login`, { option: true }],
+  secondSiteUrl: ['', { option: true }],
   twoWorkspaces: [false, { option: true }],
-  workspacePlatforms: async ({ workspaceLocale, extraItems, siteUrl, twoWorkspaces }, use) => {
-    const fixtures = await start(workspaceLocale, extraItems, siteUrl, twoWorkspaces)
+  workspacePlatforms: async ({ workspaceLocale, extraItems, siteUrl, twoWorkspaces, secondSiteUrl }, use) => {
+    const fixtures = await start(workspaceLocale, extraItems, siteUrl, twoWorkspaces, secondSiteUrl)
     await use(fixtures)
     fixtures.server.closeAllConnections()
     fixtures.server.close()

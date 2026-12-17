@@ -187,6 +187,14 @@ approval.
 Removing a browser from Vault for Mac closes that browser's current
 connections to Vault. Reconnecting requires a new approval.
 
+When you choose **Unlock with Vault for Mac**, Chrome can finish the
+request after its popup closes. Reopen Vault in Chrome to check the result.
+A screen-lock notice describes the last lock. If the lock or workspace
+changes during approval, start again. If Chrome cannot load the profile,
+reconnect the workspace. If Chrome cannot verify the reply, use the
+master password in Chrome. If no workspace matches, check the account
+and workspace open in both apps. Never send anyone a password or key.
+
 In the web app, live sharing and appearance updates refresh the open vault
 without discarding an active draft. If access to the vault is removed, the
 editor closes and the draft is cleared.
@@ -261,6 +269,14 @@ picker to unlock it without using the previous workspace's AutoFill session.
 Imports, passkey removal, and vault access changes refresh both AutoFill and
 Watchtower when the operation finishes.
 
+On Mac, choose **Settings → Security → Unlock with Touch ID or Apple Watch**
+for the selected workspace. If it is locked, unlock it in the prompt first.
+Choose **Turn on** to confirm. Your master password remains available.
+After a manual unlock in Vault or Quick Access, Vault can also offer setup
+once per workspace on this Mac. **Remind me in 30 days** waits for the first
+eligible manual unlock after that time. **Don’t ask again** stops the offer.
+You can still turn it on in Settings after either choice.
+
 The command-line tool `obv` can also create, change and delete items and make
 a vault with you as its only member, which needs Settings → Developer → "Let
 the command-line tool change your vaults" (off by default) and one more
@@ -299,19 +315,44 @@ capability in both Vault signing profiles and serve
 extension against a physical PRF-capable test key before rollout. The
 template does not change domain or signing settings by itself.
 
-If you start unlocking Chrome Vault from a sign-in field, a successful
-unlock returns to that same field and reopens its site-matched suggestions.
+When you choose **Unlock Vault** in a sign-in field, Chrome Vault opens
+its own small window. Escape cancels. If Chrome blocks that window, Vault
+tries its toolbar popup. You can also open Vault from the toolbar yourself.
+After successful unlock the extension returns to the original field and
+reopens its site-matched suggestions if the context still matches.
 Choose a login to fill it, even when there is only one match. If the page,
 frame or field changed while you were unlocking, Vault does not return to
 a different form. Opening Vault from the toolbar still shows the full list.
 
-In Chrome on Mac, choose **Unlock with Vault for Mac** to use an already
-unlocked, paired copy of Vault for Mac. If the Mac app is locked, complete
-the request in its own unlock panel; Chrome won't ask for the password
-again. Cancelling or letting the request expire keeps Chrome locked even
-if you later unlock the Mac app separately. If the Mac app is missing,
-outdated, or connected to a different workspace, the Chrome popup keeps
-its master-password option.
+On a Mac, click the Vault icon inside a sign-in field to ask a paired
+Vault for Mac for matching logins. Opening the page or focusing a field
+does not start the app. After an update, open Vault for Mac once and
+connect from the Chrome toolbar so Chrome can recognize the pairing.
+A later click on the field icon can reopen a closed Mac app in the
+background. A manual Chrome lock still requires the explicit unlock control.
+
+An open matching session works with any workspace selected in either app.
+If Chrome already has suggestions, the icon can add matches from other
+open Mac sessions without another prompt. Choose **Unlock other workspaces**
+in the field menu to try the remaining workspaces without locking the first.
+If one workspace qualifies, Vault for Mac names it and goes straight to
+unlock. If several qualify, choose one in the same Mac window. Check its
+name and workspace address before using Touch ID or your master password.
+Only the workspace you choose opens. Your current Mac view stays in place.
+Back in Chrome, choose a login to fill the form. Cancelling, changing the
+field, or letting the request expire keeps the field request from
+unlocking Chrome.
+
+You can also choose **Unlock with Vault for Mac** from the toolbar.
+If the Mac app is missing, outdated, or unable to verify any matching
+workspace, use the master password in Chrome. You can review browser access
+in the Mac app’s settings. See [the pairing decision](../../docs/adr/0111-vault-browser-workspace-unlock.md)
+for compatibility and verification details.
+
+When the field window regains focus, it checks Chrome’s current session.
+If the Mac connection drops before approval reaches Chrome, Chrome stays
+locked. Reopen Vault for Mac and try again, or use your master password
+in Chrome. Unlocking the main Mac window alone does not approve the request.
 
 Mac Vault's Lock menus and shortcut lock all workspaces. They are available
 whenever at least one workspace is unlocked, regardless of which is selected.

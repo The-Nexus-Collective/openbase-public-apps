@@ -1447,7 +1447,10 @@ mod tests {
         core.opened(TENANT, session);
         assert!(shared.views().screen.syncing);
         let (browser_reply, browser) = channel();
-        core.handle(Input::Browser(vec![BrowserPerson { person_id: PERSON.into(), public_key }], browser_reply));
+        core.handle(Input::Browser(
+            vec![BrowserPerson { workspace: TENANT.into(), origin: super::ORIGIN.into(), person_id: PERSON.into(), public_key }],
+            browser_reply,
+        ));
         assert_eq!(browser.try_recv().unwrap().len(), 1);
         let (ssh_reply, ssh) = channel();
         core.handle(Input::SshKeys(None, ssh_reply));
@@ -1468,6 +1471,167 @@ mod tests {
         assert_eq!(shared.views().screen.state, LockState::Locked);
         assert!(!shared.views().screen.syncing);
         assert!(shared.views().account.unlocked_workspaces.is_empty());
+    }
+
+    fn browser_targets(core: &mut super::Core, people: &[crate::browser::BrowserPerson]) -> Vec<crate::browser::BrowserUnlockTarget> {
+        let candidates = crate::core::BrowserCandidate::verified_targets(core.browser_candidates(people), || true);
+        candidates.into_iter().map(|candidate| core.prepare_browser_target(candidate).unwrap()).collect()
+    }
+
+    #[test]
+    fn walkthrough_browser_a_pending_profile_check_cannot_survive_a_lock() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut core, _, second) = browser_fixture(&dir);
+        let (inbox, messages) = channel();
+        core.inbox = inbox;
+        let (reply, result) = channel();
+        core.handle(Input::BrowserTargets(vec![second], reply));
+        let checked = messages.recv_timeout(Duration::from_secs(3)).unwrap();
+        let generation = core.shared.request_lock();
+        core.handle(Input::LockBarrier(generation));
+        core.handle(checked);
+        assert!(result.try_recv().is_err());
+        assert!(core.shared.views().account.unlocked_workspaces.is_empty());
+    }
+
+    #[test]
+    fn walkthrough_browser_legacy_single_workspace_keeps_identity_checks() {
+        let dir = tempfile::tempdir().unwrap();
+        let (tx, _rx) = channel();
+        let mut core = start(dir.path().to_string_lossy().into_owned(), tx, Arc::new(Shared::default()));
+        let session = core.spaces.get_mut(super::TENANT).unwrap().session.as_mut().unwrap();
+        let mut request = crate::browser::BrowserPerson {
+            workspace: String::new(),
+            origin: String::new(),
+            person_id: super::PERSON.into(),
+            public_key: session.identity().unwrap().public_key().into(),
+        };
+        assert_eq!(core.browser_identities(std::slice::from_ref(&request)).len(), 1);
+        request.public_key = "wrong".into();
+        assert!(core.browser_identities(std::slice::from_ref(&request)).is_empty());
+        core.handle(Input::Cmd(Command::Lock));
+        assert!(browser_targets(&mut core, &[request]).is_empty());
+    }
+
+    fn browser_fixture(dir: &tempfile::TempDir) -> (super::Core, crate::browser::BrowserPerson, crate::browser::BrowserPerson) {
+        use super::{Desktop, NAME, ORIGIN, PERSON, Person, TENANT, WORKSPACE, Workspace, space};
+        use crate::browser::BrowserPerson;
+
+        let (tx, _rx) = channel();
+        let mut core = start(dir.path().to_string_lossy().into_owned(), tx, Arc::new(Shared::default()));
+        let other = "another-workspace";
+        let person = Person { name: Some(NAME.into()), email: "walker@example.com".into() };
+        let row = |id: &str, name: &str| Workspace { tenant_id: id.into(), slug: id.into(), name: name.into() };
+        core.desktop = Desktop::offline(ORIGIN, person, vec![row(TENANT, WORKSPACE), row(other, "Another workspace")]);
+        let (locked, mut session, _) = space(&core, other, "Another workspace").unwrap();
+        core.spaces.insert(other.into(), locked);
+        core.publish();
+        let asked =
+            |slug: &str, key: &str| BrowserPerson { workspace: slug.into(), origin: ORIGIN.into(), person_id: PERSON.into(), public_key: key.into() };
+        let active = core.spaces.get_mut(TENANT).unwrap().session.as_mut().unwrap();
+        let first = asked(TENANT, active.identity().unwrap().public_key());
+        let second = asked(other, session.identity().unwrap().public_key());
+        (core, first, second)
+    }
+
+    #[test]
+    fn walkthrough_browser_opens_only_the_matching_locked_workspace_without_switching() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut core, first, second) = browser_fixture(&dir);
+        let generation = core.shared.access_token().unwrap();
+        let partial = core.browser_identities(&[first, second.clone()]);
+        assert_eq!(partial.len(), 1);
+        assert_eq!(partial[0].workspace, super::TENANT);
+        let targets = browser_targets(&mut core, std::slice::from_ref(&second));
+        let [target] = targets.as_slice() else { panic!("expected exactly one match") };
+        assert_eq!(target.workspace, second.workspace);
+        assert!(!core.unlock_browser(target, generation, None, || true));
+        assert!(!core.unlock_browser(target, generation, Some("wrong"), || true));
+        assert!(core.browser_identities(std::slice::from_ref(&second)).is_empty());
+        assert!(core.unlock_browser(target, generation, Some(super::PASSWORD), || true));
+        assert_eq!(core.current.as_deref(), Some(super::TENANT));
+        assert_eq!(core.browser_identities(&[second])[0].workspace, target.workspace);
+        assert!(!core.unlock_browser(target, generation, Some(super::PASSWORD), || true));
+    }
+
+    #[test]
+    fn walkthrough_browser_same_person_and_key_still_requires_the_selected_workspace() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut core, first, mut second) = browser_fixture(&dir);
+        core.handle(Input::Cmd(Command::Lock));
+        let generation = core.shared.access_token().unwrap();
+        let shared = Arc::clone(&core.spaces[&first.workspace].backend);
+        core.spaces.get_mut(&second.workspace).unwrap().backend = shared;
+        second.public_key.clone_from(&first.public_key);
+        let people = [first, second];
+        let (tx, rx) = channel();
+        core.inbox = tx;
+        let (reply, result) = channel();
+        core.handle(Input::BrowserTargets(people.to_vec(), reply));
+        core.handle(rx.recv_timeout(Duration::from_secs(3)).unwrap());
+        let targets = result.try_recv().unwrap();
+        assert_eq!(targets.len(), 2);
+        assert!(core.browser_identities(&people).is_empty());
+        let selected = &targets[1];
+        assert!(core.unlock_browser(selected, generation, Some(super::PASSWORD), || true));
+        assert_eq!(core.current.as_ref(), Some(&people[0].workspace));
+        assert_eq!(core.shared.views().account.unlocked_workspaces, [people[1].workspace.clone()]);
+        let (reply, result) = channel();
+        core.handle(Input::BrowserApproved(selected.clone(), generation, reply));
+        let found = result.try_recv().unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].workspace, people[1].workspace);
+    }
+
+    #[test]
+    fn walkthrough_browser_cancellation_during_authentication_does_not_open_a_session() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut core, first, second) = browser_fixture(&dir);
+        let generation = core.shared.access_token().unwrap();
+        let targets = browser_targets(&mut core, std::slice::from_ref(&second));
+        let cancelled = std::cell::Cell::new(false);
+        assert!(!core.unlock_browser(&targets[0], generation, Some(super::PASSWORD), || !cancelled.replace(true)));
+        assert!(core.browser_identities(&[second]).is_empty());
+        assert_eq!(core.browser_identities(&[first]).len(), 1);
+    }
+
+    #[test]
+    fn walkthrough_browser_changed_key_or_sign_in_cannot_reuse_a_choice() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut core, first, second) = browser_fixture(&dir);
+        let generation = core.shared.access_token().unwrap();
+        let mut target = browser_targets(&mut core, std::slice::from_ref(&second)).pop().unwrap();
+        let changed = Arc::clone(&core.spaces[&first.workspace].backend);
+        core.spaces.get_mut(&second.workspace).unwrap().backend = changed;
+        assert!(!core.unlock_browser(&target, generation, Some(super::PASSWORD), || true));
+        target.binding = "different-sign-in".into();
+        assert!(!core.browser_target_current(&target, generation));
+        assert_eq!(core.shared.views().account.unlocked_workspaces, [first.workspace]);
+    }
+
+    #[test]
+    fn walkthrough_browser_rejects_mismatches_ambiguity_and_a_stale_request() {
+        use crate::browser::BrowserPerson;
+        let dir = tempfile::tempdir().unwrap();
+        let (mut core, first, second) = browser_fixture(&dir);
+        let generation = core.shared.access_token().unwrap();
+        for wrong in [
+            BrowserPerson { origin: "https://other.invalid".into(), ..first.clone() },
+            BrowserPerson { workspace: second.workspace.clone(), ..first.clone() },
+            BrowserPerson { person_id: "other".into(), ..second.clone() },
+            BrowserPerson { public_key: "other".into(), ..second.clone() },
+            BrowserPerson { workspace: String::new(), origin: String::new(), ..first.clone() },
+        ] {
+            assert!(core.browser_identities(std::slice::from_ref(&wrong)).is_empty());
+            assert!(browser_targets(&mut core, &[wrong]).is_empty());
+        }
+        let targets = browser_targets(&mut core, std::slice::from_ref(&second));
+        let [target] = targets.as_slice() else { panic!("expected exactly one match") };
+        core.handle(Input::Cmd(Command::Lock));
+        assert!(browser_targets(&mut core, &[first.clone(), first.clone()]).is_empty());
+        assert_eq!(browser_targets(&mut core, &[first, second]).len(), 2);
+        core.shared.request_lock();
+        assert!(!core.unlock_browser(target, generation, Some(super::PASSWORD), || true));
     }
 
     #[test]
@@ -1521,6 +1685,53 @@ mod tests {
         core.handle(Input::Cmd(Command::Workspace(TENANT.into())));
         core.publish();
         assert_eq!(shared.views().screen.state, LockState::Locked);
+    }
+
+    #[test]
+    fn walkthrough_quick_unlock_requires_the_approved_workspace_and_live_session() {
+        use super::TENANT;
+        use crate::bridge::QuickUnlockCompletion;
+
+        struct Completion(std::sync::mpsc::Sender<bool>);
+        impl QuickUnlockCompletion for Completion {
+            fn completed(&self, saved: bool) {
+                self.0.send(saved).unwrap();
+            }
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        let (tx, _rx) = channel();
+        let shared = Arc::new(Shared::default());
+        let mut core = start(dir.path().to_string_lossy().into_owned(), tx, Arc::clone(&shared));
+        let change = |core: &mut super::Core, workspace: &str, generation, enabled| {
+            let (sent, received) = channel();
+            core.handle(Input::Cmd(Command::SetQuickUnlock {
+                workspace: workspace.into(),
+                generation,
+                enabled,
+                completion: Some(Box::new(Completion(sent))),
+            }));
+            received.try_recv().unwrap()
+        };
+        let original = shared.access_token().unwrap();
+        assert!(!change(&mut core, "another", original, true));
+        assert!(!shared.views().screen.quick_unlock);
+        assert!(change(&mut core, TENANT, original, true));
+        assert!(shared.views().screen.quick_unlock);
+
+        let next = shared.request_lock();
+        assert!(!change(&mut core, TENANT, original, false));
+        core.handle(Input::LockBarrier(next));
+        assert!(!change(&mut core, TENANT, original, false));
+        assert!(shared.views().screen.quick_unlock);
+        assert!(change(&mut core, TENANT, next, false));
+        assert!(!change(&mut core, TENANT, next, true));
+        assert!(!shared.views().screen.quick_unlock);
+
+        assert!(core.unlock(super::PASSWORD));
+        assert!(!change(&mut core, TENANT, original, true));
+        assert!(change(&mut core, TENANT, next, true));
+        assert!(shared.views().screen.quick_unlock);
     }
 
     #[test]

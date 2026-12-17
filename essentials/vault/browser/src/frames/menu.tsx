@@ -3,8 +3,16 @@ import { createRoot } from 'react-dom/client'
 import { monogram } from '../../../src/monogram'
 import { languageOf } from '../../../src/strings'
 import { MAX_SEARCH_QUERY } from '../config'
+import type { MacFailure } from '../inline'
 import type { FrameRequest } from '../messages'
 import { ActionError, ask, Guarded, token, useView } from './shared'
+
+const recovery = {
+  denied: 'pairedDenied', unrecognized: 'pairedUnrecognized', cancelled: 'pairedCancelled',
+  expired: 'pairedExpired', no_match: 'pairedNoMatch', unavailable: 'pairedUnavailable',
+  needs_unlock: 'pairedNeedsUnlock', profile_unavailable: 'pairedProfileUnavailable',
+  verification_failed: 'pairedVerificationFailed', interrupted: 'pairedInterrupted',
+} as const satisfies Record<MacFailure, string>
 
 function Menu() {
   const load = useCallback(() => ask({ type: 'menuView', token }), [])
@@ -56,7 +64,7 @@ function Menu() {
   if (view.state === 'locked') {
     return (
       <Guarded title={frameTitle} role="region" focusFirstButton onKeyDown={navigate}>
-        <p className="muted">{t('menuLocked')}</p>
+        <p className="muted">{t(view.failure ? recovery[view.failure] : 'menuLocked')}</p>
         {actionError && <ActionError>{t('offerUnlockFailed')}</ActionError>}
         <button type="button" className="button button-primary" onClick={() => void ask({ type: 'menuUnlock', token }).then((result) => setActionError(!result.opened), () => setActionError(true))}>
           {t('unlockVault')}
@@ -132,6 +140,12 @@ function Menu() {
           </button>
         ))}
       </div>
+      {view.moreLocked && (
+        <button type="button" className="button" onClick={() => void ask({ type: 'menuUnlock', token })
+          .then((result) => setActionError(!result.opened), () => setActionError(true))}>
+          {t('unlockOthers')}
+        </button>
+      )}
       {footer}
     </Guarded>
   )

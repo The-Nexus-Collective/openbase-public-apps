@@ -57,7 +57,7 @@ struct LockPane: View {
                 .disabled(busy)
             }
             if model.canUnlockWithSecurityKey {
-                Button { model.unlockWithHardwareKey() } label: {
+                Button { model.unlockWithHardwareKey(completion: model.manualCompletion(.workspace)) } label: {
                     Label(tr("securityKey.unlock"), systemImage: "key")
                 }
                 .controlSize(.large)
@@ -78,14 +78,14 @@ struct LockPane: View {
     }
 
     private func promptTouchId() {
-        guard model.allowsAutomaticTouchId, !prompted, NSApp.isActive, model.biometrics, model.screen.touchId, model.screen.quickUnlock, model.screen.passwordDue == nil, model.screen.state == .locked else { return }
+        guard RequestPrompt.shown == nil, model.allowsAutomaticTouchId, !prompted, NSApp.isActive, model.biometrics, model.screen.touchId, model.screen.quickUnlock, model.screen.passwordDue == nil, model.screen.state == .locked else { return }
         prompted = true
         model.engine.quickUnlock()
     }
 
     private func unlock() {
         guard !password.isEmpty, !busy else { return }
-        model.engine.unlock(password: password)
+        model.unlockManually(password: password, from: .workspace)
         password = ""
     }
 }

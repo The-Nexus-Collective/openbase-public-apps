@@ -19,7 +19,7 @@ use crate::bridge::{
     ScreenView, SectionDraft, SectionView, SshAgentItem, SshAgentKey, SshAgentKeys, TrashView, UnsyncedPasskey, VaultRow, VaultStatus, VersionRow,
     WorkspaceView,
 };
-use crate::browser::{BrowserIdentity, BrowserPerson};
+use crate::browser::{BrowserIdentity, BrowserPerson, BrowserUnlockTarget};
 use crate::bulk::{Bulk, BulkAct};
 use crate::cli_edit::{self, WriteRequest};
 use crate::crypto::{Error, Identity, LockedProfile, public_key_fingerprint};
@@ -89,7 +89,12 @@ pub enum Command {
         workspace: String,
         generation: u64,
     },
-    SetQuickUnlock(bool),
+    SetQuickUnlock {
+        workspace: String,
+        generation: u64,
+        enabled: bool,
+        completion: Option<Box<dyn crate::bridge::QuickUnlockCompletion>>,
+    },
     SetMacPassword(bool),
     RequirePassword(u64),
     Lock,
@@ -180,6 +185,37 @@ pub enum WorkspaceCheck {
     Startup { scope: Scope, client: Arc<AppClient>, backend: Arc<dyn VaultBackend>, binding: Option<String>, has_profile: bool },
 }
 
+pub struct BrowserCandidate {
+    target: BrowserUnlockTarget,
+    client: Arc<AppClient>,
+    backend: Arc<dyn VaultBackend>,
+    loaded: bool,
+}
+
+impl BrowserCandidate {
+    fn verified(&self) -> bool {
+        let person = &self.target.person;
+        if !self.loaded && self.client.me().ok().as_ref() != Some(&person.person_id) {
+            return false;
+        }
+        profile(self.backend.as_ref()).is_ok_and(|p| p.person_id == person.person_id && p.public_key == person.public_key)
+    }
+
+    fn verified_targets(candidates: Vec<Self>, valid: impl Fn() -> bool) -> Vec<Self> {
+        let mut found = Vec::new();
+        let mut seen = BTreeSet::new();
+        for candidate in candidates {
+            if !valid() || !seen.insert(candidate.target.workspace.clone()) {
+                return Vec::new();
+            }
+            if candidate.verified() {
+                found.push(candidate);
+            }
+        }
+        if valid() { found } else { Vec::new() }
+    }
+}
+
 pub enum Input {
     Cmd(Command),
     LockBarrier(u64),
@@ -189,6 +225,10 @@ pub enum Input {
     SignedIn(Result<(), String>),
     Locale(String, Option<String>),
     Range(String, Option<String>),
+    BrowserTargets(Vec<BrowserPerson>, Sender<Vec<BrowserUnlockTarget>>),
+    BrowserChecked(Vec<BrowserCandidate>, u64, Sender<Vec<BrowserUnlockTarget>>),
+    BrowserApproved(BrowserUnlockTarget, u64, Sender<Vec<BrowserIdentity>>),
+    BrowserUnlock(BrowserUnlockTarget, u64, Option<Zeroizing<String>>, Box<dyn crate::bridge::BrowserUnlockAttempt>),
     Browser(Vec<BrowserPerson>, Sender<Vec<BrowserIdentity>>),
     SshKeys(Option<String>, Sender<SshAgentKeys>),
     SecretRef(String, Sender<Result<Zeroizing<String>, SecretRefError>>),
@@ -2310,7 +2350,9 @@ impl Core {
         if self.shared.access_token().is_none() {
             match input {
                 Input::Cmd(Command::Listen(listener)) => self.command(Command::Listen(listener)),
+                Input::BrowserUnlock(_, _, _, completion) => completion.completed(false),
                 Input::Cmd(Command::UnlockRequest { completion, .. }) => completion.completed(false),
+                Input::Cmd(Command::SetQuickUnlock { completion: Some(completion), .. }) => completion.completed(false),
                 // An account sign-in result is not a Vault unlock. Keep it
                 // until the barrier is handled instead of losing it.
                 Input::SignedIn(_) => {
@@ -2405,8 +2447,37 @@ impl Core {
                 self.phase = Phase::SignedOut;
                 self.say(e);
             }
+            Input::BrowserTargets(people, reply) => {
+                // Profile reads can stall. Keep locks, other sessions and browser
+                // requests responsive even if a workspace server is unavailable.
+                let Some(generation) = self.shared.access_token() else { return };
+                let candidates = self.browser_candidates(&people);
+                let shared = Arc::clone(&self.shared);
+                let inbox = self.inbox.clone();
+                let started = std::time::Instant::now();
+                let _ = std::thread::Builder::new().name("vault-browser-target".into()).spawn(move || {
+                    let current = || shared.access_token() == Some(generation) && started.elapsed() < Duration::from_secs(10);
+                    let verified = BrowserCandidate::verified_targets(candidates, current);
+                    let _ = inbox.send(Input::BrowserChecked(verified, generation, reply));
+                });
+            }
+            Input::BrowserChecked(candidates, generation, reply) => {
+                if self.shared.access_token() == Some(generation) {
+                    let targets: Option<Vec<_>> = candidates.into_iter().map(|candidate| self.prepare_browser_target(candidate)).collect();
+                    let _ = reply.send(targets.unwrap_or_default());
+                }
+            }
+            Input::BrowserApproved(target, generation, reply) => {
+                if self.browser_target_current(&target, generation) {
+                    let _ = reply.send(self.browser_identities(&[target.person]));
+                }
+            }
+            Input::BrowserUnlock(target, generation, password, completion) => {
+                let unlocked = self.unlock_browser(&target, generation, password.as_deref().map(String::as_str), || completion.valid());
+                completion.completed(unlocked && self.shared.access_token() == Some(generation));
+            }
             Input::Browser(people, reply) => {
-                let _ = reply.send(crate::browser::identities(self.spaces.values_mut().filter_map(|s| s.session.as_mut()), &people));
+                let _ = reply.send(self.browser_identities(&people));
             }
             Input::SshKeys(config, reply) => {
                 let _ = reply.send(self.space().map(|space| space.ssh_keys(config.as_deref())).unwrap_or_default());
@@ -2511,11 +2582,11 @@ impl Core {
                 self.request_security_key_unlock(&workspace, generation, &id, &prf, completion)
             }
             Command::RemoveSecurityKey { workspace, generation } => self.remove_security_key(&workspace, generation),
-            Command::SetQuickUnlock(enabled) => {
-                let binding = self.current.clone().and_then(|tenant| self.binding(&tenant));
-                let clock = Arc::clone(&self.clock);
-                if let Some(Err(e)) = self.space().map(|space| space.set_quick_unlock(enabled, binding.as_deref(), clock.as_ref())) {
-                    self.say(e);
+            Command::SetQuickUnlock { workspace, generation, enabled, completion } => {
+                let saved = self.change_quick_unlock(&workspace, generation, enabled);
+                if let Some(completion) = completion {
+                    self.publish();
+                    completion.completed(saved && self.shared.access_token() == Some(generation));
                 }
             }
             Command::SetMacPassword(on) => {
@@ -3283,6 +3354,121 @@ impl Core {
         Some((tenant, binding))
     }
 
+    fn browser_workspace(&self, person: &BrowserPerson) -> Option<String> {
+        // A legacy request has neither server nor slug. Only one candidate on
+        // each side can use that format, and the person and key must still match.
+        if person.origin.is_empty() && person.workspace.is_empty() {
+            let mut workspaces = self.desktop.workspaces();
+            return if workspaces.len() == 1 { workspaces.pop().map(|w| w.tenant_id) } else { None };
+        }
+        if person.origin != self.desktop.api().origin() || person.workspace.is_empty() {
+            return None;
+        }
+        let mut matches = self.desktop.workspaces().into_iter().filter(|w| w.slug == person.workspace);
+        let id = matches.next()?.tenant_id;
+        matches.next().is_none().then_some(id)
+    }
+
+    fn browser_identities(&mut self, people: &[BrowserPerson]) -> Vec<BrowserIdentity> {
+        let mut found = Vec::new();
+        for person in people {
+            let Some(id) = self.browser_workspace(person) else { continue };
+            if self.desktop.sign_in_id(&id).is_none() {
+                continue;
+            }
+            let session = self.spaces.get_mut(&id).and_then(|s| s.session.as_mut());
+            found.extend(crate::browser::identities(session.into_iter(), std::slice::from_ref(person)));
+        }
+        found
+    }
+
+    fn browser_candidates(&self, people: &[BrowserPerson]) -> Vec<BrowserCandidate> {
+        if self.phase != Phase::Ready {
+            return Vec::new();
+        }
+        people
+            .iter()
+            .filter_map(|person| {
+                let id = self.browser_workspace(person)?;
+                let binding = self.desktop.sign_in_id(&id)?;
+                let workspace = self.desktop.workspace(&id)?;
+                let loaded = self.spaces.get(&id);
+                let (client, backend) = if let Some(space) = loaded {
+                    if space.state != LockState::Locked || space.session.is_some() || space.scope.person != person.person_id {
+                        return None;
+                    }
+                    (Arc::clone(&space.client), Arc::clone(&space.backend))
+                } else {
+                    let client = Arc::new(AppClient::new(Arc::clone(&self.desktop), &id, SLUG));
+                    let backend: Arc<dyn VaultBackend> = Arc::new(Server::with(Client(Arc::clone(&client))));
+                    (client, backend)
+                };
+                let target = BrowserUnlockTarget { workspace: id, name: workspace.name, person: person.clone(), binding, quick: false };
+                Some(BrowserCandidate { target, client, backend, loaded: loaded.is_some() })
+            })
+            .collect()
+    }
+
+    fn prepare_browser_target(&mut self, candidate: BrowserCandidate) -> Option<BrowserUnlockTarget> {
+        let BrowserCandidate { mut target, client, backend, loaded } = candidate;
+        let id = &target.workspace;
+        if self.phase != Phase::Ready
+            || self.browser_workspace(&target.person).as_ref() != Some(id)
+            || self.desktop.sign_in_id(id).as_ref() != Some(&target.binding)
+        {
+            return None;
+        }
+        if !self.spaces.contains_key(id) {
+            if loaded {
+                return None;
+            }
+            let scope = Scope { workspace: id.clone(), person: target.person.person_id.clone() };
+            let space = self.open_space(&target.name, scope, client, backend, Some(target.binding.clone()), true).ok()?;
+            self.spaces.insert(id.clone(), space);
+        }
+        let space = self.spaces.get_mut(id)?;
+        if space.state != LockState::Locked || space.session.is_some() || space.scope.person != target.person.person_id {
+            return None;
+        }
+        space.refresh_unlock(self.clock.as_ref());
+        target.quick = self.config.access_group.is_some() && space.quick && space.due.is_none();
+        Some(target)
+    }
+
+    fn browser_target_current(&self, target: &BrowserUnlockTarget, generation: u64) -> bool {
+        self.phase == Phase::Ready
+            && self.shared.access_token() == Some(generation)
+            && self.browser_workspace(&target.person).as_ref() == Some(&target.workspace)
+            && self.desktop.sign_in_id(&target.workspace).as_ref() == Some(&target.binding)
+    }
+
+    fn unlock_browser(&mut self, target: &BrowserUnlockTarget, generation: u64, password: Option<&str>, valid: impl Fn() -> bool) -> bool {
+        let id = &target.workspace;
+        let person = &target.person;
+        if !valid() || !self.browser_target_current(target, generation) || password.is_none() && !target.quick {
+            return false;
+        }
+        let Some(space) = self.spaces.get_mut(id) else { return false };
+        if space.scope.person != person.person_id || space.state != LockState::Locked || space.session.is_some() {
+            return false;
+        }
+        let binding = Some(target.binding.as_str());
+        let clock = Arc::clone(&self.clock);
+        let session = match password {
+            Some(password) => space.unlock(password, binding, self.idle, clock).ok(),
+            None => space.quick_unlock(binding, self.idle, clock).ok(),
+        };
+        let Some(mut session) = session else { return false };
+        if !valid()
+            || !self.browser_target_current(target, generation)
+            || !session.identity().is_ok_and(|i| i.person_id() == person.person_id && i.public_key() == person.public_key)
+        {
+            return false;
+        }
+        self.opened(id, session);
+        true
+    }
+
     fn unlock(&mut self, password: &str) -> bool {
         let Some((tenant, binding)) = self.begin() else { return false };
         let clock = Arc::clone(&self.clock);
@@ -3353,6 +3539,26 @@ impl Core {
         let unlocked = self.security_key_unlock(workspace, generation, id, prf);
         if let Some(completion) = completion {
             completion.completed(unlocked && self.shared.access_token() == Some(generation));
+        }
+    }
+
+    fn change_quick_unlock(&mut self, workspace: &str, generation: u64, enabled: bool) -> bool {
+        if self.current.as_deref() != Some(workspace) || self.shared.access_token() != Some(generation) {
+            return false;
+        }
+        let binding = if enabled { self.binding(workspace) } else { None };
+        let Some(space) = self.spaces.get_mut(workspace) else { return false };
+        if self.shared.access_token() != Some(generation)
+            || (enabled && (space.state != LockState::Unlocked || space.session.as_mut().is_none_or(|session| session.locked())))
+        {
+            return false;
+        }
+        match space.set_quick_unlock(enabled, binding.as_deref(), self.clock.as_ref()) {
+            Ok(()) => space.quick == enabled,
+            Err(error) => {
+                self.say(error);
+                false
+            }
         }
     }
 

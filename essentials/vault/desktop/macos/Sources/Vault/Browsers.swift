@@ -120,12 +120,13 @@ struct BrowserPeer: Sendable {
 protocol BrowserHost: AnyObject {
     var browserUnlocked: Bool { get }
     func approve(_ browser: Browsers.Known) -> Bool
-    func requestBrowserUnlock(_ browser: Browsers.Known, valid: @escaping @Sendable () -> Bool,
+    func requestBrowserUnlock(_ browser: Browsers.Known, targets: [BrowserUnlockTarget], valid: @escaping @Sendable () -> Bool,
                               done: @escaping @Sendable (BrowserUnlockResult) -> Void)
 }
 
 enum BrowserUnlockResult: Sendable {
-    case unlocked, cancelled, noMatch
+    case unlocked(BrowserUnlockTarget)
+    case cancelled, noMatch
 }
 
 private final class BrowserUnlockReply: @unchecked Sendable {
@@ -255,7 +256,11 @@ final class BrowserServer: @unchecked Sendable {
         if allowed == nil {
             allowed = DispatchQueue.main.sync {
                 MainActor.assumeIsolated {
-                    guard host?.approve(browser) == true else { return false }
+                    if message["icon"] as? Bool == true {
+                        guard BrowserApprovals.stored(browser) == true else { return false }
+                    } else {
+                        guard host?.approve(browser) == true else { return false }
+                    }
                     lock.withLock { connections.add(connection, browser: browser.key) }
                     return true
                 }
@@ -267,13 +272,22 @@ final class BrowserServer: @unchecked Sendable {
         switch message["type"] as? String {
         case "hello", "status":
             return ["type": "status", "unlocked": unlocked, "idleSeconds": idle, "browser": browser.name]
-        case "unlock", "unlock_interactive":
-            let interactive = message["type"] as? String == "unlock_interactive"
-            let people = (message["people"] as? [[String: Any]] ?? []).prefix(20).compactMap { p -> BrowserPerson? in
-                guard let id = p["personId"] as? String, let key = p["publicKey"] as? String else { return nil }
-                return BrowserPerson(personId: id, publicKey: key)
+        case "unlock", "unlock_interactive", "unlock_scoped", "unlock_scoped_interactive":
+            let kind = message["type"] as? String
+            let scoped = kind == "unlock_scoped" || kind == "unlock_scoped_interactive"
+            let interactive = kind == "unlock_interactive" || kind == "unlock_scoped_interactive"
+            let request = message["requestId"] as? String ?? ""
+            let origin = scoped ? message["origin"] as? String ?? "" : ""
+            guard !scoped || (!origin.isEmpty && UUID(uuidString: request) != nil),
+                  let entries = message["people"] as? [[String: Any]], (1...20).contains(entries.count) else { return ["type": "no_match"] }
+            let people = entries.compactMap { p -> BrowserPerson? in
+                let workspace = scoped ? p["workspace"] as? String ?? "" : ""
+                guard !scoped || !workspace.isEmpty, let id = p["personId"] as? String, !id.isEmpty,
+                      let key = p["publicKey"] as? String, !key.isEmpty else { return nil }
+                return BrowserPerson(workspace: workspace, origin: origin, personId: id, publicKey: key)
             }
-            guard !people.isEmpty else { return ["type": "no_match"] }
+            guard people.count == entries.count, scoped || people.count == 1,
+                  !scoped || Set(people.map(\.workspace)).count == people.count else { return ["type": "no_match"] }
             let generation = engine.accessGeneration()
             var found = unlocked ? engine.browserIdentities(people: people) : []
             if found.isEmpty, interactive {
@@ -283,11 +297,13 @@ final class BrowserServer: @unchecked Sendable {
                           connection.isOpen, self.authorized(connection) else { return false }
                     return self.engine.accessIsCurrent(generation: generation)
                 }
+                let targets = engine.browserUnlockTargets(people: people)
+                guard !targets.isEmpty else { return ["type": "no_match"] }
                 let pending = BrowserUnlockReply()
                 DispatchQueue.main.async { [weak self] in
                     MainActor.assumeIsolated {
                         guard valid(), let host = self?.host else { pending.finish(.cancelled); return }
-                        host.requestBrowserUnlock(browser, valid: valid) { result in pending.finish(result) }
+                        host.requestBrowserUnlock(browser, targets: targets, valid: valid) { result in pending.finish(result) }
                     }
                 }
                 // This runs on the browser connection's thread, never the main actor.
@@ -296,7 +312,9 @@ final class BrowserServer: @unchecked Sendable {
                 switch pending.value {
                 case .cancelled: return ["type": "cancelled"]
                 case .noMatch: return ["type": "no_match"]
-                case .unlocked: found = engine.browserIdentities(people: people)
+                case .unlocked(let target):
+                    guard targets.contains(target) else { return ["type": "cancelled"] }
+                    found = engine.browserApproved(target: target, generation: generation)
                 }
                 guard valid() else { return ["type": "cancelled"] }
             } else if !unlocked {
@@ -308,7 +326,8 @@ final class BrowserServer: @unchecked Sendable {
                 return ["type": "needs_unlock"]
             }
             guard !found.isEmpty else { return ["type": "no_match"] }
-            return ["type": "identities", "identities": found.map { ["personId": $0.personId, "secret": $0.secret] }, "idleSeconds": idle]
+            let identities = found.map { ["workspace": $0.workspace, "personId": $0.personId, "secret": $0.secret] }
+            return ["type": "identities", "identities": identities, "requestId": request, "origin": origin, "idleSeconds": idle]
         default:
             return ["type": "unknown"]
         }
@@ -366,18 +385,23 @@ extension AppModel: BrowserHost {
         return allowed
     }
 
-    func requestBrowserUnlock(_ browser: Browsers.Known, valid: @escaping @Sendable () -> Bool,
+    func requestBrowserUnlock(_ browser: Browsers.Known, targets: [BrowserUnlockTarget], valid: @escaping @Sendable () -> Bool,
                               done: @escaping @Sendable (BrowserUnlockResult) -> Void) {
         guard valid() else { return done(.cancelled) }
-        guard engine.screen().state == .locked else { return done(.noMatch) }
         refresh()
-        NSApplication.shared.activate(ignoringOtherApps: true)
+        guard let first = targets.first, targets.allSatisfy({ target in
+            account.workspaces.contains(where: { $0.id == target.workspace }) && !account.unlockedWorkspaces.contains(target.workspace)
+        }) else { return done(.noMatch) }
+        let title = targets.count == 1
+            ? tr("browser.unlockWorkspace", ["browser": browser.name, "workspace": first.name])
+            : tr("browser.chooseTitle", ["browser": browser.name])
         let ask = RequestAsk(
-            app: browser.name, title: tr("browser.unlockTitle", ["browser": browser.name]),
-            detail: tr("browser.unlockDetail"), approve: tr("unlock"), deny: tr("cancel"), everyApp: false, unlockOnly: true
+            app: browser.name, title: title,
+            detail: tr("browser.unlockDetail"), approve: tr("unlock"), deny: tr("cancel"), everyApp: false, unlockOnly: true,
+            browserTargets: targets, browserValid: valid
         )
         RequestPrompt.present(ask, from: nil, model: self, valid: valid) { outcome, next in
-            if case .unlocked = outcome, valid() { done(.unlocked) }
+            if case .unlocked(let target?) = outcome, valid(), targets.contains(target) { done(.unlocked(target)) }
             else { done(.cancelled) }
             next()
         }

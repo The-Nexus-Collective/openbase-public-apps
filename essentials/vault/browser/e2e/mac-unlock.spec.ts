@@ -1,40 +1,6 @@
-import { base64urlnopad } from '@scure/base'
-import type { Worker } from '@playwright/test'
-import { Identity } from '../../src/crypto/vault'
 import { OWNER } from '../fixtures/platform'
+import { fakeMac } from './fake-mac'
 import { expect, test } from './fixtures'
-
-type Outcome = 'approved' | 'cancelled' | 'not_running'
-
-async function fakeMac(worker: Worker, outcome: Outcome) {
-  const identity = await Identity.unlock(OWNER.profile, OWNER.personId, new TextEncoder().encode(OWNER.password))
-  const secret = base64urlnopad.encode(identity.exportSecret())
-  identity.lock()
-  await worker.evaluate(({ outcome, personId, secret }) => {
-    chrome.runtime.getPlatformInfo = (() => Promise.resolve({ os: 'mac', arch: 'arm', nacl_arch: 'arm' })) as typeof chrome.runtime.getPlatformInfo
-    chrome.runtime.connectNative = (() => {
-      const messages: Array<(message: unknown) => void> = []
-      const disconnects: Array<() => void> = []
-      return {
-        onMessage: { addListener: (listener: (message: unknown) => void) => messages.push(listener) },
-        onDisconnect: { addListener: (listener: () => void) => disconnects.push(listener) },
-        disconnect: () => disconnects.forEach((listener) => listener()),
-        postMessage(message: { type: string }) {
-          const tell = (reply: unknown) => messages.forEach((listener) => listener(reply))
-          if (message.type !== 'unlock_interactive') {
-            queueMicrotask(() => tell({ type: 'needs_unlock' }))
-            return
-          }
-          queueMicrotask(() => {
-            if (outcome === 'approved') tell({ type: 'identities', identities: [{ personId, secret }], idleSeconds: 30 })
-            else tell({ type: outcome })
-            if (outcome === 'cancelled') tell({ type: 'unlocked' })
-          })
-        },
-      }
-    }) as unknown as typeof chrome.runtime.connectNative
-  }, { outcome, personId: OWNER.personId, secret })
-}
 
 test('authorized Mac unlock opens Chrome Vault without its password form', async ({ openPopup, worker }) => {
   await fakeMac(worker, 'approved')
@@ -56,5 +22,21 @@ for (const outcome of ['cancelled', 'not_running'] as const) {
     await popup.getByLabel('Master password').fill(OWNER.password)
     await popup.getByRole('button', { name: 'Unlock', exact: true }).click()
     await expect(popup.getByRole('searchbox')).toBeVisible()
+  })
+}
+
+for (const outcome of ['no_match', 'different_identity'] as const) {
+  test(`an earlier screen lock and ${outcome} can display both messages without a fresh lock`, async ({ openPopup, worker }) => {
+    await fakeMac(worker, outcome)
+    const setup = await openPopup()
+    await setup.getByRole('button', { name: 'Connect', exact: true }).click()
+    await expect(setup.getByLabel('Master password')).toBeVisible()
+    await setup.close()
+    await worker.evaluate(() => chrome.storage.session.set({ lockReason: 'screen' }))
+    const popup = await openPopup()
+    await popup.getByRole('button', { name: 'Unlock with Vault for Mac', exact: true }).click()
+    await expect(popup.getByText('Vault locked itself when your screen locked.')).toBeVisible()
+    await expect(popup.getByText(/Vault for Mac couldn’t open these workspaces/)).toBeVisible()
+    await expect(popup.getByRole('searchbox')).toHaveCount(0)
   })
 }

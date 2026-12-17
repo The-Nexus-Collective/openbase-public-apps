@@ -17,6 +17,7 @@ export type Frame = { tabId: number; frameId: number; documentId: string; url: s
 export type Viewer = { tabId: number }
 
 export type ToContent =
+  | { type: 'checkIcon'; revision: number }
   | { type: 'navigationProbe' }
   | { type: 'navigationFill'; origin: string; document: string; username: string; password: string }
   | { type: 'frameSize'; token: string; height: number }
@@ -31,8 +32,12 @@ export type ToContent =
 
 export type Target = { tabId: number; frameId?: number; documentId?: string }
 
+const macFailure = z.enum(['denied', 'unrecognized', 'cancelled', 'expired', 'no_match', 'unavailable',
+  'needs_unlock', 'profile_unavailable', 'verification_failed', 'interrupted'])
+export type MacFailure = z.infer<typeof macFailure>
+
 export type MenuView =
-  | { state: 'locked' }
+  | { state: 'locked'; failure?: MacFailure }
   | { state: 'offline' }
   | { state: 'ready'; field: FieldKind; site: string; entries: Suggestion[]; generated: string | null }
 
@@ -48,7 +53,7 @@ export type OfferEdits = { title: string; username: string }
 
 export type Choice = { kind: 'login'; id: string } | { kind: 'code'; id: string } | { kind: 'generated' }
 
-const menuSchema = z.object({ tabId: z.number(), frameId: z.number(), documentId: z.string(), url: z.string(), field: z.enum(['login', 'new', 'code']), generated: z.string().nullable(), created: z.number() })
+const menuSchema = z.object({ failure: macFailure.optional(), tabId: z.number(), frameId: z.number(), documentId: z.string(), url: z.string(), field: z.enum(['login', 'new', 'code']), generated: z.string().nullable(), created: z.number() })
 type Menu = z.infer<typeof menuSchema>
 const offerSchema = z.object({ tabId: z.number(), url: z.string(), username: z.string(), password: z.string(), created: z.number() })
 type Offer = z.infer<typeof offerSchema>
@@ -87,7 +92,7 @@ export class Inline {
   constructor(private readonly deps: InlineDeps) {}
 
   async #read<T>(key: string, schema: z.ZodType<T>, ttl: number): Promise<Record<string, T & { created: number }>> {
-    const parsed = z.record(schema).safeParse((await this.deps.session.get(key))[key])
+    const parsed = z.record(z.string(), schema).safeParse((await this.deps.session.get(key))[key])
     const now = this.deps.now()
     const all = (parsed.success ? parsed.data : {}) as Record<string, T & { created: number }>
     return Object.fromEntries(Object.entries(all).filter(([, v]) => now - v.created < ttl))
@@ -103,7 +108,7 @@ export class Inline {
 
   #changeOffers(change: (active: Record<string, Offer>) => Record<string, Offer>): Promise<Record<string, Offer>> {
     const run = this.#offerWrites.then(async () => {
-      const parsed = z.record(offerSchema).safeParse((await this.deps.session.get('offers')).offers)
+      const parsed = z.record(z.string(), offerSchema).safeParse((await this.deps.session.get('offers')).offers)
       const all = parsed.success ? parsed.data : {}
       const now = this.deps.now()
       const active = Object.fromEntries(Object.entries(all).filter(([, offer]) => now - offer.created < OFFER_TTL_MS))
@@ -133,9 +138,9 @@ export class Inline {
     await this.#changeOffers(() => ({}))
   }
 
-  async openMenu(frame: Frame, field: FieldKind): Promise<string> {
+  async openMenu(frame: Frame, field: FieldKind, failure?: MacFailure): Promise<string> {
     const token = this.deps.token()
-    await this.#write('menus', { ...(await this.#menus()), [token]: { ...frame, field, generated: null, created: this.deps.now() } })
+    await this.#write('menus', { ...(await this.#menus()), [token]: { ...frame, field, ...(failure && { failure }), generated: null, created: this.deps.now() } })
     return token
   }
 
@@ -157,7 +162,7 @@ export class Inline {
 
   async menuView(token: string, viewer: Viewer): Promise<MenuView> {
     const menu = await this.#menu(token, viewer)
-    if (!(await this.deps.unlocked())) return { state: 'locked' }
+    if (!(await this.deps.unlocked())) return { state: 'locked', ...(menu.failure && { failure: menu.failure }) }
     let entries: Suggestion[]
     try {
       entries = menu.field === 'new' ? [] : await this.deps.keyring.suggestions(menu.url, menu.field === 'code')

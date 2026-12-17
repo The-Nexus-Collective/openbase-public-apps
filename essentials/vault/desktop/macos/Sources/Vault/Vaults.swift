@@ -99,7 +99,9 @@ struct VaultsPane: View {
                         SortMenu()
                             .help(tr("vaults.sortItems"))
                     }
+                    #if compiler(>=6.2)
                     ToolbarSpacing()
+                    #endif
                     ToolbarItem(placement: .primaryAction) {
                         Menu {
                             NewItemMenu(engine: model.engine)
@@ -126,7 +128,9 @@ struct VaultsPane: View {
             }
             // What acts on the whole vault, after the item's own buttons and before the search.
             .toolbar {
+                #if compiler(>=6.2)
                 ToolbarSpacing()
+                #endif
                 ToolbarItemGroup(placement: .primaryAction) {
                     Button {
                         model.openVaultAccess(vault: model.screen.selected)
@@ -197,17 +201,17 @@ extension AppModel {
     }
 }
 
+#if compiler(>=6.2)
 /// A gap between two groups of toolbar buttons; before macOS 26 they have no groups to part.
 /// ToolbarSpacer exists only in the macOS 26 SDK (Swift 6.2).
 struct ToolbarSpacing: ToolbarContent {
     var body: some ToolbarContent {
-        #if compiler(>=6.2)
         if #available(macOS 26, *) {
             ToolbarSpacer(.fixed, placement: .primaryAction)
         }
-        #endif
     }
 }
+#endif
 
 extension View {
     /// A strip over the top or bottom of a column: floating glass on macOS 26, where the column
@@ -667,7 +671,9 @@ struct MainDetailChrome: ViewModifier {
                             .help(tr("item.history"))
                     }
                     if item.editable {
+                        #if compiler(>=6.2)
                         ToolbarSpacing()
+                        #endif
                         ToolbarItemGroup(placement: .primaryAction) {
                             Button { model.engine.editItem(vault: item.vault, item: item.id) } label: { Label(tr("edit"), systemImage: "pencil") }
                                 .help(tr("item.editHelp"))

@@ -24,7 +24,7 @@ let sheet: Mounted | null = null
 const passkeyRequests = new Map<string, string>()
 const startingPasskeys = new Set<string>()
 let lastCapture = ''
-let signInTimer: ReturnType<typeof setInterval> | undefined
+let stopWatchingSignIn: (() => void) | undefined
 const navigationDocument = crypto.getRandomValues(new Uint32Array(4)).join(':')
 
 // Only the same input that changed from a real password control to text in
@@ -117,7 +117,13 @@ function placeIcon(input: HTMLInputElement): void {
   button.addEventListener('click', (e) => {
     e.preventDefault()
     e.stopPropagation()
-    if (active) void openMenu()
+    if (!e.isTrusted || !active || active.input !== input || button.disabled) return
+    button.disabled = true
+    button.style.cursor = 'progress'
+    void openMenu(false, active.kind === 'login').catch(() => undefined).finally(() => {
+      button.disabled = false
+      button.style.cursor = 'pointer'
+    })
   })
   root.appendChild(button)
   icon = { host, button }
@@ -155,13 +161,21 @@ function position(): void {
   }
 }
 
-async function openMenu(keyboard = false): Promise<void> {
+async function openMenu(keyboard = false, fromIcon = false): Promise<void> {
   const field = active
   if (!field) return
   closeMenu()
   const revision = menuRevision
-  const answer = (await chrome.runtime.sendMessage({ type: 'menu', field: field.kind })) as { ok: boolean; value?: { token: string } } | undefined
-  if (!answer?.ok || !answer.value || revision !== menuRevision || active !== field || !field.input.isConnected) return
+  const original = fromIcon ? inlineField(field.input, '', location.href) : null
+  if (original && !sameInlineField(original)) return
+  if (original) pendingIcon = original
+  const answer = (await chrome.runtime.sendMessage({ type: 'menu', field: field.kind, ...(fromIcon && { fromIcon: revision }) })) as
+    { ok: boolean; value?: { token: string } } | undefined
+  if (original && pendingIcon === original) pendingIcon = null
+  if (!answer?.ok || !answer.value || revision !== menuRevision || !field.input.isConnected) return
+  if (original) {
+    if (!currentIcon(original)) return
+  } else if (active !== field) return
   const mounted = frameFor('menu.html', answer.value.token, MENU, fieldOverlayParent(field.input))
   menu = mounted
   position()
@@ -184,6 +198,12 @@ type InlineReturn = {
 }
 
 let pendingInlineReturn: InlineReturn | null = null
+let pendingIcon: InlineReturn | null = null
+
+function currentIcon(original: InlineReturn): boolean {
+  return sameInlineField(original) && active?.input === original.input && document.visibilityState === 'visible'
+    && (original.input.getRootNode() as Document | ShadowRoot).activeElement === original.input
+}
 
 function sameInlineField(pending: InlineReturn): boolean {
   const { input, scope, form, action, initialName, initialType, url } = pending
@@ -193,13 +213,16 @@ function sameInlineField(pending: InlineReturn): boolean {
     && fieldScope(input) === scope && classify(input) === 'login'
 }
 
-function prepareInlineUnlock(token: string, url: string): boolean {
-  if (!menu || menu.token !== token || !active || active.kind !== 'login' || url !== location.href) return false
-  const { input } = active
-  const context = {
+function inlineField(input: HTMLInputElement, token: string, url: string): InlineReturn {
+  return {
     token, input, scope: fieldScope(input), form: input.form, action: input.form?.getAttribute('action') ?? null,
     initialName: input.name, initialType: input.type, url,
   }
+}
+
+function prepareInlineUnlock(token: string, url: string): boolean {
+  if (!menu || menu.token !== token || !active || active.kind !== 'login' || url !== location.href) return false
+  const context = inlineField(active.input, token, url)
   if (!sameInlineField(context)) return false
   pendingInlineReturn = context
   return true
@@ -220,6 +243,7 @@ function returnInlineUnlock(token: string, url: string): boolean {
 
 function closeMenu(): void {
   menuRevision++
+  pendingIcon = null
   menu?.host.remove()
   menu = null
 }
@@ -317,39 +341,62 @@ function documentHasCredentials(): boolean {
   return false
 }
 
-function reportSignInResult(navigation: boolean): void {
-  void chrome.runtime.sendMessage({ type: 'signInResult', navigation, hasCredentialFields: documentHasCredentials() }).catch(() => undefined)
+function reportSignInResult(navigation: boolean, hasCredentialFields = documentHasCredentials()): void {
+  void chrome.runtime.sendMessage({ type: 'signInResult', navigation, hasCredentialFields }).catch(() => undefined)
 }
 
-function watchSameDocumentSignIn(initialPath: string): void {
-  clearInterval(signInTimer)
+function watchSameDocumentSignIn(): void {
+  stopWatchingSignIn?.()
+  const initialPath = location.pathname
   const deadline = performance.now() + 14_000
   let settledPath: string | null = null
-  signInTimer = setInterval(() => {
+  // A separate navigation while credentials are still requested does not
+  // complete the sign-in. Sites may replace the whole form on rejection.
+  const leave = (event: MouseEvent) => {
+    if (!event.isTrusted || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    const control = event.composedPath().find((node) =>
+      node instanceof HTMLAnchorElement || node instanceof HTMLButtonElement || node instanceof HTMLInputElement)
+    if (control instanceof HTMLAnchorElement) {
+      if (!control.hasAttribute('href') || control.target === '_blank' || control.hasAttribute('download')) return
+    } else if (control instanceof HTMLButtonElement || control instanceof HTMLInputElement) {
+      if (control.type !== 'button' || control.form?.querySelector('[autocomplete~="one-time-code"]')) return
+    } else return
+    if (!documentHasCredentials()) return
+    stop()
+    reportSignInResult(false, true)
+  }
+  document.addEventListener('click', leave, true)
+  const timer = setInterval(() => {
     if (performance.now() >= deadline) {
-      clearInterval(signInTimer)
+      stop()
       return
     }
     const path = location.pathname
     if (path === initialPath || documentHasCredentials()) {
       settledPath = null
     } else if (settledPath === path) {
-      clearInterval(signInTimer)
+      stop()
       reportSignInResult(false)
     } else {
       settledPath = path
     }
   }, 300)
+  function stop(): void {
+    document.removeEventListener('click', leave, true)
+    clearInterval(timer)
+    stopWatchingSignIn = undefined
+  }
+  stopWatchingSignIn = stop
 }
 
-function send(root: ParentNode): void {
+function send(root: HTMLFormElement): void {
   recordReveals(reveals.takeRecords())
   const captured = capture(root, wasPassword)
   if (!captured) return
   const signIn = !newPasswordFields(root, wasPassword).some((field) => !!field.value)
-  if (signIn) watchSameDocumentSignIn(location.pathname)
+  if (signIn) watchSameDocumentSignIn()
   else {
-    clearInterval(signInTimer)
+    stopWatchingSignIn?.()
     const key = `${captured.username}\u0000${captured.password}`
     if (key === lastCapture) return
     lastCapture = key
@@ -360,13 +407,20 @@ function send(root: ParentNode): void {
 const reportNavigation = () => setTimeout(() => reportSignInResult(true), 300)
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', reportNavigation, { once: true })
 else reportNavigation()
-addEventListener('pagehide', () => clearInterval(signInTimer))
+addEventListener('pagehide', () => {
+  stopWatchingSignIn?.()
+  if (pendingIcon) closeMenu()
+})
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && pendingIcon) closeMenu()
+})
 
 const watchedRoots = new WeakSet<ShadowRoot>()
 
 function onFocusIn(event: Event): void {
   const path = event.composedPath()
   const target = path[0]
+  if (pendingIcon && target !== pendingIcon.input) closeMenu()
   if (pendingInlineReturn && target !== pendingInlineReturn.input && (!menu || !path.includes(menu.host))) {
     pendingInlineReturn = null
   }
@@ -426,7 +480,7 @@ document.addEventListener(
 )
 document.addEventListener('mousedown', (e) => {
   if (e.isTrusted && pendingInlineReturn && (!menu || !e.composedPath().includes(menu.host))) pendingInlineReturn = null
-  if (menu && !e.composedPath().includes(menu.host)) closeMenu()
+  if (!menu || !e.composedPath().includes(menu.host)) closeMenu()
 }, true)
 document.addEventListener(
   'keydown',
@@ -510,6 +564,10 @@ if (window.top === window) {
 }
 
 chrome.runtime.onMessage.addListener((message: ToContent, sender, respond) => {
+  if (message.type === 'checkIcon') {
+    respond(sender.id === chrome.runtime.id && message.revision === menuRevision && !!pendingIcon && currentIcon(pendingIcon))
+    return false
+  }
   if (message.type === 'navigationProbe' || message.type === 'navigationFill') {
     if (sender.id !== chrome.runtime.id || window.top !== window) return false
     if (message.type === 'navigationProbe') respond({ origin: location.origin, document: navigationDocument, ready: !!fillFrame(location.origin, '', '', 'probe') })

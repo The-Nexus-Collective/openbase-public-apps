@@ -7,7 +7,7 @@ use std::time::Duration;
 use zeroize::Zeroizing;
 
 use crate::admin::{self, Act};
-use crate::browser::{BrowserIdentity, BrowserPerson};
+use crate::browser::{BrowserIdentity, BrowserPerson, BrowserUnlockTarget};
 use crate::bulk::BulkAct;
 use crate::core::{self, Command, Input, Recover, Shared, WindowAct};
 use crate::device::SecurityKeyCredential;
@@ -720,6 +720,17 @@ pub trait RequestUnlockCompletion: Send + Sync {
     fn completed(&self, unlocked: bool);
 }
 
+#[uniffi::export(callback_interface)]
+pub trait BrowserUnlockAttempt: Send + Sync {
+    fn valid(&self) -> bool;
+    fn completed(&self, unlocked: bool);
+}
+
+#[uniffi::export(callback_interface)]
+pub trait QuickUnlockCompletion: Send + Sync {
+    fn completed(&self, saved: bool);
+}
+
 #[derive(uniffi::Object)]
 pub struct Engine {
     tx: Mutex<Sender<Input>>,
@@ -774,6 +785,26 @@ impl Engine {
 
     pub fn take_notice(&self) -> Option<String> {
         self.shared.views().notice.take()
+    }
+
+    pub fn browser_unlock_targets(&self, people: Vec<BrowserPerson>) -> Vec<BrowserUnlockTarget> {
+        let Some(generation) = self.shared.access_token() else { return Vec::new() };
+        let (reply, answer) = channel();
+        let _ = self.tx.lock().unwrap_or_else(PoisonError::into_inner).send(Input::BrowserTargets(people, reply));
+        let targets = answer.recv_timeout(Duration::from_secs(10)).unwrap_or_default();
+        if self.access_is_current(generation) { targets } else { Vec::new() }
+    }
+
+    pub fn browser_approved(&self, target: BrowserUnlockTarget, generation: u64) -> Vec<BrowserIdentity> {
+        let (reply, answer) = channel();
+        let _ = self.tx.lock().unwrap_or_else(PoisonError::into_inner).send(Input::BrowserApproved(target, generation, reply));
+        let found = answer.recv_timeout(Duration::from_secs(3)).unwrap_or_default();
+        if self.access_is_current(generation) { found } else { Vec::new() }
+    }
+
+    pub fn unlock_browser(&self, target: BrowserUnlockTarget, generation: u64, password: Option<String>, completion: Box<dyn BrowserUnlockAttempt>) {
+        let input = Input::BrowserUnlock(target, generation, password.map(Zeroizing::new), completion);
+        let _ = self.tx.lock().unwrap_or_else(PoisonError::into_inner).send(input);
     }
 
     pub fn browser_identities(&self, people: Vec<BrowserPerson>) -> Vec<BrowserIdentity> {
@@ -895,8 +926,8 @@ impl Engine {
         self.send(Command::RemoveSecurityKey { workspace, generation });
     }
 
-    pub fn set_quick_unlock(&self, enabled: bool) {
-        self.send(Command::SetQuickUnlock(enabled));
+    pub fn set_quick_unlock(&self, workspace: String, generation: u64, enabled: bool, completion: Option<Box<dyn QuickUnlockCompletion>>) {
+        self.send(Command::SetQuickUnlock { workspace, generation, enabled, completion });
     }
 
     pub fn set_mac_password(&self, enabled: bool) {

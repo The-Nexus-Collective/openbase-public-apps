@@ -15,6 +15,8 @@ import { profileSchema, type Store, type Trust, type Workspace } from './store'
 import type { Paired, Person } from './pairing'
 import { acceptProfile, confirmOwner, openVault, type VaultAccess } from './trust'
 
+export type PairingResult = { paired: Paired['kind'] | 'profile_unavailable' | 'verification_failed' | 'interrupted'; unlocked: string[] }
+
 const PAGE = 200
 const IDLE_CAP_MS = 15 * 60_000
 
@@ -251,6 +253,7 @@ export class Keyring {
           problems.push(problemOf(slug, error))
         }
       }
+      if (completed.length) this.#invalidateListing()
       return completed
     })
     return { unlocked, wrong, problems }
@@ -258,8 +261,8 @@ export class Keyring {
 
   async unlockPaired(
     ask: (people: Person[]) => Promise<Paired>,
-    commit: (write: () => Promise<string[]>) => Promise<string[]> = (write) => write(),
-  ): Promise<{ paired: Paired['kind']; unlocked: string[] }> {
+    commit: (write: () => Promise<string[]>) => Promise<string[] | null> = (write) => write(),
+  ): Promise<PairingResult> {
     const already = await this.store.unlocked()
     const waiting: Array<{ workspace: Workspace; trust: Trust & { profile: LockedProfile } }> = []
     for (const workspace of Object.values(await this.store.workspaces())) {
@@ -270,27 +273,31 @@ export class Keyring {
         continue
       }
     }
-    if (!waiting.length) return { paired: 'no_match', unlocked: [] }
-    const paired = await ask(waiting.map(({ trust }) => ({ personId: trust.profile.personId, publicKey: trust.profile.publicKey })))
+    if (!waiting.length) return { paired: 'profile_unavailable', unlocked: [] }
+    const paired = await ask(waiting.map(({ workspace, trust }) => ({ workspace: workspace.slug, personId: trust.profile.personId, publicKey: trust.profile.publicKey })))
     if (paired.kind !== 'unlocked') return { paired: paired.kind, unlocked: [] }
+    let rejected = false
     const unlocked = await commit(async () => {
       const unlocked: string[] = []
       for (const { workspace, trust } of waiting) {
         const { personId, publicKey } = trust.profile
-        const found = paired.identities.find((i) => i.personId === personId)
+        const found = paired.identities.find((i) => i.workspace === workspace.slug && i.personId === personId)
         if (!found) continue
         try {
           Identity.fromSecret(personId, base64urlnopad.decode(found.secret), publicKey).lock()
         } catch {
+          rejected = true
           continue
         }
         await this.store.updateWorkspace(workspace.slug, (w) => ({ ...w, trust }))
         await this.store.saveUnlocked(workspace.slug, { personId, publicKey, secret: found.secret })
         unlocked.push(workspace.slug)
       }
+      if (unlocked.length) this.#invalidateListing()
       return unlocked
     })
-    return { paired: unlocked.length ? paired.kind : 'no_match', unlocked }
+    if (unlocked === null) return { paired: 'interrupted', unlocked: [] }
+    return { paired: unlocked.length ? paired.kind : rejected ? 'verification_failed' : 'no_match', unlocked }
   }
 
   async #profileTrust(workspace: Workspace): Promise<Trust & { profile: LockedProfile }> {

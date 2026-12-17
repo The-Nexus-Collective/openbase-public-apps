@@ -131,7 +131,7 @@ pub use crate::backend::{
     RecoverableVaults, RestoreItem, RotateItem, SaveItem, Server, SharedVaultDeletion, VaultBackend, VaultGrants, VaultRecord, VersionRecord,
     Written,
 };
-pub use crate::browser::{BrowserIdentity, BrowserPerson};
+pub use crate::browser::{BrowserIdentity, BrowserPerson, BrowserUnlockTarget};
 pub use crate::crypto::{
     CIPHERTEXT_FORMAT, Ciphertext, Error, GRANT_FORMAT, GrantContext, Identity, ItemContext, KeyGrant, LockedProfile, MAX_ITEM_BYTES, PROFILE_FORMAT,
     VaultKey, public_key_fingerprint,

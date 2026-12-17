@@ -209,6 +209,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
+        if CommandLine.arguments.contains("--vault-browser-request") {
+            AppModel.shared?.mainWindow?.orderOut(nil)
+            return
+        }
         NSApp.activate(ignoringOtherApps: true)
     }
 

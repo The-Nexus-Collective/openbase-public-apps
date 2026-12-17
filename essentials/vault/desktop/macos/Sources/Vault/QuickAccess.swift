@@ -140,6 +140,7 @@ final class QuickAccess: NSObject, NSWindowDelegate {
     }
 
     func hide() {
+        if let request = model.touchIDSetup.target, request.source == .quickAccess { model.declineTouchID(request, later: true) }
         serial += 1
         pending = nil
         unlocking = nil
@@ -234,12 +235,13 @@ final class QuickAccess: NSObject, NSWindowDelegate {
 
     func unlockWithHardwareKey() {
         guard unlockReady, !unlockBusy else { return }
-        model.unlockWithHardwareKey(window: panel, stillCurrent: { [weak self] in self?.visible == true && self?.unlockReady == true })
+        model.unlockWithHardwareKey(window: panel, stillCurrent: { [weak self] in self?.visible == true && self?.unlockReady == true },
+                                    completion: model.manualCompletion(.quickAccess))
     }
 
     func submitUnlock() {
         guard unlockReady, !password.isEmpty, !unlockBusy else { return }
-        model.engine.unlock(password: password)
+        model.unlockManually(password: password, from: .quickAccess)
         password = ""
     }
 
@@ -331,7 +333,7 @@ final class QuickAccess: NSObject, NSWindowDelegate {
     }
 
     func windowDidResignKey(_ notification: Notification) {
-        guard visible, unlocking == nil else { return }
+        guard visible, unlocking == nil, model.touchIDSetup.target?.source != .quickAccess else { return }
         hide()
     }
 }
@@ -368,6 +370,7 @@ struct QuickAccessView: View {
         .background(.regularMaterial)
         .ignoresSafeArea()
         .onAppear { focused = true }
+        .modifier(TouchIDConfirmation(source: .quickAccess))
         .onChange(of: quick.focus) { focused = true }
         .onChange(of: quick.selectedKey, initial: true) { quick.loadSelected() }
         .onChange(of: model.quick.locked, initial: true) { quick.lockedChanged() }

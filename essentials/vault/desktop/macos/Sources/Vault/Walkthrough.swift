@@ -711,7 +711,7 @@ enum Walkthrough {
         let opened = { model.screen.state == .unlocked && !model.screen.syncing && model.screen.vaults.count == 3 }
         await step(model, "quick unlock on, master password every 30 days", until: { model.screen.quickUnlock && model.screen.passwordDue == nil && !model.screen.macPassword }) {
             model.engine.setRequirePassword(seconds: 30 * 86_400)
-            model.engine.setQuickUnlock(enabled: true)
+            model.engine.setQuickUnlock(workspace: model.account.current ?? "", generation: model.engine.accessGeneration(), enabled: true, completion: nil)
         }
         await step(model, "Mac password on", until: { model.screen.macPassword }) { model.engine.setMacPassword(enabled: true) }
         await step(model, "lock with quick unlock on", until: { model.screen.state == .locked && model.screen.passwordDue == nil }) { model.engine.lock() }
@@ -737,7 +737,7 @@ enum Walkthrough {
         await step(model, "unlock after the restart", until: { opened() && model.screen.passwordDue == nil }) { model.engine.unlock(password: password) }
         await step(model, "Mac password and quick unlock off again", until: { opened() && !model.screen.quickUnlock && !model.screen.macPassword }) {
             model.engine.setMacPassword(enabled: false)
-            model.engine.setQuickUnlock(enabled: false)
+            model.engine.setQuickUnlock(workspace: model.account.current ?? "", generation: model.engine.accessGeneration(), enabled: false, completion: nil)
             model.engine.setRequirePassword(seconds: UInt64(Preferences.requirePasswordSeconds))
         }
     }
@@ -1462,7 +1462,7 @@ enum Walkthrough {
             model.selectSidebar(identities.sidebarTag)
         }
 
-        await make(model, "SSH Key", "Deploy Key", ["private_key": "-----BEGIN KEY-----\nwalkthrough\n-----END KEY-----", "public_key": "ssh-ed25519 AAAAwalkthrough walker", "key_type": "ed25519"])
+        await make(model, "SSH Key", "Walkthrough SSH deployment", ["private_key": "-----BEGIN KEY-----\nwalkthrough\n-----END KEY-----", "public_key": "ssh-ed25519 AAAAwalkthrough walker", "key_type": "ed25519"])
         guard field("private_key")?.kind == "multiline", field("private_key")?.value == nil, field("public_key")?.value == "ssh-ed25519 AAAAwalkthrough walker",
               model.screen.item?.primary == .concealed(section: 0, field: 1)
         else { fail(model, "the SSH key does not hide its private key and copy its public key") }
@@ -1470,7 +1470,7 @@ enum Walkthrough {
             model.engine.reveal(field: .concealed(section: 0, field: 0), shown: true)
         }
         let keys = ItemScope.category(name: "SSH Key")
-        await step(model, "category SSH Key", until: { model.screen.scope == keys && detail("Deploy Key") == "ed25519" }) {
+        await step(model, "category SSH Key", until: { model.screen.scope == keys && detail("Walkthrough SSH deployment") == "ed25519" }) {
             model.selectSidebar(keys.sidebarTag)
         }
         await documents(model)

@@ -1,5 +1,5 @@
 import { hasFrameUrl, inlineUnlockId } from './frames/location'
-import { InlineUnlock } from './inline-unlock'
+import { INLINE_UNLOCK_MS, InlineUnlock } from './inline-unlock'
 import { base64urlnopad } from '@scure/base'
 import { DEFAULT_OPTIONS, generate, recipeOf } from '../../src/generator'
 import { languageOf } from '../../src/strings'
@@ -78,17 +78,20 @@ function cancelNativeUnlock() {
   pairing.close()
 }
 
-function pairedUnlock(explicit = false): Promise<Responses['pairedUnlock']> {
+type IconCheck = { valid: () => Promise<boolean>; prompt: boolean }
+
+function pairedUnlock(explicit = false, icon?: IconCheck): Promise<Responses['pairedUnlock']> {
   if (explicit) {
     if (explicitPairing) return explicitPairing
     const intent = ++explicitIntent
+    const revision = locks.revision
     explicitPairing = (async () => {
       // The toolbar popup can close while Vault for Mac is in front. Keep the
       // request in the worker, and do not let an unrelated Mac event unlock
       // the extension if this request is cancelled or times out.
       await store.pauseAutomaticPairing(true)
       await passivePairing?.catch(() => undefined)
-      return finishPairing(true, () => intent === explicitIntent)
+      return finishPairing(true, () => intent === explicitIntent && revision === locks.revision, icon)
     })().finally(() => { explicitPairing = null })
     return explicitPairing
   }
@@ -97,19 +100,30 @@ function pairedUnlock(explicit = false): Promise<Responses['pairedUnlock']> {
   return passivePairing
 }
 
-async function finishPairing(explicit: boolean, stillRequested = () => true): Promise<Responses['pairedUnlock']> {
+async function finishPairing(explicit: boolean, stillRequested = () => true, icon?: IconCheck): Promise<Responses['pairedUnlock']> {
   const revision = locks.revision
   if (!(await locks.allowsPairing(explicit))) return { paired: 'unavailable', unlocked: [] }
+  // This remembers only whether the signed app has previously answered.
+  // The host never grants access and the Mac rechecks consent on every connection.
+  const launch = !!icon && (await store.local.get('pairedMac')).pairedMac === true
   // Existing lock-generation checks guard the commit after native approval.
-  return keyring.unlockPaired((people) => stillRequested() && revision === locks.revision
-    ? pairing.unlock(people, explicit) : Promise.resolve({ kind: 'cancelled' }), async (write) =>
+  const current = async () => (!icon || await icon.valid()) && stillRequested() && revision === locks.revision
+  const result = await keyring.unlockPaired(async (people) => await current()
+    ? pairing.unlock(people, explicit, icon ? { launch, current, prompt: icon.prompt } : undefined) : { kind: 'cancelled' }, async (write) =>
     await locks.commitPairing(revision, explicit, async () => {
-      if (!stillRequested()) return []
+      if (!await current()) return null
       const unlocked = await write()
       if (unlocked.length && revision === locks.revision) await locks.unlocked()
       return unlocked
-    }) ?? [],
+    }),
   )
+  if (!stillRequested() || revision !== locks.revision) return { paired: 'interrupted', unlocked: [] }
+  if (result.paired === 'unlocked' || result.paired === 'needs_unlock') await store.local.set({ pairedMac: true })
+  if (result.paired === 'denied' || result.paired === 'unrecognized') {
+    pairing.close()
+    await store.local.remove('pairedMac')
+  }
+  return result
 }
 
 const sendTo = async (target: Target, message: ToContent) => {
@@ -175,12 +189,40 @@ async function activeTab(): Promise<chrome.tabs.Tab | null> {
 const checkInlineField = (frame: Frame, token: string, type: 'prepareInlineUnlock' | 'resumeInlineUnlock') =>
   chrome.tabs.sendMessage(frame.tabId, { type, token, url: frame.url }, { documentId: frame.documentId })
     .then((ok: unknown) => ok === true, () => false)
+const hasPanel = async (windowId: number, route: string) => {
+  const tabs = await chrome.tabs.query({ windowId, active: true }).catch(() => [])
+  return tabs.some((tab) => (tab.pendingUrl ?? tab.url) === chrome.runtime.getURL(route))
+}
+async function focusedTab(source?: number, panel?: number) {
+  const current = await chrome.windows.getLastFocused({ windowTypes: ['normal', 'popup'] })
+  const windowId = panel !== undefined && current.id === panel ? source : current.id
+  if (windowId === undefined) return null
+  const [tab] = await chrome.tabs.query({ active: true, windowId })
+  return tab ?? null
+}
+
 const inlineUnlock = new InlineUnlock({
   storage: area(chrome.storage.session),
   now: Date.now,
   id: newToken,
-  active: activeTab,
-  unlocked: () => locks.isUnlocked(),
+  active: focusedTab,
+  panel: async (route) => {
+    const panel = await chrome.windows.create({ type: 'popup', url: chrome.runtime.getURL(route), width: 390, height: 610, focused: true })
+    if (panel?.id === undefined) throw new Error('window_unavailable')
+    return panel.id
+  },
+  present: hasPanel,
+  focus: async (panel, route) => {
+    if (!(await hasPanel(panel, route))) return false
+    await chrome.windows.update(panel, { focused: true })
+    return true
+  },
+  unlocked: async (targets) => {
+    if (!await locks.isUnlocked()) return false
+    if (!targets) return true
+    const open = await store.unlocked()
+    return targets.some((slug) => !!open[slug])
+  },
   prepare: (frame, token) => checkInlineField(frame, token, 'prepareInlineUnlock'),
   returnToField: (frame, token) => checkInlineField(frame, token, 'resumeInlineUnlock'),
   popup: (tabId, popup) => chrome.action.setPopup({ tabId, popup }),
@@ -352,6 +394,11 @@ const handlers: Handlers = {
   },
 }
 
+async function lockedWorkspaces(): Promise<string[]> {
+  const open = await store.unlocked()
+  return Object.values(await store.workspaces()).filter((w) => w.tokens && !open[w.slug]).map((w) => w.slug)
+}
+
 type Viewer = { tabId: number }
 type FrameHandlers = { [K in FrameRequest['type']]: (message: Extract<FrameRequest, { type: K }>, viewer: Viewer) => Promise<FrameResponses[K]> }
 
@@ -359,13 +406,15 @@ const frameHandlers: Omit<FrameHandlers, 'frameSize' | 'frameLanguage'> = {
   menuView: async ({ token }, viewer) => {
     const view = await inline.menuView(token, viewer)
     const offered = view.state === 'ready' && view.field === 'login' ? await passkeys.offered(await inline.menuFrame(token, viewer)) : []
-    return { ...view, passkeys: offered, language: await language() }
+    const moreLocked = view.state === 'ready' && view.field === 'login' && (await lockedWorkspaces()).length > 0
+    return { ...view, moreLocked, passkeys: offered, language: await language() }
   },
   menuUnlock: async ({ token }, viewer) => {
-    if (typeof chrome.action.openPopup !== 'function') return { opened: false }
     const frame = await inline.loginMenuFrame(token, viewer)
     if (!frame) return openDefaultPopup()
-    return { opened: await inlineUnlock.open(frame, token) }
+    const targets = await locks.isUnlocked() ? await lockedWorkspaces() : undefined
+    if (targets?.length === 0) return { opened: false }
+    return { opened: await inlineUnlock.open(frame, token, targets) }
   },
   menuDismiss: async ({ token }, viewer) => {
     const frame = await inline.menuFrame(token, viewer)
@@ -440,7 +489,29 @@ type Frame = { tabId: number; frameId: number; documentId: string; url: string }
 type ContentHandlers = { [K in ContentRequest['type']]: (message: Extract<ContentRequest, { type: K }>, frame: Frame) => Promise<ContentResponses[K]> }
 
 const contentHandlers: ContentHandlers = {
-  menu: async ({ field }, frame) => ({ token: await inline.openMenu(frame, field) }),
+  menu: async ({ field, fromIcon }, frame) => {
+    if (!fromIcon || field !== 'login' || !await supportsMacUnlock()) return { token: await inline.openMenu(frame, field) }
+    const partial = await locks.isUnlocked()
+    if (await store.lockReason() === 'manual' || !(await lockedWorkspaces()).length) {
+      return { token: await inline.openMenu(frame, field) }
+    }
+    const original = await focusedTab()
+    if (original?.id !== frame.tabId) throw new Error('not_found')
+    const started = Date.now()
+    const valid = async () => {
+      if (await store.lockReason() === 'manual') return false
+      const active = await focusedTab()
+      if (active?.id !== frame.tabId || active.windowId !== original.windowId || Date.now() - started >= INLINE_UNLOCK_MS) return false
+      const check: ToContent = { type: 'checkIcon', revision: fromIcon }
+      return await chrome.tabs.sendMessage(frame.tabId, check, { documentId: frame.documentId, frameId: frame.frameId }).catch(() => false) === true
+    }
+    // A useful local match can be supplemented by open Mac sessions without
+    // interrupting the person for credentials to another workspace.
+    const prompt = !partial || await keyring.suggestions(frame.url).then((entries) => !entries.length, () => false)
+    const result = await pairedUnlock(true, { valid, prompt }).catch(() => ({ paired: 'unavailable' as const }))
+    if (!await valid()) throw new Error('not_found')
+    return { token: await inline.openMenu(frame, field, result.paired === 'unlocked' ? undefined : result.paired) }
+  },
   capture: async ({ username, password, signIn }, frame) => {
     if (signIn) inline.stageSignIn(frame, { username, password })
     else {
@@ -524,6 +595,7 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
   return answer(run(parsed.data, { tabId, frameId: sender.frameId, documentId: sender.documentId, url: sender.url }), reply)
 })
 
+chrome.windows.onRemoved.addListener((id) => { void inlineUnlock.closed(id).catch(() => undefined) })
 chrome.tabs.onRemoved.addListener((tabId) => inline.forgetSignInsForTab(tabId))
 
 chrome.alarms.onAlarm.addListener((alarm) => {

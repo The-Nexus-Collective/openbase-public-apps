@@ -6,7 +6,7 @@ import VaultText
 enum RequestOutcome: Sendable {
     case denied
     case approved(everyApp: Bool)
-    case unlocked
+    case unlocked(BrowserUnlockTarget?)
 }
 
 struct RequestAsk {
@@ -17,14 +17,20 @@ struct RequestAsk {
     let deny: String
     let everyApp: Bool
     var unlockOnly = false
+    var browserTargets: [BrowserUnlockTarget] = []
+    var browserValid: (@Sendable () -> Bool)?
 }
 
-private final class PromptUnlockCompletion: RequestUnlockCompletion, Sendable {
+final class PromptUnlockCompletion: RequestUnlockCompletion, BrowserUnlockAttempt, Sendable {
+    private let attempt: BrowserSelection.Attempt?
     let delivery: @MainActor @Sendable (Bool) -> Void
 
-    init(delivery: @escaping @MainActor @Sendable (Bool) -> Void) {
+    init(attempt: BrowserSelection.Attempt? = nil, delivery: @escaping @MainActor @Sendable (Bool) -> Void) {
+        self.attempt = attempt
         self.delivery = delivery
     }
+
+    func valid() -> Bool { attempt?.valid() == true }
 
     func completed(unlocked: Bool) {
         DispatchQueue.main.async { self.delivery(unlocked) }
@@ -42,6 +48,7 @@ final class RequestPrompt: NSObject, NSWindowDelegate {
     typealias Completion = (RequestOutcome, @escaping Advance) -> Void
 
     let ask: RequestAsk
+    private(set) var selection: BrowserSelection
     var everyApp = false
     var password = ""
     private(set) var unlocking = false
@@ -53,10 +60,11 @@ final class RequestPrompt: NSObject, NSWindowDelegate {
     @ObservationIgnored private var bundle: String?
     @ObservationIgnored private var watcher: NSObjectProtocol?
     @ObservationIgnored private var validityTimer: Timer?
-    @ObservationIgnored private let requestStillValid: (@Sendable () -> Bool)?
+    @ObservationIgnored private let requestStillValid: (@MainActor @Sendable () -> Bool)?
 
-    private init(ask: RequestAsk, model: AppModel, valid: (@Sendable () -> Bool)?, done: @escaping Completion) {
+    private init(ask: RequestAsk, model: AppModel, valid: (@MainActor @Sendable () -> Bool)?, done: @escaping Completion) {
         self.ask = ask
+        self.selection = BrowserSelection(ask.browserTargets.map(\.workspace))
         self.model = model
         self.workspace = model.account.current
         self.generation = model.engine.accessGeneration()
@@ -65,7 +73,7 @@ final class RequestPrompt: NSObject, NSWindowDelegate {
     }
 
     static func present(_ ask: RequestAsk, from bundle: String?, model: AppModel,
-                        valid: (@Sendable () -> Bool)? = nil, done: @escaping Completion) {
+                        valid: (@MainActor @Sendable () -> Bool)? = nil, done: @escaping Completion) {
         let prompt = RequestPrompt(ask: ask, model: model, valid: valid, done: done)
         prompt.bundle = bundle
         guard queue.enqueue(prompt) else { prompt.finish(.denied); return }
@@ -155,9 +163,45 @@ final class RequestPrompt: NSObject, NSWindowDelegate {
         }
     }
 
-    var locked: Bool { model.screen.state != .unlocked }
+    private var browserFailure = false
 
-    var offersTouchId: Bool { model.biometrics && model.screen.touchId && model.screen.quickUnlock && model.screen.passwordDue == nil }
+    var browserTarget: BrowserUnlockTarget? {
+        ask.browserTargets.first { $0.workspace == selection.selected }
+    }
+
+    var needsChoice: Bool { !ask.browserTargets.isEmpty && browserTarget == nil }
+
+    func choose(_ workspace: String?) {
+        guard done != nil, stillCurrent, !unlocking, selection.choose(workspace) else { return }
+        password = ""
+        browserFailure = false
+        touchId(automatically: true)
+    }
+
+    var locked: Bool {
+        if needsChoice { return true }
+        guard let target = browserTarget else { return model.screen.state != .unlocked }
+        return !model.account.unlockedWorkspaces.contains(target.workspace)
+    }
+
+    var canUnlock: Bool {
+        if needsChoice { return false }
+        guard let target = browserTarget else { return model.screen.state == .locked }
+        return locked && model.account.workspaces.contains { $0.id == target.workspace }
+    }
+
+    var problem: String? {
+        guard !ask.browserTargets.isEmpty else { return model.screen.problem }
+        return browserFailure ? tr("browser.unlockFailed") : nil
+    }
+
+    var offersTouchId: Bool {
+        !needsChoice && model.biometrics && (browserTarget?.quick ?? (model.screen.touchId && model.screen.quickUnlock && model.screen.passwordDue == nil))
+    }
+
+    var offersSecurityKey: Bool {
+        !needsChoice && (browserTarget?.workspace ?? model.account.current) == model.account.current && model.canUnlockWithSecurityKey
+    }
 
     func unlock() {
         guard !password.isEmpty, startUnlock(password: password) else { return }
@@ -170,34 +214,51 @@ final class RequestPrompt: NSObject, NSWindowDelegate {
     }
 
     func securityKey() {
-        guard model.canUnlockWithSecurityKey else { return }
+        guard offersSecurityKey else { return }
         _ = startUnlock(password: nil, hardware: true)
     }
 
     private func startUnlock(password: String?, hardware: Bool = false) -> Bool {
-        guard done != nil, stillCurrent, !unlocking, model.screen.state == .locked,
+        guard done != nil, stillCurrent, !unlocking, canUnlock,
               let workspace, workspace == model.account.current else { return false }
+        let chosen = browserTarget
+        let attempt: BrowserSelection.Attempt?
+        if let chosen {
+            guard let valid = ask.browserValid, let started = selection.begin(current: valid), started.workspace == chosen.workspace else { return false }
+            attempt = started
+        } else {
+            attempt = nil
+        }
+        browserFailure = false
         unlocking = true
-        let completion = PromptUnlockCompletion { [weak self] unlocked in
+        let completion = PromptUnlockCompletion(attempt: attempt) { [weak self] unlocked in
             guard let self, self.done != nil, self.unlocking else { return }
             self.unlocking = false
-            guard self.stillCurrent, self.model.engine.account().current == workspace else {
+            if let attempt, !self.selection.consume(attempt) { self.finish(.denied); return }
+            guard self.stillCurrent, self.browserTarget == chosen, self.model.engine.account().current == workspace else {
                 self.finish(.denied)
                 return
             }
-            if unlocked && self.model.engine.screen().state == .unlocked {
-                self.finish(.unlocked)
+            let target = chosen?.workspace ?? workspace
+            if unlocked && self.model.engine.account().unlockedWorkspaces.contains(target) {
+                self.finish(.unlocked(chosen))
             } else {
+                self.browserFailure = true
                 self.stateChanged()
             }
+        }
+        if !hardware, let target = chosen {
+            model.engine.unlockBrowser(target: target, generation: generation, password: password, completion: completion)
+            return true
         }
         if hardware {
             let started = model.unlockWithHardwareKey(window: panel, stillCurrent: { [weak self] in
                 self?.done != nil && self?.stillCurrent == true
             }, completion: completion, cancelled: { [weak self] in
+                self?.selection.cancel()
                 self?.unlocking = false
             })
-            if !started { unlocking = false }
+            if !started { selection.cancel(); unlocking = false }
             return started
         }
         model.engine.unlockRequest(workspace: workspace, password: password, completion: completion)
@@ -206,7 +267,11 @@ final class RequestPrompt: NSObject, NSWindowDelegate {
 
     func stateChanged() {
         // App-wide lock state is for rendering only, never proof of approval.
-        if !stillCurrent || (ask.unlockOnly && !locked && !unlocking) {
+        let targetsChanged = ask.browserTargets.contains { target in
+            !model.account.workspaces.contains { $0.id == target.workspace }
+                || (model.account.unlockedWorkspaces.contains(target.workspace) && !(unlocking && target == browserTarget))
+        }
+        if !stillCurrent || targetsChanged || (ask.unlockOnly && !needsChoice && !canUnlock && !unlocking) {
             finish(.denied)
         }
     }
@@ -219,6 +284,7 @@ final class RequestPrompt: NSObject, NSWindowDelegate {
     func finish(_ outcome: RequestOutcome) {
         guard let done else { return }
         self.done = nil
+        selection.cancel()
         validityTimer?.invalidate()
         validityTimer = nil
         password = ""
@@ -262,28 +328,39 @@ struct RequestView: View {
                 }
             }
             if prompt.locked || prompt.unlocking {
+                if prompt.ask.browserTargets.count > 1 {
+                    Picker(tr("fill.workspace"), selection: Binding<String?>(
+                        get: { prompt.selection.selected }, set: { prompt.choose($0) }
+                    )) {
+                        Text(tr("browser.chooseWorkspace")).tag(String?.none).disabled(true)
+                        ForEach(prompt.ask.browserTargets, id: \.workspace) { target in
+                            Text("\(target.name) (\(target.person.workspace))").tag(String?.some(target.workspace))
+                        }
+                    }
+                    .disabled(prompt.unlocking)
+                }
                 SecureField(tr("lock.masterPassword"), text: $prompt.password)
                     .textFieldStyle(.roundedBorder)
                     .focused($focused)
-                    .disabled(prompt.unlocking || model.screen.state == .unlocking)
+                    .disabled(prompt.unlocking || prompt.needsChoice || model.screen.state == .unlocking)
                     .onSubmit { prompt.unlock() }
-                if let problem = model.screen.problem {
+                if let problem = prompt.problem {
                     Text(shown(problem)).font(.callout).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
                 }
-                if model.canUnlockWithSecurityKey {
+                if prompt.offersSecurityKey {
                     Button { prompt.securityKey() } label: { Label(tr("securityKey.unlock"), systemImage: "key") }
                         .disabled(prompt.unlocking)
                 }
                 HStack {
                     if prompt.offersTouchId {
                         Button { prompt.touchId() } label: { Label(tr("lock.touchId"), systemImage: "touchid") }
-                            .disabled(prompt.unlocking || model.screen.state != .locked)
+                            .disabled(prompt.unlocking || !prompt.canUnlock)
                     }
                     Spacer()
                     Button(prompt.ask.deny) { prompt.finish(.denied) }.keyboardShortcut(.cancelAction)
                     Button(tr("unlock")) { prompt.unlock() }
                         .keyboardShortcut(.defaultAction)
-                        .disabled(prompt.password.isEmpty || prompt.unlocking || model.screen.state != .locked)
+                        .disabled(prompt.password.isEmpty || prompt.unlocking || !prompt.canUnlock)
                 }
             } else {
                 if prompt.ask.everyApp {
@@ -302,9 +379,10 @@ struct RequestView: View {
         .frame(width: 420)
         .ignoresSafeArea()
         .onAppear {
-            focused = true
+            focused = !prompt.needsChoice
             prompt.touchId(automatically: true)
         }
+        .onChange(of: prompt.selection.selected) { focused = true }
         .onChange(of: model.screen.state) { prompt.stateChanged() }
         .onChange(of: model.account.current) { prompt.stateChanged() }
     }

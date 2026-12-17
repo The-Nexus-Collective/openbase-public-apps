@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { OPENBASE_URL } from './config'
 
 export const HOST = 'one.openbase.vault'
 const TIMEOUT_MS = 120_000
@@ -10,12 +11,13 @@ export type Port = {
   onDisconnect: { addListener(fn: () => void): void }
 }
 
-export type Person = { personId: string; publicKey: string }
-export type PairedIdentity = { personId: string; secret: string }
+export type Person = { workspace: string; personId: string; publicKey: string }
+export type PairedIdentity = { workspace: string; personId: string; secret: string }
 
 const reply = z.discriminatedUnion('type', [
   z.object({ type: z.literal('status'), unlocked: z.boolean(), idleSeconds: z.number(), browser: z.string() }),
-  z.object({ type: z.literal('identities'), identities: z.array(z.object({ personId: z.string(), secret: z.string() })), idleSeconds: z.number() }),
+  z.object({ type: z.literal('ready') }),
+  z.object({ type: z.literal('identities'), requestId: z.string(), origin: z.string(), identities: z.array(z.object({ workspace: z.string(), personId: z.string(), secret: z.string() })), idleSeconds: z.number() }),
   z.object({ type: z.literal('needs_unlock') }),
   z.object({ type: z.literal('denied') }),
   z.object({ type: z.literal('cancelled') }),
@@ -68,7 +70,7 @@ export class Pairing {
     return port
   }
 
-  #ask(message: Record<string, unknown>, interactive: boolean): Promise<Reply> {
+  #ask(message: Record<string, unknown>, interactive: boolean, timeout = TIMEOUT_MS): Promise<Reply> {
     if (this.#waiting) return Promise.resolve({ type: 'unknown' })
     const port = this.#open()
     if (!port) return Promise.resolve({ type: 'not_running' })
@@ -83,7 +85,7 @@ export class Pairing {
         finish({ type: interactive ? 'expired' : 'not_running' })
         // A stale native reply must never be treated as the next approval.
         if (this.#port === port) this.close()
-      }, TIMEOUT_MS)
+      }, timeout)
       this.#waiting = { port, finish }
       try {
         port.postMessage(message)
@@ -94,11 +96,24 @@ export class Pairing {
     })
   }
 
-  async unlock(people: Person[], interactive = false): Promise<Paired> {
+  async unlock(people: Person[], interactive = false, field?: { prompt?: boolean; launch: boolean; current: () => Promise<boolean> }): Promise<Paired> {
     if (!people.length) return { kind: 'no_match' }
-    const answer = await this.#ask({ type: interactive ? 'unlock_interactive' : 'unlock', people }, interactive)
+    if (interactive && field?.launch) {
+      const status = await this.#ask({ type: 'launch_paired' }, false, 10_000)
+      if (status.type !== 'ready') return { kind: 'unavailable' }
+      if (!await field.current()) return { kind: 'cancelled' }
+    }
+    const requestId = crypto.randomUUID()
+    const origin = new URL(OPENBASE_URL).origin
+    const type = interactive && field?.prompt !== false ? 'unlock_scoped_interactive' : 'unlock_scoped'
+    const answer = await this.#ask({ type, requestId, origin, people, icon: !!field }, interactive)
     switch (answer.type) {
       case 'identities':
+        if (answer.requestId !== requestId || answer.origin !== origin
+          || new Set(answer.identities.map((i) => i.workspace)).size !== answer.identities.length
+          || answer.identities.some((i) => !people.some((p) => p.workspace === i.workspace && p.personId === i.personId))) {
+          return { kind: 'no_match' }
+        }
         return { kind: 'unlocked', identities: answer.identities }
       case 'needs_unlock':
         return { kind: 'needs_unlock' }
