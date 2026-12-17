@@ -162,7 +162,7 @@ publish gate would refuse. CI runs it too.
 
 A real publish, per app:
 
-1. Creates the app in the OpenBase.one workspace if it is not there and submits its `design.json`; stops unless the platform answers it `confirmed`. Then clones its repository, replaces its contents with the staged files and pushes.
+1. Creates the app in the OpenBase.one workspace if it is not there and submits its `design.json`; stops unless the platform answers it `confirmed`. Then clones its repository, replaces its contents with the staged files and pushes. A Craft program's staged files include `desktop/sdk-files.txt`, the listing of the Craft builder (`desktop/craft-*`, `scripts/essentials/sources.sh`), so a change to the builder publishes it again. When nothing staged changed, it stops here: no new version.
 2. Waits for the builder's build and checks.
 3. Starts a test run of that build on the platform and waits for it to pass.
 4. Publishes the build into the App Store.
