@@ -48,6 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Started from a shell (`swift run`, the tour) the program is no app bundle yet; it still
     /// gets a Dock icon and the front.
     func applicationDidFinishLaunching(_ notification: Notification) {
+        guard Bundle.main.bundleURL.pathExtension != "app" else { return }
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
     }

@@ -18,7 +18,7 @@
   <key>CFBundleName</key>
   <string>@NAME@</string>
   <key>CFBundleExecutable</key>
-  <string>@NAME@</string>
+  <string>@EXECUTABLE@</string>
   <key>CFBundleIconFile</key>
   <string>@NAME@</string>
   <key>CFBundleIdentifier</key>

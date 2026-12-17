@@ -133,8 +133,9 @@ product="$(CALENDAR_ENGINE_LIB="$universal" swift build -c release --arch arm64 
 
 app="$stage/$name.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-cp "$product" "$app/Contents/MacOS/$name"
-sed -e "s/@NAME@/$name/g" -e "s/@BUNDLE@/$bundle/g" -e "s/@VERSION@/$version/g" -e "s/@BUILD_SHA@/$(git -C "$here" rev-parse --short HEAD 2>/dev/null || echo local)/g" \
+executable="OpenBase Kalender"
+cp "$product" "$app/Contents/MacOS/$executable"
+sed -e "s/@EXECUTABLE@/$executable/g" -e "s/@NAME@/$name/g" -e "s/@BUNDLE@/$bundle/g" -e "s/@VERSION@/$version/g" -e "s/@BUILD_SHA@/$(git -C "$here" rev-parse --short HEAD 2>/dev/null || echo local)/g" \
   "$here/packaging/macos/Info.plist.in" >"$app/Contents/Info.plist"
 # The icon is the iPhone app's, at every size the Mac asks for.
 icon="$ios/Calendar/Assets.xcassets/AppIcon.appiconset/icon.png"
