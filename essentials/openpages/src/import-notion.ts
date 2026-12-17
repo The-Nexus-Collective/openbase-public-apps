@@ -8,7 +8,7 @@ import { useCall } from './call'
 export type ImportProgress = { id: string | null; place?: string | null; phase: 'uploading' | 'planning' | 'creating' | 'filling' | 'done' | 'failed' | 'discarded'; total: number; made: number; filled: number; error: string | null; resumable: boolean; skipped?: string[]; uploaded?: number; parts?: number }
 type ImportState = ImportProgress & { id: string }
 
-const LOCAL_BYTES = 512 * 1024 * 1024
+const LOCAL_BYTES = 1024 * 1024 * 1024
 const POLL_MS = 3_000
 const RETRY_WAITS_MS = [2_000, 5_000, 15_000, 30_000]
 const ACCEPTED = ['.zip', '.md', '.txt', '.html', '.htm', '.docx', '.csv', '.tsv', '.xlsx', '.ods', '.enex', '.epub', '.opml']
@@ -71,6 +71,11 @@ export function useNotionImport() {
     })
   }
 
+  const startConfluence = (account: string, space: string) => {
+    setProgress({ id: null, phase: 'planning', total: 0, made: 0, filled: 0, error: null, resumable: false })
+    return steps(() => startImport.run({ asSpace: true, confluence: { account, space } }))
+  }
+
   const steps = async (first: () => Promise<ImportState>): Promise<ImportProgress> => {
     let last: ImportState | null = null
     try {
@@ -103,5 +108,5 @@ export function useNotionImport() {
     return state
   }
 
-  return { start, resume, discard, progress, clear: () => setProgress(null) }
+  return { start, startConfluence, resume, discard, progress, clear: () => setProgress(null) }
 }

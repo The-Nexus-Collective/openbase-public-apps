@@ -2399,6 +2399,10 @@
     "workspaceExport": {
       "effect": "read",
       "description": "The person's last workspace export: how far it is and, once done, the parts to download and put together."
+    },
+    "confluenceSpaces": {
+      "effect": "read",
+      "description": "The Confluence connections open to the person, whether OpenPages may reach them, and the spaces of one connection."
     }
   },
   "rules": [
@@ -3209,7 +3213,7 @@
     },
     {
       "id": "R92",
-      "text": "An import also brings in HTML pages (as a Confluence export) with their links to each other, Evernote notes, EPUB books and OPML outlines as pages, and Excel and OpenDocument sheets as databases, under the same limits as a Notion export; an archive too large for one upload comes in as parts of one import, with its links and files across parts, and files too large to bring in are named as left out. Starter pages are made in the person's language with the day and the person filled in; a new workspace gets them in its space on its first entry.",
+      "text": "An import also brings in HTML pages (as a Confluence export) with their links to each other, Evernote notes, EPUB books and OPML outlines as pages, and Excel and OpenDocument sheets as databases, under the same limits as a Notion export; an archive too large for one upload comes in as parts of one import, up to sixty parts read one a step and five thousand pages, with its links and files across parts, and files too large to bring in are named as left out. Starter pages are made in the person's language with the day and the person filled in; a new workspace gets them in its space on its first entry.",
       "enforcedBy": [
         "startImport",
         "fromStarter",
@@ -3292,6 +3296,14 @@
       "enforcedBy": [
         "startImport",
         "discardImport"
+      ]
+    },
+    {
+      "id": "R855",
+      "text": "An import can read a Confluence space through a workspace HTTP API connection to an atlassian.net site (an Atlassian account email and API token, kept by the platform) instead of an archive, once a workspace admin allowed OpenPages to reach the site and Atlassian's file server. It brings the space in as a new space, keeps the nesting of its pages, links between them and their pictures and files, and reads the pages a step at a time.",
+      "enforcedBy": [
+        "confluenceSpaces",
+        "startImport"
       ]
     }
   ],
@@ -5928,6 +5940,18 @@
       "given": "a Notion export with one top page and a page below it",
       "when": "a workspace admin imports it as a new space",
       "then": "a private space with the top page's title and text holds the page below it, and an import naming both a place and a new space is refused"
+    },
+    {
+      "id": "S917",
+      "rule": "R855",
+      "covers": [
+        "confluenceSpaces",
+        "startImport"
+      ],
+      "expect": "allowed",
+      "given": "a Confluence connection to a site whose space has a home page linking to a page below it and showing a picture",
+      "when": "a workspace admin lists the spaces of the connection and imports the space",
+      "then": "a new space with the home page's title and text holds the page below it, the link points to that page and the picture is stored with the space"
     }
   ],
   "answers": {},

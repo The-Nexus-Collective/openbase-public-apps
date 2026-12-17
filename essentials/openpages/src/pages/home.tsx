@@ -10,6 +10,7 @@ import { QuickFind } from '../quick-find'
 import { errorText, useConfirm } from '../shared'
 import { useNotionImport, type ImportProgress } from '../import-notion'
 import { ImportDialogs } from '../import-dialogs'
+import { ConfluenceImportDialog } from '../confluence-import'
 import { localDay } from './page-header'
 import { moveTargets } from './page-view'
 import { SpaceSettings } from './space-settings'
@@ -83,6 +84,7 @@ function Pages({ start, within = null }: { start: View; within?: string | null }
   const createPage = useCall<{ id: string }>('createPage')
   const createSpace = useCall<{ id: string }>('createSpace')
   const importing = useNotionImport()
+  const [confluence, setConfluence] = useState(false)
   const move = useCall('movePage')
   const archive = useCall('archivePage')
   const restore = useCall('restorePage')
@@ -208,10 +210,11 @@ function Pages({ start, within = null }: { start: View; within?: string | null }
           variant="primary"
           items={[
             { id: 'page', label: t.newPage, icon: 'document', disabled: !home },
-            ...(spaces.data?.create ? [{ id: 'space', label: t.newSpace, icon: 'folder' }, { id: 'importSpace', label: t.importAsSpace, icon: 'upload' }] : []),
+            ...(spaces.data?.create ? [{ id: 'space', label: t.newSpace, icon: 'folder' }, { id: 'importSpace', label: t.importAsSpace, icon: 'upload' }, { id: 'importConfluence', label: t.importConfluence, icon: 'upload' }] : []),
           ]}
           onSelect={(id) => {
             if (id === 'importSpace') void importSpace()
+            if (id === 'importConfluence') setConfluence(true)
             if (id === 'page' && home) setCreating({ kind: 'page', parent: home, title: '' })
             if (id === 'space') setCreating({ kind: 'space', title: '', access: 'edit', type: 'open', description: '' })
           }}
@@ -406,6 +409,16 @@ function Pages({ start, within = null }: { start: View; within?: string | null }
           )}
         </>
       )}
+
+      {confluence ? (
+        <ConfluenceImportDialog
+          onClose={() => setConfluence(false)}
+          onStart={(account, space) => {
+            setConfluence(false)
+            void importing.startConfluence(account, space).then(importedSpace)
+          }}
+        />
+      ) : null}
 
       <ImportDialogs progress={importing.progress} title={t.importAsSpace} onClear={() => importing.clear()} onResume={(id) => void importing.resume(id).then(importedSpace)} onDiscard={(id) => void dropImportedSpace(id)} />
 

@@ -77,6 +77,7 @@ import { continueExport, startWorkspaceExport, workspaceExportOf, type Exporting
 import { fillAuto, fillLater, fillWithAi } from './autofill'
 import { pages } from './pages'
 import { enter, importFile, movePage, newPage, requireShare, restoreInto, INVITE_LEVELS, inviteToPage, setInherit, sharePage, sharing, sidebar, tree, writableParent, findPages, FIND_KINDS, type FindKind } from './tree'
+import { CONFLUENCE_MEDIA, confluenceConnections, confluenceSpace, confluenceSpaces, confluenceSiteOf, type ConfluenceSource } from './confluence'
 import { createSpace, mayCreateSpaces, setSpaceAccess, syncCard } from './spaces'
 import { spaceActions } from './space-actions'
 import { accessActions, requireDesign, tellAccessRequested } from './access'
@@ -1606,6 +1607,42 @@ async function importById(ctx: Ctx, id: string): Promise<ImportRecord> {
   return record
 }
 
+async function confluenceOrigins(ctx: Ctx, site: string): Promise<{ origin: string; status: string }[]> {
+  const purpose = 'Bring Confluence spaces, their pages and files into OpenPages'
+  const [siteAsked, mediaAsked] = await Promise.all([ctx.http.origins.request({ origin: site, purpose }), ctx.http.origins.request({ origin: CONFLUENCE_MEDIA, purpose })])
+  return [siteAsked, mediaAsked].map((o) => ({ origin: o.origin, status: o.status }))
+}
+
+async function confluenceSourceOf(ctx: Ctx, input: { account?: unknown; space?: unknown }): Promise<ConfluenceSource> {
+  const account = typeof input.account === 'string' ? input.account : ''
+  const key = typeof input.space === 'string' ? input.space.trim() : ''
+  if (!account || !key) throw invalid('Name the Confluence connection and the space key', ['confluence'])
+  const connection = (await confluenceConnections(ctx)).find((c) => c.id === account)
+  if (!connection) throw notFound('Confluence connection')
+  if ((await confluenceOrigins(ctx, connection.site)).some((o) => o.status !== 'approved')) throw refused('origins_pending', 'A workspace admin needs to allow OpenPages to reach Confluence first')
+  const space = await confluenceSpace(ctx, { account, site: connection.site }, key)
+  return { kind: 'confluence', account, site: connection.site, space: key, spaceId: space.id, name: space.name, homepage: space.homepage }
+}
+
+const confluenceSpacesAction = defineAction(
+  app,
+  {
+    description: 'The Confluence connections open to the person (workspace HTTP API connections to an atlassian.net site, with an Atlassian account email and API token), whether a workspace admin allowed OpenPages to reach the site and Atlassian\'s file server, and with `account`, the spaces of that connection to import with `startImport`.',
+    effect: 'read',
+    input: { account: f.string({ maxLength: 100 }), site: f.string({ maxLength: 200, description: 'A Confluence site (https://<name>.atlassian.net) to ask a workspace admin to allow before a connection to it is made' }) },
+  },
+  async (input, ctx) => {
+    const asked = confluenceSiteOf(input.site ?? undefined)
+    if (asked) await confluenceOrigins(ctx, asked)
+    const connections = await confluenceConnections(ctx)
+    const chosen = connections.find((c) => c.id === input.account)
+    if (!chosen) return { connections, origins: [], spaces: [] }
+    const origins = await confluenceOrigins(ctx, chosen.site)
+    const spaces = origins.every((o) => o.status === 'approved') ? await confluenceSpaces(ctx, { account: chosen.id, site: chosen.site }) : []
+    return { connections, origins, spaces }
+  },
+)
+
 const startImportAction = defineAction(
   app,
   {
@@ -1614,7 +1651,8 @@ const startImportAction = defineAction(
     input: {
       parent: f.ref('pages'),
       asSpace: f.boolean({ description: 'Bring the export in as a new private space instead of into `parent`' }),
-      archive: f.string({ required: true, maxLength: 64 }),
+      archive: f.string({ maxLength: 64 }),
+      confluence: f.json<{ account: string; space: string }>({ description: 'Instead of an archive: a Confluence space to read through a Confluence connection (`account` from `confluenceSpaces`, `space` its key)' }),
       parts: f.json<string[]>({ description: `Further parts of an archive too large for one upload, each uploaded into \`importItems.archive\`, at most ${MAX_PARTS - 1}` }),
       left: f.json<string[]>({ description: 'Paths the browser left out of the parts because they are too large to bring in' }),
     },
@@ -1627,10 +1665,13 @@ const startImportAction = defineAction(
       if (!input.parent) throw invalid('Say where the pages go', ['parent'])
       requireImportable(await writableParent(ctx, input.parent))
     }
+    const source = input.confluence ? await confluenceSourceOf(ctx, input.confluence) : null
+    if (!source && !input.archive) throw invalid('Give an archive or a Confluence space', ['archive'])
+    if (source && input.archive) throw invalid('Give an archive or a Confluence space, not both', ['confluence'])
     const parts = input.parts ?? []
     if (!Array.isArray(parts) || parts.length >= MAX_PARTS || parts.some((id) => typeof id !== 'string' || id.length > 64)) throw invalid(`At most ${MAX_PARTS - 1} further parts`, ['parts'])
     const left = Array.isArray(input.left) ? input.left.filter((p): p is string => typeof p === 'string').map((p) => p.slice(0, 300)).slice(0, 20) : []
-    const record = (await imports(ctx).insert({ person: ctx.user.id, parent: input.parent ?? null, asSpace: input.asSpace === true, archive: input.archive, phase: 'planning', made: 0, filled: 0, skipped: left } as never)) as unknown as ImportRecord
+    const record = (await imports(ctx).insert({ person: ctx.user.id, parent: input.parent ?? null, asSpace: input.asSpace === true, archive: input.archive ?? null, source, phase: 'planning', made: 0, filled: 0, skipped: left } as never)) as unknown as ImportRecord
     await Promise.all(parts.map((archive, i) => ctx.db.collection('importItems').insert({ import: record.id, key: partKey(i + 1), archive } as never)))
     await importLater(ctx, { id: record.id })
     return importState(record)
@@ -1675,7 +1716,9 @@ async function importStep(ctx: Ctx, id: string): Promise<{ state: ReturnType<typ
   const save = (patch: Record<string, unknown>) => imports(ctx).update(held.id, { ...patch, running: null, unpacked: budget.bytes, read: budget.input } as never) as unknown as Promise<ImportRecord>
   try {
     if (held.phase === 'planning') {
-      const { total, plan, archive, skipped } = await prepare(ctx, held)
+      const prepared = await prepare(ctx, held, budget)
+      if (!('plan' in prepared)) return { state: importState(await save({})), ran: true }
+      const { total, plan, archive, skipped } = prepared
       return { state: importState(await save({ phase: 'creating', total, plan, archive, skipped })), ran: true }
     }
     const plan = await planOf(ctx, held)
@@ -3066,6 +3109,7 @@ export default createWorker(app, {
     exportPdf: exportPdfAction,
     pdfExport: pdfExportAction,
     startImport: startImportAction,
+    confluenceSpaces: confluenceSpacesAction,
     resumeImport: resumeImportAction,
     discardImport: discardImportAction,
     setCells: setCellsAction,

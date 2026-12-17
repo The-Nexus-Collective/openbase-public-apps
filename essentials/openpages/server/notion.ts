@@ -4,6 +4,7 @@ import { confluencePage, confluenceParent, confluenceSpaceIndex, confluenceTitle
 import { addProperty, addRow, createDatabase, databaseById } from './database'
 import { archivePage, editPage, isConflict, pageById, pagesByIds, refused, sized, type Ctx, type PageState } from './engine'
 import type { DatabaseProperty, PropertyType } from '../openbase.app'
+import { confluenceJson, confluenceOrder, confluencePages, confluenceRequest, downloadPathOf, pageIdOf, type ConfluenceListed, type ConfluenceSource } from './confluence'
 import { createSpace } from './spaces'
 import { pageIn, writableParent } from './tree'
 import { bodyFits, fitBody, sha256 } from './wiki'
@@ -13,8 +14,8 @@ const CREATE_BATCH = 20
 const FILL_BATCH = 10
 const FILL_STEP_MS = 45_000
 const FILES_PER_PAGE = 500
-const PLAN_BYTES = 4_000_000
-const PAGES_MAX = 2_000
+const PLAN_BYTES = 10_000_000
+const PAGES_MAX = 5_000
 const PARTS_OPEN = 2
 const LEASE_MS = 120_000
 const DAY = /^\d{4}-\d{2}-\d{2}/
@@ -134,6 +135,7 @@ export type ImportRecord = {
   version: number
   parent: string | null
   asSpace?: boolean | null
+  source?: ConfluenceSource | null
   archive: FileRef | null
   plan?: FileRef | null
   phase: 'planning' | 'creating' | 'filling' | 'done' | 'failed' | 'discarded'
@@ -200,7 +202,7 @@ async function readArchive(ctx: Ctx, file: FileRef): Promise<Opened & { skipped:
   return opened(asBytes((await ctx.files.read(file.id)).bytes))
 }
 
-export const MAX_PARTS = 40
+export const MAX_PARTS = 60
 
 export const limitsFor = (parts: number): Limits => ({ ...ARCHIVE_LIMITS, totalBytes: ARCHIVE_LIMITS.totalBytes * parts, pages: Math.min(PAGES_MAX, ARCHIVE_LIMITS.pages * parts) })
 
@@ -208,63 +210,144 @@ const fillLimitsFor = (parts: number): Limits => ({ ...limitsFor(parts), packedB
 
 export const partKey = (n: number) => `part:${n}`
 
+const KEYS_AT_ONCE = 50
+
+async function itemsByKeys<T>(ctx: Ctx, id: string, keys: string[]): Promise<T[]> {
+  const found: T[] = []
+  for (let offset = 0; offset < keys.length; offset += KEYS_AT_ONCE) {
+    const batch = keys.slice(offset, offset + KEYS_AT_ONCE)
+    found.push(...((await ctx.db.collection('importItems').list({ where: { import: id, key: { in: batch } }, limit: batch.length })) as unknown as T[]))
+  }
+  return found
+}
+
 async function partsOf(ctx: Ctx, record: ImportRecord): Promise<FileRef[]> {
   const keys = Array.from({ length: MAX_PARTS - 1 }, (_, i) => partKey(i + 1))
-  const rows = (await ctx.db.collection('importItems').list({ where: { import: record.id, key: { in: keys } }, limit: MAX_PARTS })) as unknown as { key: string; archive: FileRef | null }[]
+  const rows = await itemsByKeys<{ key: string; archive: FileRef | null }>(ctx, record.id, keys)
   return rows.sort((a, b) => keys.indexOf(a.key) - keys.indexOf(b.key)).flatMap((r) => (r.archive ? [r.archive] : []))
 }
 
-export async function prepare(ctx: Ctx, record: ImportRecord): Promise<{ total: number; plan: FileRef; archive: FileRef; skipped: string[] }> {
+type PartFile = { path: string; texts: [string, string][]; parent: string | null }
+type PartRead = { files: PartFile[]; skipped: string[] }
+
+const textsKey = (n: number) => `texts:${n}`
+
+function readPart(part: Opened & { skipped: string[] }, several: boolean, limits: Limits, budget: Budget): PartRead {
+  budget.input = 0
+  const files: PartFile[] = []
+  for (const entry of part.entries.values()) {
+    const keep = importsAsText(entry.path)
+    if (!keep && several) {
+      files.push({ path: entry.path, texts: [], parent: null })
+      continue
+    }
+    const bytes = inflate(part.bytes, entry, budget, limits, keep)
+    if (!keep) {
+      files.push({ path: entry.path, texts: [], parent: null })
+      continue
+    }
+    const html = /\.html?$/i.test(entry.path) ? textOf(bytes) : null
+    if (html !== null && confluenceSpaceIndex(html)) {
+      files.push({ path: entry.path, texts: [], parent: null })
+      continue
+    }
+    const above = html !== null ? confluenceParent(html) : null
+    const target = above ? resolve(entry.path, above) : null
+    files.push({ path: entry.path, texts: [...textsOfFile(entry.path, bytes, budget)], parent: target && target !== entry.path ? target : null })
+  }
+  return { files, skipped: [...part.skipped] }
+}
+
+export type Prepared = { total: number; plan: FileRef; archive: FileRef | null; skipped: string[] }
+
+const CONFLUENCE_ITEM = 'confluence:'
+const CONFLUENCE_LIST_MS = 20_000
+
+type ListedChunk = { pages: ConfluenceListed[]; next: string | null }
+
+async function planConfluence(ctx: Ctx, record: ImportRecord, source: ConfluenceSource): Promise<Prepared | { read: number; of: number }> {
+  const [row] = await itemsByKeys<{ id: string; texts: FileRef | null }>(ctx, record.id, [textsKey(0)])
+  const listed: ListedChunk = row?.texts ? (JSON.parse((await ctx.files.readText(row.texts.id)).text) as ListedChunk) : { pages: [], next: null }
+  if (!row || listed.next) {
+    const more = await confluencePages(ctx, source, listed.next, Date.now() + CONFLUENCE_LIST_MS)
+    const joined: ListedChunk = { pages: [...listed.pages, ...more.pages], next: more.next }
+    if (joined.pages.length > PAGES_MAX) throw new BadArchive('too_many_pages', `The space holds more than ${PAGES_MAX} pages`)
+    const ref = await ctx.files.upload({ collection: 'importItems', field: 'texts', name: 'listed.json', contentType: 'application/json' }, JSON.stringify(joined))
+    if (row) await ctx.db.collection('importItems').update(row.id, { texts: ref })
+    else await ctx.db.collection('importItems').insert({ import: record.id, key: textsKey(0), texts: ref } as never)
+    return { read: joined.pages.length, of: 0 }
+  }
+  const pages = confluenceOrder(listed.pages, source.homepage)
+  const known = new Set(pages.map((p) => p.id))
+  const plan: Plan = { items: pages.map((p) => ({ key: p.id, kind: 'page', title: titleText(p.title), parent: p.parentId && known.has(p.parentId) ? p.parentId : null, md: `${CONFLUENCE_ITEM}${p.id}`, dir: '' })), links: {} }
+  const ref = await ctx.files.upload({ collection: 'imports', field: 'plan', name: 'plan.json', contentType: 'application/json' }, JSON.stringify(plan))
+  return { total: plan.items.length, plan: ref, archive: null, skipped: [] }
+}
+
+export async function prepare(ctx: Ctx, record: ImportRecord, budget: Budget): Promise<Prepared | { read: number; of: number }> {
+  if (record.source?.kind === 'confluence') return planConfluence(ctx, record, record.source)
   if (!record.archive) throw new BadArchive('no_archive', 'The import has no archive')
-  let archive = record.archive
-  const [first, more] = await Promise.all([readArchive(ctx, archive), partsOf(ctx, record)])
-  let open = first
+  const more = await partsOf(ctx, record)
   const limits = limitsFor(more.length + 1)
+  if (!more.length) return planWhole(ctx, record, record.archive, limits)
+  const files = [record.archive, ...more]
+  const done = await readParts(ctx, record.id, files.length)
+  const next = files.findIndex((_, n) => !done[n])
+  if (next >= 0) {
+    const read = readPart(await readArchive(ctx, files[next]!), true, limits, budget)
+    const ref = await ctx.files.upload({ collection: 'importItems', field: 'texts', name: `texts-${next}.json`, contentType: 'application/json' }, JSON.stringify(read))
+    await ctx.db.collection('importItems').insert({ import: record.id, key: textsKey(next), texts: ref } as never)
+    return { read: done.filter(Boolean).length + 1, of: files.length }
+  }
+  const reads = await Promise.all(done.map(async (ref) => JSON.parse((await ctx.files.readText(ref!.id)).text) as PartRead))
+  budget.bytes = 0
+  budget.input = 0
+  return planParts(ctx, record, record.archive, reads, limits)
+}
+
+async function readParts(ctx: Ctx, id: string, count: number): Promise<(FileRef | null)[]> {
+  const keys = Array.from({ length: count }, (_, n) => textsKey(n))
+  const rows = await itemsByKeys<{ key: string; texts: FileRef | null }>(ctx, id, keys)
+  const byKey = new Map(rows.map((r) => [r.key, r.texts]))
+  return keys.map((k) => byKey.get(k) ?? null)
+}
+
+async function planWhole(ctx: Ctx, record: ImportRecord, archive: FileRef, limits: Limits): Promise<Prepared> {
   const budget: Budget = { bytes: 0, input: 0 }
+  let open = await readArchive(ctx, archive)
   const listed = [...open.entries.values()]
-  if (!more.length && !listed.some((e) => importsAsText(e.path))) {
+  if (!listed.some((e) => importsAsText(e.path))) {
     const parts = listed.filter((e) => e.path.toLowerCase().endsWith('.zip'))
     if (parts.length > 1) throw new BadArchive('several_parts', 'The export comes in several parts; bring each part in on its own')
     if (parts.length === 1) {
       const inner = inflate(open.bytes, parts[0]!, budget)
       open = opened(inner)
-      budget.input = 0
       archive = await ctx.files.upload({ collection: 'imports', field: 'archive', name: nameOf(parts[0]!.path).slice(0, 200), contentType: 'application/zip' }, inner)
     }
   }
+  return planParts(ctx, record, archive, [readPart(open, false, limits, budget)], limits)
+}
+
+async function planParts(ctx: Ctx, record: ImportRecord, archive: FileRef, reads: PartRead[], limits: Limits): Promise<Prepared> {
   const texts = new Map<string, string>()
   const parents = new Map<string, string>()
   const where: Record<string, number> = {}
   const seen = new Set<string>()
-  const skipped = [...(record.skipped ?? []), ...open.skipped]
-  const read = (part: Opened, n: number) => {
-    for (const entry of part.entries.values()) {
-      if (seen.has(entry.path.toLowerCase())) {
-        skipped.push(entry.path)
+  const skipped = [...(record.skipped ?? [])]
+  for (const [n, read] of reads.entries()) {
+    skipped.push(...read.skipped)
+    for (const file of read.files) {
+      if (seen.has(file.path.toLowerCase())) {
+        skipped.push(file.path)
         continue
       }
-      seen.add(entry.path.toLowerCase())
-      if (n > 0) where[entry.path] = n
-      const keep = importsAsText(entry.path)
-      if (!keep && more.length) continue
-      const bytes = inflate(part.bytes, entry, budget, limits, keep)
-      if (!keep) continue
-      const html = /\.html?$/i.test(entry.path) ? textOf(bytes) : null
-      if (html !== null && confluenceSpaceIndex(html)) continue
-      for (const [path, text] of textsOfFile(entry.path, bytes, budget)) texts.set(path, text)
-      const above = html !== null ? confluenceParent(html) : null
-      const target = above ? resolve(entry.path, above) : null
-      if (target && target !== entry.path) parents.set(entry.path, target)
+      seen.add(file.path.toLowerCase())
+      if (reads.length > 1 && n > 0) where[file.path] = n
+      for (const [path, text] of file.texts) texts.set(path, text)
+      if (file.parent) parents.set(file.path, file.parent)
     }
   }
-  read(open, 0)
-  for (const [n, file] of more.entries()) {
-    const part = await readArchive(ctx, file)
-    budget.input = 0
-    skipped.push(...part.skipped)
-    read(part, n + 1)
-  }
-  const plan: Plan = { ...(await planArchive(texts, limits, parents)), ...(more.length ? { parts: where } : {}) }
+  const plan: Plan = { ...(await planArchive(texts, limits, parents)), ...(reads.length > 1 ? { parts: where } : {}) }
   const json = JSON.stringify(plan)
   if (json.length > PLAN_BYTES) throw new BadArchive('archive_too_large', 'The archive holds more than can be brought in at once')
   const ref = await ctx.files.upload({ collection: 'imports', field: 'plan', name: 'plan.json', contentType: 'application/json' }, json)
@@ -406,7 +489,7 @@ async function claim(ctx: Ctx, record: ImportRecord, key: string, filled: boolea
 async function placeImportedSpace(ctx: Ctx, record: ImportRecord, roots: Planned[], claims: Map<string, Claim>): Promise<void> {
   if (!record.asSpace || record.parent) return
   const only = roots.length === 1 && roots[0]!.kind === 'page' ? roots[0]! : null
-  const title = only ? only.title : titleText(nameOf(record.archive?.name ?? '').replace(/\.zip$/i, ''))
+  const title = only ? only.title : titleText(record.source?.name ?? nameOf(record.archive?.name ?? '').replace(/\.zip$/i, ''))
   const space = (await createSpace(ctx, { title, access: 'none', type: 'private' })).id
   record.parent = space
   await ctx.db.collection('imports').update(record.id, { parent: space })
@@ -526,6 +609,53 @@ async function filledBody(ctx: Ctx, page: PageState, item: Planned, plan: Plan, 
   return bodyFits(swapped) ? swapped : fitBody(swapped)
 }
 
+const escapeHtml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+
+async function filledConfluence(ctx: Ctx, source: ConfluenceSource, page: PageState, item: Planned, claims: Map<string, Claim>, until: number): Promise<string> {
+  const id = item.md!.slice(CONFLUENCE_ITEM.length)
+  const data = await confluenceJson<{ title: string; body?: { export_view?: { value?: string } } }>(ctx, source, `/wiki/rest/api/content/${id}?expand=body.export_view`)
+  const html = `<html><head><title>${escapeHtml(data.title)}</title></head><body><div id="main-content">${data.body?.export_view?.value ?? ''}</div></body></html>`
+  const body = withoutHead(markdownOfFile(`${id}.html`, new TextEncoder().encode(html), { bytes: 0, input: 0 }), false)
+  const swaps = new Map<string, string>()
+  const uploads = new Map<string, string>()
+  const kept = new Map((await ctx.db.collection('assets').list({ where: { page: page.id }, limit: FILES_PER_PAGE })).map((a) => [a.file.name, a.file.id] as const))
+  for (const m of body.matchAll(LINK)) {
+    const [all, bang, text, href] = m as unknown as [string, string, string, string]
+    if (swaps.has(all)) continue
+    const linkedId = pageIdOf(href)
+    const to = linkedId ? claims.get(linkedId)?.page : undefined
+    if (to) {
+      const linked = await pageById(ctx, to)
+      if (linked) swaps.set(all, `[[${linked.slug}${text ? `|${text.replace(/[|\]]/g, ' ')}` : ''}]]`)
+      continue
+    }
+    const path = downloadPathOf(href, source.site)
+    if (!path) continue
+    const name = decodeURIComponent(nameOf(path.split('?')[0]!)).slice(0, 200)
+    let fileId = uploads.get(path) ?? kept.get(name)
+    if (!fileId) {
+      if (Date.now() > until) throw new OutOfTime()
+      if (kept.size + uploads.size >= FILES_PER_PAGE) {
+        swaps.set(all, text)
+        continue
+      }
+      const answer = await confluenceRequest(ctx, source, path)
+      const location = answer.headers.location ?? answer.headers.Location
+      const stored = answer.status >= 300 && answer.status < 400 && location ? await ctx.http.download({ url: location, collection: 'assets', field: 'file', name }) : null
+      if (!stored?.file) {
+        swaps.set(all, text || name)
+        continue
+      }
+      await ctx.db.collection('assets').insert({ page: page.id, file: stored.file })
+      fileId = stored.file.id
+      uploads.set(path, fileId)
+    }
+    swaps.set(all, bang ? `![${text}](file:${fileId})` : `[${text || name}](file:${fileId})`)
+  }
+  const swapped = body.replace(LINK, (all) => swaps.get(all) ?? all)
+  return bodyFits(swapped) ? swapped : fitBody(swapped)
+}
+
 export const budgetOf = (record: ImportRecord): Budget => ({ bytes: record.unpacked ?? 0, input: record.read ?? 0 })
 
 export async function fillStep(ctx: Ctx, record: ImportRecord, plan: Plan, budget: Budget): Promise<{ filled: number; done: boolean }> {
@@ -562,7 +692,7 @@ export async function fillStep(ctx: Ctx, record: ImportRecord, plan: Plan, budge
     if (Date.now() > until) break
     const page = pages[i] ?? null
     try {
-      const body = page && page.status === 'active' ? await filledBody(ctx, page, item, plan, locate, budget, claims, until) : ''
+      const body = page && page.status === 'active' ? (record.source?.kind === 'confluence' ? await filledConfluence(ctx, record.source, page, item, claims, until) : await filledBody(ctx, page, item, plan, locate, budget, claims, until)) : ''
       filled.push({ at: claims.get(item.key)!, page, body })
     } catch (err) {
       if (!(err instanceof OutOfTime)) stopped = { reason: err }

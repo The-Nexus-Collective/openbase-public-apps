@@ -1,0 +1,98 @@
+import { BadArchive } from './archive'
+import type { Ctx } from './engine'
+
+export type ConfluenceSource = { kind: 'confluence'; account: string; site: string; space: string; spaceId: string; name: string; homepage: string | null }
+export type ConfluenceListed = { id: string; title: string; parentId: string | null; position: number }
+export type ConfluenceSpace = { id: string; key: string; name: string }
+
+export const CONFLUENCE_CONNECTOR = 'http_api'
+export const CONFLUENCE_MEDIA = 'https://api.media.atlassian.com'
+const SITE = /^https:\/\/[a-z0-9-]+\.atlassian\.net$/i
+const SPACES_MAX = 1_000
+
+export const confluenceSiteOf = (baseUrl: string | undefined): string | null => {
+  if (!baseUrl) return null
+  try {
+    const origin = new URL(baseUrl).origin
+    return SITE.test(origin) ? origin : null
+  } catch {
+    return null
+  }
+}
+
+export async function confluenceConnections(ctx: Ctx): Promise<{ id: string; label: string; site: string }[]> {
+  const accounts = await ctx.connectors.accounts(CONFLUENCE_CONNECTOR)
+  return accounts.flatMap((a) => {
+    const site = confluenceSiteOf(a.baseUrl)
+    return site ? [{ id: a.id, label: a.label, site }] : []
+  })
+}
+
+export async function confluenceRequest(ctx: Ctx, source: { account: string; site: string }, path: string): Promise<{ status: number; headers: Record<string, string>; body: string }> {
+  return ctx.connectors.request({ connector: CONFLUENCE_CONNECTOR, account: source.account, url: `${source.site}${path}`, headers: { accept: 'application/json' }, timeoutMs: 30_000 })
+}
+
+export async function confluenceJson<T>(ctx: Ctx, source: { account: string; site: string }, path: string): Promise<T> {
+  const res = await confluenceRequest(ctx, source, path)
+  if (res.status === 401 || res.status === 403) throw new BadArchive('confluence_denied', 'Confluence refused the connection; check its email and API token')
+  if (res.status === 404) throw new BadArchive('confluence_missing', 'Confluence does not know this space or page')
+  if (res.status < 200 || res.status >= 300) throw new Error(`Confluence answered ${res.status}`)
+  return JSON.parse(res.body) as T
+}
+
+type Paged<T> = { results: T[]; _links?: { next?: string } }
+
+export async function confluenceSpaces(ctx: Ctx, source: { account: string; site: string }): Promise<ConfluenceSpace[]> {
+  const out: ConfluenceSpace[] = []
+  let next: string | undefined = '/wiki/api/v2/spaces?limit=250&sort=name'
+  while (next && out.length < SPACES_MAX) {
+    const page: Paged<{ id: string; key: string; name: string; status?: string }> = await confluenceJson(ctx, source, next)
+    for (const s of page.results) if (s.status !== 'archived') out.push({ id: String(s.id), key: s.key, name: s.name })
+    next = page._links?.next
+  }
+  return out
+}
+
+export async function confluenceSpace(ctx: Ctx, source: { account: string; site: string }, key: string): Promise<{ id: string; name: string; homepage: string | null }> {
+  const found = await confluenceJson<Paged<{ id: string; name: string; homepageId?: string | null }>>(ctx, source, `/wiki/api/v2/spaces?keys=${encodeURIComponent(key)}`)
+  const space = found.results[0]
+  if (!space) throw new BadArchive('confluence_missing', 'Confluence does not know this space')
+  return { id: String(space.id), name: space.name, homepage: space.homepageId ? String(space.homepageId) : null }
+}
+
+export async function confluencePages(ctx: Ctx, source: ConfluenceSource, from: string | null, until: number): Promise<{ pages: ConfluenceListed[]; next: string | null }> {
+  const pages: ConfluenceListed[] = []
+  let next: string | null = from ?? `/wiki/api/v2/spaces/${source.spaceId}/pages?limit=250&status=current`
+  while (next && Date.now() < until) {
+    const page: Paged<{ id: string; title: string; parentId?: string | null; position?: number | null }> = await confluenceJson(ctx, source, next)
+    for (const p of page.results) pages.push({ id: String(p.id), title: p.title, parentId: p.parentId ? String(p.parentId) : null, position: p.position ?? 0 })
+    next = page._links?.next ?? null
+  }
+  return { pages, next }
+}
+
+export function confluenceOrder(pages: ConfluenceListed[], homepage: string | null): ConfluenceListed[] {
+  const ids = new Set(pages.map((p) => p.id))
+  const below = new Map<string | null, ConfluenceListed[]>()
+  for (const p of pages) {
+    const parent = p.parentId && ids.has(p.parentId) ? p.parentId : null
+    below.set(parent, [...(below.get(parent) ?? []), p])
+  }
+  const out: ConfluenceListed[] = []
+  const walk = (parent: string | null) => {
+    const kids = (below.get(parent) ?? []).sort((a, b) => (a.id === homepage ? -1 : b.id === homepage ? 1 : a.position - b.position))
+    for (const k of kids) {
+      out.push(k)
+      walk(k.id)
+    }
+  }
+  walk(null)
+  return out
+}
+
+export const pageIdOf = (href: string): string | null => /\/wiki\/spaces\/[^/]+\/pages\/(\d+)/.exec(href)?.[1] ?? /[?&]pageId=(\d+)/.exec(href)?.[1] ?? null
+
+export const downloadPathOf = (href: string, site: string): string | null => {
+  const path = href.startsWith(site) ? href.slice(site.length) : href
+  return /^\/wiki\/download\/(attachments|thumbnails)\//.test(path) ? path : null
+}

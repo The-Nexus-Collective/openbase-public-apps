@@ -1181,8 +1181,8 @@ Slack notifications people set up, to origins a workspace admin allowed
   `importItems.archive` on rows keyed `part:<n>`, and files past 20 MB unpacked are left out and
   named in `imports.skipped`. The parts are one import: its plan records
   which part holds each file, so links and files work across parts, and
-  the caps over all steps grow with the number of parts (up to 40 parts and
-  2,000 pages). Its first step unpacks only the pages; the other files are
+  the caps over all steps grow with the number of parts (up to 60 parts, read one a step, and
+  5,000 pages). Reading a part unpacks only its pages; the other files are
   checked as they are unpacked when their pages are filled. The first step reads the archive's own index,
   refuses files whose bytes overlap, unpacks every file once in 8 KB slices
   and counts what comes out: a file past 20 MB or 200 times its packed size,

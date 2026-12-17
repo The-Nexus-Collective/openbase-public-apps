@@ -835,9 +835,10 @@ export const imports = defineCollection({
   fields: {
     person: f.person({ required: true, label: 'Person' }),
     parent: f.ref('pages', { label: 'Into', description: 'The space or page the imported pages go into; for an import as a new space, the space it made.' }),
+    source: f.json<{ kind: 'confluence'; account: string; site: string; space: string; spaceId: string; name: string; homepage: string | null }>({ label: 'Read from', description: 'For an import read through a Confluence connection instead of an archive: the connection, the site and the space.' }),
     asSpace: f.boolean({ label: 'As a new space', description: 'The import makes a new private space: its only top page becomes the space, or a space named after the archive holds its top pages.' }),
     archive: f.file({ accept: ['application/zip', 'application/x-zip-compressed'], maxSizeMb: 25, label: 'Archive', description: 'The exported .zip, Markdown and CSV.' }),
-    plan: f.file({ accept: ['application/json'], maxSizeMb: 5, label: 'Plan', description: 'The pages the archive holds and where each goes, worked out once when the import starts.' }),
+    plan: f.file({ accept: ['application/json'], maxSizeMb: 10, label: 'Plan', description: 'The pages the archive holds and where each goes, worked out once when the import starts.' }),
     phase: f.enum(['planning', 'creating', 'filling', 'done', 'failed', 'discarded'], { required: true, label: 'Phase' }),
     failedIn: f.enum(['planning', 'creating', 'filling'], { label: 'Stopped while', description: 'The step an import stopped in when it can go on from there; empty when the archive itself was refused.' }),
     running: f.datetime({ label: 'Step started', description: 'When the step under way started; one step runs at a time.' }),
@@ -864,6 +865,7 @@ export const importItems = defineCollection({
     page: f.ref('pages', { label: 'Page', description: 'Empty while the page is being made.' }),
     filled: f.boolean({ label: 'Filled', description: 'True once its text and files are in.' }),
     archive: f.file({ accept: ['application/zip', 'application/x-zip-compressed'], maxSizeMb: 25, label: 'Archive part', description: 'On a row keyed part:<n>: a further part of an archive too large for one upload.' }),
+    texts: f.file({ accept: ['application/json'], maxSizeMb: 25, label: 'Texts of a part', description: 'On a row keyed texts:<n>: the pages and file paths read from part n while the import works out its pages, one part a step.' }),
   },
 })
 
@@ -1189,6 +1191,7 @@ export default defineApp({
   category: 'knowledge',
   collections: { pages, spaceMembers, spaceCards, revisions, links, attachments, assets, comments, reactions, suggestions, favorites, visits, follows, changes, mentions, reminders, edits, cells, relationCells, cellFiles, verifications, aiFills, views, viewPrefs, shortcuts, rowCopies, forms, responses, automations, imports, importItems, published, publications, webHolds, linkShares, settings, site, pageViews, aiCalls, aiSkills, pdfExports, workspaceExports, exportParts, updates, versionNames, viewerSettings, threadStates, commentFiles, emoji, siteLinks },
   services: ['ai', 'web', 'http', 'remoteFiles', 'mail'],
+  connectors: ['http_api'],
   formats: { asks: ['knowledge@1'] },
   models: [AI_MODEL],
   site: { sitemaps: ['sitemap.xml'] },

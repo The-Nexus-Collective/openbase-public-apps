@@ -1,0 +1,34 @@
+import { describe, expect, it } from 'vitest'
+import { client, settle } from './helpers'
+
+const SITE = 'https://acme-test.atlassian.net'
+const MEDIA = 'https://api.media.atlassian.com'
+const answer = (match: string, body: unknown, status = 200, headers: Record<string, string> = {}) => ({ match: `GET ${match}`, status, headers, body: typeof body === 'string' ? body : JSON.stringify(body) })
+const HOME = '<p>Read <a href="/wiki/spaces/TEAM/pages/11/Guide">the guide</a>.</p><img src="/wiki/download/attachments/10/d.png?version=1" alt="d">'
+
+type Spaces = { connections: { id: string; site: string }[]; spaces: { key: string }[] }
+
+describe('importing from Confluence', () => {
+  it('[S917] reads a Confluence space through its connection into a new space, with links and files', async () => {
+    await client.action('confluenceSpaces', { site: SITE })
+    await Promise.all([client.http.decide(SITE, 'approved'), client.http.decide(MEDIA, 'approved')])
+    await client.http.script([
+      answer(`${SITE}/wiki/api/v2/spaces?limit=250&sort=name`, { results: [{ id: '1', key: 'TEAM', name: 'Team' }] }),
+      answer(`${SITE}/wiki/api/v2/spaces?keys=TEAM`, { results: [{ id: '1', name: 'Team', homepageId: '10' }] }),
+      answer(`${SITE}/wiki/api/v2/spaces/1/pages?limit=250&status=current`, { results: [{ id: '11', title: 'Guide', parentId: '10', position: 1 }, { id: '10', title: 'Team Home', parentId: null, position: 0 }] }),
+      answer(`${SITE}/wiki/rest/api/content/10?expand=body.export_view`, { title: 'Team Home', body: { export_view: { value: HOME } } }),
+      answer(`${SITE}/wiki/download/attachments/10/d.png?version=1`, '', 302, { location: `${MEDIA}/file/abc/binary?token=t` }),
+      answer(`${MEDIA}/file/abc/binary?token=t`, 'png', 200, { 'content-type': 'image/png' }),
+      answer(`${SITE}/wiki/rest/api/content/11?expand=body.export_view`, { title: 'Guide', body: { export_view: { value: '<p>Do it.</p>' } } }),
+    ], { reset: true })
+    const account = (await client.action<Spaces>('confluenceSpaces', {})).connections.find((c) => c.site === SITE)!.id
+    expect((await client.action<Spaces>('confluenceSpaces', { account })).spaces.map((s) => s.key)).toEqual(['TEAM'])
+    const started = await client.action<{ id: string }>('startImport', { asSpace: true, confluence: { account, space: 'TEAM' } })
+    await settle()
+    const space = await client.collection('pages').get((await client.collection('imports').get(started.id))!.parent!)
+    const [guide] = await client.collection('pages').list({ where: { parent: space!.id, status: 'active' } })
+    expect([space?.kind, space?.title, guide?.title]).toEqual(['space', 'Team Home', 'Guide'])
+    expect(String(space!.body)).toContain(`[[${String(guide!.slug)}|the guide]]`)
+    expect(String(space!.body)).toMatch(/!\[d\]\(file:[^)]+\)/)
+  })
+})
