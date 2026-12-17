@@ -1,6 +1,7 @@
 import { useState } from 'react'
+import type { FileRef } from '@openbase/app-sdk'
 import { useReadAction } from '@openbase/app-sdk/react'
-import { Badge, Button, EmptyState, List, ListItem, Page, Stack, TextField, useNavigate } from '@openbase/app-sdk/ui'
+import { Badge, Button, DropTarget, EmptyState, List, ListItem, Page, Stack, TextField, useNavigate, type DropDetail } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { fill, useFormat, useStrings } from '../i18n'
 import { statusTone, type Summary, type View } from '../model'
@@ -41,6 +42,16 @@ export function HomePage() {
   const [view, setView] = useState<(typeof VIEWS)[number]>('all')
   const [query, setQuery] = useState('')
   const [creating, setCreating] = useState<'document' | null>(null)
+  const [dropped, setDropped] = useState<FileRef | null>(null)
+  const closeCreate = () => {
+    setCreating(null)
+    setDropped(null)
+  }
+  const onDrop = (detail: DropDetail) => {
+    if (detail.kind !== 'files' || !detail.files[0]) return
+    setDropped(detail.files[0])
+    setCreating('document')
+  }
   return (
     <Page
       title={t.titles.documents}
@@ -53,11 +64,13 @@ export function HomePage() {
         </Button>
       }
     >
-      <Stack gap="md">
-        <TextField placeholder={t.home.search} value={query} onChange={setQuery} size="sm" />
-        <DocumentList view={view} query={query} />
-      </Stack>
-      <CreateDialog kind={creating} onClose={() => setCreating(null)} />
+      <DropTarget accept={['files']} collection="documents" field="source" multiple={false} disabled={creating !== null} label={t.home.drop} onDrop={onDrop}>
+        <Stack gap="md">
+          <TextField placeholder={t.home.search} value={query} onChange={setQuery} size="sm" />
+          <DocumentList view={view} query={query} />
+        </Stack>
+      </DropTarget>
+      <CreateDialog kind={creating} initialUpload={dropped} onClose={closeCreate} />
     </Page>
   )
 }
@@ -65,6 +78,16 @@ export function HomePage() {
 export function TemplatesPage() {
   const t = useStrings()
   const [creating, setCreating] = useState<'template' | null>(null)
+  const [dropped, setDropped] = useState<FileRef | null>(null)
+  const closeCreate = () => {
+    setCreating(null)
+    setDropped(null)
+  }
+  const onDrop = (detail: DropDetail) => {
+    if (detail.kind !== 'files' || !detail.files[0]) return
+    setDropped(detail.files[0])
+    setCreating('template')
+  }
   return (
     <Page
       title={t.titles.templates}
@@ -74,8 +97,10 @@ export function TemplatesPage() {
         </Button>
       }
     >
-      <DocumentList view="templates" query="" />
-      <CreateDialog kind={creating} onClose={() => setCreating(null)} />
+      <DropTarget accept={['files']} collection="documents" field="source" multiple={false} disabled={creating !== null} label={t.home.dropTemplate} onDrop={onDrop}>
+        <DocumentList view="templates" query="" />
+      </DropTarget>
+      <CreateDialog kind={creating} initialUpload={dropped} onClose={closeCreate} />
     </Page>
   )
 }

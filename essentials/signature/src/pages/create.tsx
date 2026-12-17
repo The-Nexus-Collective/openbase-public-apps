@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { FileRef } from '@openbase/app-sdk'
 import { useAction } from '@openbase/app-sdk/react'
 import { Button, Dialog, FileField, Stack, Switch, Text, TextField, notify, openFileDialog, useNavigate, useShellContext } from '@openbase/app-sdk/ui'
@@ -8,11 +8,23 @@ import { DOCX, LOCALES, type Locale } from '../../shared/types'
 import { problem } from '../model'
 import { SignerList, blankSigner, signerReady, toInput, type SignerDraft } from './signers'
 
+const titleFromFile = (name: string) => name.replace(/\.(pdf|docx)$/i, '')
+
 /**
  * A new document or template from a PDF or Word file, uploaded here or chosen from the person's files, and then
  * who signs it: fields belong to a signer, so the editor that follows needs them.
  */
-export function CreateDialog({ kind, subject, onClose }: { kind: 'document' | 'template' | null; subject?: string; onClose: () => void }) {
+export function CreateDialog({
+  kind,
+  subject,
+  initialUpload,
+  onClose,
+}: {
+  kind: 'document' | 'template' | null
+  subject?: string
+  initialUpload?: FileRef | null
+  onClose: () => void
+}) {
   const t = useStrings()
   const navigate = useNavigate()
   const create = useAction<{ id: string }>(app, 'createDocument')
@@ -29,6 +41,14 @@ export function CreateDialog({ kind, subject, onClose }: { kind: 'document' | 't
   const askSigners = !(kind === 'document' && selfSign)
   const ready = signers.length > 0 && signers.every((s) => signerReady(s, template))
 
+  useEffect(() => {
+    if (!kind || !initialUpload) return
+    setStep('file')
+    setUpload(initialUpload)
+    setDrive(null)
+    setTitle(titleFromFile(initialUpload.name))
+  }, [kind, initialUpload])
+
   const close = () => {
     setStep('file')
     setUpload(null)
@@ -42,9 +62,10 @@ export function CreateDialog({ kind, subject, onClose }: { kind: 'document' | 't
   const pick = async () => {
     const [file] = (await openFileDialog({ title: t.create.fromDrive, accept: ['application/pdf', '.pdf', DOCX, '.docx'] })) ?? []
     if (!file) return
+    const prev = drive ? titleFromFile(drive.name) : upload ? titleFromFile(upload.name) : ''
     setDrive({ id: file.id, name: file.name })
     setUpload(null)
-    if (!title) setTitle(file.name.replace(/\.(pdf|docx)$/i, ''))
+    if (!title || title === prev) setTitle(titleFromFile(file.name))
   }
 
   const submit = async () => {
@@ -108,13 +129,14 @@ export function CreateDialog({ kind, subject, onClose }: { kind: 'document' | 't
             description={template ? t.create.wordHint : undefined}
             collection="documents"
             field="source"
-            accept={['application/pdf', DOCX]}
+            accept={['application/pdf', '.pdf', DOCX, '.docx']}
             value={upload}
             onChange={(f) => {
+              const prev = upload ? titleFromFile(upload.name) : drive ? titleFromFile(drive.name) : ''
               setUpload(f)
               if (f) {
                 setDrive(null)
-                if (!title) setTitle(f.name.replace(/\.(pdf|docx)$/i, ''))
+                if (!title || title === prev) setTitle(titleFromFile(f.name))
               }
             }}
           />
