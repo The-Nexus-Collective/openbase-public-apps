@@ -6,7 +6,10 @@ import {
   ACTIVITY_FIELDS,
   AUTOMATION_BATCH,
   MONTH_DAYS,
-  BOARD_DAYS,
+  CLOSED_WINDOWS,
+  DEFAULT_WINDOW,
+  closedSince,
+  type ClosedWindow,
   CATEGORIES,
   CLOSED,
   cycleStatus,
@@ -292,7 +295,7 @@ const createSpace = defineAction(
 const updateSpace = defineAction(
   app,
   {
-    description: 'Changes the name, the key, the description, who sees a space (everyone in the workspace or only its members), its time zone, its lead and default assignee, the stage new tasks start in, whether it plans in cycles, groups work in modules, keeps saved views, takes requests in intake, and after how many months closed tasks are archived and untouched open ones moved to its close stage; for admins of the space',
+    description: 'Changes the name, the key, the description, who sees a space (everyone in the workspace or only its members), its time zone, its lead and default assignee, the stage new tasks start in, how long it shows closed tasks, whether it plans in cycles, groups work in modules, keeps saved views, takes requests in intake, and after how many months closed tasks are archived and untouched open ones moved to its close stage; for admins of the space',
     effect: 'write',
     input: {
       id: f.string({ required: true }),
@@ -303,6 +306,7 @@ const updateSpace = defineAction(
       cycles: f.boolean(),
       modules: f.boolean(),
       views: f.boolean(),
+      closedWindow: f.enum(CLOSED_WINDOWS),
       intake: f.boolean(),
       autoArchive: f.number({ integer: true, min: 0, max: 12, description: 'Months; 0: never' }),
       autoClose: f.number({ integer: true, min: 0, max: 12, description: 'Months; 0: never' }),
@@ -330,6 +334,7 @@ const updateSpace = defineAction(
     const patch = {
       ...(input.name != null ? { name: trimmed(input.name, 'name') } : {}),
       ...(key !== null ? { key } : {}),
+      ...(input.closedWindow != null ? { closedWindow: input.closedWindow } : {}),
       ...(input.views != null ? { views: input.views } : {}),
       ...(input.lead != null ? { lead: input.lead || null } : {}),
       ...(input.defaultAssignee != null ? { defaultAssignee: input.defaultAssignee || null } : {}),
@@ -1788,6 +1793,11 @@ const cycleDetail = defineAction(
   },
 )
 
+const VISIBILITY = {
+  closedWindow: f.enum(CLOSED_WINDOWS, { description: 'Override the space default for this read only' }),
+  showCancelled: f.boolean({ description: 'Include cancelled tasks in daily views' }),
+}
+
 const FILTERS = {
   group: f.enum(TASK_GROUPS),
   stage: f.json({ description: 'Id of a stage, or a list of them (any of)' }),
@@ -1819,7 +1829,7 @@ const FILTERS = {
   direction: f.enum(['asc', 'desc'] as const, { description: 'Reverses the usual direction of orderBy when it differs' }),
 }
 
-type FilterInput = { estimate?: string | null; group?: TaskGroup | null; stage?: unknown; state?: unknown; title?: string | null; dueFrom?: string | null; dueBy?: string | null; startFrom?: string | null; startBy?: string | null; createdFrom?: string | null; createdUntil?: string | null; updatedFrom?: string | null; updatedUntil?: string | null; dated?: boolean | null; assignee?: unknown; unassigned?: boolean | null; author?: unknown; mention?: unknown; priority?: unknown; label?: unknown; cycle?: unknown; module?: unknown; type?: string | null; topLevel?: boolean | null; parent?: unknown; archived?: boolean | null }
+type FilterInput = { estimate?: string | null; closedWindow?: ClosedWindow | null; showCancelled?: boolean | null; group?: TaskGroup | null; stage?: unknown; state?: unknown; title?: string | null; dueFrom?: string | null; dueBy?: string | null; startFrom?: string | null; startBy?: string | null; createdFrom?: string | null; createdUntil?: string | null; updatedFrom?: string | null; updatedUntil?: string | null; dated?: boolean | null; assignee?: unknown; unassigned?: boolean | null; author?: unknown; mention?: unknown; priority?: unknown; label?: unknown; cycle?: unknown; module?: unknown; type?: string | null; topLevel?: boolean | null; parent?: unknown; archived?: boolean | null }
 
 function anyOf(value: unknown, name: string, check: (v: unknown) => boolean): unknown[] {
   if (value == null || value === '') return []
@@ -1849,7 +1859,7 @@ function taskSearch(input: FilterInput, spaces: Space[], since?: string): Where 
   const title: WhereGroup = query ? { title: { contains: query } } : {}
   const dated: WhereGroup[] = input.dated ? [{ start: { empty: false } }, { due: { empty: false } }] : []
   const recent: WhereGroup[] = since ? [{ closedAt: null }, { closedAt: { gte: since } }] : []
-  const dates = dated.length ? dated : recent
+  const dates = dated.length && recent.length ? dated.flatMap((d) => recent.map((r) => ({ ...d, ...r }))) : dated.concat(recent)
   if (!match) return dates.length ? { ...title, or: dates } : title
   // The SDK allows a single flat OR, so each search alternative must also satisfy the date filter.
   return { or: dates.length ? dates.flatMap((date) => [{ ...title, ...date }, { ...match, ...date }]) : [title, match] }
@@ -2215,10 +2225,26 @@ const workspaceAnalytics = defineAction(
   },
 )
 
+function visibleTasks(space: Space, input: FilterInput, kanban: boolean) {
+  const picked = anyOf(input.state, 'state', (v) => (CATEGORIES as readonly unknown[]).includes(v)) as Category[]
+  const history = input.archived || input.title?.trim() || input.group === 'all' || input.group === 'closed'
+  const window = history ? 'always' : input.closedWindow ?? space.closedWindow ?? DEFAULT_WINDOW
+  const allowed = picked.length ? picked : input.group ? GROUP_STATES[input.group] : CATEGORIES
+  const states = allowed.filter((state) => {
+    if (window === 'never' && CLOSED.includes(state)) return false
+    if (history || picked.length) return true
+    if (kanban && state === 'backlog') return input.group === 'backlog'
+    return state !== 'cancelled' || !!input.showCancelled
+  })
+  const since = states.some((s) => CLOSED.includes(s)) ? closedSince(window, space.timezone) : undefined
+  const where: Where = { ...taskWhere(space, input, { since }), state: { in: states } }
+  return { where, states }
+}
+
 const board = defineAction(
   app,
   {
-    description: `Tasks of a space in groups: by stage (the default), priority, assignee, label, cycle, module, estimate, author or none, each with its first tasks (${COLUMN} unless limit says fewer) and how many it has, optionally split into lanes by a second field. Takes the filters of listTasks. Without group it leaves out backlog stages and tasks closed more than ${BOARD_DAYS} days ago; archived tasks are left out unless asked for`,
+    description: `Tasks of a space in groups: by stage (the default), priority, assignee, label, cycle, module, estimate, author or none, each with its first tasks (${COLUMN} unless limit says fewer) and how many it has, optionally split into lanes by a second field. Takes the filters of listTasks. Kanban hides the backlog and cancelled tasks by default. Closed tasks follow the space window (three days by default) unless searching or asking for history`,
     effect: 'read',
     input: {
       space: f.string({ required: true }),
@@ -2227,20 +2253,16 @@ const board = defineAction(
       empty: f.boolean({ description: 'Keep groups without tasks; stages are kept unless this is false' }),
       limit: f.number({ integer: true, min: 1, max: COLUMN }),
       ...FILTERS,
+      ...VISIBILITY,
+      listLayout: f.boolean({ description: 'Use list visibility for grouped rows' }),
     },
   },
   async (input, ctx): Promise<Board> => {
     const space = await spaceOf(ctx, input.space)
     const by = input.by ?? 'stage'
     const sub = input.sub && input.sub !== 'none' && input.sub !== by ? input.sub : null
-    const since = new Date(Date.now() - BOARD_DAYS * 86_400_000).toISOString()
-    const scoped = !input.group && !(Array.isArray(input.state) ? input.state.length : input.state) && !input.archived
-    const base: Where = {
-      ...taskWhere(space, input, { since: scoped && !input.dated ? since : undefined }),
-      ...(scoped ? { state: { in: ['todo', 'started', 'done', 'cancelled'] } } : {}),
-    }
-    const picked = anyOf(input.state, 'state', (v) => (CATEGORIES as readonly unknown[]).includes(v)) as Category[]
-    const states = scoped ? (['todo', 'started', 'done', 'cancelled'] as Category[]) : picked.length ? picked : input.group ? GROUP_STATES[input.group] : CATEGORIES
+    const { where: base, states } = visibleTasks(space, input, !input.listLayout)
+    if (!states.length) return { space, by, columns: [], ...(sub ? { lanes: [] } : {}) }
     const order = taskOrder(input.orderBy ?? 'rank', input.direction)
     const limit = input.limit ?? COLUMN
     const keep = (c: BoardColumn) => c.total > 0 || (input.empty ?? by === 'stage')
@@ -2309,18 +2331,20 @@ const listTasks = defineAction(
   app,
   {
     description:
-      'Tasks of a space for its list, 200 per page. group narrows to active (to do and in progress), backlog, closed (done and cancelled) or all; further filters are stage, state, assignee, priority, label, cycle, title text, task number or key, due dates from and up to a day, only dated tasks, only top-level tasks and only the subtasks of one task. Ordered by rank, priority (then due date), creation, last change, start date or due date. Archived tasks are left out unless asked for',
+      'List up to 200 tasks per page. Daily lists use the board window for Done and Cancelled. Search by title, number or key, or ask for closed or all to include older closures. Filter by stage, state, people, priority, label, estimate, cycle, dates or parent. Order by rank, priority, creation, last change, start or due date. Archived tasks are separate.',
     effect: 'read',
     input: {
       space: f.string({ required: true }),
       ...FILTERS,
+      ...VISIBILITY,
       offset: f.number({ integer: true, min: 0 }),
       limit: f.number({ integer: true, min: 1, max: 200 }),
     },
   },
   async (input, ctx): Promise<TaskList> => {
     const space = await spaceOf(ctx, input.space)
-    const where = taskWhere(space, input)
+    const { where, states } = visibleTasks(space, input, false)
+    if (!states.length) return { space, tasks: [], total: 0 }
     const [rows, total] = await Promise.all([
       ctx.db.collection('tasks').list({ where, orderBy: taskOrder(input.orderBy ?? 'rank', input.direction), limit: input.limit ?? PAGE, offset: input.offset ?? 0 }) as unknown as Promise<Task[]>,
       ctx.db.collection('tasks').count(where),

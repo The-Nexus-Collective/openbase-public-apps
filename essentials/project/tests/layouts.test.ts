@@ -1,16 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import type { TaskList } from '../shared/project'
+import { closedSince, type Space, type TaskList } from '../shared/project'
+import { visibilityQuery } from '../src/visibility'
 import { calendarQuery, mergePages, pageRequest, PAGE, SPAN } from '../src/task-pages'
 import { groupEstimate, groupList, taskQuery, viewState } from '../src/project'
 
 describe('show all in list', () => {
-  it.each(['small', '-'])('preserves the estimate %s and the existing list scope when drilling down', (estimate) => {
+  it.each(['small', '-'])('preserves the estimate %s and the daily scope when drilling down', (estimate) => {
     const view = viewState(null)
     view.filters.label = 'release'
     const column = { by: 'stage', id: 'todo' } as const
     const lane = { by: 'estimate', id: estimate } as const
     const list = groupList(view, column, lane)
-    expect(taskQuery('space', list, groupEstimate(column, lane))).toEqual({ space: 'space', group: 'all', stage: 'todo', estimate, label: 'release' })
+    expect(taskQuery('space', list, groupEstimate(column, lane))).toEqual({ space: 'space', stage: 'todo', estimate, label: 'release' })
     expect(list.filters).not.toHaveProperty('estimate')
   })
   it('keeps the stage, priority lane and unrelated filters', () => {
@@ -38,6 +39,42 @@ it('intersects the visible calendar with inclusive due dates and handles navigat
   expect(calendarQuery(filter, { ...range, from: filter.dueBy })).toMatchObject({ dueFrom: filter.dueBy, dueBy: filter.dueBy })
   expect(calendarQuery(filter, { from: '2026-04-01', to: '2026-04-30' })).toBeNull()
   expect(calendarQuery({}, range)).toMatchObject({ dueFrom: range.from, dueBy: range.to })
+})
+
+it.each(['board', 'list', 'spreadsheet'] as const)('keeps daily visibility through Show all and %s paging', (layout) => {
+  const view = viewState(null)
+  const list = groupList(view, { by: 'priority', id: '1' })
+  const choice = { closedWindow: '7', showCancelled: true } as const
+  const query = { ...taskQuery('space', list), ...visibilityQuery(undefined, choice, false, layout) }
+  for (const index of [0, 1, 2]) {
+    const input = pageRequest(query, PAGE, index)
+    expect(input).toMatchObject({ ...choice, priority: 1, limit: 50, offset: index * 50 })
+    expect(input).not.toHaveProperty('group')
+  }
+  view.display.scope = 'closed'
+  expect(taskQuery('space', groupList(view, { by: 'stage', id: 'done' })).group).toBe('closed')
+})
+
+it('uses a rolling three-day cutoff and local midnight across a clock change', () => {
+  const now = Date.parse('2026-03-29T12:15:00Z')
+  expect(closedSince('3', null, now)).toBe('2026-03-26T12:15:00.000Z')
+  expect(closedSince('today', 'Europe/Warsaw', now)).toBe('2026-03-28T23:00:00.000Z')
+  expect(closedSince('always', null, now)).toBeUndefined()
+})
+
+it.each(['calendar', 'timeline'] as const)('leaves %s outside daily visibility rules', (layout) => {
+  expect(visibilityQuery(undefined, { closedWindow: 'never' }, false, layout)).toEqual({ closedWindow: 'always', showCancelled: true })
+})
+
+it('keeps preferences personal and restores them on leaving history', () => {
+  const space = { closedWindow: '7' } as Space
+  const personal = { closedWindow: '30', showCancelled: true } as const
+  expect(visibilityQuery(undefined, {}, false, 'board').closedWindow).toBe('3')
+  expect(visibilityQuery(space, {}, false, 'list').closedWindow).toBe('7')
+  expect(visibilityQuery(space, personal, true, 'board')).toMatchObject({ group: 'closed', showCancelled: true })
+  space.closedWindow = 'never'
+  expect(visibilityQuery(space, personal, false, 'board')).toEqual(personal)
+  expect(visibilityQuery(space, {}, false, 'spreadsheet').closedWindow).toBe('never')
 })
 
 describe('paged tasks', () => {

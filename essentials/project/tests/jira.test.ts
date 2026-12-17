@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createTestClient, TEST_PEOPLE } from '@openbase/app-sdk/testing'
 import app from '../openbase.app'
 import { adfToMarkdown, categoryOf, numberOf, priorityOf, siteOf, stableId } from '../shared/jira'
-import { cycleStatus, type Cycle, type Estimate, type Space, type Stage, type Task } from '../shared/project'
+import { cycleStatus, type Board, type TaskList, type Cycle, type Estimate, type Space, type Stage, type Task } from '../shared/project'
 
 type Failure = { code?: string; message?: string }
 
@@ -140,6 +140,47 @@ describe('jira import', () => {
     const [stored, closed] = await Promise.all([admin().collection('jiraSites').list({ where: { site: SITE } }), employee().collection('jiraSites').list().catch(() => [])])
     expect(stored[0]).toMatchObject({ site: SITE, token: 'secret-token' })
     expect(closed).toHaveLength(0)
+  })
+
+  it('[S16] applies the same three-day cutoff to Done and Cancelled before counting or paging', async () => {
+    const project = newKey()
+    const rows = issues(project)
+    const closed = [rows[1]!, rows[2]!]
+    const fixture = [1, -1].flatMap((side, i) => closed.map(({ fields }, j) => {
+      const n = 1 + 2 * i + j
+      const resolutiondate = new Date(Date.now() - 3 * 86_400_000 + side * 60_000).toISOString()
+      return { id: String(10000 + n), key: `${project}-${n}`, fields: { ...fields, parent: undefined, resolutiondate } }
+    }))
+    const { a, started } = await imported(project, (site) => [searched(site, fixture)])
+    await a.action('jiraStep', { import: started.import })
+    const space = started.space
+    const list = async (filters: Record<string, unknown>) => a.action('listTasks', { space, showCancelled: true, ...filters }) as Promise<TaskList>
+    const first = await list({ limit: 1 })
+    const second = await list({ limit: 1, offset: 1 })
+    expect(first.total).toBe(2)
+    expect([...first.tasks, ...second.tasks].map((x) => x.key).sort()).toEqual([`${project}-1`, `${project}-2`])
+    expect((await list({ showCancelled: false })).total).toBe(1)
+    expect((await list({ closedWindow: '7' })).total).toBe(4)
+    expect((await list({ state: 'done', closedWindow: 'never' })).total).toBe(0)
+    expect((await list({ title: `${project}-4`, showCancelled: false })).tasks.map((x) => x.key)).toEqual([`${project}-4`])
+    expect((await list({})).total).toBe(2)
+  })
+
+  it('[S16] switching layouts keeps older Done and Cancelled hidden until explicitly requested', async () => {
+    const { a, started } = await imported(newKey())
+    await a.action('jiraStep', { import: started.import })
+    const query = { space: started.space, showCancelled: true }
+    const board = async (closedWindow: string) => (await a.action('board', { ...query, by: 'none', closedWindow }) as Board).columns.flatMap((c) => c.tasks.map((x) => x.task.id)).sort()
+    const list = async (filters: Record<string, unknown>) => (await a.action('listTasks', { ...query, ...filters }) as TaskList).tasks.map((x) => x.task.id).sort()
+    const tasks = await a.collection('tasks').list({ where: { space: started.space } }) as unknown as Task[]
+    const open = tasks.filter((x) => x.state === 'started').map((x) => x.id)
+    const closed = tasks.filter((x) => x.state === 'done' || x.state === 'cancelled').map((x) => x.id).sort()
+    expect(await board('3')).toEqual(open)
+    expect(await list({})).toEqual(open)
+    expect(await list({ group: 'closed' })).toEqual(closed)
+    expect(await list({ closedWindow: 'always' })).toEqual(await board('always'))
+    expect(await list({ closedWindow: 'always' })).toEqual([...open, ...closed].sort())
+    expect(await list({})).toEqual(open)
   })
 
   it('[S32] imports a project into a new space with its numbers, stages, people, labels, subtasks and times', async () => {

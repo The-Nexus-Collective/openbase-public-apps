@@ -4,7 +4,26 @@ export const CLOSED: readonly Category[] = ['done', 'cancelled']
 export const PRIORITIES = ['none', 'low', 'medium', 'high', 'urgent'] as const
 export const KEY = /^[A-Z]{2,6}$/
 export const TASK_KEY = /^([A-Z]{2,6})-(\d{1,9})$/
-export const BOARD_DAYS = 14
+export const CLOSED_WINDOWS = ['never', 'today', '3', '7', '14', '30', 'always'] as const
+export type ClosedWindow = (typeof CLOSED_WINDOWS)[number]
+export const DEFAULT_WINDOW: ClosedWindow = '3'
+
+export function closedSince(window: ClosedWindow, timezone?: string | null, now = Date.now()): string | undefined {
+  if (window === 'always' || window === 'never') return undefined
+  if (window !== 'today') return new Date(now - Number(window) * 86_400_000).toISOString()
+  const clock = new Intl.DateTimeFormat(undefined, {
+    timeZone: timezone || 'UTC', calendar: 'iso8601', numberingSystem: 'latn',
+    year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric', hourCycle: 'h23',
+  })
+  const local = (ms: number) => {
+    const parts = Object.fromEntries(clock.formatToParts(ms).map((part) => [part.type, Number(part.value)]))
+    return Date.UTC(parts.year!, parts.month! - 1, parts.day!, parts.hour!, parts.minute!, parts.second!)
+  }
+  const midnight = Math.floor(local(now) / 86_400_000) * 86_400_000
+  // The offset at midnight can differ from the current offset on a daylight-saving transition.
+  const candidate = midnight + midnight - local(midnight)
+  return new Date(candidate + midnight - local(candidate)).toISOString()
+}
 export const MAX_STAGES = 20
 export const MAX_ASSIGNEES = 20
 export const OPEN: readonly Category[] = ['started', 'todo', 'backlog']
@@ -137,7 +156,7 @@ export const SPACE_ICONS = ['folder', 'briefcase', 'code', 'globe', 'chart', 'us
 export const SPACE_COLORS = ['gray', 'red', 'orange', 'amber', 'green', 'teal', 'blue', 'indigo', 'violet', 'pink'] as const
 export type SpaceIcon = (typeof SPACE_ICONS)[number]
 export type SpaceColor = (typeof SPACE_COLORS)[number]
-export type Space = { id: string; version: number; createdAt?: string; name: string; key: string; icon?: SpaceIcon | null; color?: SpaceColor | null; favorites?: string[] | null; description?: string | null; open?: boolean | null; archived?: boolean | null; owners: string[]; project?: string | null; estimates?: EstimateKind | null; cycles?: boolean | null; modules?: boolean | null; intake?: boolean | null; autoArchive?: number | null; autoClose?: number | null; lead?: string | null; defaultAssignee?: string | null; defaultStage?: string | null; closeStage?: string | null; views?: boolean | null; timezone?: string | null }
+export type Space = { id: string; version: number; createdAt?: string; name: string; key: string; icon?: SpaceIcon | null; color?: SpaceColor | null; favorites?: string[] | null; description?: string | null; open?: boolean | null; archived?: boolean | null; owners: string[]; project?: string | null; estimates?: EstimateKind | null; cycles?: boolean | null; modules?: boolean | null; intake?: boolean | null; autoArchive?: number | null; autoClose?: number | null; lead?: string | null; defaultAssignee?: string | null; defaultStage?: string | null; closeStage?: string | null; views?: boolean | null; closedWindow?: ClosedWindow | null; timezone?: string | null }
 export type Cycle = { id: string; version: number; createdBy?: string | null; space: string; name: string; description?: string | null; start?: string | null; end?: string | null; completedAt?: string | null; archived?: boolean | null; transferred?: boolean | null; favorites?: string[] | null }
 export type Module = { id: string; version: number; createdAt?: string; createdBy?: string | null; space: string; name: string; description?: string | null; status: ModuleStatus; lead?: string | null; members?: string[] | null; start?: string | null; target?: string | null; archived?: boolean | null; favorites?: string[] | null }
 export type ModuleLink = { id: string; version: number; createdAt: string; createdBy?: string | null; module: string; url: string; title?: string | null }

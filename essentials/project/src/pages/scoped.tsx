@@ -5,6 +5,7 @@ import app from '../../openbase.app'
 import { CATEGORIES, GROUP_BYS, NONE, TASK_GROUPS, type Cycle, type KeyedTask, type Label, type Module, type OrderKey, type Space, type Stage, type TaskList, type TaskType } from '../../shared/project'
 import { useT, type Key } from '../i18n'
 import { attempt, groupEstimate, groupList, CATEGORY_KEYS, DEFAULT_DISPLAY, LAYOUTS, listOf, PROPS, priorityOptions, stageOptions, taskQuery, useEstimates, useLastView, useOpened, viewState, type Display, type Filters, type Layout, type Scope, type ViewState } from '../project'
+import { useVisibility } from '../visibility'
 import { AnalyticsDialog } from './analytics'
 import { EMPTY_TASK, NewTaskDialog, type NewTask } from './drafts'
 import { BoardLayout, CalendarLayout, DisplayPanel, ListLayout, TimelineLayout, usualDirection, type Context } from './layouts'
@@ -47,12 +48,13 @@ export function useScoped(space: Space | undefined, by: 'cycle' | 'module', id: 
   const update = useAction(app, 'updateTask')
   if (!state && last.ready) setState(viewState(last.saved ?? START))
   useEffect(() => {
-    if (state && JSON.stringify(viewState(last.saved)) !== JSON.stringify(state)) last.save(state)
-  }, [state])
+    if (!active && state && JSON.stringify(viewState(last.saved)) !== JSON.stringify(state)) last.save(state)
+  }, [state, active])
   const view = state ?? viewState(START)
   const change = (next: (v: ViewState) => ViewState) => setState((v) => next(v ?? viewState(START)))
   const fixed: Partial<Filters> = by === 'cycle' ? { cycle: id } : { module: id }
-  const query = taskQuery(sid, { ...view, filters: { ...view.filters, ...fixed } }, estimate)
+  const visibility = useVisibility(space, active ?? `${by}:${id}`)
+  const query = { ...taskQuery(sid, { ...view, filters: { ...view.filters, ...fixed } }, estimate), ...visibility.query(view.display.layout) }
   const counted = useReadAction<TaskList>(app, 'listTasks', sid && state ? { ...query, limit: 1 } : null, { collections: ['tasks'] })
   const stages = useCollection(app, 'stages', { where: { space: sid }, orderBy: { field: 'position', direction: 'asc' }, limit: 50 }).items as unknown as Stage[]
   const labels = useCollection(app, 'labels', { orderBy: { field: 'name', direction: 'asc' }, limit: 500 }).items as unknown as Label[]
@@ -150,7 +152,7 @@ export function useScoped(space: Space | undefined, by: 'cycle' | 'module', id: 
         onApply={(v) => {
           setEstimate('')
           setActive(v?.id ?? null)
-          if (v) setState(viewState(v.state as Partial<ViewState>))
+          setState(viewState(v ? v.state as Partial<ViewState> : last.saved ?? START))
         }}
       />
       <Button size="sm" variant="ghost" icon="search" label={t('search')} onPress={() => setSearching(!barShown)} />
@@ -158,7 +160,8 @@ export function useScoped(space: Space | undefined, by: 'cycle' | 'module', id: 
         setSearching(true)
         onFilter(entry)
       }} />
-      <DisplayPanel display={d} shown={ctx.display} groupable={groupable} props={shownProps} onChange={setDisplay} />
+      {visibility.history ? <Button size="sm" onPress={visibility.toggleHistory}>{t('backToDaily')}</Button> : null}
+      <DisplayPanel visibility={visibility} display={d} shown={ctx.display} groupable={groupable} props={shownProps} onChange={setDisplay} />
       <Button size="sm" variant="secondary" icon="chart" onPress={() => setAnalytics(true)}>
         {t('analytics')}
       </Button>

@@ -2,9 +2,10 @@ import { useState } from 'react'
 import { useAction, useCollection, useMe, usePeople, useReadAction } from '@openbase/app-sdk/react'
 import { Banner, Button, ColorField, Dialog, Disclosure, EmptyState, Filter, FilterBar, Form, Heading, Icon, List, ListItem, Page, PeopleField, Section, SegmentedControl, Select, Sortable, SortableItem, Stack, Switch, Text, TextField, notify, useNavigate, type MenuEntry } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import { CATEGORIES, ESTIMATE_PRESETS, MAX_ESTIMATES, SPACE_COLORS, SPACE_ICONS, type Category, type SpaceColor, type Estimate, type EstimateKind, type Member, type Space, type Stage, type TaskList } from '../../shared/project'
+import { DEFAULT_WINDOW, CATEGORIES, ESTIMATE_PRESETS, MAX_ESTIMATES, SPACE_COLORS, SPACE_ICONS, type Category, type SpaceColor, type Estimate, type EstimateKind, type Member, type Space, type Stage, type TaskList } from '../../shared/project'
 import { useT, type Key } from '../i18n'
 import { attempt, CATEGORY_KEYS, CATEGORY_STATES, LABEL_COLORS, stageOptions, timezones } from '../project'
+import { windowOptions } from '../visibility'
 import { Templates } from './templates'
 import { TaskTypes } from './types'
 
@@ -476,6 +477,7 @@ function General({ space, admin, role }: { space: Space; admin: boolean; role: K
           </Button>
         ) : null}
       </Form>
+      <Select label={t('closedVisibility')} value={space.closedWindow ?? DEFAULT_WINDOW} options={windowOptions(t)} disabled={locked} onChange={(closedWindow) => void attempt(update.run({ id: space.id, closedWindow }), t)} />
       <Select label={t('spaceTimezone')} value={space.timezone ?? ''} searchable disabled={locked} options={[{ value: '', label: t('none') }, ...timezones().map((z) => ({ value: z, label: z }))]} onChange={(timezone) => void attempt(update.run({ id: space.id, timezone }), t)} />
       <Switch label={t('privateSpace')} description={t('privateHelp')} checked={!space.open} disabled={locked} onChange={(secret) => void attempt(update.run({ id: space.id, private: secret }), t)} />
       {space.createdAt ? <Text tone="muted" size="sm">{t('createdOn', { date: new Date(space.createdAt).toLocaleDateString(locale, { day: 'numeric', month: 'long', year: 'numeric' }) })}</Text> : null}

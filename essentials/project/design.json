@@ -56,6 +56,11 @@
           "label": "The OpenBase.one project the space is attached to; its tasks show there",
           "maxLength": 64
         },
+        "closedWindow": {
+          "type": "enum",
+          "label": "How long closed tasks stay visible by default",
+          "values": ["never", "today", "3", "7", "14", "30", "always"]
+        },
         "estimates": {
           "type": "enum",
           "label": "How tasks are sized: points or categories; empty: no estimates",
@@ -1380,7 +1385,7 @@
     },
     "board": {
       "effect": "read",
-      "description": "Tasks of a space in groups: by stage (the default), priority, assignee, label, cycle, estimate or none, each with its first tasks (100 unless limit says fewer) and how many it has, optionally split into lanes by a second field. Takes the filters of listTasks. Without group it leaves out backlog stages and tasks closed more than 14 days ago; archived tasks are left out unless asked for"
+      "description": "Tasks of a space in groups: by stage (the default), priority, assignee, label, cycle, estimate or none, each with its first tasks (100 unless limit says fewer) and how many it has, optionally split into lanes by a second field. Takes the filters of listTasks. Kanban hides backlog and cancelled tasks by default. Daily views use a three-day closed task window unless changed by a space admin or the viewer."
     },
     "completeCycle": {
       "effect": "write",
@@ -1500,7 +1505,7 @@
     },
     "listTasks": {
       "effect": "read",
-      "description": "Tasks of a space for its list, 200 per page. group narrows to active (to do and in progress), backlog, closed (done and cancelled) or all; further filters are stage, state, assignee, priority, label, cycle, text in the title, due dates from and up to a day, only dated tasks and only top-level tasks. Ordered by rank, priority (then due date), creation, last change, start date or due date. Archived tasks are left out unless asked for"
+      "description": "List up to 200 tasks per page. Daily lists use the board window for Done and Cancelled. Search by title, number or key, or ask for closed or all to include older closures. Filter by stage, state, people, priority, label, estimate, cycle, dates or parent. Order by rank, priority, creation, last change, start or due date. Archived tasks are separate."
     },
     "listViews": {
       "effect": "read",
@@ -1620,7 +1625,7 @@
     },
     "updateSpace": {
       "effect": "write",
-      "description": "Changes the name, the description, who sees a space (everyone in the workspace or only its members), whether it plans in cycles, groups work in modules, takes requests in intake, and after how many months closed tasks are archived and untouched open ones cancelled; for admins of the space"
+      "description": "Changes the name, the description, who sees a space (everyone in the workspace or only its members), how long it shows closed tasks, whether it plans in cycles, groups work in modules, takes requests in intake, and after how many months closed tasks are archived and untouched open ones cancelled; for admins of the space"
     },
     "updateTask": {
       "effect": "write",
@@ -1880,7 +1885,7 @@
     },
     {
       "id": "R16",
-      "text": "The board shows the stages of a space except backlog stages, without archived tasks, and without tasks closed more than 14 days ago. Lists and search still find them.",
+      "text": "Daily boards, lists and spreadsheets show tasks closed in the last three days by default. Admins can set a space window and each viewer can override it. All three hide cancelled tasks by default and apply the same window as done tasks when shown. Search and history include older closures. Archive rules are independent.",
       "enforcedBy": [
         "board",
         "listTasks",
@@ -2384,7 +2389,7 @@
       "expect": "allowed",
       "given": "a space with a backlog task, an archived task, done tasks and an open task",
       "when": "the board and the list are read, and the archived task is brought back",
-      "then": "the board has no backlog column and no archived task; the list has everything but the archived task, which shows when archived tasks are asked for and returns to the board when brought back"
+      "then": "daily views hide older closures and cancelled tasks by default, the board also hides backlog, history includes both closed states, and archived tasks appear only in the archive until restored"
     },
     {
       "id": "S17",

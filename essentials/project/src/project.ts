@@ -62,7 +62,7 @@ export function estimateText(estimate: Estimate | undefined, t: T): string | und
 export function useLastView<F extends Record<string, unknown>>(view: string) {
   const me = useMe(app).user?.id
   const c = useCollection(app, 'views', me ? { where: { person: me, view }, limit: 1 } : { where: { view }, limit: 1 })
-  const record = c.items[0] as { id: string; filters?: F | null } | undefined
+  const record = c.items.find((item) => item.person === me && item.view === view) as { id: string; filters?: F | null } | undefined
   const save = useCallback(
     (filters: F) => {
       if (!me || !view) return
@@ -101,7 +101,7 @@ export function groupList(view: ViewState, column: TaskGroupFilter, lane?: TaskG
     if (!group || group.by === 'none' || group.by === 'estimate') continue
     if (group.id !== NONE || group.by === 'assignee') filters[group.by] = group.id
   }
-  return { display: { ...view.display, layout: 'list', by: 'none', sub: 'none', scope: view.display.scope || 'all' }, filters }
+  return { display: { ...view.display, layout: 'list', by: 'none', sub: 'none' }, filters }
 }
 
 const multi = (key: string, list: string[]) => (!list.length ? {} : { [key]: list.length === 1 ? list[0] : list })

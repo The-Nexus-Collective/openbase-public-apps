@@ -5,6 +5,7 @@ import app from '../../openbase.app'
 import { CATEGORIES, GROUP_BYS, NONE, TASK_GROUPS, type Cycle, type Label, type Module, type OrderKey, type Space, type Stage, type TaskList, type TaskType } from '../../shared/project'
 import { useT, type Key } from '../i18n'
 import { attempt, groupEstimate, groupList, CATEGORY_KEYS, LAYOUTS, listOf, PROPS, priorityOptions, stageOptions, taskQuery, useEstimates, useLastView, useOpened, useVisit, viewState, OPEN_SPACES, type Display, type Filters, type Layout, type Scope, type ViewState } from '../project'
+import { useVisibility } from '../visibility'
 import { AnalyticsDialog } from './analytics'
 import { EMPTY_TASK, NewTaskDialog, type NewTask } from './drafts'
 import { BoardLayout, CalendarLayout, DisplayPanel, firstRead, ListLayout, TimelineLayout, usualDirection, type Context } from './layouts'
@@ -28,34 +29,36 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
   const [creating, setCreating] = useState<NewTask | null>(null)
   const last = useLastView<ViewState>(`space:${id}`)
   const [estimate, setEstimate] = useState('')
+  const source = `${id}:${params.view ?? ''}`
   const [applied, setApplied] = useState('')
   const [active, setActive] = useState<string | null>(null)
   const saved = useSavedViews(id || null).data?.views
   useEffect(() => {
-    if (!last.ready || applied === id || (params.view && !saved)) return
+    if (!last.ready || applied === source || (params.view && !saved)) return
     const chosen = params.view ? saved?.find((v) => v.id === params.view) : undefined
     setEstimate('')
     setView(viewState(chosen ? (chosen.state as Partial<ViewState>) : last.saved))
     setActive(chosen?.id ?? null)
-    setApplied(id)
-  }, [last.ready, last.saved, id, applied, params.view, saved])
+    setApplied(source)
+  }, [last.ready, last.saved, source, applied, params.view, saved])
   useEffect(() => {
-    if (applied === id && JSON.stringify(viewState(last.saved)) !== JSON.stringify(view)) last.save(view)
-  }, [applied, id, view])
+    if (!active && applied === source && JSON.stringify(viewState(last.saved)) !== JSON.stringify(view)) last.save(view)
+  }, [applied, source, view, active])
   const spaceRead = useReadAction<TaskList>(app, 'listTasks', id ? { space: id, limit: 1 } : null, { collections: ['spaces'] })
   const listed = (useCollection(app, 'spaces', OPEN_SPACES).items as unknown as Space[]).find((s) => s.id === id)
   const space = (spaceRead.data?.space as Space | undefined) ?? listed
   useVisit('space', space?.id)
-  const reading = space && applied === id ? JSON.stringify({ ...view, display: { ...view.display, layout: '' } }) : ''
+  const visibility = useVisibility(space, active ?? `space:${id}`)
+  const reading = space && applied === source ? JSON.stringify({ ...view, visibility: visibility.query('board'), display: { ...view.display, layout: '' } }) : ''
   useEffect(() => {
     if (!reading) return
     let stopped = false
     const timer = setTimeout(async () => {
-      const at = { query: taskQuery(id, view, estimate), display: view.display }
+      const query = taskQuery(id, view, estimate)
       for (const layout of LAYOUTS) {
         if (stopped) return
         if (layout === view.display.layout) continue
-        const read = firstRead(at, layout)
+        const read = firstRead({ query: { ...query, ...visibility.query(layout) }, display: view.display }, layout)
         if (read) await prefetchReadAction(app, read.name, read.input).catch(() => undefined)
       }
     }, PREFETCH_AFTER_MS)
@@ -143,7 +146,7 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
   const filtered = Boolean(d.scope || f.type || estimate || lists.some((l) => listOf(f[l.key]).length) || ranges.some((r) => f[r.key] !== null))
   const barShown = searching ?? Boolean(f.search || filtered)
   const shownProps = PROPS.filter((p) => (p !== 'estimate' || space.estimates) && (p !== 'cycle' || space.cycles) && (p !== 'modules' || space.modules))
-  const displayPanel = <DisplayPanel display={d} shown={d} groupable={groupable} props={shownProps} onChange={setDisplay} />
+  const displayPanel = <DisplayPanel visibility={visibility} display={d} shown={d} groupable={groupable} props={shownProps} onChange={setDisplay} />
   const ctx: Context = {
     space,
     stages,
@@ -153,7 +156,7 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
     estimates,
     types,
     display: d,
-    query: taskQuery(space.id, view, estimate),
+    query: { ...taskQuery(space.id, view, estimate), ...visibility.query(d.layout) },
     openId,
     onOpen: setOpenId,
     onCreate: (patch) => setCreating({ ...EMPTY_TASK, ...patch }),
@@ -188,13 +191,14 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
           <ViewsMenu space={space.id} state={view} active={active} onApply={(v) => {
             setEstimate('')
             setActive(v?.id ?? null)
-            if (v) setView(viewState(v.state as Partial<ViewState>))
+            setView(viewState(v ? v.state as Partial<ViewState> : last.saved))
           }} />
           <Button size="sm" variant="ghost" icon="search" label={t('search')} onPress={() => setSearching(!barShown)} />
           <Menu size="sm" icon="filter" tooltip={t('filters')} variant="ghost" items={filterMenu} onSelect={(entry) => {
             setSearching(true)
             onFilter(entry)
           }} />
+          {visibility.history ? <Button size="sm" onPress={visibility.toggleHistory}>{t('backToDaily')}</Button> : null}
           {displayPanel}
           <Button size="sm" variant="secondary" icon="chart" onPress={() => setAnalytics(true)}>
             {t('analytics')}
@@ -249,8 +253,8 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
           {ranges.map((r) => (f[r.key] !== null ? <Filter key={r.key} id={r.key} label={r.label} kind="date-range" value={f[r.key] ?? {}} onChange={(v) => setFilters({ [r.key]: v && typeof v === 'object' && !Array.isArray(v) ? { from: v.from, to: v.to } : null })} /> : null))}
         </FilterBar>
       ) : null}
-      {applied !== id ? null : d.layout === 'board' ? <BoardLayout ctx={ctx} /> : null}
-      {applied === id && (d.layout === 'list' || d.layout === 'spreadsheet') ? (
+      {applied !== source ? null : d.layout === 'board' ? <BoardLayout ctx={ctx} /> : null}
+      {applied === source && (d.layout === 'list' || d.layout === 'spreadsheet') ? (
         <ListLayout
           key={JSON.stringify([d.layout, d.by, ctx.query])}
           ctx={ctx}
@@ -260,8 +264,8 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
           onSort={(key, direction) => setDisplay({ order: key as OrderKey, direction: direction === usualDirection(key as OrderKey) ? '' : direction })}
         />
       ) : null}
-      {applied === id && d.layout === 'calendar' ? <CalendarLayout ctx={ctx} /> : null}
-      {applied === id && d.layout === 'timeline' ? <TimelineLayout ctx={ctx} /> : null}
+      {applied === source && d.layout === 'calendar' ? <CalendarLayout ctx={ctx} /> : null}
+      {applied === source && d.layout === 'timeline' ? <TimelineLayout ctx={ctx} /> : null}
       <TaskPanel openId={openId} read={open} onClose={() => setOpenId(null)} onOpen={setOpenId} />
       <AnalyticsDialog open={analytics} space={space} onClose={() => setAnalytics(false)} />
       {created ? <NewTaskDialog space={space} value={creating} onChange={setCreating} onClose={() => setCreating(null)} /> : null}

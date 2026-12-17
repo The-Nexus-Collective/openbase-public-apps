@@ -4,6 +4,7 @@ import { Board, Button, Calendar, Disclosure, EmptyState, List, ListItem, Menu, 
 import app from '../../openbase.app'
 import { NONE, ORDER_KEYS, PRIORITIES, type Board as BoardData, type BoardColumn, type Cycle, type Estimate, type GroupBy, type KeyedTask, type TaskCounts, type Label, type Module, type OrderKey, type Space, type Stage, type Task, type TaskType } from '../../shared/project'
 import { useT, type Key, type T } from '../i18n'
+import { windowOptions, type useVisibility } from '../visibility'
 import { calendarQuery, PAGE, SPAN, pageRequest, useTaskPages } from '../task-pages'
 import { LinkPage, sourceBatches, visibleLinks, type LinkPages } from '../timeline-links'
 import type { NewTask } from './drafts'
@@ -31,7 +32,7 @@ const shows = (d: Display, p: Prop) => d.props.includes(p)
 
 type Reading = Pick<Context, 'query' | 'display'>
 const boardInput = ({ query, display: d }: Reading, limit = BOARD_ROWS) => ({ ...query, by: d.by, ...(d.sub !== 'none' ? { sub: d.sub } : {}), empty: d.empty, limit })
-const groupsInput = ({ query, display: d }: Reading, limit = GROUP_ROWS) => ({ ...query, by: d.by, empty: d.empty, limit })
+const groupsInput = ({ query, display: d }: Reading, limit = GROUP_ROWS) => ({ ...query, listLayout: true, by: d.by, empty: d.empty, limit })
 const timelineInput = ({ query }: Reading) => ({ ...query, orderBy: query.orderBy ?? 'rank' })
 const today = () => new Date().toISOString().slice(0, 10)
 
@@ -93,9 +94,10 @@ export function usualDirection(order: OrderKey): 'asc' | 'desc' {
   return USUAL_DIRECTION[order]
 }
 
-export function DisplayPanel({ display: d, shown, groupable, props, onChange }: { display: Display; shown: Display; groupable: readonly GroupBy[]; props: readonly Prop[]; onChange: (patch: Partial<Display>) => void }) {
+export function DisplayPanel({ display: d, shown, groupable, props, onChange, visibility }: { visibility?: ReturnType<typeof useVisibility>; display: Display; shown: Display; groupable: readonly GroupBy[]; props: readonly Prop[]; onChange: (patch: Partial<Display>) => void }) {
   const { t } = useT()
   const options = (values: readonly GroupBy[]) => values.map((g) => ({ value: g, label: t(GROUP_KEYS[g]) }))
+  const windows = windowOptions(t)
   const keyOnly = d.layout === 'calendar' || d.layout === 'timeline'
   const ordered = d.layout !== 'calendar'
   const orders = ORDER_KEYS.filter((o) => d.layout === 'board' || d.layout === 'list' || o !== 'due' || d.order === 'due')
@@ -116,6 +118,16 @@ export function DisplayPanel({ display: d, shown, groupable, props, onChange }: 
         {d.layout === 'board' ? <Select label={t('subGroupBy')} value={shown.sub} options={options(groupable.filter((g) => g !== shown.by))} onChange={(sub) => onChange({ sub: sub as GroupBy })} /> : null}
         {ordered ? <Select label={t('orderBy')} value={d.order} options={orders.map((o) => ({ value: o, label: t(ORDER_LABELS[o]) }))} onChange={(order) => onChange({ order: order as OrderKey })} /> : null}
         {ordered && d.order !== 'rank' ? <Select label={t('direction')} value={d.direction || USUAL_DIRECTION[d.order]} options={[{ value: 'asc', label: t('ascending') }, { value: 'desc', label: t('descending') }]} onChange={(direction) => onChange({ direction: direction === USUAL_DIRECTION[d.order] ? '' : (direction as 'asc' | 'desc') })} /> : null}
+        {visibility && !keyOnly ? (
+          <>
+            <Select label={t('closedVisibility')} disabled={!visibility.ready || visibility.history} value={visibility.history ? 'always' : visibility.choice.closedWindow ?? 'default'} options={[
+              { value: 'default', label: t('closedSpaceDefault', { value: windows.find((o) => o.value === visibility.defaultWindow)!.label }) },
+              ...windows,
+            ]} onChange={(v) => visibility.change({ closedWindow: windows.find((o) => o.value === v)?.value })} />
+            <Switch label={t('showCancelled')} disabled={!visibility.ready || visibility.history} checked={visibility.history || !!visibility.choice.showCancelled} onChange={(showCancelled) => visibility.change({ showCancelled })} />
+            <Button size="sm" variant="ghost" onPress={visibility.toggleHistory}>{t(visibility.history ? 'backToDaily' : 'showHistory')}</Button>
+          </>
+        ) : null}
         <Switch label={t('showSubtasks')} checked={d.subtasks} onChange={(subtasks) => onChange({ subtasks })} />
         {d.layout === 'board' || d.layout === 'list' ? <Switch label={t('showEmpty')} checked={d.empty} onChange={(empty) => onChange({ empty })} /> : null}
       </Stack>
@@ -376,8 +388,14 @@ function treeOrder(top: KeyedTask[], open: string[], kids: KeyedTask[]): Array<{
   return out
 }
 
-function Subtasks({ space, parent, render }: { space: string; parent: string; render: (task: KeyedTask) => ReactNode }) {
-  const read = useTaskPages({ space, parent, group: 'all' }, SPAN, Infinity)
+function childrenQuery(query: Context['query'], parent: string | string[]) {
+  const { space, closedWindow, showCancelled, group, title, archived } = query
+  const history = title || group === 'all' || group === 'closed'
+  return { space, parent, archived, ...(history ? { group: group === 'closed' ? 'closed' : 'all' } : { closedWindow, showCancelled }) }
+}
+
+function Subtasks({ query, parent, render }: { query: Context['query']; parent: string; render: (task: KeyedTask) => ReactNode }) {
+  const read = useTaskPages(childrenQuery(query, parent), SPAN, Infinity)
   return <>{(read.data?.tasks ?? []).map(render)}</>
 }
 
@@ -397,7 +415,7 @@ export function ListLayout({ ctx, me, spreadsheet, onColumns, onSort }: { ctx: C
   const list = useTaskPages(grouped ? null : ctx.query, PAGE, spreadsheet ? 1 : page, spreadsheet ? page - 1 : 0)
   const [unfolded, setUnfolded] = useState<string[]>([])
   const unfold = (id: string, on: boolean, depth: number) => (depth >= NEST_MAX ? ctx.onOpen(id) : setUnfolded(on ? [...unfolded, id] : unfolded.filter((x) => x !== id)))
-  const kids = useTaskPages(spreadsheet && unfolded.length ? { space: ctx.space.id, parent: unfolded, group: 'all' } : null, SPAN, Infinity)
+  const kids = useTaskPages(spreadsheet && unfolded.length ? childrenQuery(ctx.query, unfolded) : null, SPAN, Infinity)
   const groups = useReadAction<BoardData>(app, 'board', grouped ? groupsInput(ctx, groupRows) : null, { collections: ['tasks', 'stages'], touches })
   const [picked, setPicked] = useState<string[]>([])
   const shown = [...(list.data?.tasks ?? []), ...(groups.data?.columns ?? []).flatMap((c) => c.tasks)]
@@ -467,7 +485,7 @@ export function ListLayout({ ctx, me, spreadsheet, onColumns, onSort }: { ctx: C
         expanded={counts?.subtasks ? unfolded.includes(task.id) : undefined}
         onExpandChange={(on) => unfold(task.id, on, depth)}
       />
-      {unfolded.includes(task.id) ? <Subtasks space={ctx.space.id} parent={task.id} render={(x) => item(x, depth + 1)} /> : null}
+      {unfolded.includes(task.id) ? <Subtasks query={ctx.query} parent={task.id} render={(x) => item(x, depth + 1)} /> : null}
     </Fragment>
   )
   const rows = (tasks: KeyedTask[], onAdd?: (title: string) => void) => (

@@ -374,7 +374,44 @@ describe('tasks', () => {
     expect(reopened.closedAt ?? null).toBeNull()
   })
 
-  it('[S16] the board leaves out the backlog, archived tasks and tasks closed more than 14 days ago', async () => {
+  it('[S16] daily visibility follows the space default unless the viewer overrides it', async () => {
+    const s = await space(employee())
+    const done = await task(employee(), { space: s.id, stage: stageNamed(s, 'Done').id, title: 'Recent' })
+    const cancelled = await task(employee(), { space: s.id, stage: stageNamed(s, 'Cancelled').id, title: 'Cancelled' })
+    const read = async (as: Client, options: Record<string, unknown> = {}) => {
+      const result = await as.action('board', { space: s.id, by: 'none', ...options }) as Board
+      return result.columns.flatMap((c) => c.tasks.map((t) => t.key)).sort()
+    }
+    expect(await read(employee())).toEqual([done.key])
+    expect(await read(colleague(), { showCancelled: true })).toEqual([done.key, cancelled.key].sort())
+    expect(await failure(colleague().action('updateSpace', { id: s.id, closedWindow: 'never' }))).toMatchObject({ code: 'forbidden' })
+    await employee().action('updateSpace', { id: s.id, closedWindow: 'never' })
+    expect(await read(employee(), { showCancelled: true })).toEqual([])
+    expect(await read(colleague(), { closedWindow: 'always' })).toEqual([done.key])
+    expect(await read(colleague())).toEqual([])
+    expect(await read(employee(), { title: cancelled.key })).toEqual([cancelled.key])
+    expect(await read(employee(), { group: 'closed' })).toEqual([done.key, cancelled.key].sort())
+    expect(await read(employee())).toEqual([])
+  })
+
+  it('[S16] lists and grouped rows honour the same window and reopening restores visibility', async () => {
+    const s = await space(employee())
+    const done = stageNamed(s, 'Done').id
+    const a = await task(employee(), { space: s.id, stage: done, title: 'Release', priority: 1 })
+    const list = async () => (await employee().action('listTasks', { space: s.id, priority: 1, closedWindow: 'never' }) as TaskList).tasks
+    expect(await list()).toEqual([])
+    const groups = await employee().action('board', { space: s.id, priority: 1, listLayout: true, by: 'priority', closedWindow: 'never' }) as Board
+    expect(groups.columns.flatMap((c) => c.tasks)).toEqual([])
+    const reopened = await employee().action('moveTask', { id: a.id, stage: stageNamed(s, 'To do').id }) as Task
+    expect(reopened.closedAt ?? null).toBeNull()
+    expect((await list()).map((t) => t.key)).toEqual([a.key])
+    const closed = await employee().action('moveTask', { id: a.id, stage: done }) as Task
+    expect(closed.closedAt! >= a.task.closedAt!).toBe(true)
+    expect(await list()).toEqual([])
+    expect((await employee().action('taskDetail', { id: a.id }) as TaskDetail).task.id).toBe(a.id)
+  })
+
+  it('[S16] the daily board leaves out the backlog, cancelled and archived tasks', async () => {
     const s = await space(employee())
     const [, gone, old] = await Promise.all([
       task(employee(), { space: s.id, title: 'Later', stage: stageNamed(s, 'Backlog').id }),
@@ -385,10 +422,10 @@ describe('tasks', () => {
     ])
     await employee().action('archiveTask', { id: gone.id, archived: true })
     const [b, listed, archived] = await Promise.all([board(s), employee().action('listTasks', { space: s.id }), employee().action('listTasks', { space: s.id, archived: true })])
-    expect(b.columns.map((c) => c.name)).toEqual(['To do', 'In progress', 'In review', 'Done', 'Cancelled'])
+    expect(b.columns.map((c) => c.name)).toEqual(['To do', 'In progress', 'In review', 'Done'])
     expect(titles(b, 'To do')).toEqual(['Open'])
     expect(titles(b, 'Done').sort()).toEqual(['Fresh', 'Old'])
-    expect(b.columns.map((c) => c.total)).toEqual([1, 0, 0, 2, 0])
+    expect(b.columns.map((c) => c.total)).toEqual([1, 0, 0, 2])
     expect(b.columns[0]!.tasks[0]!.key).toMatch(new RegExp(`^${s.key}-\\d+$`))
     expect((listed as TaskList).tasks.map((x) => x.task.title).sort()).toEqual(['Fresh', 'Later', 'Old', 'Open'])
     expect((archived as TaskList).tasks.map((x) => x.task.title)).toEqual(['Archived'])
@@ -764,6 +801,36 @@ describe('tasks', () => {
 
   const team = async (s: Made) => (await employee().action('saveView', { space: s.id, name: 'Team', state: { display: { layout: 'list', by: 'priority' }, filters: { priority: '4' } }, shared: true })) as unknown as SavedView
 
+  it('[S16] members sharing a view own separate visibility choices', async () => {
+    const s = await bare(employee())
+    await employee().action('setMember', { space: s.id, person: COLLEAGUE, role: 'member' })
+    const shared = await team(s)
+    const view = `closed:${shared.id}`
+    const mine = employee().collection('views')
+    const theirs = colleague().collection('views')
+    const saved = await mine.insert({ view, person: EMPLOYEE, filters: { closedWindow: '30' } })
+    const personal = { closedWindow: 'never', showCancelled: true }
+    const other = await theirs.insert({ view, person: COLLEAGUE, filters: personal })
+    await employee().action('updateSpace', { id: s.id, closedWindow: '7' })
+    expect((await mine.get(saved.id))?.filters).toEqual({ closedWindow: '30' })
+    expect(await theirs.get(saved.id)).toBeNull()
+    await mine.update(saved.id, { filters: {} }, { expectedVersion: saved.version })
+    expect((await mine.get(saved.id))?.filters).toEqual({})
+    expect((await theirs.get(other.id))?.filters).toEqual(personal)
+    const { views } = await colleague().action('listViews', { space: s.id }) as { views: SavedView[] }
+    expect(views[0]?.state).toEqual(shared.state)
+  })
+
+  it('[S16] a stale visibility change cannot overwrite a newer choice', async () => {
+    const mine = employee().collection('views')
+    const row = await mine.insert({ view: `closed:space:${newKey()}`, person: EMPLOYEE, filters: {} })
+    const options = { expectedVersion: row.version }
+    const filters = { closedWindow: '30' }
+    await mine.update(row.id, { filters }, options)
+    expect(await failure(mine.update(row.id, { filters: {} }, options))).toMatchObject({ code: 'conflict' })
+    expect((await mine.get(row.id))?.filters).toEqual(filters)
+  })
+
   it('[S49] views are saved private or shared, changed only by who saved them or an admin', async () => {
     const s = await bare(employee())
     const state = { display: { layout: 'list', by: 'priority' }, filters: { priority: '4' } }
@@ -846,7 +913,7 @@ describe('tasks', () => {
     expect((detail as ModuleDetail).tasks.map((x) => x.task.title).sort()).toEqual(['Drop', 'Pay', 'Ship'])
     expect(dates).toMatchObject({ code: 'invalid' })
     await employee().action('updateModule', { id: checkout.id, status: 'started', clear: ['lead'] })
-    const [grouped, inSearch] = await Promise.all([employee().action('board', { space: s.id, by: 'module' }), employee().action('listTasks', { space: s.id, module: search.id })])
+    const [grouped, inSearch] = await Promise.all([employee().action('board', { space: s.id, by: 'module', showCancelled: true }), employee().action('listTasks', { space: s.id, module: search.id })])
     expect((grouped as Board).columns.map((c) => [c.name, c.tasks.map((x) => x.task.title).sort()])).toEqual([['Checkout', ['Drop', 'Pay', 'Ship']], ['Search', ['Pay']]])
     expect((inSearch as TaskList).tasks.map((x) => x.task.title)).toEqual(['Pay'])
   })

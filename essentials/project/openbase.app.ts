@@ -1,5 +1,5 @@
 import { defineApp, defineCollection, f } from '@openbase/app-sdk'
-import { CATEGORIES, ESTIMATE_KINDS, FIELD_KINDS, INTAKE_STATUSES, MODULE_STATUSES, RELATION_KINDS, SPACE_COLORS, SPACE_ICONS } from './shared/project'
+import { CATEGORIES, CLOSED_WINDOWS, ESTIMATE_KINDS, FIELD_KINDS, INTAKE_STATUSES, MODULE_STATUSES, RELATION_KINDS, SPACE_COLORS, SPACE_ICONS } from './shared/project'
 import { SURFACE_TITLES } from './shared/surfaces'
 
 export const spaces = defineCollection({
@@ -30,6 +30,7 @@ export const spaces = defineCollection({
     defaultStage: f.string({ maxLength: 64, label: 'Stage new tasks start in; empty: the first to-do stage' }),
     closeStage: f.string({ maxLength: 64, label: 'Cancelled stage untouched open tasks move to; empty: the first one' }),
     views: f.boolean({ label: 'false: the space keeps no saved views; empty or true: it does' }),
+    closedWindow: f.enum(CLOSED_WINDOWS, { label: 'How long closed tasks stay visible by default' }),
     timezone: f.string({ maxLength: 64, label: 'Time zone of the space, e.g. Europe/Berlin; empty: none set' }),
   },
 })
