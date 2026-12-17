@@ -65,8 +65,21 @@ the value again; it keeps its own word only for a value HR Core does not name.
 
 States are never set by hand: only the app runs the transitions. Record
 triggers on employments move an employment and its person as soon as dates
-change, and keep each person's `managers` (everyone above them in the
-reporting lines), which lets managers read their reports. A daily schedule
+change, and give it its personnel number. What follows for the whole
+workspace runs once per slot of 10 seconds, at the slot's end, in the timer
+trigger `orgRefresh` (R36): each person's `managers` (everyone above them in
+the reporting lines, which lets managers read their reports), who reads each
+employment, HR teams' reach, the directory and the workspace's departments.
+Person changes ask for the directory alone (`directoryRefresh`), half a slot
+later, so the two never run at once. A change
+asks for its slot's timer (`slot:<start>`, `shared/org-refresh.ts`), so many
+changes at once, as an import makes them, share one refresh instead of each
+rewriting the workspace, and a long import never postpones it: it runs every
+slot while changes come in. It reads what hangs off a person (details, notes,
+documents, signings, pay) only for those whose reporting line, HR teams' reach
+or account changed; the daily run and HR team changes go over everything. In
+tests, `settle()` fires the waiting refreshes at once; `settleChanges()` leaves
+them waiting. A daily schedule
 (00:15 in the platform's schedule zone, Europe/Berlin) applies org entries
 that take effect, starts and ends employments on their dates and derives the
 persons' states. It also applies planned team changes and sends the

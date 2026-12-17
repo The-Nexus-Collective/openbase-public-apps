@@ -1,3 +1,4 @@
+import type { Where } from '@openbase/app-sdk'
 import { pageSize } from '@openbase/app-sdk/server'
 import { inEffect } from '../shared/dates'
 import { dueReminders, fixedTermExit, probationOutcome, type ReminderKind } from '../shared/exits'
@@ -5,9 +6,10 @@ import { employeeSteps, employeeTarget, isGone, employmentSteps, employmentTarge
 import { addDays, dateIn } from '../shared/dates'
 import { PRIVATE_DATES, type ReminderDate } from '../shared/reminders'
 import { noteAfterFill } from '../shared/synced'
+import { orgRefreshAt, orgRefreshKey, type RefreshTrigger } from '../shared/org-refresh'
 import { hrOfDocument, readersOf, writeAccess } from './documents'
 import { payManagersOf, refreshPayReaders, type PayReaders } from './pay'
-import { forgetHrTeams, conflict, covers, grantOf, listAll, nextPersonnelNumber, patchAll, placeOf, readerGrant, type Check, type Ctx, type Patch, type Rec } from './model'
+import { forgetHrTeams, conflict, covers, grantOf, listAll, listIn, nextPersonnelNumber, patchAll, placeOf, readerGrant, type Check, type Ctx, type Patch, type Rec, type Written } from './model'
 import { sendWorkspaceOrg } from './workspace-groups'
 import { dayOf, personDaysOf, zoneRecords, type Days } from './zones'
 
@@ -122,7 +124,7 @@ export async function followAccount(ctx: Ctx, employee: string, read?: Rec<'empl
   if (!person) return
   const expected = [...new Set([...(person.account ? [person.account] : []), ...(person.managers ?? [])])].sort().slice(0, 200)
   const running = (employments ?? (await listAll(ctx, 'employments', { employee }))).filter((e) => e.state !== 'left')
-  if (running.some((e) => !same(expected, [...(e.viewers ?? [])].sort()))) await refreshManagers(ctx)
+  if (running.some((e) => !same(expected, [...(e.viewers ?? [])].sort()))) await scheduleOrgRefresh(ctx)
 }
 
 export type Known = {
@@ -133,7 +135,12 @@ export type Known = {
   locations?: readonly Rec<'locations'>[]
 }
 
-export async function refreshManagers(ctx: Ctx, known: Known = {}): Promise<number> {
+/**
+ * `delta` (the workspace refresh after employment and person changes): what hangs off a person is refreshed only for
+ * those whose reporting line, HR teams' reach or account changed, and reader apps of teams and places are left as
+ * made; the daily run and HR team changes go over everything.
+ */
+export async function refreshManagers(ctx: Ctx, known: Known & { delta?: boolean } = {}): Promise<number> {
   const people = known.people ?? (await listAll(ctx, 'employees'))
   const all = known.employments ?? (await listAll(ctx, 'employments'))
   const teams = await listAll(ctx, 'teams')
@@ -147,19 +154,10 @@ export async function refreshManagers(ctx: Ctx, known: Known = {}): Promise<numb
     const next = (chains.get(p.id) ?? []).slice(0, 200)
     if (!same(next, [...(p.managers ?? [])].sort())) moved.push({ p, next })
   }
-  const written = new Map<string, Rec<'employees'>>()
-  const perCall = pageSize(ctx, MANAGERS_PER_CALL)
-  for (let i = 0; i < moved.length; i += perCall) {
-    const batch = moved.slice(i, i + perCall)
-    try {
-      const { results } = await ctx.db.atomic({ operations: batch.map(({ p, next }) => ({ op: 'update' as const, collection: 'employees' as const, id: p.id, patch: { managers: next }, expectedVersion: p.version })) })
-      results.forEach((r, j) => written.set(batch[j]!.p.id, r as unknown as Rec<'employees'>))
-    } catch {
-      // Someone changed one of them since it was read: each is written on its own, as it is now.
-      for (const { p, next } of batch) written.set(p.id, await ctx.db.collection('employees').update(p.id, { managers: next }))
-    }
-  }
-  const fresh = people.map((p) => written.get(p.id) ?? p)
+  // Written up to 50 in one call by patchAll, which reads a raced batch again once instead of one write per person.
+  const written: Written = new Map()
+  await patchAll(ctx, moved.map(({ p, next }) => ({ collection: 'employees', id: p.id, version: p.version, patch: { managers: next } })), undefined, written, known.delta)
+  const fresh = people.map((p) => (written.get(p.id) as Rec<'employees'> | undefined) ?? p)
   const byId = new Map(fresh.map((p) => [p.id, p]))
   const viewers: Patch[] = []
   for (const e of all) {
@@ -169,9 +167,10 @@ export async function refreshManagers(ctx: Ctx, known: Known = {}): Promise<numb
     const next = [...new Set([...(person?.account ? [person.account] : []), ...chain])].sort().slice(0, 200)
     if (!same(next, [...(e.viewers ?? [])].sort())) viewers.push({ collection: 'employments', id: e.id, version: e.version, patch: { viewers: next } })
   }
-  await patchAll(ctx, viewers)
-  await refreshTeamHr(ctx, { ...known, people: fresh, employments: all, teams })
-  await refreshDirectory(ctx, fresh, all)
+  await patchAll(ctx, viewers, undefined, undefined, known.delta)
+  await refreshTeamHr(ctx, { ...known, people: fresh, employments: all, teams, ...(known.delta ? { only: new Set(moved.map((m) => m.p.id)) } : {}) })
+  // The workspace refresh tries the directory twice: a change it races asks for the next refresh anyway.
+  await refreshDirectory(ctx, fresh, all, known.delta ? 2 : DIRECTORY_ROUNDS)
   await sendWorkspaceOrg(ctx, {}, { teams, employments: all, people: fresh })
   return moved.length
 }
@@ -212,21 +211,13 @@ export async function refreshReaderApps(ctx: Ctx): Promise<void> {
  * from their category: health data like personal details, the rest like the
  * person, and as readers the person and managers the category allows.
  */
-export async function refreshTeamHr(ctx: Ctx, known: Known & { teams?: readonly Rec<'teams'>[] } = {}): Promise<void> {
-  const [persons, all, teams, details, changes, notes, reminders, documents, categories, proposals, signings] = await Promise.all([
+export async function refreshTeamHr(ctx: Ctx, known: Known & { teams?: readonly Rec<'teams'>[]; only?: ReadonlySet<string> } = {}): Promise<void> {
+  const [persons, all, teams, [grantRecord]] = await Promise.all([
     known.people ?? listAll(ctx, 'employees'),
     known.employments ?? listAll(ctx, 'employments'),
     listAll(ctx, 'hrTeams'),
-    listAll(ctx, 'personalDetails'),
-    listAll(ctx, 'personalChanges'),
-    listAll(ctx, 'notes'),
-    listAll(ctx, 'reminders'),
-    listAll(ctx, 'personnelDocuments'),
-    known.categories ?? listAll(ctx, 'documentCategories'),
-    listAll(ctx, 'proposals', { state: 'inApproval' }),
-    listAll(ctx, 'signings'),
+    ctx.db.collection('readerGrants').list({ limit: 1 }),
   ])
-  const [grantRecord] = await ctx.db.collection('readerGrants').list({ limit: 1 })
   const grant = grantOf(grantRecord, 'apps')
   const readers = grant.apps
   // Members of teams that cover their own place: each one's own running employment.
@@ -247,6 +238,9 @@ export async function refreshTeamHr(ctx: Ctx, known: Known & { teams?: readonly 
   for (const x of all) if (x.state !== 'left' && x.manager) managersOf.set(x.employee, [...(managersOf.get(x.employee) ?? []), x.manager])
   const chain = { account: async (employee: string) => byId.get(employee)?.account ?? null, managersOf: async (employee: string) => managersOf.get(employee) ?? [] }
   const patches: Patch[] = []
+  // `only` (the workspace refresh after employment changes): the records that hang off a person (details, notes,
+  // documents, pay…) are read for these people and those whose reach or account changes here, never for everyone.
+  const touched = known.only ? new Set(known.only) : null
   for (const e of all) {
     const team = list(members(e))
     const exits = list(members(e, 'exits'))
@@ -258,17 +252,31 @@ export async function refreshTeamHr(ctx: Ctx, known: Known & { teams?: readonly 
     if (!same(readers, [...(e.readerApps ?? [])].sort())) patch.readerApps = readers
     if (!same(exits, [...(e.exitHr ?? [])].sort())) patch.exitHr = exits
     if ((e.account ?? null) !== account) patch.account = account
-    if (Object.keys(patch).length) patches.push({ collection: 'employments', id: e.id, version: e.version, patch })
+    if (Object.keys(patch).length) {
+      patches.push({ collection: 'employments', id: e.id, version: e.version, patch })
+      touched?.add(e.employee)
+    }
     payReaders.set(e.id, { account, payHr: list(members(e, 'pay')), payManagers: await payManagersOf(e, entities.get(e.legalEntity)?.payForManagers, chain) })
   }
-  await refreshPayReaders(ctx, payReaders, grantOf(grantRecord, 'payApps'))
   const teamOf = (employee: string) => list(ofPerson.get(employee)?.team ?? [])
   const privateOf = (employee: string) => list(ofPerson.get(employee)?.private ?? [])
   const notesOf = (employee: string) => list(ofPerson.get(employee)?.notes ?? [])
   for (const p of persons) {
     const next = teamOf(p.id)
     const patch = { ...(same(next, [...(p.teamHr ?? [])].sort()) ? {} : { teamHr: next }), ...(same(readers, [...(p.readerApps ?? [])].sort()) ? {} : { readerApps: readers }) }
-    if (Object.keys(patch).length) patches.push({ collection: 'employees', id: p.id, version: p.version, patch })
+    if (Object.keys(patch).length) {
+      patches.push({ collection: 'employees', id: p.id, version: p.version, patch })
+      touched?.add(p.id)
+    }
+  }
+  const picked = touched ? [...touched] : null
+  const jobs = picked ? all.filter((e) => touched!.has(e.employee)).map((e) => e.id) : undefined
+  await refreshPayReaders(ctx, payReaders, grantOf(grantRecord, 'payApps'), jobs)
+  if (picked) {
+    // New teams, legal entities, locations, establishments and works councils get the reader apps when they are made.
+    await patchAll(ctx, patches, grant.check ? { check: grant.check, fields: ['readerApps'] } : undefined, undefined, true)
+    if (picked.length) await refreshHangingOff(ctx, picked, { teamOf, privateOf, notesOf, persons, accounts, categories: known.categories })
+    return
   }
   for (const t of known.teams ?? (await listAll(ctx, 'teams'))) {
     if (!same(readers, [...(t.readerApps ?? [])].sort())) patches.push({ collection: 'teams', id: t.id, version: t.version, patch: { readerApps: readers } })
@@ -286,6 +294,32 @@ export async function refreshTeamHr(ctx: Ctx, known: Known & { teams?: readonly 
     }
   }
   await patchAll(ctx, patches, grant.check ? { check: grant.check, fields: ['readerApps'] } : undefined)
+  await refreshHangingOff(ctx, null, { teamOf, privateOf, notesOf, persons, accounts, categories: known.categories })
+}
+
+type Reach = {
+  teamOf: (employee: string) => string[]
+  privateOf: (employee: string) => string[]
+  notesOf: (employee: string) => string[]
+  persons: readonly Rec<'employees'>[]
+  accounts: ReadonlyMap<string, string | null>
+  categories?: readonly Rec<'documentCategories'>[]
+}
+
+/** Who of HR reads what hangs off a person: details, waiting changes, proposals, signings, notes, documents and reminders; of `people` alone, or of everyone. */
+async function refreshHangingOff(ctx: Ctx, people: readonly string[] | null, { teamOf, privateOf, notesOf, persons, accounts, categories: knownCategories }: Reach): Promise<void> {
+  const of = <K extends 'personalDetails' | 'personalChanges' | 'notes' | 'reminders' | 'personnelDocuments' | 'proposals' | 'signings'>(name: K, where: Where = {}) =>
+    people ? listIn(ctx, name, 'employee', people, where) : listAll(ctx, name, Object.keys(where).length ? where : undefined)
+  const [details, changes, notes, reminders, documents, proposals, signings] = await Promise.all([
+    of('personalDetails'),
+    of('personalChanges'),
+    of('notes'),
+    of('reminders'),
+    of('personnelDocuments'),
+    of('proposals', { state: 'inApproval' }),
+    of('signings'),
+  ])
+  const categories = documents.length ? (knownCategories ?? (await listAll(ctx, 'documentCategories'))) : []
   for (const d of details) {
     const next = privateOf(d.employee)
     // OPEN-223: details of a person whose account was linked before writeAccount existed name the account too.
@@ -329,9 +363,8 @@ const RANK: Record<string, number> = { active: 0, leaving: 1, hired: 2, left: 3 
 type DirectoryValues = { account: string | null; name: string; jobTitle: string | null; team: string | null; manager: string | null; relationship: Rec<'employments'>['relationship'] | null; location: string | null; hidden: boolean }
 type DirectoryWrite = { op: 'insert'; employee: string; next: DirectoryValues } | { op: 'update'; have: Rec<'directory'>; next: DirectoryValues } | { op: 'delete'; have: Rec<'directory'> }
 
-// One atomic call writes up to this many directory entries, or managers of people.
+// One atomic call writes up to this many directory entries.
 const DIRECTORY_PER_CALL = 50
-const MANAGERS_PER_CALL = 50
 
 /** What the directory needs written to show these entries: new people, changed ones, and entries of people who no longer work here. */
 function directoryWrites(entries: readonly Rec<'directory'>[], wanted: ReadonlyMap<string, DirectoryValues>): DirectoryWrite[] {
@@ -346,31 +379,12 @@ function directoryWrites(entries: readonly Rec<'directory'>[], wanted: ReadonlyM
   return out
 }
 
-/** Writes one entry on its own: what another run wrote meanwhile is updated, not inserted twice, and one it removed stays removed. */
-async function writeDirectoryEntry(ctx: Ctx, w: DirectoryWrite): Promise<void> {
-  const directory = ctx.db.collection('directory')
-  if (w.op === 'insert') {
-    try {
-      await directory.insert({ employee: w.employee, ...w.next })
-    } catch (err) {
-      const [now] = await directory.list({ where: { employee: w.employee }, limit: 1 })
-      if (!now) throw err
-      await directory.update(now.id, w.next)
-    }
-  } else if (w.op === 'update') await directory.update(w.have.id, w.next)
-  else {
-    await directory.delete(w.have.id).catch(async (err: unknown) => {
-      if (await directory.get(w.have.id)) throw err
-    })
-  }
-}
-
 /**
  * Writes the directory everyone reads: one entry per person who works here
  * (not former), with the job title, team and manager of their current
  * employment. Entries of people who left go.
  */
-export async function refreshDirectory(ctx: Ctx, people?: readonly Rec<'employees'>[], employments?: readonly Rec<'employments'>[]): Promise<void> {
+export async function refreshDirectory(ctx: Ctx, people?: readonly Rec<'employees'>[], employments?: readonly Rec<'employments'>[], rounds = DIRECTORY_ROUNDS): Promise<void> {
   const persons = people ?? (await listAll(ctx, 'employees'))
   const all = employments ?? (await listAll(ctx, 'employments'))
   const byPerson = new Map<string, Rec<'employments'>[]>()
@@ -392,12 +406,12 @@ export async function refreshDirectory(ctx: Ctx, people?: readonly Rec<'employee
   }
   const perCall = pageSize(ctx, DIRECTORY_PER_CALL)
   // Several triggers refresh at once after one change: a batch another one got ahead of is read again with what it wrote.
-  for (let round = 0; round < DIRECTORY_ROUNDS; round++) {
+  for (let round = 0; round < rounds; round++) {
     const writes = directoryWrites(await listAll(ctx, 'directory'), wanted)
     if (await writeDirectoryBatches(ctx, writes, perCall)) return
   }
-  // Still racing: what is missing is written entry by entry.
-  for (const w of directoryWrites(await listAll(ctx, 'directory'), wanted)) await writeDirectoryEntry(ctx, w)
+  // Still racing after every round: another refresh keeps writing the same entries from what it read. It is left to
+  // that one, never written entry by entry; the next refresh, at the latest the daily run, brings any difference.
 }
 
 const DIRECTORY_ROUNDS = 3
@@ -423,20 +437,39 @@ async function writeDirectoryBatches(ctx: Ctx, writes: readonly DirectoryWrite[]
   return true
 }
 
-/** After one employment changed: its state, its person's state and the reporting lines. */
-export async function afterEmploymentChange(ctx: Ctx, id: string, read?: Rec<'employments'>, known: Pick<Known, 'categories'> = {}): Promise<void> {
+/**
+ * After one employment changed: its number, dates and state and its person's state, from their own records. The
+ * reporting lines, who reads each employment, HR teams' reach and the directory follow for the whole workspace in
+ * one refresh a few seconds later (`orgRefresh`), so hires made at the same time, as in an import, never race to
+ * rewrite them.
+ */
+export async function afterEmploymentChange(ctx: Ctx, id: string, read?: Rec<'employments'>): Promise<void> {
   const found = read ?? (await ctx.db.collection('employments').get(id))
   if (!found) return
   const today = await dayOf(ctx, found)
-  const zoned = await zoneRecords(ctx)
-  const numbered = await numberEmployment(ctx, found, zoned.entities.find((l) => l.id === found.legalEntity))
-  const entities = numbered.entity ? zoned.entities.map((l) => (l.id === numbered.entity!.id ? numbered.entity! : l)) : zoned.entities
+  const numbered = await numberEmployment(ctx, found)
   const e = await settleDates(ctx, numbered.employment, today)
   await syncEmployment(ctx, e, today)
-  const [people, employments] = await Promise.all([listAll(ctx, 'employees'), listAll(ctx, 'employments')])
-  const person = people.find((p) => p.id === e.employee)
-  const moved = person ? await syncEmployee(ctx, person, employments.filter((x) => x.employee === person.id)) : null
-  await refreshManagers(ctx, { ...known, entities, locations: zoned.locations, people: moved ? people.map((p) => (p.id === moved.id ? moved : p)) : people, employments })
+  const [person, own] = await Promise.all([ctx.db.collection('employees').get(e.employee), listAll(ctx, 'employments', { employee: e.employee })])
+  if (person) await syncEmployee(ctx, person, own)
+  await scheduleOrgRefresh(ctx)
+}
+
+/**
+ * Asks for the workspace refresh at the end of the current slot: `orgRefresh` for everything, `directoryRefresh` for
+ * the directory alone, half a slot later so the two never write at once. A timer per slot, not one that moves with
+ * every change, so a long import never postpones it: it runs every slot while changes come in. Set last, after the
+ * change's own writes, so the refresh reads them.
+ */
+export async function scheduleOrgRefresh(ctx: Ctx, trigger: RefreshTrigger = 'orgRefresh'): Promise<void> {
+  const now = Date.now()
+  const key = orgRefreshKey(now)
+  const at = orgRefreshAt(now, trigger)
+  if ((await ctx.timers.set({ trigger, key, at })).status === 'pending') return
+  // The slot's refresh already ran or runs (the database's clock is ahead of this worker's, or a test fired it early):
+  // the changes after it share a second one at the same time, and only once that ran too each gets its own at once.
+  if ((await ctx.timers.set({ trigger, key: `${key}:again`, at })).status === 'pending') return
+  await ctx.timers.set({ trigger, key: `${key}:${now}`, at: new Date(now) })
 }
 
 /** Filling in the number keeps the employment's note as it was (followed, or being followed), so its update starts no second follow-up. */

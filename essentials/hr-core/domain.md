@@ -74,8 +74,8 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
   - Enforced by: updatePerson, savePersonalDetails, removePersonalChange, personalChanges.applied
 - **R35** Colleagues see day and month of a person's birthday only while the person agrees and still works here; only the person turns it on, HR may turn it off. The year and the date of birth stay with the person and HR. Other apps read the shared ones as birthday@1: the account and MM-DD, nothing else.
   - Enforced by: savePersonalDetails, birthdays.access, personalDetails.shareBirthday
-- **R36** The org chart shows the reporting lines of the whole company to everyone in the workspace, from a directory HR Core keeps: name, job title, team and manager of each person who works here, nothing more; people who left drop out. A person's page opens only for those the viewer may see. HR sees every change of a person and their employments, who made it and when. Beside it, HR of the person reads every change proposed about them: what it changes, who proposed it and when, and who approved, declined or withdrew it and when.
-  - Enforced by: directory.access, updatePerson, listPeople, proposalHistory
+- **R36** The org chart shows the reporting lines of the whole company to everyone in the workspace, from a directory HR Core keeps: name, job title, team and manager of each person who works here, nothing more; people who left drop out. A person's page opens only for those the viewer may see. HR sees every change of a person and their employments, who made it and when. Beside it, HR of the person reads every change proposed about them: what it changes, who proposed it and when, and who approved, declined or withdrew it and when. Reporting lines, who reads each employment, HR teams’ reach and this directory follow employment and person changes in one refresh at the end of a slot of 10 seconds, so the changes of an import take effect together within seconds.
+  - Enforced by: directory.access, updatePerson, listPeople, proposalHistory, hire
 - **R37** Each working-time entry carries Germany's statutory minimum of leave for the days it works a week (§ 3 BUrlG: 24 working days for six, 20 for five), so Leave can treat that part by its own rules in Germany; the person page shows it, labelled as Germany's, only for German legal entities (PQ2). An employment can carry the day from which the person's leave seniority counts as one unbroken stretch, entered by HR of the person from proofs (earlier jobs, school, periods proved through ZUS) and never after the start. The person, their HR and the apps HR lets read employments read it through employment@1, so Leave works out when a number of years is reached (PQ3); managers do not, and the proofs never leave HR Core. The person page asks for it only for Polish legal entities.
   - Enforced by: setWorkingTime, hire, workingTimes.statutoryLeave, updateEmployment, employments.leaveSeniorityFrom
 - **R38** A location can switch off holidays of its calendar that do not apply there, by their English name; its planned hours count those days as working days. Assumption Day, a holiday of most Bavarian municipalities but not of the state, comes to a location that takes the Bavarian calendar as a yearly closed company day, which HR deletes where the municipality does not keep it (Q29).
@@ -2084,6 +2084,20 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When HR enters 15 March 2028 as the day the ZUS RIA report was filed, then unmarks the reports
 - Then The file may go from 1 February 2039, ten years after the end of 2028; unmarked, 50 years from the exit and the collection month, from 31 May 2076
 - Covers: updateEmployment, polishRetentionFor
+
+### S315 (R36)
+
+- Given A manager in the workspace and a new hire who reports to them
+- When The hire’s own follow-up has run, and then the refresh at the end of its slot
+- Then The manager does not read the new employment until the refresh ran, then does; the HR team covering the legal entity reaches it
+- Covers: hire
+
+### S316 (R36)
+
+- Given A manager and an HR team covering a legal entity
+- When HR makes more hires at once than a page, as an import does, and the refresh runs
+- Then Every new person has the manager in their reporting line, every new employment is read by the manager and reached by the HR team, and each is in the directory
+- Covers: hire
 
 ## Shared data
 

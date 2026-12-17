@@ -4,7 +4,7 @@ import app from '../openbase.app'
 import { addDays, inEffect } from '../shared/dates'
 import { CURRENCY, placeEntry, sameDayRefusal } from '../shared/hr'
 import { amountIssue, bandFor, changePercent, type PayForManagers, type PayRange, COMPONENT_KINDS, componentYearly, dueDayOf, MAX_PAYMENTS, MAX_PERCENT, MIN_PAYMENTS, MIN_PERCENT, monthlyBaseOf, PAY_INTERVALS, PAY_REASONS, percentOf, RECURRENCES, yearlyOf, type PayInterval, type PayReason } from '../shared/pay'
-import { hrTeamsOf, conflict, covers, forbidden, grantOf, hrOf, hrScope, invalid, listAll, notFound, ownPlaces, patchAll, requireAnyHr, requireHrOf, trimmed, type Check, type Ctx, type HrScope, type Patch, type Rec } from './model'
+import { hrTeamsOf, conflict, covers, forbidden, grantOf, hrOf, hrScope, invalid, listAll, notFound, ownPlaces, patchAll, requireAnyHr, requireHrOf, trimmed, type Check, type Ctx, type HrScope, type Patch, type Rec, listIn } from './model'
 import { noteTermChange } from './term-changes'
 import { dayOf, daysOf } from './zones'
 
@@ -120,11 +120,13 @@ export async function payGrant(ctx: Ctx): Promise<{ apps: string[]; check: Check
 }
 
 /** Writes the readers, and the apps HR lets read pay, onto every pay record of these employments where they changed. */
-export async function refreshPayReaders(ctx: Ctx, readers: ReadonlyMap<string, PayReaders>, read?: { apps: string[]; check: Check | null }): Promise<void> {
+export async function refreshPayReaders(ctx: Ctx, readers: ReadonlyMap<string, PayReaders>, read?: { apps: string[]; check: Check | null }, only?: readonly string[]): Promise<void> {
+  if (only && !only.length) return
   const grant = read ?? (await payGrant(ctx))
   const patches: Patch[] = []
   for (const name of ['payEntries', 'payComponents'] as const) {
-    for (const r of await listAll(ctx, name)) {
+    // `only`: the pay of these employments alone, whose readers may have changed.
+    for (const r of only ? await listIn(ctx, name, 'employment', only) : await listAll(ctx, name)) {
       const want = r.employment ? readers.get(r.employment) : undefined
       if (!want) continue
       const patch: Partial<PayReaders> & { payApps?: string[] } = {}
@@ -135,7 +137,7 @@ export async function refreshPayReaders(ctx: Ctx, readers: ReadonlyMap<string, P
       if (Object.keys(patch).length) patches.push({ collection: name, id: r.id, version: r.version, patch })
     }
   }
-  await patchAll(ctx, patches, grant.check ? { check: grant.check, fields: ['payApps'] } : undefined)
+  await patchAll(ctx, patches, grant.check ? { check: grant.check, fields: ['payApps'] } : undefined, undefined, Boolean(only))
 }
 
 /**

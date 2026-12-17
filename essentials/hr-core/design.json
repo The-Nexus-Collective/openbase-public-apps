@@ -5708,12 +5708,13 @@
     },
     {
       "id": "R36",
-      "text": "The org chart shows the reporting lines of the whole company to everyone in the workspace, from a directory HR Core keeps: name, job title, team and manager of each person who works here, nothing more; people who left drop out. A person's page opens only for those the viewer may see. HR sees every change of a person and their employments, who made it and when. Beside it, HR of the person reads every change proposed about them: what it changes, who proposed it and when, and who approved, declined or withdrew it and when.",
+      "text": "The org chart shows the reporting lines of the whole company to everyone in the workspace, from a directory HR Core keeps: name, job title, team and manager of each person who works here, nothing more; people who left drop out. A person's page opens only for those the viewer may see. HR sees every change of a person and their employments, who made it and when. Beside it, HR of the person reads every change proposed about them: what it changes, who proposed it and when, and who approved, declined or withdrew it and when. Reporting lines, who reads each employment, HR teams’ reach and this directory follow employment and person changes in one refresh at the end of a slot of 10 seconds, so the changes of an import take effect together within seconds.",
       "enforcedBy": [
         "directory.access",
         "updatePerson",
         "listPeople",
-        "proposalHistory"
+        "proposalHistory",
+        "hire"
       ]
     },
     {
@@ -9704,6 +9705,26 @@
       "covers": [
         "updateEmployment",
         "polishRetentionFor"
+      ]
+    },
+    {
+      "id": "S315",
+      "rule": "R36",
+      "given": "A manager in the workspace and a new hire who reports to them",
+      "when": "The hire’s own follow-up has run, and then the refresh at the end of its slot",
+      "then": "The manager does not read the new employment until the refresh ran, then does; the HR team covering the legal entity reaches it",
+      "covers": [
+        "hire"
+      ]
+    },
+    {
+      "id": "S316",
+      "rule": "R36",
+      "given": "A manager and an HR team covering a legal entity",
+      "when": "HR makes more hires at once than a page, as an import does, and the refresh runs",
+      "then": "Every new person has the manager in their reporting line, every new employment is read by the manager and reached by the HR team, and each is in the directory",
+      "covers": [
+        "hire"
       ]
     }
   ],

@@ -23,6 +23,13 @@ export async function listAll<K extends keyof Collections & string>(ctx: Ctx, na
   }
 }
 
+/** The records of a collection whose `field` is one of `ids`, read 50 ids at a time (the most an `in` filter takes). */
+export async function listIn<K extends keyof Collections & string>(ctx: Ctx, name: K, field: string, ids: readonly string[], where: Where = {}): Promise<Rec<K>[]> {
+  const out: Rec<K>[] = []
+  for (let i = 0; i < ids.length; i += 50) out.push(...(await listAll(ctx, name, { ...where, [field]: { in: ids.slice(i, i + 50) } } as Where)))
+  return out
+}
+
 /** One patch of HR Core's upkeep: the record as read, and what changes on it. */
 export type Patch = { collection: keyof Collections & string; id: string; version: number; patch: Record<string, unknown> }
 
@@ -46,10 +53,14 @@ const sameValue = (a: unknown, b: unknown) => JSON.stringify(Array.isArray(a) ? 
 const without = (patch: Record<string, unknown>, fields: readonly string[]) => Object.fromEntries(Object.entries(patch).filter(([k]) => !fields.includes(k)))
 const only = (patch: Record<string, unknown>, fields: readonly string[]) => Object.fromEntries(Object.entries(patch).filter(([k]) => fields.includes(k)))
 
-async function writeBatch(ctx: Ctx, batch: readonly Patch[], checks: readonly Check[] = []): Promise<boolean> {
+/** The records an upkeep round wrote, by id, at their new version. */
+export type Written = Map<string, Record<string, unknown>>
+
+async function writeBatch(ctx: Ctx, batch: readonly Patch[], checks: readonly Check[] = [], written?: Written): Promise<boolean> {
   if (!batch.length) return true
   try {
-    await ctx.db.atomic({ checks: [...checks], operations: batch.map((p) => ({ op: 'update' as const, collection: p.collection, id: p.id, patch: p.patch, expectedVersion: p.version })) })
+    const { results } = await ctx.db.atomic({ checks: [...checks], operations: batch.map((p) => ({ op: 'update' as const, collection: p.collection, id: p.id, patch: p.patch, expectedVersion: p.version })) })
+    if (written) results.forEach((r, i) => written.set(batch[i]!.id, r as unknown as Record<string, unknown>))
     return true
   } catch {
     return false
@@ -71,7 +82,11 @@ async function changed(ctx: Ctx, check: Check): Promise<boolean> {
  * atomic call: the platform runs an app's writes one after another, so no
  * change of the source lands between the check and the write.
  */
-export async function patchAll(ctx: Ctx, patches: readonly Patch[], source?: Source): Promise<void> {
+/**
+ * `leaveRaced`: a batch that still loses after it was read again is left to whoever keeps writing those records
+ * (the workspace refresh: the changes it races each ask for another refresh), never written record by record.
+ */
+export async function patchAll(ctx: Ctx, patches: readonly Patch[], source?: Source, written?: Written, leaveRaced = false): Promise<void> {
   let live = source ?? null
   let dropped: readonly string[] = []
   const stillLive = async () => {
@@ -85,7 +100,7 @@ export async function patchAll(ctx: Ctx, patches: readonly Patch[], source?: Sou
   const checksOf = (batch: readonly Patch[]) => (live && batch.some((p) => live!.fields.some((f) => f in p.patch)) ? [live.check] : [])
   for (let i = 0; i < patches.length; i += PATCHES_PER_CALL) {
     let batch = drop(patches.slice(i, i + PATCHES_PER_CALL))
-    if (await writeBatch(ctx, batch, checksOf(batch))) continue
+    if (await writeBatch(ctx, batch, checksOf(batch), written)) continue
     await stillLive()
     batch = drop(batch)
     const fresh: Patch[] = []
@@ -103,11 +118,11 @@ export async function patchAll(ctx: Ctx, patches: readonly Patch[], source?: Sou
         if (Object.keys(rest).length) fresh.push({ ...p, version: current.version, patch: rest })
       }
     }
-    const alone = (await writeBatch(ctx, fresh, checksOf(fresh))) ? unread : [...fresh, ...unread]
+    const alone = (await writeBatch(ctx, fresh, checksOf(fresh), written)) || leaveRaced ? unread : [...fresh, ...unread]
     for (const p of drop(alone)) {
       const derived = live ? live.fields.filter((f) => f in p.patch) : []
       const rest = without(p.patch, derived)
-      if (Object.keys(rest).length) await ctx.db.collection(p.collection).update(p.id, rest as never)
+      if (Object.keys(rest).length) written?.set(p.id, (await ctx.db.collection(p.collection).update(p.id, rest as never)) as unknown as Record<string, unknown>)
       if (derived.length) await writeChecked(ctx, { ...p, patch: only(p.patch, derived) }, stillLive)
     }
   }

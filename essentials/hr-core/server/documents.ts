@@ -24,12 +24,9 @@ export async function ensureCategories(ctx: Ctx): Promise<Category[]> {
     const d = SYSTEM_DEFAULTS[system]
     return { system, person: d.person, managers: d.managers, health: d.health, retentionYears: d.retentionYears, retentionFrom: d.retentionFrom, position: SYSTEM_CATEGORIES.indexOf(system) }
   }
-  try {
-    await ctx.db.atomic({ operations: missing.map((system) => ({ op: 'insert' as const, collection: 'documentCategories' as const, data: dataOf(system) })) })
-  } catch {
-    // Two first calls at once: the unique system key lets one of them win, category by category.
-    for (const system of missing) await ctx.db.collection('documentCategories').insert(dataOf(system)).catch(() => undefined)
-  }
+  // Two first calls at once: the unique system key lets one of them win. Its insert is one atomic call with every
+  // category missing, so the other only reads what it wrote, never inserting category by category.
+  await ctx.db.atomic({ operations: missing.map((system) => ({ op: 'insert' as const, collection: 'documentCategories' as const, data: dataOf(system) })) }).catch(() => undefined)
   return listAll(ctx, 'documentCategories')
 }
 

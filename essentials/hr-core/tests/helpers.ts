@@ -1,6 +1,7 @@
 import { createTestClient, TEST_PEOPLE, type TestPersona } from '@openbase/app-sdk/testing'
 import app from '../openbase.app'
 import { addDays, todayIn } from '../shared/dates'
+import { REFRESH_TRIGGERS } from '../shared/org-refresh'
 
 /** Every test file shares one environment: names carry a run-unique suffix, and each persona's account links to one person at most. */
 export const hr = createTestClient(app)
@@ -22,11 +23,11 @@ export const unique = (word: string) => `${word} ${run}${++n}`
 export const UPKEEP_MS = 180_000
 
 /**
- * Runs the waiting trigger runs and those they cause. One settle stops after the platform's 20 seconds; upkeep over
- * every record of the shared suite (reader apps, imports of 60 people) takes longer on CI runners, so it gets up to
- * four rounds. Runs that never end still fail.
+ * Runs the waiting trigger runs and those they cause, without the workspace refresh that is due a few seconds later.
+ * One settle stops after the platform's 20 seconds; upkeep over every record of the shared suite (reader apps,
+ * imports of 60 people) takes longer on CI runners, so it gets up to four rounds. Runs that never end still fail.
  */
-export async function settle(): Promise<void> {
+export async function settleChanges(): Promise<void> {
   let open = 0
   for (let round = 0; round < 4; round++) {
     const res = await hr.triggers.settle()
@@ -34,6 +35,21 @@ export async function settle(): Promise<void> {
     open = res.open
   }
   throw new Error(`${open} trigger run(s) still open`)
+}
+
+/**
+ * Runs the waiting trigger runs, then the workspace refreshes waiting for their time (`orgRefresh`,
+ * `directoryRefresh`) at once, as the platform does when it comes, without waiting for it: the state a person sees
+ * a few seconds later. One after another in the order they are due, never two writing the same records at once.
+ */
+export async function settle(): Promise<void> {
+  await settleChanges()
+  const runs = (await Promise.all(REFRESH_TRIGGERS.map((trigger) => hr.triggers.runs({ trigger, limit: 10 })))).flat()
+  const waiting = runs.flatMap((r) => (r.status === 'pending' && r.event.kind === 'timer' ? [{ trigger: r.trigger, key: r.event.key, at: r.runAt ?? '' }] : [])).sort((a, b) => a.at.localeCompare(b.at))
+  for (const w of waiting) {
+    await hr.triggers.fire(w.trigger, w.key)
+    await settleChanges()
+  }
 }
 
 export type Hired = { id: string; employee: string }

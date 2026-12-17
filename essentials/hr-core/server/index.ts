@@ -12,7 +12,7 @@ import { daysOf, personDaysOf, refreshZones, zoneTurnedDay } from './zones'
 import { hrImport } from './import'
 import { readerApps, saveReaderApps, savePayApps, saveHealthApps, deleteCostCenter, deleteHrTeam, deleteJobTitle, deleteJobFamily, deleteJobLevel, deleteLegalEntity, deleteLocation, deleteTeam, deleteView, orgData, saveCostCenter, saveHrTeam, saveJobTitle, saveJobFamily, saveJobLevel, saveLegalEntity, saveLocation, saveTeam, saveView } from './org'
 import { assign, bulkAssign, changeJob, endEmployment, hire, listPeople, personOverview, removeAssignment, removePersonalChange, savePersonalDetails, syncShareLists, takeBackExit, updateEmployment, updatePerson } from './people'
-import { afterEmploymentChange, applyPersonalChanges, followAccount, refreshBirthdays, refreshDirectory, refreshTeamHr, runDaily, sendPermitReminders, sendReminders, syncBirthday } from './sync'
+import { afterEmploymentChange, applyPersonalChanges, followAccount, refreshBirthdays, refreshDirectory, refreshManagers, refreshTeamHr, runDaily, scheduleOrgRefresh, sendPermitReminders, sendReminders, syncBirthday } from './sync'
 import { deletePerson, dropErased, followRetention, reducePerson, retentionOverview, saveRetentionSettings } from './retention'
 import { finishSetup } from './setup'
 import { applyTeamChanges, cancelTeamChange, deletePlaceholder, orgChart, planTeamChange, savePlaceholder } from './chart'
@@ -68,8 +68,8 @@ const employmentCreated = defineTrigger(
   async (event, ctx) => {
     if (event.kind !== 'record') return
     // The personnel file's categories exist before HR files the first document.
-    const categories = await ensureCategories(ctx)
-    await followUp(ctx, 'employments', event.recordId, (before) => afterEmploymentChange(ctx, event.recordId, before, { categories }), true)
+    await ensureCategories(ctx)
+    await followUp(ctx, 'employments', event.recordId, (before) => afterEmploymentChange(ctx, event.recordId, before), true)
   },
 )
 
@@ -90,11 +90,11 @@ const personChanged = defineTrigger(
   async (event, ctx) => {
     if (event.kind !== 'record') return
     await followUp(ctx, 'employees', event.recordId, async (before) => {
-      const [people, employments] = await Promise.all([listAll(ctx, 'employees'), listAll(ctx, 'employments')])
-      await refreshDirectory(ctx, people, employments)
+      // The directory follows in its refresh a few seconds later; who reads the person's employments, when the account changed.
+      await scheduleOrgRefresh(ctx, 'directoryRefresh')
       // An erased person keeps only the name until the daily run deletes the record; their previews go at once.
       if (before.erasedOn) await dropPersonPreviews(ctx, event.recordId)
-      const own = employments.filter((e) => e.employee === event.recordId)
+      const own = await listAll(ctx, 'employments', { employee: event.recordId })
       await followAccount(ctx, event.recordId, before, own)
       await refreshDocumentAccess(ctx, { employee: event.recordId })
       await followPerson(ctx, event.recordId, before, own)
@@ -127,6 +127,26 @@ const employmentDeleted = defineTrigger(
   { on: { collection: 'employments', event: 'deleted' }, as: 'app', description: 'Drops the base pay and pay components of a deleted employment' },
   async (event, ctx) => {
     if (event.kind === 'record') await dropOrphanPay(ctx)
+  },
+)
+
+const orgRefresh = defineTrigger(
+  app,
+  {
+    on: { timer: true },
+    as: 'app',
+    description: 'Refreshes the reporting lines, who reads each employment, HR teams’ reach and the directory once for all employment and person changes of a few seconds',
+  },
+  async (event, ctx) => {
+    if (event.kind === 'timer') await refreshManagers(ctx, { delta: true })
+  },
+)
+
+const directoryRefresh = defineTrigger(
+  app,
+  { on: { timer: true }, as: 'app', description: 'Refreshes the company directory once for all person changes of a few seconds' },
+  async (event, ctx) => {
+    if (event.kind === 'timer') await refreshDirectory(ctx, undefined, undefined, 2)
   },
 )
 
@@ -414,5 +434,5 @@ export default createWorker(app, {
     saveFigureSettings,
     ...hrImport.actions,
   },
-  triggers: { accountJoined, accountEnded, accountRestored, employmentCreated, employmentUpdated, employmentDeleted, payWritten, componentWritten, personChanged, personDeleted, teamCreated, teamChanged, teamDeleted, workspaceTeamCreated, workspaceTeamChanged, workspaceTeamDeleted, detailsChanged, daily, zoneMidnight, proposalCreated, proposalChanged, approvalApproved, approvalRejected, signingCompleted, ...hrImport.triggers },
+  triggers: { accountJoined, accountEnded, accountRestored, orgRefresh, directoryRefresh, employmentCreated, employmentUpdated, employmentDeleted, payWritten, componentWritten, personChanged, personDeleted, teamCreated, teamChanged, teamDeleted, workspaceTeamCreated, workspaceTeamChanged, workspaceTeamDeleted, detailsChanged, daily, zoneMidnight, proposalCreated, proposalChanged, approvalApproved, approvalRejected, signingCompleted, ...hrImport.triggers },
 })
