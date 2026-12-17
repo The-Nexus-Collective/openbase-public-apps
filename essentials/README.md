@@ -59,6 +59,17 @@ platform serves, as in every builder's app.
 ## Test
 
 ```bash
+scripts/essentials/test.sh [app...]
+```
+
+`scripts/essentials/test.sh` needs only Docker: it starts an empty Postgres of
+its own on a free port (the image CI uses), builds the SDK, migrates, runs the
+tests of the named apps (all of them when none is named) and removes the
+database again, also after a failed or interrupted run. Nothing outside the
+machine is reached. It passes `ESSENTIALS_*` settings on to the runner. Against
+a database of your own, run the steps yourself:
+
+```bash
 npm run build -w @openbase/app-sdk
 node --experimental-strip-types packages/db/scripts/migrate.ts
 DATABASE_URL=postgres://... npx tsx scripts/essentials/test.ts [app...]
