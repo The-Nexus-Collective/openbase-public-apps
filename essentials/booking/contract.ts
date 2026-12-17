@@ -21,6 +21,40 @@ export const bookingContract: ContractDefinition = {
     location: { type: 'enum', values: ['video', 'phone', 'place'], required: true },
   },
   actions: {
+    intakePage: {
+      optional: true,
+      description: 'Reads one page of visitor context for a signed-in host’s own event type.',
+      input: {
+        type: 'object',
+        properties: {
+          eventType: { type: 'string', format: 'uuid' },
+          offset: { type: 'number', integer: true, minimum: 0 },
+          size: { type: 'number', integer: true, minimum: 1, maximum: 80 },
+        },
+        required: ['eventType', 'offset'],
+      },
+      output: {
+        type: 'object',
+        properties: {
+          items: {
+            type: 'array', maxItems: 80,
+            items: {
+              type: 'object',
+              properties: {
+                id: { type: 'string', format: 'uuid' }, status: { type: 'string', enum: ['confirmed', 'cancelled'] },
+                start: { type: 'string', format: 'date-time' }, end: { type: 'string', format: 'date-time' },
+                createdAt: { type: 'string', format: 'date-time' }, updatedAt: { type: 'string', format: 'date-time' },
+                email: { type: 'string', maxLength: 254 }, name: { type: 'string', maxLength: 160 },
+                language: { type: 'string', maxLength: 20 }, intake: { type: 'string', maxLength: 3000 },
+              },
+              required: ['id', 'status', 'start', 'end', 'createdAt', 'updatedAt', 'email', 'name', 'language', 'intake'],
+            },
+          },
+          next: { type: ['number', 'null'], integer: true, minimum: 0 },
+        },
+        required: ['items', 'next'],
+      },
+    },
     slots: {
       description: 'Returns free start times for a host handle and event-type slug in a range.',
       input: {

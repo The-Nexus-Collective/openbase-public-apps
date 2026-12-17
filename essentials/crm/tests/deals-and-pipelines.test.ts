@@ -361,3 +361,25 @@ describe('pipelines, stages, deals, history and organization lifecycle', () => {
     await expect(member.action('updatePerson', { person: person.id, customerNumber: '7799998' })).rejects.toMatchObject({ status: 403 })
   })
 })
+
+describe('member-initiated deal integrations', () => {
+  it('creates a secondary pipeline once and refuses conflicting stage definitions', async () => {
+    const labels = { en: 'Intake', de: 'Eingang', pl: 'Zgłoszenia', nb: 'Inntak' }
+    const input = { key: 'intake', labels, stages: [{ key: 'received', kind: 'open', labels }] }
+    await expect(member.action('ensurePipeline', input)).rejects.toBeTruthy()
+    await admin.action('ensurePipeline', input)
+    await admin.action('ensurePipeline', input)
+    await expect(admin.action('ensurePipeline', { ...input, stages: [{ ...input.stages[0], kind: 'won' }] })).rejects.toBeTruthy()
+    const rows = await admin.collection('pipelines').list({ where: { key: input.key } })
+    expect(rows).toMatchObject([{ isDefault: false }])
+  })
+
+  it('assigns the follow-up to the editor of the linked deal', async () => {
+    const org = await admin.action<{ id: string }>('upsertOrganization', { name: unique('Example') })
+    const deal = await admin.action<{ id: string }>('openDeal', { title: 'Call', organization: org.id })
+    const input = { title: 'Call back', deal: deal.id, dueDate: isoDay() }
+    await expect(member.action('dealFollowUp', input)).rejects.toBeTruthy()
+    expect(await admin.action('dealFollowUp', input)).toEqual({ created: true })
+    expect(await admin.collection('tasks').list({ where: { deal: deal.id } })).toMatchObject([{ organization: org.id, title: input.title }])
+  })
+})

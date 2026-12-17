@@ -126,12 +126,15 @@ const intakePage = defineAction(app, {
   input: {
     eventType: f.ref('eventTypes', { required: true }),
     offset: f.number({ min: 0, integer: true, required: true }),
+    size: f.number({ min: 1, max: 80, integer: true }),
   },
-}, async ({ eventType, offset }, ctx) => {
+}, async ({ eventType, offset, size }, ctx) => {
   requireMember(ctx)
   const host = await hostByOwner(ctx, ctx.user.id)
   if (!host) throw forbidden('Host access required')
-  const limit = pageSize(ctx, 80)
+  const type = await ctx.db.collection('eventTypes').get(eventType)
+  if (type?.host !== host.id) throw forbidden('Host access required')
+  const limit = pageSize(ctx, size ?? 80)
   const rows = await ctx.db.collection('bookings').list({
     where: { host: host.id, eventType }, orderBy: { field: 'createdAt', direction: 'asc' }, offset, limit,
   })

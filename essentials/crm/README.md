@@ -4,15 +4,18 @@ Core truth of a company's customer relationships (B2B and B2C) on OpenBase.one: 
 
 ## Contracts defined and held
 
-OpenCRM defines and holds five contracts (ADR 0095):
+OpenCRM defines and holds the following contracts. The first five support app grants under ADR 0095.
 
-| Contract | Holding collection | States | Events | Key actions (`apps: true`) |
+| Contract | Holding collection | States | Events | Key actions |
 |---|---|---|---|---|
 | `organization@1` | `organizations` | `prospect`, `customer`, `former`, `merged` (final) | `changed`, `customer`, `former`, `merged` | `upsert`, `match` |
 | `person@1` | `people` | `prospect`, `customer`, `former`, `merged`, `erased` (final, `erasure: true`) | `changed`, `customer`, `former`, `merged`, `erased` | `upsert`, `match`, `object`, `mayContact` |
 | `affiliation@1` | `affiliations` | — | `changed` | `link` |
 | `deal@2` | `deals` | `open`, `won`, `lost` | `changed`, `won`, `lost` | `open`, `move`, `history`, `pipelines` |
 | `activity@1` | `activities` | — | `changed` | `record` |
+| `crm-pipeline@1` | `pipelines` | — | — | Member access only. Admins can add a secondary pipeline with `ensurePipeline`. Editors can assign themselves a task on a deal with `followUp`. |
+
+Existing pipelines and the visibility of inquiries stay unchanged. Callers must supply a stable command key when creating a follow-up.
 
 ## Architecture highlights
 

@@ -184,7 +184,7 @@ export default defineApp({
           duration: 'duration',
           location: 'location',
         },
-        actions: { slots: 'slots', book: 'book' },
+        actions: { slots: 'slots', book: 'book', intakePage: 'intakePage' },
       },
     },
   },

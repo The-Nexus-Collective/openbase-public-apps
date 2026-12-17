@@ -1972,6 +1972,10 @@
         "collection": "affiliations",
         "consumer": "Pipeline and companion apps linking people to organizations with dated job titles and primary roles."
       },
+      "crm-pipeline@1": {
+        "collection": "pipelines",
+        "consumer": "Companion apps configuring a secondary sales pipeline and assigning follow-up tasks on a deal with the signed-in member’s permissions."
+      },
       "deal@2": {
         "collection": "deals",
         "consumer": "Pipeline, Ads, Creators, Signature and the assistant opening, moving and querying deals and pipelines."
@@ -1987,7 +1991,6 @@
       "personEmails": "Internal identity index enforcing unique normalized emails across primary and secondary addresses.",
       "personPhones": "Internal normalized phone directory per person, queried through person@1.match.",
       "personExternalIds": "Internal identity index enforcing unique normalized external IDs (\"<source>:<id>\") across people.",
-      "pipelines": "Workspace-configured deal pipeline metadata served to companion apps through deal@2.pipelines.",
       "stages": "Workspace-configured deal stages with localized labels and probabilities served through deal@2.pipelines.",
       "dealHistory": "Dated deal stage, owner, amount and currency snapshots queried through deal@2.history.",
       "notes": "Internal CRM notes kept inside OpenCRM until another app requires a shared contract (ADR 0095 §1).",

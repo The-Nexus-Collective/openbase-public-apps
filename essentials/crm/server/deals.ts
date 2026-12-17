@@ -26,6 +26,7 @@ import {
   refInput,
   requireAdmin,
   requireCallerOrEditor,
+  requireEditor,
   requireOwnId,
   requireReaderOrMember,
   requiredRefInput,
@@ -276,6 +277,63 @@ export const listPipelines = defineAction(
     return listPipelinesCore(ctx)
   },
 )
+
+export const ensurePipeline = defineAction(app, {
+  description: 'Adds a pipeline with ordered, localized stages once. Existing pipelines must already contain all the requested stages with matching kinds. CRM admins only.',
+  effect: 'write',
+  input: {
+    key: f.string({ required: true, maxLength: 60 }),
+    labels: f.json({ required: true, description: 'Localized pipeline name as an object with en, de, pl and nb string values, e.g. {"en":"Sales","de":"Vertrieb","pl":"Sprzedaż","nb":"Salg"}.' }),
+    stages: f.json({ required: true, description: 'Ordered array of up to 20 stages, each with a string key, a kind (open, won or lost) and labels in the same four languages as the pipeline.' }),
+  },
+}, async (input, ctx) => {
+  await requireAdmin(ctx)
+  const key = normalizeKey(input.key)
+  const labels = normalizeLabels(input.labels)
+  if (!key || !Array.isArray(input.stages) || !input.stages.length || input.stages.length > 20) throw invalid('Invalid pipeline')
+  const stages = input.stages.map((s: unknown, sortOrder) => {
+    if (!s || typeof s !== 'object' || !('key' in s) || !('kind' in s) || !('labels' in s)) throw invalid('Invalid stage')
+    const stage = normalizeKey(s.key)
+    const kind = STAGE_KINDS.find(value => value === s.kind)
+    if (!stage || !kind) throw invalid('Invalid stage')
+    return { key: stage, kind, labels: normalizeLabels(s.labels), sortOrder, probability: kind === 'won' ? 100 : 0 }
+  })
+  if (new Set(stages.map(s => s.key)).size !== stages.length) throw invalid('Duplicate stages')
+  await ensureDefaultPipeline(ctx)
+  const [existing] = await ctx.db.collection('pipelines').list({ where: { key }, limit: 1 })
+  if (existing) {
+    const current = await listAll(ctx, 'stages', { pipeline: existing.id })
+    if (!stages.every(s => current.some(c => c.key === s.key && c.kind === s.kind))) throw conflict('Incompatible pipeline')
+  } else {
+    await ctx.db.atomic({ operations: [
+      { op: 'insert', collection: 'pipelines', as: 'pipe', data: { key, labels, name: labels.en, isDefault: false, sortOrder: 10 } },
+      ...stages.map(s => ({ op: 'insert' as const, collection: 'stages' as const, data: { ...s, pipeline: { result: 'pipe' } } })),
+    ] })
+  }
+  return { key }
+})
+
+export const dealFollowUp = defineAction(app, {
+  description: 'Creates a follow-up task on a deal for the current CRM editor, linked to the deal’s person and organization.',
+  effect: 'write',
+  input: {
+    deal: requiredRefInput('Deal', 'Deal to follow up'),
+    title: f.string({ required: true, maxLength: 200 }),
+    dueDate: f.date({ required: true }),
+  },
+}, async (input, ctx) => {
+  await requireEditor(ctx)
+  const title = cleanText(input.title)
+  if (!title || !isDate(input.dueDate)) throw invalid('Invalid follow-up')
+  const deal = await existingRecord(ctx, 'deals', input.deal, 'deal', 'Deal')
+  const person = deal.person ? await resolveMergedPerson(ctx, deal.person) : null
+  if (person?.state === 'erased') throw conflict('Cannot link a task to an erased person')
+  await ctx.db.collection('tasks').insert({
+    title, dueDate: input.dueDate, completed: false, completedAt: null, assignee: ctx.user.id,
+    deal: deal.id, organization: deal.organization ?? null, person: person?.id ?? null,
+  })
+  return { created: true }
+})
 
 export const savePipeline = defineAction(
   app,

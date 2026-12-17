@@ -622,6 +622,11 @@ export default defineApp({
         },
         callers: 'readerGrants.apps',
       },
+      'crm-pipeline@1': {
+        collection: 'pipelines',
+        fields: { key: 'key', name: 'name' },
+        actions: { ensurePipeline: 'ensurePipeline', followUp: 'dealFollowUp' },
+      },
       'deal@2': {
         collection: 'deals',
         fields: {

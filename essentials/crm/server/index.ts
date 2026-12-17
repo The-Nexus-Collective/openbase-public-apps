@@ -4,7 +4,7 @@ import { addActivity, listTimeline, recordActivity, sendMail } from './activitie
 import { endAffiliation, linkAffiliation, updateAffiliation } from './affiliations'
 import { clearObjection, mayContact, objectPerson, recordConsent, withdrawConsent } from './consent'
 import { configureCrm, crmSetup, setCustomerNumberStart } from './customer-numbers'
-import { dealHistory, deleteStage, listPipelines, moveDeal, openDeal, savePipeline, saveStage } from './deals'
+import { dealFollowUp, dealHistory, ensurePipeline, deleteStage, listPipelines, moveDeal, openDeal, savePipeline, saveStage } from './deals'
 import { crmImport } from './import'
 import {
   addOrganizationDomain,
@@ -122,6 +122,8 @@ export default createWorker(app, {
     updateAffiliation,
     endAffiliation,
     listPipelines,
+    ensurePipeline,
+    dealFollowUp,
     savePipeline,
     saveStage,
     deleteStage,

@@ -15,7 +15,7 @@ import {
   messageContract,
 } from './shared/contracts'
 import { knowledgeContract } from './shared/knowledge'
-import { CRM_CONTRACTS } from './shared/crm-contracts'
+import { activityContract, affiliationContract, crmDealContract, organizationContract, personContract } from './shared/crm-contracts'
 import {
   OUTBOUND_CONTRACTS,
   OUTBOUND_LEAD_STATUSES,
@@ -701,7 +701,12 @@ export default defineApp({
       'deal@1': dealContract,
       ...OUTBOUND_CONTRACTS,
       'knowledge@1': knowledgeContract,
-      ...CRM_CONTRACTS,
+      // Only redeclare the formats Pipeline asks for. OpenCRM owns the member-only pipeline format.
+      'organization@1': organizationContract,
+      'person@1': personContract,
+      'affiliation@1': affiliationContract,
+      'deal@2': crmDealContract,
+      'activity@1': activityContract,
     },
     asks: [
       'market@1',

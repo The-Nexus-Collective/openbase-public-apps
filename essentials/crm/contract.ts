@@ -560,10 +560,40 @@ export const activityContract: ContractDefinition = defineContract({
   },
 })
 
+const pipelineContract = defineContract({
+  label: { en: 'deal pipelines', de: 'Vertriebspipelines', nb: 'Salgspipeliner', pl: 'Lejki sprzedaży' },
+  fields: { key: { type: 'string', required: true }, name: { type: 'string', required: true } },
+  actions: {
+    ensurePipeline: {
+      description: 'Create a named pipeline and its stages if absent. Requires a CRM administrator. Does not replace or rename anything.',
+      input: {
+        type: 'object',
+        properties: {
+          key: text(60), labels: labelsObject,
+          stages: { type: 'array', maxItems: 20, items: {
+            type: 'object', properties: {
+              key: text(60), labels: labelsObject, kind: { type: 'string', enum: [...STAGE_KINDS] },
+            }, required: ['key', 'labels', 'kind'],
+          } },
+        }, required: ['key', 'labels', 'stages'],
+      },
+      output: { type: 'object', properties: { key: text(60) }, required: ['key'] },
+    },
+    followUp: {
+      description: 'Assigns the signed-in CRM editor a follow-up task on this deal.',
+      input: { type: 'object', properties: {
+        deal: { type: 'string', ref: 'deal@2' }, title: text(200), dueDate: date,
+      }, required: ['deal', 'title', 'dueDate'] },
+      output: { type: 'object', properties: { created: { type: 'boolean' } }, required: ['created'] },
+    },
+  },
+})
+
 export const CONTRACTS: Record<string, ContractDefinition> = {
   'organization@1': organizationContract,
   'person@1': personContract,
   'affiliation@1': affiliationContract,
   'deal@2': dealContract,
+  'crm-pipeline@1': pipelineContract,
   'activity@1': activityContract,
 }

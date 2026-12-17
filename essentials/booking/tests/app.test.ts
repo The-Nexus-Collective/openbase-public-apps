@@ -235,6 +235,7 @@ describe.runIf(hasPlatform)('private appointment page', () => {
     const page = await as('visitor').action<PageResult>('page', { handle: 'ada-lovelace' })
     const input = { eventType: page.types[0]!.id, offset: 0 }
     await expect(as('visitor').action('intakePage', input)).rejects.toBeTruthy()
+    await expect(as('employee').action('intakePage', input)).rejects.toBeTruthy()
     expect(await host.action('intakePage', input)).toEqual({ items: [], next: null })
   })
 })
