@@ -816,6 +816,18 @@ impl Engine {
         found.map(|value| value.to_string())
     }
 
+    pub fn cli_write(&self, request: String) -> Result<String, SecretRefError> {
+        let generation = self.shared.access_token().ok_or(SecretRefError::Locked)?;
+        let (reply, answer) = channel();
+        let _ = self.tx.lock().unwrap_or_else(PoisonError::into_inner).send(Input::CliWrite(Zeroizing::new(request), reply));
+        let late = || Err(SecretRefError::Failed { message: "Vault did not answer in time".into() });
+        let found = answer.recv_timeout(Duration::from_secs(30)).unwrap_or_else(|_| late());
+        if !self.access_is_current(generation) {
+            return Err(SecretRefError::Locked);
+        }
+        found.map(|value| value.to_string())
+    }
+
     pub fn secret_reference(&self, vault: String, item: String, field: Field) -> Option<String> {
         let generation = self.shared.access_token()?;
         let (reply, answer) = channel();

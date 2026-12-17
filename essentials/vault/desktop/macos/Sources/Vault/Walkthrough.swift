@@ -646,6 +646,39 @@ enum Walkthrough {
         }) {
             askCli(path, ["op": "whoami"])
         }
+        await step(model, "a change is refused while obv may only read", until: { cliReply?["code"] as? String == "writes_off" }) {
+            askCli(path, ["op": "create", "vault": "private", "title": "Deploy key", "assignments": ["password=made-by-obv"]])
+        }
+        var created = ""
+        await step(model, "obv item create makes an item in the personal vault", until: {
+            guard let made = cliReply?["item"] as? [String: Any], made["title"] as? String == "Deploy key", let id = made["id"] as? String else { return false }
+            created = id
+            return model.screen.items.contains { $0.id == id }
+        }) {
+            UserDefaults.standard.set(true, forKey: Preferences.cliWrite)
+            askCli(path, ["op": "create", "vault": "private", "title": "Deploy key", "assignments": ["username=deployer", "password=made-by-obv"]])
+        }
+        await step(model, "obv item edit changes a field", until: {
+            let fields = (cliReply?["item"] as? [String: Any])?["fields"] as? [[String: Any]]
+            return fields?.contains { $0["label"] as? String == "username" && $0["value"] as? String == "shipper" } == true
+        }) {
+            askCli(path, ["op": "edit", "item": "Deploy key", "assignments": ["username=shipper"]])
+        }
+        await step(model, "activity records the change", until: {
+            model.activity.last.map { $0.kind == .cli && $0.request == "obv item edit Deploy key" && $0.allowed } == true
+        }) {}
+        await step(model, "obv item delete removes it from the list", until: {
+            (cliReply?["deleted"] as? [String: Any])?["title"] as? String == "Deploy key" && !model.screen.items.contains { $0.id == created }
+        }) {
+            askCli(path, ["op": "delete", "item": "Deploy key"])
+        }
+        await step(model, "obv vault create makes a vault with you as its only member", until: {
+            guard let made = cliReply?["vault"] as? [String: Any], let id = made["id"] as? String else { return false }
+            return model.screen.vaults.contains { $0.id == id && $0.name == "Shipped by obv" }
+        }) {
+            askCli(path, ["op": "create_vault", "name": "Shipped by obv"])
+        }
+        UserDefaults.standard.set(false, forKey: Preferences.cliWrite)
         cliApproval = nil
         await step(model, "lock before a command-line request", until: { model.screen.state == .locked }) { model.engine.lock() }
         await step(model, "a request while locked shows the unlock prompt, not the main window", until: { RequestPrompt.shown?.locked == true }) {

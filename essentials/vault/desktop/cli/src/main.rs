@@ -30,6 +30,14 @@ Usage:
   obv inject [-i <template>] [-o <file>]
   obv item list [--vault <vault>] [--format json]
   obv item get <item> [--vault <vault>] [--fields <field>,...] [--reveal] [--otp] [--format json]
+  obv item create --vault <vault> --title <title> [--category <category>]
+                  [--url <url>] [--tag <tag>]... [--generate-password[=<recipe>]]
+                  [--favorite] [<field>=<value>...]
+  obv item edit <item> [--vault <vault>] [--title <title>] [--url <url>] [--tag <tag>]...
+                [--generate-password[=<recipe>]] [--favorite] [--no-favorite]
+                [<field>=<value>...]
+  obv item delete <item> [--vault <vault>]
+  obv vault create <name> [--format json]
   obv whoami [--format json]
   obv --help
   obv --version
@@ -49,6 +57,23 @@ Commands:
            unless --reveal is given; --fields prints only the fields named,
            separated by commas; --otp prints the current one-time password.
            --format json prints everything, secrets included.
+           create and edit change items and print the saved item. They take
+           field assignments [<section>.]<field>[[<type>]]=<value>, as in
+           password=secret, 'Work.employee id=42' or 'recovery[password]=1234'.
+           A value of - reads the value from standard input, one field at a
+           time, which keeps a secret out of the command line other people on
+           this Mac can read. --generate-password makes one instead, following
+           a recipe of letters, digits, symbols and a length, as in
+           --generate-password=letters,digits,24. --category picks the kind of
+           item to create, Login when it is left out. delete removes an item;
+           Vault keeps it in Recently Deleted.
+           Changing anything is off until you turn on Settings › Developer ›
+           \"Let the command-line tool change your vaults\", and Vault asks
+           again before the first change in each terminal session.
+  vault    create makes a vault with you as its only member, and prints its ID.
+           Sharing it with other people, rotating its key and deleting it stay
+           in Vault, where public-key fingerprints are verified. Your personal
+           vault is made when you set Vault up, never by obv.
   whoami   Show the workspace and person Vault is signed in as.
 
 Secret references look like obv://<vault>/<item>/[<section>/]<field>, with
@@ -368,7 +393,8 @@ fn cli(args: &[String], socket: &Path, out: &mut dyn Write, stdin: &mut dyn Read
             }
             Ok(0)
         }
-        "item" => items::item(rest, socket, out),
+        "item" => items::item(rest, socket, out, stdin),
+        "vault" => items::vault(rest, socket, out),
         "whoami" => items::whoami(rest, socket, out),
         other => Err(fail(format!("unknown command {other}; see obv --help"))),
     }

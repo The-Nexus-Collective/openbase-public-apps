@@ -610,7 +610,7 @@ impl<S: DeviceStore> Vaults<S> {
         }
     }
 
-    fn contents(&self, vault: &str, item: &str) -> Result<Contents, VaultError> {
+    pub(crate) fn contents(&self, vault: &str, item: &str) -> Result<Contents, VaultError> {
         match self.open.get(vault).and_then(|opened| opened.entries.get(item)) {
             Some(Entry::Item(_, contents)) => Ok(contents.as_ref().clone()),
             Some(_) => Err(VaultError::Refused(msg("itemTypeCannotCopy"))),

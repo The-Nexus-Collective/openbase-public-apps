@@ -6,7 +6,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use openbase_desktop::signin::SignInError;
 use openbase_desktop::{ApiError, AppClient, Desktop};
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 use zeroize::Zeroizing;
 
 use crate::admin::{self, Act, Admin, Context};
@@ -21,6 +21,7 @@ use crate::bridge::{
 };
 use crate::browser::{BrowserIdentity, BrowserPerson};
 use crate::bulk::{Bulk, BulkAct};
+use crate::cli_edit::{self, WriteRequest};
 use crate::crypto::{Error, Identity, LockedProfile, public_key_fingerprint};
 use crate::device::{Access, Device, DeviceStore, Scope, SecurityKeyCredential};
 use crate::export::{ExportItem, ExportVault, csv_exportable, export_csv, export_onepux};
@@ -193,6 +194,7 @@ pub enum Input {
     SecretRef(String, Sender<Result<Zeroizing<String>, SecretRefError>>),
     SecretRefFor(String, String, Field, Sender<Option<String>>),
     Items(Option<String>, Option<String>, Sender<Result<Zeroizing<String>, SecretRefError>>),
+    CliWrite(Zeroizing<String>, Sender<Result<Zeroizing<String>, SecretRefError>>),
     Export(Zeroizing<String>, ExportFormat, Sender<Result<Exported, String>>),
     Quit,
 }
@@ -888,6 +890,85 @@ impl Space {
             Some(item) => secret_ref::item(&vaults, item, vault, now()),
             None => secret_ref::items(&vaults, vault).map(|all| Zeroizing::new(all.to_string())),
         }
+    }
+
+    fn cli_write(&mut self, request: &str) -> Result<Zeroizing<String>, SecretRefError> {
+        let request: WriteRequest =
+            serde_json::from_str(request).map_err(|_| SecretRefError::Invalid { message: "Vault did not understand that request".into() })?;
+        let mut assignments = Vec::new();
+        if let Some(url) = &request.url {
+            assignments.push(cli_edit::assignment("url", url));
+        }
+        for text in &request.assignments {
+            assignments.push(cli_edit::parse_assignment(text)?);
+        }
+        if let Some(spec) = &request.generate {
+            if assignments.iter().any(cli_edit::sets_password) {
+                return Err(SecretRefError::Invalid { message: "set the password or generate one, not both".into() });
+            }
+            assignments.push(cli_edit::assignment("password", &cli_edit::generated(spec)?));
+        }
+        let session = self.session.as_mut().ok_or(SecretRefError::Locked)?;
+        if session.locked() {
+            return Err(SecretRefError::Locked);
+        }
+        if request.op == "create_vault" {
+            let name = request.name.as_deref().unwrap_or_default();
+            if name.trim().is_empty() {
+                return Err(SecretRefError::Invalid { message: "a vault needs a name".into() });
+            }
+            let id = self.vaults.create_named(session, name).map_err(|e| cli_edit::failed(&e))?;
+            self.shown.clear();
+            return Ok(Zeroizing::new(json!({ "id": id, "name": name.trim() }).to_string()));
+        }
+        let creating = request.op == "create";
+        let (vault, item, title) = {
+            let views = self.vaults.vaults(session);
+            let logins = self.vaults.logins(session);
+            let vaults = secret_ref::gather(&views, &logins);
+            if creating {
+                let wanted = request.vault.as_deref().ok_or_else(|| SecretRefError::Invalid { message: "name the vault to create in".into() })?;
+                (secret_ref::vault_id(&vaults, wanted)?, String::new(), String::new())
+            } else {
+                let wanted = request.item.as_deref().ok_or_else(|| SecretRefError::Invalid { message: "name the item".into() })?;
+                secret_ref::locate(&vaults, wanted, request.vault.as_deref())?
+            }
+        };
+        if request.op == "delete" {
+            self.vaults.delete(session, &vault, &item).map_err(|e| cli_edit::failed(&e))?;
+            self.shown.clear();
+            let deleted = json!({ "id": item, "title": title, "vault": vault });
+            return Ok(Zeroizing::new(deleted.to_string()));
+        }
+        let mut contents = if creating {
+            let category = request.category.as_deref().unwrap_or(item_types::LOGIN);
+            cli_edit::category(category)?
+        } else {
+            self.vaults.contents(&vault, &item).map_err(|e| cli_edit::failed(&e))?
+        };
+        if let Some(title) = &request.title {
+            contents.title = title.trim().to_string();
+        }
+        if let Some(tags) = &request.tags {
+            contents.tags = tags.iter().map(|tag| tag.trim().to_string()).filter(|tag| !tag.is_empty()).collect();
+        }
+        if let Some(favorite) = request.favorite {
+            contents.favorite = favorite;
+        }
+        cli_edit::apply(&mut contents, &assignments)?;
+        if contents.title.trim().is_empty() {
+            return Err(SecretRefError::Invalid { message: "an item needs a title".into() });
+        }
+        let saved = if creating {
+            self.vaults.create(session, &vault, contents)
+        } else {
+            self.vaults.edit(session, &vault, &item, move |old| *old = contents)
+        }
+        .map_err(|e| cli_edit::failed(&e))?;
+        self.shown.clear();
+        let views = self.vaults.vaults(session);
+        let logins = self.vaults.logins(session);
+        secret_ref::item(&secret_ref::gather(&views, &logins), &saved, Some(&vault), now())
     }
 
     fn secret_reference(&mut self, vault: &str, item: &str, field: Field) -> Option<String> {
@@ -2338,6 +2419,13 @@ impl Core {
             }
             Input::Items(item, vault, reply) => {
                 let _ = reply.send(self.space().ok_or(SecretRefError::Locked).and_then(|space| space.items(item.as_deref(), vault.as_deref())));
+            }
+            Input::CliWrite(request, reply) => {
+                let answer = self.space().ok_or(SecretRefError::Locked).and_then(|space| space.cli_write(&request));
+                if answer.is_ok() {
+                    self.publish();
+                }
+                let _ = reply.send(answer);
             }
             Input::Export(password, format, reply) => {
                 let space = self.current.as_ref().and_then(|tenant| self.spaces.get_mut(tenant));

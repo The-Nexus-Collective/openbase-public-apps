@@ -63,6 +63,13 @@ fn answer(request: &Value) -> Value {
             "urls": [{ "label": "website", "href": "https://github.com" }],
         } }),
         Some("item") => json!({ "error": "no item called “x” in Vault", "code": "not_found" }),
+        Some("create") | Some("edit") => json!({ "item": {
+            "id": "i-new", "title": "Deploy key", "vault": { "id": "v-private", "name": "Private" }, "category": "Login", "updated_at": "2026-12-17T09:00:00Z",
+            "fields": [{ "id": "password", "label": "password", "section": null, "type": "CONCEALED", "value": "made-up", "reference": null }],
+            "urls": [],
+        } }),
+        Some("create_vault") => json!({ "vault": { "id": "v-new", "name": request["name"].as_str().unwrap_or_default() } }),
+        Some("delete") => json!({ "deleted": { "id": "i-github", "title": "GitHub", "vault": "v-private" } }),
         Some("whoami") => json!({ "account": { "person": "Walker", "workspace": "Acme", "workspace_id": "w-1" } }),
         _ => json!({ "error": "unknown request", "code": "invalid" }),
     }
@@ -252,7 +259,7 @@ fn item_get_prints_named_fields_and_the_current_one_time_password() {
     assert!(call(&app.socket(), &["item", "get", "GitHub", "--fields", "pin"], "").0.is_err());
     assert_eq!(call(&app.socket(), &["item", "get", "Nope"], "").0, Err(fail("no item called “x” in Vault")));
     assert!(call(&app.socket(), &["item", "get"], "").0.is_err());
-    assert!(call(&app.socket(), &["item", "delete", "GitHub"], "").0.is_err());
+    assert!(call(&app.socket(), &["item", "archive", "GitHub"], "").0.is_err());
 }
 
 #[test]
@@ -263,4 +270,127 @@ fn whoami_names_the_workspace_and_person() {
     assert!(out.starts_with("Workspace:       Acme\nWorkspace ID:    w-1\nPerson:          Walker\n"), "{out}");
     let (_, json) = call(&app.socket(), &["whoami", "--format", "json"], "");
     assert_eq!(serde_json::from_str::<Value>(&json).unwrap()["workspace_id"], "w-1");
+}
+
+#[test]
+fn item_create_sends_the_vault_title_category_and_assignments() {
+    let app = fake("create");
+    let (result, printed) =
+        call(&app.socket(), &["item", "create", "--vault", "Private", "--title", "Deploy key", "--category", "Server", "username=root"], "");
+    assert_eq!(result, Ok(0));
+    assert!(printed.contains("Title:       Deploy key"), "{printed}");
+    assert_eq!(
+        app.requests.lock().unwrap()[0],
+        json!({
+            "op": "create", "assignments": ["username=root"], "vault": "Private", "title": "Deploy key", "category": "Server",
+        })
+    );
+}
+
+#[test]
+fn item_create_needs_a_vault_and_a_title() {
+    let app = fake("create-needs");
+    assert_eq!(
+        call(&app.socket(), &["item", "create", "--title", "x"], "").0,
+        Err(fail("obv item create needs --vault, the vault to create the item in"))
+    );
+    assert_eq!(call(&app.socket(), &["item", "create", "--vault", "Private"], "").0, Err(fail("obv item create needs --title")));
+    assert!(app.requests.lock().unwrap().is_empty(), "nothing was sent to Vault");
+}
+
+#[test]
+fn item_create_passes_a_password_recipe_and_the_tags_and_url() {
+    let app = fake("create-recipe");
+    let args = [
+        "item",
+        "create",
+        "--vault",
+        "Private",
+        "--title",
+        "Deploy key",
+        "--generate-password=letters,digits,24",
+        "--tag",
+        "ops",
+        "--url",
+        "https://example.com",
+        "--favorite",
+    ];
+    assert_eq!(call(&app.socket(), &args, "").0, Ok(0));
+    assert_eq!(
+        app.requests.lock().unwrap()[0],
+        json!({
+            "op": "create", "assignments": [], "vault": "Private", "title": "Deploy key", "url": "https://example.com",
+            "generate": "letters,digits,24", "favorite": true, "tags": ["ops"],
+        })
+    );
+}
+
+#[test]
+fn item_edit_sends_the_item_and_only_what_changes() {
+    let app = fake("edit");
+    let (result, printed) = call(&app.socket(), &["item", "edit", "GitHub", "password=new", "--format", "json"], "");
+    assert_eq!(result, Ok(0));
+    assert!(printed.contains("\"id\": \"i-new\""), "{printed}");
+    assert_eq!(app.requests.lock().unwrap()[0], json!({ "op": "edit", "item": "GitHub", "assignments": ["password=new"] }));
+}
+
+#[test]
+fn item_edit_needs_a_change_and_refuses_a_stray_word() {
+    let app = fake("edit-needs");
+    assert_eq!(
+        call(&app.socket(), &["item", "edit", "GitHub"], "").0,
+        Err(fail("obv item edit needs something to change, like password=secret or --title"))
+    );
+    assert_eq!(
+        call(&app.socket(), &["item", "edit", "GitHub", "nonsense"], "").0,
+        Err(fail("“nonsense” sets no field; obv item edit takes field assignments like password=secret"))
+    );
+    assert_eq!(call(&app.socket(), &["item", "edit"], "").0, Err(fail("obv item edit needs one item, by its title or ID")));
+    assert!(app.requests.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_field_value_of_a_dash_comes_from_standard_input() {
+    let app = fake("stdin");
+    assert_eq!(call(&app.socket(), &["item", "edit", "GitHub", "password=-"], "piped-secret\n").0, Ok(0));
+    assert_eq!(app.requests.lock().unwrap()[0], json!({ "op": "edit", "item": "GitHub", "assignments": ["password=piped-secret"] }));
+    assert_eq!(
+        call(&app.socket(), &["item", "edit", "GitHub", "password=-", "username=-"], "x").0,
+        Err(fail("only one field at a time can read its value from standard input"))
+    );
+}
+
+#[test]
+fn item_delete_names_the_item_and_prints_nothing_unless_json_is_asked_for() {
+    let app = fake("delete");
+    assert_eq!(call(&app.socket(), &["item", "delete", "GitHub", "--vault", "Private"], ""), (Ok(0), String::new()));
+    assert_eq!(app.requests.lock().unwrap()[0], json!({ "op": "delete", "item": "GitHub", "vault": "Private" }));
+    let (result, printed) = call(&app.socket(), &["item", "delete", "GitHub", "--format", "json"], "");
+    assert_eq!(result, Ok(0));
+    assert!(printed.contains("\"title\": \"GitHub\""), "{printed}");
+}
+
+#[test]
+fn vault_create_names_the_vault_and_prints_its_id() {
+    let app = fake("vault-create");
+    let (result, printed) = call(&app.socket(), &["vault", "create", "Deploy secrets"], "");
+    assert_eq!(result, Ok(0));
+    assert!(printed.contains("ID:          v-new"), "{printed}");
+    assert!(printed.contains("Name:        Deploy secrets"), "{printed}");
+    assert_eq!(app.requests.lock().unwrap()[0], json!({ "op": "create_vault", "name": "Deploy secrets" }));
+    let (_, json) = call(&app.socket(), &["vault", "create", "Deploy secrets", "--format", "json"], "");
+    assert_eq!(serde_json::from_str::<Value>(&json).unwrap()["id"], "v-new");
+}
+
+#[test]
+fn vault_needs_a_name_and_takes_no_other_command() {
+    let app = fake("vault-needs");
+    assert_eq!(call(&app.socket(), &["vault", "create"], "").0, Err(fail("obv vault create needs one name for the vault")));
+    assert_eq!(call(&app.socket(), &["vault", "create", "  "], "").0, Err(fail("a vault needs a name")));
+    assert_eq!(call(&app.socket(), &["vault"], "").0, Err(fail("obv vault needs create")));
+    assert_eq!(
+        call(&app.socket(), &["vault", "delete", "Private"], "").0,
+        Err(fail("unknown command obv vault delete; obv vault create makes a vault"))
+    );
+    assert!(app.requests.lock().unwrap().is_empty(), "nothing was sent to Vault");
 }

@@ -1,4 +1,4 @@
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::Path;
 
 use serde_json::{Map, Value, json};
@@ -13,6 +13,12 @@ struct Options {
     otp: bool,
     fields: Vec<String>,
     names: Vec<String>,
+    category: Option<String>,
+    title: Option<String>,
+    url: Option<String>,
+    tags: Vec<String>,
+    generate: Option<String>,
+    favorite: Option<bool>,
 }
 
 fn options(args: &[String], command: &str, takes: &[&str]) -> Result<Options, Failure> {
@@ -40,6 +46,13 @@ fn options(args: &[String], command: &str, takes: &[&str]) -> Result<Options, Fa
                 .extend(value("--fields")?.split(',').map(|f| f.trim().trim_start_matches("label=").to_string()).filter(|f| !f.is_empty())),
             "--reveal" => found.reveal = true,
             "--otp" => found.otp = true,
+            "--category" => found.category = Some(value("--category")?),
+            "--title" => found.title = Some(value("--title")?),
+            "--url" => found.url = Some(value("--url")?),
+            "--tag" => found.tags.push(value("--tag")?),
+            "--generate-password" => found.generate = Some(inline.clone().unwrap_or_default()),
+            "--favorite" => found.favorite = Some(true),
+            "--no-favorite" => found.favorite = Some(false),
             _ => found.names.push(arg.to_string()),
         }
         i += 1;
@@ -89,13 +102,119 @@ fn ask(socket: &Path, op: &str, item: Option<&str>, vault: Option<&str>) -> Resu
     exchange(socket, &Value::Object(request))
 }
 
-pub(crate) fn item(args: &[String], socket: &Path, out: &mut dyn Write) -> Result<i32, Failure> {
+pub(crate) fn item(args: &[String], socket: &Path, out: &mut dyn Write, stdin: &mut dyn Read) -> Result<i32, Failure> {
     match args.split_first() {
         Some((sub, rest)) if sub == "list" || sub == "ls" => list(rest, socket, out),
         Some((sub, rest)) if sub == "get" => get(rest, socket, out),
-        Some((sub, _)) => Err(fail(format!("unknown command obv item {sub}; use obv item list or obv item get"))),
-        None => Err(fail("obv item needs list or get")),
+        Some((sub, rest)) if sub == "create" => create(rest, socket, out, stdin),
+        Some((sub, rest)) if sub == "edit" => edit(rest, socket, out, stdin),
+        Some((sub, rest)) if sub == "delete" => delete(rest, socket, out),
+        Some((sub, _)) => Err(fail(format!("unknown command obv item {sub}; see obv --help"))),
+        None => Err(fail("obv item needs list, get, create, edit or delete")),
     }
+}
+
+const WRITE_FLAGS: &[&str] =
+    &["--vault", "--format", "--reveal", "--category", "--title", "--url", "--tag", "--generate-password", "--favorite", "--no-favorite"];
+
+fn assignments(names: &[String], command: &str, stdin: &mut dyn Read) -> Result<Vec<String>, Failure> {
+    for name in names {
+        if !name.contains('=') {
+            return Err(fail(format!("“{name}” sets no field; obv {command} takes field assignments like password=secret")));
+        }
+    }
+    let piped: Vec<&String> = names.iter().filter(|name| name.ends_with("=-")).collect();
+    if piped.len() > 1 {
+        return Err(fail("only one field at a time can read its value from standard input"));
+    }
+    if piped.is_empty() {
+        return Ok(names.to_vec());
+    }
+    let mut value = String::new();
+    stdin.read_to_string(&mut value).map_err(|e| fail(format!("cannot read standard input: {e}")))?;
+    let value = value.strip_suffix('\n').unwrap_or(&value).to_string();
+    Ok(names
+        .iter()
+        .map(|name| match name.ends_with("=-") {
+            true => format!("{}{value}", name.get(..name.len() - 1).unwrap_or_default()),
+            false => name.clone(),
+        })
+        .collect())
+}
+
+fn write(socket: &Path, op: &str, found: &Options, item: Option<&str>, assignments: Vec<String>) -> Result<Value, Failure> {
+    let mut request = Map::new();
+    request.insert("op".into(), json!(op));
+    request.insert("assignments".into(), json!(assignments));
+    for (key, value) in [
+        ("item", item.map(str::to_string)),
+        ("vault", found.vault.clone()),
+        ("title", found.title.clone()),
+        ("url", found.url.clone()),
+        ("category", found.category.clone()),
+        ("generate", found.generate.clone()),
+    ] {
+        if let Some(value) = value {
+            request.insert(key.into(), json!(value));
+        }
+    }
+    if let Some(favorite) = found.favorite {
+        request.insert("favorite".into(), json!(favorite));
+    }
+    if !found.tags.is_empty() {
+        request.insert("tags".into(), json!(found.tags));
+    }
+    exchange(socket, &Value::Object(request))
+}
+
+fn saved(out: &mut dyn Write, reply: &Value, found: &Options) -> Result<i32, Failure> {
+    let item = reply.get("item").ok_or_else(|| fail("Vault sent an answer obv does not understand"))?;
+    show(out, item, found)
+}
+
+fn create(args: &[String], socket: &Path, out: &mut dyn Write, stdin: &mut dyn Read) -> Result<i32, Failure> {
+    let found = options(args, "item create", WRITE_FLAGS)?;
+    if found.vault.is_none() {
+        return Err(fail("obv item create needs --vault, the vault to create the item in"));
+    }
+    if found.title.is_none() {
+        return Err(fail("obv item create needs --title"));
+    }
+    let assignments = assignments(&found.names, "item create", stdin)?;
+    let reply = write(socket, "create", &found, None, assignments)?;
+    saved(out, &reply, &found)
+}
+
+fn edit(args: &[String], socket: &Path, out: &mut dyn Write, stdin: &mut dyn Read) -> Result<i32, Failure> {
+    let found = options(args, "item edit", WRITE_FLAGS)?;
+    let Some((item, rest)) = found.names.split_first() else {
+        return Err(fail("obv item edit needs one item, by its title or ID"));
+    };
+    let assignments = assignments(rest, "item edit", stdin)?;
+    if assignments.is_empty()
+        && found.title.is_none()
+        && found.url.is_none()
+        && found.generate.is_none()
+        && found.favorite.is_none()
+        && found.tags.is_empty()
+    {
+        return Err(fail("obv item edit needs something to change, like password=secret or --title"));
+    }
+    let reply = write(socket, "edit", &found, Some(item), assignments)?;
+    saved(out, &reply, &found)
+}
+
+fn delete(args: &[String], socket: &Path, out: &mut dyn Write) -> Result<i32, Failure> {
+    let found = options(args, "item delete", &["--vault", "--format"])?;
+    let [item] = found.names.as_slice() else {
+        return Err(fail("obv item delete needs one item, by its title or ID"));
+    };
+    let reply = exchange(socket, &json!({ "op": "delete", "item": item, "vault": found.vault }))?;
+    let deleted = reply.get("deleted").ok_or_else(|| fail("Vault sent an answer obv does not understand"))?;
+    if found.json {
+        pretty(out, deleted)?;
+    }
+    Ok(0)
 }
 
 fn list(args: &[String], socket: &Path, out: &mut dyn Write) -> Result<i32, Failure> {
@@ -161,6 +280,13 @@ fn get(args: &[String], socket: &Path, out: &mut dyn Write) -> Result<i32, Failu
         }
         return Ok(0);
     }
+    show(out, item, &found)
+}
+
+fn show(out: &mut dyn Write, item: &Value, found: &Options) -> Result<i32, Failure> {
+    let written = |e: std::io::Error| fail(e.to_string());
+    let id = text(item, "id");
+    let fields: &[Value] = item.get("fields").and_then(Value::as_array).map_or(&[], Vec::as_slice);
     if found.json {
         pretty(out, item)?;
         return Ok(0);
@@ -214,5 +340,31 @@ pub(crate) fn whoami(args: &[String], socket: &Path, out: &mut dyn Write) -> Res
         text(account, "person")
     )
     .map_err(|e| fail(e.to_string()))?;
+    Ok(0)
+}
+
+pub(crate) fn vault(args: &[String], socket: &Path, out: &mut dyn Write) -> Result<i32, Failure> {
+    match args.split_first() {
+        Some((sub, rest)) if sub == "create" => create_vault(rest, socket, out),
+        Some((sub, _)) => Err(fail(format!("unknown command obv vault {sub}; obv vault create makes a vault"))),
+        None => Err(fail("obv vault needs create")),
+    }
+}
+
+fn create_vault(args: &[String], socket: &Path, out: &mut dyn Write) -> Result<i32, Failure> {
+    let found = options(args, "vault create", &["--format"])?;
+    let [name] = found.names.as_slice() else {
+        return Err(fail("obv vault create needs one name for the vault"));
+    };
+    if name.trim().is_empty() {
+        return Err(fail("a vault needs a name"));
+    }
+    let reply = exchange(socket, &json!({ "op": "create_vault", "name": name }))?;
+    let made = reply.get("vault").ok_or_else(|| fail("Vault sent an answer obv does not understand"))?;
+    if found.json {
+        pretty(out, made)?;
+        return Ok(0);
+    }
+    writeln!(out, "ID:          {}\nName:        {}", text(made, "id"), text(made, "name")).map_err(|e| fail(e.to_string()))?;
     Ok(0)
 }

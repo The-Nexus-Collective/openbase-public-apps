@@ -17,6 +17,9 @@ mod browser_tests;
 mod bulk;
 #[cfg(test)]
 mod bulk_tests;
+mod cli_edit;
+#[cfg(test)]
+mod cli_edit_tests;
 mod core;
 mod crypto;
 mod csv;

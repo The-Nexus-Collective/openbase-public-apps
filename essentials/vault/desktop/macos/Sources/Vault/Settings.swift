@@ -23,6 +23,7 @@ enum Preferences {
     static let sshRemember = "sshRememberSeconds"
     static let sshKeyNames = "sshShowKeyNames"
     static let cli = "cliIntegration"
+    static let cliWrite = "cliWriteItems"
     static let activity = "recordActivity"
 
     static let autoLockOptions: [Int] = [60, 5 * 60, 10 * 60, 30 * 60, 60 * 60, 4 * 60 * 60]
@@ -58,7 +59,7 @@ enum Preferences {
     static func register() {
         UserDefaults.standard.register(defaults: [autoLock: 5 * 60, lockOnSleep: true, clipboard: 90, fillPasswords: true, websiteIcons: true, markdownNotes: true, holdOption: false, alwaysShow: false])
         UserDefaults.standard.register(defaults: [sshAgent: false, sshAsk: SshAsk.application.rawValue, sshRemember: 0, sshKeyNames: false])
-        UserDefaults.standard.register(defaults: [cli: false, activity: false])
+        UserDefaults.standard.register(defaults: [cli: false, cliWrite: false, activity: false])
         shared.register(defaults: [requirePassword: requirePasswordOptions[0]])
     }
 
@@ -98,6 +99,7 @@ enum Preferences {
     static var showsSshKeyNames: Bool { UserDefaults.standard.bool(forKey: sshKeyNames) }
 
     static var usesCli: Bool { UserDefaults.standard.bool(forKey: cli) }
+    static var cliWrites: Bool { UserDefaults.standard.bool(forKey: cliWrite) }
 }
 
 struct Shortcut: Codable, Equatable {
@@ -179,6 +181,7 @@ struct SettingsView: View {
     @AppStorage(Preferences.sshRemember) private var sshRemember = 0
     @AppStorage(Preferences.sshKeyNames) private var sshKeyNames = false
     @AppStorage(Preferences.cli) private var cli = false
+    @AppStorage(Preferences.cliWrite) private var cliWrite = false
     @AppStorage(Preferences.activity) private var recordActivity = false
     @State private var installShown = false
     @State private var activityShown = false
@@ -397,13 +400,16 @@ struct SettingsView: View {
     private var commandLine: some View {
         Section {
             Toggle(tr("settings.cli"), isOn: $cli)
+            if cli {
+                Toggle(tr("settings.cliWrite"), isOn: $cliWrite)
+            }
             Button(tr("settings.cliInstall")) { installShown = true }
             Toggle(tr("settings.activity"), isOn: $recordActivity)
             if recordActivity {
                 Button(tr("settings.activityShow")) { activityShown = true }
             }
         } footer: {
-            Text(tr("settings.cliDetail") + " " + tr("settings.activityDetail")).foregroundStyle(.secondary)
+            Text(tr("settings.cliDetail") + " " + tr("settings.cliWriteDetail") + " " + tr("settings.activityDetail")).foregroundStyle(.secondary)
         }
         .sheet(isPresented: $installShown) { CliInstallSheet() }
         .sheet(isPresented: $activityShown) { ActivitySheet() }

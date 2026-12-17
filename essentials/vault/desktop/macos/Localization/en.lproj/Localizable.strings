@@ -63,10 +63,13 @@
 "cli.approveButton" = "Allow";
 "cli.approveDetail" = "obv in this terminal session can then read secrets from your unlocked vaults until it goes unused for 10 minutes, for 12 hours at most, or until Vault locks.";
 "cli.approveTouchId" = "Allow with Touch ID";
+"cli.approveWrite" = "Allow {app} to change your vaults from the command line?";
+"cli.approveWriteDetail" = "obv in this terminal session can then create, change and delete items and make new vaults, in your unlocked vaults, until it goes unused for 10 minutes, for 12 hours at most, or until Vault locks. A deleted item stays in Recently Deleted. It can never share, rotate or delete a vault.";
 "cli.deny" = "Deny";
 "cli.installDetail" = "To run obv in any terminal, link it into /usr/local/bin. Run this command in Terminal. It asks for your Mac password.";
 "cli.installTitle" = "Install the command-line tool";
 "cli.reason" = "let {app} use Vault from the command line";
+"cli.reasonWrite" = "let {app} change your vaults from the command line";
 "copiedNotRemoved" = "Copied to {to}, but it could not be removed from {from}, so both copies are kept: {reason}";
 "copiedTo" = "Copied to {vault}";
 "copy" = "Copy";
@@ -726,6 +729,8 @@
 "settings.cli" = "Integrate with the command-line tool";
 "settings.cliDetail" = "obv reads secrets from Vault in terminals and scripts, for example obv read obv://Private/GitHub/password. Each terminal session asks for Touch ID or your Mac password first.";
 "settings.cliInstall" = "Install obv…";
+"settings.cliWrite" = "Let the command-line tool change your vaults";
+"settings.cliWriteDetail" = "With this on, obv item create, edit and delete change your items and obv vault create makes a vault, and each terminal session asks again before its first change. Sharing, rotating and deleting a vault stay in Vault.";
 "settings.every2Weeks" = "Every 2 weeks";
 "settings.every30Days" = "Every 30 days";
 "settings.fillPasswords" = "Fill passwords in Safari and apps";

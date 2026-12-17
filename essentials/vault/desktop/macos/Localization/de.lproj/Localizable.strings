@@ -63,10 +63,13 @@
 "cli.approveButton" = "Erlauben";
 "cli.approveDetail" = "obv kann dann in dieser Terminalsitzung Geheimnisse aus deinen entsperrten Tresoren lesen, bis es 10 Minuten nicht verwendet wird, höchstens 12 Stunden lang oder bis Vault sperrt.";
 "cli.approveTouchId" = "Mit Touch ID erlauben";
+"cli.approveWrite" = "Darf {app} deine Tresore über die Befehlszeile ändern?";
+"cli.approveWriteDetail" = "obv kann dann in dieser Terminalsitzung in deinen entsperrten Tresoren Einträge anlegen, ändern und löschen und neue Tresore anlegen, bis es 10 Minuten nicht verwendet wird, höchstens 12 Stunden lang oder bis Vault sperrt. Ein gelöschter Eintrag bleibt in „Zuletzt gelöscht“. Einen Tresor teilen, rotieren oder löschen kann es nie.";
 "cli.deny" = "Ablehnen";
 "cli.installDetail" = "Damit du obv in jedem Terminal ausführen kannst, verlinke es nach /usr/local/bin. Führe diesen Befehl im Terminal aus. Er fragt nach deinem Mac-Passwort.";
 "cli.installTitle" = "Befehlszeilenwerkzeug installieren";
 "cli.reason" = "{app} die Verwendung von Vault über die Befehlszeile zu erlauben";
+"cli.reasonWrite" = "{app} das Ändern deiner Tresore über die Befehlszeile zu erlauben";
 "copiedNotRemoved" = "In {to} kopiert, konnte aber nicht aus {from} entfernt werden, deshalb bleiben beide Kopien erhalten: {reason}";
 "copiedTo" = "In {vault} kopiert";
 "copy" = "Kopieren";
@@ -726,6 +729,8 @@
 "settings.cli" = "Mit dem Befehlszeilenwerkzeug verbinden";
 "settings.cliDetail" = "obv liest Geheimnisse aus Vault in Terminals und Skripten, zum Beispiel obv read obv://Private/GitHub/password. Jede Terminalsitzung fragt zuerst nach Touch ID oder deinem Mac-Passwort.";
 "settings.cliInstall" = "obv installieren…";
+"settings.cliWrite" = "Dem Befehlszeilenwerkzeug erlauben, deine Tresore zu ändern";
+"settings.cliWriteDetail" = "Wenn das eingeschaltet ist, ändern obv item create, edit und delete deine Einträge und obv vault create legt einen Tresor an, und jede Terminalsitzung fragt vor ihrer ersten Änderung erneut. Einen Tresor teilen, rotieren und löschen bleibt in Vault.";
 "settings.every2Weeks" = "Alle 2 Wochen";
 "settings.every30Days" = "Alle 30 Tage";
 "settings.fillPasswords" = "Passwörter in Safari und Apps ausfüllen";

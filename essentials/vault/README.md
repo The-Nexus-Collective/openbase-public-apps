@@ -261,6 +261,12 @@ picker to unlock it without using the previous workspace's AutoFill session.
 Imports, passkey removal, and vault access changes refresh both AutoFill and
 Watchtower when the operation finishes.
 
+The command-line tool `obv` can also create, change and delete items and make
+a vault with you as its only member, which needs Settings → Developer → "Let
+the command-line tool change your vaults" (off by default) and one more
+approval per terminal session; reading secrets stays approved on its own.
+Sharing a vault, rotating its key and deleting it stay in the app.
+
 Mac Vault shows SSH and command-line approval requests one at a time.
 After you lock Vault by hand, Touch ID waits for you to choose it. The Mac
 browser bridge requires a verified signed browser distribution; generic

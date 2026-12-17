@@ -88,25 +88,28 @@ final class CliSessions {
     static let longest: TimeInterval = 12 * 3600
 
     private var sessions: [pid_t: (started: Date, used: Date)] = [:]
+    private var writers: [pid_t: (started: Date, used: Date)] = [:]
 
-    func allows(_ session: pid_t) -> Bool {
+    func allows(_ session: pid_t, writing: Bool = false) -> Bool {
         let now = Date()
-        guard let found = sessions[session] else { return false }
+        guard let found = writing ? writers[session] : sessions[session] else { return false }
         guard now.timeIntervalSince(found.used) < Self.idle, now.timeIntervalSince(found.started) < Self.longest else {
-            sessions[session] = nil
+            if writing { writers[session] = nil } else { sessions[session] = nil }
             return false
         }
-        sessions[session] = (found.started, now)
+        if writing { writers[session] = (found.started, now) } else { sessions[session] = (found.started, now) }
         return true
     }
 
-    func approve(_ session: pid_t) {
+    func approve(_ session: pid_t, writing: Bool = false) {
         let now = Date()
-        sessions[session] = (now, now)
+        sessions[session] = sessions[session] ?? (now, now)
+        if writing { writers[session] = (now, now) }
     }
 
     func clear() {
         sessions.removeAll()
+        writers.removeAll()
     }
 }
 
@@ -114,7 +117,7 @@ final class CliSessions {
 protocol CliHost: AnyObject {
     var cliUnlocked: Bool { get }
     var cliAccount: [String: String]? { get }
-    func approveCli(_ caller: CliCaller, done: @escaping @Sendable (Bool) -> Void)
+    func approveCli(_ caller: CliCaller, writing: Bool, done: @escaping @Sendable (Bool) -> Void)
     func record(_ entry: ActivityEntry)
 }
 
@@ -231,13 +234,29 @@ final class CliServer: @unchecked Sendable {
         case "item":
             guard request["item"] is String else { return Self.invalid }
             references = []
+        case "create":
+            guard request["vault"] is String, request["title"] is String else { return Self.invalid }
+            references = []
+        case "edit", "delete":
+            guard request["item"] is String else { return Self.invalid }
+            references = []
+        case "create_vault":
+            guard request["name"] is String else { return Self.invalid }
+            references = []
         default:
             return Self.invalid
+        }
+        let writing = op == "create" || op == "edit" || op == "delete" || op == "create_vault"
+        if writing, !Preferences.cliWrites {
+            let entry = ActivityEntry(kind: .cli, app: caller.app, request: Self.summary(request, references: references), allowed: false)
+            DispatchQueue.main.async { MainActor.assumeIsolated { self.host?.record(entry) } }
+            return ["error": "changing items from the command line is off; turn on Vault › Settings › Developer › “Let the command-line tool change items”",
+                    "code": "writes_off"]
         }
         let generation = engine.accessGeneration()
         let locked = ["error": "Vault is locked", "code": "locked"]
         guard engine.accessIsCurrent(generation: generation) else { return locked }
-        let allowed = approve(caller)
+        let allowed = approve(caller, writing: writing)
         let entry = ActivityEntry(kind: .cli, app: caller.app, request: Self.summary(request, references: references), allowed: allowed)
         DispatchQueue.main.async { MainActor.assumeIsolated { self.host?.record(entry) } }
         guard allowed else {
@@ -256,6 +275,24 @@ final class CliServer: @unchecked Sendable {
                 let found = try JSONSerialization.jsonObject(with: Data(text.utf8))
                 guard engine.accessIsCurrent(generation: generation) else { return locked }
                 return op == "items" ? ["items": found] : ["item": found]
+            } catch let error as SecretRefError {
+                let (code, message) = Self.describe(error)
+                return ["error": message, "code": code]
+            } catch {
+                return ["error": error.localizedDescription, "code": "failed"]
+            }
+        case "create", "edit", "delete", "create_vault":
+            do {
+                let body = try JSONSerialization.data(withJSONObject: request)
+                guard let text = String(data: body, encoding: .utf8) else { return Self.invalid }
+                let saved = try engine.cliWrite(request: text)
+                let found = try JSONSerialization.jsonObject(with: Data(saved.utf8))
+                guard engine.accessIsCurrent(generation: generation) else { return locked }
+                switch op {
+                case "delete": return ["deleted": found]
+                case "create_vault": return ["vault": found]
+                default: return ["item": found]
+                }
             } catch let error as SecretRefError {
                 let (code, message) = Self.describe(error)
                 return ["error": message, "code": code]
@@ -288,6 +325,10 @@ final class CliServer: @unchecked Sendable {
         case "resolve": return "obv run/inject: " + references.joined(separator: ", ")
         case "items": return "obv item list" + vault
         case "item": return "obv item get \(request["item"] as? String ?? "")" + vault
+        case "create": return "obv item create \(request["title"] as? String ?? "")" + vault
+        case "edit": return "obv item edit \(request["item"] as? String ?? "")" + vault
+        case "delete": return "obv item delete \(request["item"] as? String ?? "")" + vault
+        case "create_vault": return "obv vault create \(request["name"] as? String ?? "")"
         case "whoami": return "obv whoami"
         default: return ""
         }
@@ -310,14 +351,14 @@ final class CliServer: @unchecked Sendable {
         DispatchQueue.main.sync { MainActor.assumeIsolated { host?.cliUnlocked ?? false } }
     }
 
-    private func approve(_ caller: CliCaller) -> Bool {
+    private func approve(_ caller: CliCaller, writing: Bool) -> Bool {
         asking.lock()
         defer { asking.unlock() }
         let answer = Answer()
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
                 guard let host = self.host else { return answer.finish(false) }
-                host.approveCli(caller) { answer.finish($0) }
+                host.approveCli(caller, writing: writing) { answer.finish($0) }
             }
         }
         return answer.wait()
@@ -373,18 +414,20 @@ extension AppModel: CliHost {
         if on { cliServer?.start() } else { cliServer?.stop() }
     }
 
-    func approveCli(_ caller: CliCaller, done: @escaping @Sendable (Bool) -> Void) {
+    func approveCli(_ caller: CliCaller, writing: Bool, done: @escaping @Sendable (Bool) -> Void) {
         let generation = engine.accessGeneration()
         guard engine.accessIsCurrent(generation: generation) else { return done(false) }
-        if cliUnlocked && cliSessions.allows(caller.session) { return done(true) }
+        if cliUnlocked && cliSessions.allows(caller.session, writing: writing) { return done(true) }
         #if VAULT_WALKTHROUGH
         if cliUnlocked, let approved = Walkthrough.cliApproval {
-            if approved { cliSessions.approve(caller.session) }
+            if approved { cliSessions.approve(caller.session, writing: writing) }
             return done(approved)
         }
         #endif
+        let title = writing ? tr("cli.approveWrite", ["app": caller.app]) : tr("cli.approve", ["app": caller.app])
+        let detail = writing ? tr("cli.approveWriteDetail") : tr("cli.approveDetail")
         let ask = RequestAsk(
-            app: caller.app, title: tr("cli.approve", ["app": caller.app]), detail: tr("cli.approveDetail"),
+            app: caller.app, title: title, detail: detail,
             approve: biometrics ? tr("cli.approveTouchId") : tr("cli.approveButton"), deny: tr("cli.deny"), everyApp: false
         )
         RequestPrompt.present(ask, from: caller.bundle, model: self) { outcome, next in
@@ -396,16 +439,17 @@ extension AppModel: CliHost {
             switch outcome {
             case .denied: reply(false)
             case .unlocked:
-                self.cliSessions.approve(caller.session)
+                self.cliSessions.approve(caller.session, writing: writing)
                 reply(true)
             case .approved:
                 let context = LAContext()
-                context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: tr("cli.reason", ["app": caller.app])) { approved, _ in
+                let reason = writing ? tr("cli.reasonWrite", ["app": caller.app]) : tr("cli.reason", ["app": caller.app])
+                context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { approved, _ in
                     DispatchQueue.main.async {
                         MainActor.assumeIsolated {
                             withExtendedLifetime(context) {}
                             guard self.engine.accessIsCurrent(generation: generation) else { return reply(false) }
-                            if approved { self.cliSessions.approve(caller.session) }
+                            if approved { self.cliSessions.approve(caller.session, writing: writing) }
                             reply(approved)
                         }
                     }

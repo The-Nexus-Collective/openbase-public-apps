@@ -296,6 +296,15 @@ fn find_item<'v, 'a>(vaults: &'v [RefVault<'a>], item: &str, vault: Option<&str>
     named(&all, item, |(_, i)| i.id, |(_, i)| &i.contents.title, "item", " in Vault").copied()
 }
 
+pub(crate) fn vault_id(vaults: &[RefVault<'_>], wanted: &str) -> Result<String, SecretRefError> {
+    named(vaults, wanted, |v| v.id, |v| v.name, "vault", " in Vault").map(|found| found.id.to_string())
+}
+
+pub(crate) fn locate(vaults: &[RefVault<'_>], item: &str, vault: Option<&str>) -> Result<(String, String, String), SecretRefError> {
+    let (v, i) = find_item(vaults, item, vault)?;
+    Ok((v.id.to_string(), i.id.to_string(), i.contents.title.clone()))
+}
+
 fn summary(vault: &RefVault<'_>, item: &RefItem<'_>) -> Value {
     json!({
         "id": item.id,

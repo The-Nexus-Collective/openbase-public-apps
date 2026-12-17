@@ -63,10 +63,13 @@
 "cli.approveButton" = "Tillat";
 "cli.approveDetail" = "obv i denne terminaløkten kan da lese hemmeligheter fra de opplåste hvelvene dine til det har vært ubrukt i 10 minutter, i høyst 12 timer, eller til Vault låses.";
 "cli.approveTouchId" = "Tillat med Touch ID";
+"cli.approveWrite" = "Vil du la {app} endre hvelvene dine fra kommandolinjen?";
+"cli.approveWriteDetail" = "obv i denne terminaløkten kan da opprette, endre og slette elementer i de opplåste hvelvene dine og lage nye hvelv, til det har vært ubrukt i 10 minutter, i høyst 12 timer, eller til Vault låses. Et slettet element blir liggende i «Nylig slettet». Det kan aldri dele, rotere eller slette et hvelv.";
 "cli.deny" = "Avslå";
 "cli.installDetail" = "For å kjøre obv i en hvilken som helst terminal, lenk det inn i /usr/local/bin. Kjør denne kommandoen i Terminal. Den ber om Mac-passordet ditt.";
 "cli.installTitle" = "Installer kommandolinjeverktøyet";
 "cli.reason" = "la {app} bruke Vault fra kommandolinjen";
+"cli.reasonWrite" = "la {app} endre hvelvene dine fra kommandolinjen";
 "copiedNotRemoved" = "Kopiert til {to}, men kunne ikke fjernes fra {from}, så begge kopiene beholdes: {reason}";
 "copiedTo" = "Kopiert til {vault}";
 "copy" = "Kopier";
@@ -726,6 +729,8 @@
 "settings.cli" = "Integrer med kommandolinjeverktøyet";
 "settings.cliDetail" = "obv leser hemmeligheter fra Vault i terminaler og skript, for eksempel obv read obv://Private/GitHub/password. Hver terminaløkt ber først om Touch ID eller Mac-passordet ditt.";
 "settings.cliInstall" = "Installer obv…";
+"settings.cliWrite" = "La kommandolinjeverktøyet endre hvelvene dine";
+"settings.cliWriteDetail" = "Når dette er på, endrer obv item create, edit og delete elementene dine og obv vault create lager et hvelv, og hver terminaløkt spør på nytt før sin første endring. Å dele, rotere og slette et hvelv blir værende i Vault.";
 "settings.every2Weeks" = "Hver 2. uke";
 "settings.every30Days" = "Hver 30. dag";
 "settings.fillPasswords" = "Fyll ut passord i Safari og apper";
