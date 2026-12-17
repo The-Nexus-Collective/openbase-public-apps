@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { openMailSettings } from '@openbase/app-sdk/client'
 import { useAction } from '@openbase/app-sdk/react'
 import { Banner, Button, Page, RichTextField, Section, SegmentedControl, Select, Stack, Switch, Text, useNavigate, useShellContext } from '@openbase/app-sdk/ui'
 import appDef from '../../openbase.app'
@@ -243,6 +244,7 @@ export function SettingsPage() {
       </Section>
       <Section title={t('accounts')} description={t('accountsHint')}>
         <Stack gap="xs">
+          <Button icon="plus" onPress={openMailSettings}>{t('addAccount')}</Button>
           {accounts.map((a) => (
             <Text key={a.id}>{`${a.kind === 'shared' ? a.name : t('personalAccount')} · ${a.addresses.join(', ')}${a.canSend ? '' : ` · ${t('readOnly')}`}`}</Text>
           ))}

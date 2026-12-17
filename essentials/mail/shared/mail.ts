@@ -5,6 +5,7 @@ export type FolderRole = 'inbox' | 'sent' | 'drafts' | 'archive' | 'junk' | 'tra
 export type Folder = { id: string; name: string; role: FolderRole; messages: number; unseen: number }
 
 export type Account = {
+  connected?: boolean
   id: string
   kind: 'person' | 'shared'
   name: string

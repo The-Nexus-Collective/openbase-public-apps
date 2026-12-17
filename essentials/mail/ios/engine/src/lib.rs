@@ -124,6 +124,11 @@ impl Engine {
         Arc::new(Engine { tx: Mutex::new(tx), shared, origin })
     }
 
+    /// Account consent and credential entry stay in the authenticated web shell.
+    pub fn mail_settings_url(&self) -> Option<String> {
+        self.origin.as_ref().map(|origin| format!("{}/home?settings=mail", origin.trim_end_matches('/')))
+    }
+
     /// The sign-in page for the system's sign-in sheet, coming back to `redirect` (the app's own
     /// scheme, e.g. `openbase://openmail/signed-in`). None for the sample mailboxes.
     pub fn sign_in_url(&self, redirect: String) -> Option<String> {

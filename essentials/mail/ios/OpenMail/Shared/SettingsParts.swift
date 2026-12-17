@@ -33,6 +33,11 @@ struct SettingsSections: View {
                 Text(L("Read conversations right beside the list, or open each conversation across the full width."))
             }
         }
+        if let address = model.engine.mailSettingsUrl(), let url = URL(string: address) {
+            Section {
+                Link(L("Add or manage mail accounts"), destination: url)
+            }
+        }
         ForEach(model.settings.workspaces, id: \.workspace) { workspace in
             WorkspaceSettings(workspace: workspace, accounts: accounts(of: workspace.workspace))
         }

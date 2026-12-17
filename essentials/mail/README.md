@@ -1,6 +1,14 @@
 # Mail
 
-Mail for every person in the workspace: read, search, sort and answer the mail of their own mailbox and of the shared mailboxes they belong to, write new mail with attachments, answer calendar invitations that come by mail, and keep a signature and a few personal preferences. The mail itself stays in the OS mailboxes; the app keeps only each person's settings and the files they opened or attached.
+Mail for every person in the workspace: read, search, sort and answer the mail of their own mailbox and of the shared mailboxes they belong to, write new mail with attachments, answer calendar invitations that come by mail, and keep a signature and a few personal preferences. Hosted mail stays in the OS mailboxes and the app keeps only each person's settings and the files they opened or attached.
+
+In Mail settings choose Add account to open the workspace’s trusted connection
+form. Choose Gmail, Microsoft or Other (IMAP/SMTP), select Mail and enter the
+address. Native clients open the same settings in the browser. Confirm the
+workspace before connecting. For manual setup, enter both servers. If the
+outgoing server uses a different login, enter its own username and password.
+Connected mail stays with the provider. Disconnecting in Settings → Mail
+leaves that mail in place.
 
 Mail is an official OpenBase.one app that workspaces install from the App
 Store, marked experimental there. `design.json` holds its collections,

@@ -1,8 +1,9 @@
 import { useEffect } from 'react'
+import { onMailAccountsChanged } from '@openbase/app-sdk/client'
 import { mountApp, useNavigate, usePath, type AppNavigation, type NavAvatarColor, type NavItem, type NavSection } from '@openbase/app-sdk/ui'
 import type { Account, Folder } from '../shared/mail'
 import { titles, useT } from './i18n'
-import { FOLDER_ICON, folderName, openCompose, useOverview } from './mail'
+import { FOLDER_ICON, folderName, openCompose, refreshAll, useOverview } from './mail'
 import { MailboxPage, SearchPage, SettingsPage, StarredPage } from './pages/pages'
 
 const FOLDER_PALETTE: readonly NavAvatarColor[] = ['blue', 'teal', 'green', 'amber', 'orange', 'red', 'pink', 'violet', 'indigo']
@@ -54,6 +55,13 @@ function useNavigation(): AppNavigation | null {
   const { t } = useT()
   const path = usePath()
   const { accounts, primary } = useOverview()
+  const connected = accounts.some((a) => a.connected)
+  useEffect(() => onMailAccountsChanged(() => { void refreshAll() }), [])
+  useEffect(() => {
+    if (!connected) return
+    const timer = setInterval(() => { void refreshAll() }, 60_000)
+    return () => clearInterval(timer)
+  }, [connected])
   useEffect(() => {
     if (path && path !== '/compose') lastViewPath = path
   }, [path])

@@ -66,7 +66,8 @@ function toSummary(raw: RawSummary): Summary {
   }
 }
 
-function compareAccounts(a: { kind: string; name: string }, b: { kind: string; name: string }): number {
+function compareAccounts(a: { kind: string; name: string; connected?: boolean }, b: { kind: string; name: string; connected?: boolean }): number {
+  if (a.kind === b.kind && !!a.connected !== !!b.connected) return a.connected ? 1 : -1
   return a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === 'person' ? -1 : 1
 }
 
@@ -74,6 +75,7 @@ function toAccount(raw: RawAccount, rawFolders: RawFolder[]): Account {
   return {
     id: raw.id,
     kind: raw.kind,
+    ...(raw.connected ? { connected: true } : {}),
     name: raw.name,
     addresses: raw.addresses,
     primary: raw.primary,
@@ -498,18 +500,16 @@ async function compose(ctx: Ctx, input: ComposeInput): Promise<Composed> {
 }
 
 async function dropDraft(ctx: Ctx, mailbox?: string | null, uid?: number | null) {
-  if (!mailbox || !uid) return
-  try {
-    await ctx.mailboxes.remove(mailbox, [uid])
-    const trash = (await accountOf(ctx, mailbox)).account.folders.find((x) => x.role === 'trash')
-    if (trash && trash.id !== mailbox) {
-      const page = await ctx.mailboxes.list({ mailbox: trash.id, limit: 20 })
-      const ghost = page.items.filter((s) => (s.flags ?? []).includes('\\Draft'))
-      if (ghost.length) await ctx.mailboxes.remove(trash.id, ghost.map((s) => s.uid))
-    }
-  } catch {
-    // A draft that is already gone needs no cleanup.
-  }
+  if (!mailbox || !uid) return false
+  const { account, folder } = await accountOf(ctx, mailbox)
+  if (folder.role !== 'drafts') return false
+  const trash = account.folders.find((x) => x.role === 'trash')
+  if (!trash) return (await ctx.mailboxes.remove(mailbox, [uid])).removed > 0
+  // Other clients can leave drafts in Trash. Only expunge the exact UID returned for this move.
+  const { moved } = await ctx.mailboxes.move(mailbox, [uid], trash.id)
+  const target = moved.find((m) => m.from === uid)
+  if (target) await ctx.mailboxes.remove(trash.id, [target.to])
+  return true
 }
 
 const send = defineAction(
@@ -523,7 +523,7 @@ const send = defineAction(
     const mail = await compose(ctx, input)
     if (!mail.to.length && !mail.cc.length && !mail.bcc.length) throw new OpenBaseError(400, 'invalid', 'Add at least one recipient')
     const result = await ctx.mailboxes.send({ ...mail, idempotencyKey: input.key })
-    await dropDraft(ctx, input.draftMailbox, input.draftUid)
+    await dropDraft(ctx, input.draftMailbox, input.draftUid).catch(() => undefined)
     return result
   },
 )
@@ -538,7 +538,7 @@ const saveDraft = defineAction(
   async (input, ctx) => {
     const mail = await compose(ctx, input)
     const saved = await ctx.mailboxes.draft(mail)
-    if (input.draftMailbox && input.draftUid && !(input.draftMailbox === saved.mailbox && input.draftUid === saved.uid)) await dropDraft(ctx, input.draftMailbox, input.draftUid)
+    if (input.draftMailbox && input.draftUid && !(input.draftMailbox === saved.mailbox && input.draftUid === saved.uid)) await dropDraft(ctx, input.draftMailbox, input.draftUid).catch(() => undefined)
     return saved
   },
 )
@@ -547,9 +547,7 @@ const discardDraft = defineAction(
   app,
   { description: 'Deletes a draft for good', effect: 'write', input: { mailbox: f.string({ required: true, maxLength: 200 }), uid: f.number({ required: true, integer: true, min: 1 }) } },
   async (input, ctx) => {
-    await accountOf(ctx, input.mailbox)
-    await dropDraft(ctx, input.mailbox, input.uid)
-    return { removed: true }
+    return { removed: await dropDraft(ctx, input.mailbox, input.uid) }
   },
 )
 

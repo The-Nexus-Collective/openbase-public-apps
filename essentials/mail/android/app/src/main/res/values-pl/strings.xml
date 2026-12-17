@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The app's words, the iPhone app's in every language; scripts/android/check-words.py keeps them complete. -->
 <resources>
+    <string name="manage_mail_accounts">Dodaj konta pocztowe lub zarządzaj nimi</string>
     <string name="accept">Akceptuj</string>
     <string name="adapt_to_dark_mode">Dopasuj do trybu ciemnego</string>
     <string name="add_to_calendar">Dodaj do kalendarza</string>

@@ -1,5 +1,6 @@
 package one.openbase.mail.ui
 
+import android.net.Uri
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -84,6 +85,11 @@ fun SettingsScreen(model: AppModel) {
         ) { padding ->
             Column(Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
                 Preferences(model)
+                model.engine.mailSettingsUrl()?.let { address ->
+                    TextButton(onClick = { model.browse(Uri.parse(address)) }, modifier = Modifier.padding(horizontal = 8.dp)) {
+                        Text(stringResource(R.string.manage_mail_accounts))
+                    }
+                }
                 for (workspace in model.settings.workspaces) {
                     HorizontalDivider(Modifier.padding(vertical = 8.dp))
                     WorkspaceSettings(model, workspace, model.mailboxes.sections.firstOrNull { it.workspace == workspace.workspace }?.accounts.orEmpty())
