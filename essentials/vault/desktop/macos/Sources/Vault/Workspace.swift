@@ -152,8 +152,14 @@ struct AccountButton: View {
         entries.append(.divider)
         // Touch ID is turned on only for an open vault, which it then unlocks; off at any time.
         let quickUnlock = model.screen.quickUnlock
-        if model.screen.touchId && model.biometrics && (quickUnlock || model.screen.state == .unlocked) {
-            entries.append(.choice(tr("lock.touchId"), chosen: quickUnlock, picture: AnyView(Image(systemName: "touchid"))) {
+        if model.screen.touchId && model.biometrics {
+            let changeable = quickUnlock || model.screen.state == .unlocked
+            entries.append(.choice(
+                tr("lock.touchId"),
+                chosen: quickUnlock,
+                picture: AnyView(Image(systemName: "touchid")),
+                enabled: changeable
+            ) {
                 model.engine.setQuickUnlock(enabled: !quickUnlock)
             })
         }
