@@ -73,6 +73,8 @@ struct UpcomingRow: View {
             .foregroundStyle(Color.primary)
         }
         .accessibilityElement(children: .combine)
+        // A selectable list takes the row's id as its tag, and an event's key is no meeting.
+        .selectionDisabled()
     }
 
     private var detail: String {
