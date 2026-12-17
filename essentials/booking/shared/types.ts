@@ -60,6 +60,7 @@ export type PublicHost = {
 }
 
 export type PublicType = {
+  acceptsIntake: boolean
   acceptsHostNote: boolean
   reminder: number
   id: string

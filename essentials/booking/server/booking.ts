@@ -49,6 +49,7 @@ export type BookInput = {
   name: string
   email: string
   message?: string | null
+  intake?: string | null
   hostNote?: string | null
   answers?: BookingAnswers | null
   phone?: string | null
@@ -271,6 +272,7 @@ export async function bookSlot(ctx: Ctx, input: BookInput): Promise<BookResult> 
             guestName,
             guestEmail,
             guestTimeZone: safeZone(input.timeZone),
+            intake: input.intake ?? null,
             hostNote: input.hostNote?.trim() || null,
             hostMailState: 'pending',
             locale,

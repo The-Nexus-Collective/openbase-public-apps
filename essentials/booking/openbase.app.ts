@@ -134,6 +134,7 @@ export const bookings = defineCollection({
     tokenHash: f.string({ required: true, maxLength: 64, label: 'Manage token hash' }),
     manageToken: f.string({ maxLength: 64, sensitive: 'personal', label: 'Manage token' }),
     requestId: f.string({ required: true, maxLength: 80, label: 'Request id' }),
+    intake: f.text({ maxLength: 3000, label: 'Integration details', description: 'Untrusted visitor context for a host integration. Never shared on invitations.' }),
     hostNote: f.text({ maxLength: 1_000, sensitive: 'personal', label: 'Guest details for the host' }),
     rescheduledAt: f.datetime({ label: 'Last rescheduled at' }),
     hostMailState: f.enum(MAIL_STATES, { label: 'Host mail state' }),

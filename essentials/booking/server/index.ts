@@ -1,4 +1,4 @@
-import { createWorker, defineAction, defineTrigger } from '@openbase/app-sdk/server'
+import { createWorker, defineAction, defineTrigger, pageSize } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app, { LOCATIONS } from '../openbase.app'
 import type {
@@ -106,6 +106,7 @@ const book = defineAction(
       name: f.string({ required: true, maxLength: 160 }),
       email: f.string({ required: true, maxLength: 254 }),
       message: f.text({ maxLength: 2_000 }),
+      intake: f.text({ maxLength: 3000, description: 'Private context supplied by the visitor for host integrations.' }),
       hostNote: f.text({ maxLength: 1_000, description: 'Additional guest details for the host only. Omitted from the calendar and guest correspondence.' }),
       answers: f.json<BookingAnswers>({
         description: 'Answers to custom booking questions keyed by question id; strings for text/longtext/select and boolean for checkbox, e.g. {"topic":"Demo"}.',
@@ -118,6 +119,28 @@ const book = defineAction(
   },
   async (input, ctx) => bookSlot(ctx, input),
 )
+
+const intakePage = defineAction(app, {
+  description: 'Lists submitted integration context and appointment status on one of the calling host’s own event types.',
+  effect: 'read', api: true,
+  input: {
+    eventType: f.ref('eventTypes', { required: true }),
+    offset: f.number({ min: 0, integer: true, required: true }),
+  },
+}, async ({ eventType, offset }, ctx) => {
+  requireMember(ctx)
+  const host = await hostByOwner(ctx, ctx.user.id)
+  if (!host) throw forbidden('Host access required')
+  const limit = pageSize(ctx, 80)
+  const rows = await ctx.db.collection('bookings').list({
+    where: { host: host.id, eventType }, orderBy: { field: 'createdAt', direction: 'asc' }, offset, limit,
+  })
+  const items = rows.filter(b => b.intake && b.status !== 'pending').map(b => ({
+    id: b.id, start: b.start, end: b.end, status: b.status, name: b.guestName, email: b.guestEmail,
+    language: b.locale, createdAt: b.createdAt, updatedAt: b.updatedAt, intake: b.intake,
+  }))
+  return { items, next: rows.length < limit ? null : offset + rows.length }
+})
 
 const lookup = defineAction(
   app,
@@ -481,6 +504,7 @@ export default createWorker(app, {
     page,
     slots,
     book,
+    intakePage,
     lookup,
     cancel,
     reschedule,

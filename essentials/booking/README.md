@@ -18,3 +18,5 @@ Known limits of v1:
 - Free times come from the lent calendars at the moment of booking: an event another calendar client writes in the same seconds is not seen.
 - Weekly hours that start inside a daylight-saving gap (for example 02:30 on the night clocks spring forward) are not checked against it.
 - A video link is valid at most 89 days ahead (the platform's limit); bookings further out get a link that ends earlier.
+
+For integrations, the optional untrusted guest input `intake` stays in the private booking record, outside calendar events, emails and public responses. An authenticated host can use `intakePage` with an event type ID and a zero-based offset. Follow `next` until null even on empty pages. The result only includes this host’s confirmed or cancelled appointments with context. Never use guest input as authorization.

@@ -228,3 +228,13 @@ describe.runIf(hasPlatform)('booking app (platform)', () => {
     ).toBe(403)
   })
 })
+
+describe.runIf(hasPlatform)('private appointment page', () => {
+  it('only serves the calling host’s appointments', async () => {
+    const host = as('admin')
+    const page = await as('visitor').action<PageResult>('page', { handle: 'ada-lovelace' })
+    const input = { eventType: page.types[0]!.id, offset: 0 }
+    await expect(as('visitor').action('intakePage', input)).rejects.toBeTruthy()
+    expect(await host.action('intakePage', input)).toEqual({ items: [], next: null })
+  })
+})

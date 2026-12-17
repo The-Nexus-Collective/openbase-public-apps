@@ -307,7 +307,7 @@ describe('booking server workflow', () => {
     const { booking, token } = await bookSlot(env.ctx, {
       handle: 'ada', slug: 'intro', start, name: 'Guest', email: 'guest@example.test',
       locale: 'en', timeZone: 'UTC', requestId: 'private-note-0001', message: 'Automation',
-      hostNote: 'Test <Company> & 10–49', answers: { topic: 'Sales' },
+      intake: 'Private integration data', hostNote: 'Test <Company> & 10–49', answers: { topic: 'Sales' },
     })
     await syncBookingMail(env.ctx, booking.id)
     await syncBookingMail(env.ctx, booking.id)
@@ -320,6 +320,8 @@ describe('booking server workflow', () => {
     expect(owner.html).toContain('&lt;Company&gt; &amp;')
     expect(owner.html).not.toContain(token)
     expect(JSON.stringify([booking, ...env.calEvents.values(), ...env.sentMails])).not.toContain('10–49')
+    expect(env.tables.bookings[0]?.intake).toBe('Private integration data')
+    expect(JSON.stringify([booking, ...env.calEvents.values(), ...env.sentMails, owner])).not.toContain('Private integration data')
     expect(env.sentMails).toHaveLength(2)
     for (const guest of env.sentMails) {
       expect(guest.html).toContain(booking.meetingUrl)
