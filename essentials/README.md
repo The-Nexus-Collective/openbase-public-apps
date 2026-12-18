@@ -31,12 +31,12 @@ them against the SDK of the same commit.
 | [`playbooks`](playbooks/README.md), [`outreach`](outreach/README.md), [`signals`](signals/README.md), [`rankings`](rankings/README.md), [`ads`](ads/README.md), [`creators`](creators/README.md) | The other OpenGTM apps: markets and messaging, 1:1 mail, intent signals, SEO, ad audiences and creator partners, on OpenCRM's and Pipeline's contracts (identical `shared/` contract copies, checked by `scripts/essentials/contract-copies.mjs`); their navigation hangs under OpenCRM; experimental |
 | [`openpost`](openpost/README.md) | OpenPost: plans and publishes posts on ten social networks with a version per channel, reels, stories, shorts and pins, a calendar, posting times and approvals; holds `social-post@1`; in the OpenGTM bundle; experimental |
 | [`trends`](trends/README.md) | OpenTrends: listens to YouTube Shorts, Instagram Reels and TikTok for a team's topics, scores posts against each creator's usual views and writes content ideas that reviewers hand to OpenPost; in the OpenGTM bundle; experimental |
-| [`hr-core`](hr-core/README.md) | HR Core: people, their employments with dated changes, teams, locations with public holidays, working time and personal details; defines and holds `employee@1`, `employment@1`, `legal-entity@1`, `team@1`, `location@1`, `working-time@1`, `org-assignment@1`, `compensation@1`; experimental |
+| [`hr-core`](hr-core/README.md) | HR Core: people, their employments with dated changes, teams, locations with public holidays, working time and personal details; defines and holds `employee@1`, `employment@1`, `legal-entity@1`, `team@1`, `location@1`, `working-time@1`, `org-assignment@1`, `compensation@1`; in the HR bundle; experimental |
 | [`hr-analytics`](hr-analytics/README.md) | HR Analytics: headcount, FTE and turnover on any day and over time, change reports, templates, saved and shared reports, from HR Core's contracts, pay included; experimental |
-| [`payroll-data`](payroll-data/README.md) | HR Payroll data: payroll preparation for Germany and Poland, settings per legal entity and country rules with dated values; never computes payroll; experimental |
-| [`approvals`](approvals/README.md) | Approvals: requests other apps send for approval, steps per app and kind with managers and team leads from HR Core, roles, delegations, reminders and escalation on working days, one inbox and a revision-safe trail; defines and holds `approval@1` (ADR 0009); experimental |
-| [`leave`](leave/README.md) | HR Leave: leave, sickness and other absences with the law of each legal entity's country from country rule packs (Germany and Poland first); will hold `absence@1`; being built (OPEN-187); experimental |
-| [`time`](time/README.md) | HR Time: working time per employment by the law of the legal entity's country (country packs for Germany and Poland, dated values and scenarios): clock and timesheet with start and end, warnings that never block, approvals of exceptions through Approvals, the overtime account with time off in lieu for Leave (holds `overtime-account@1`), the month close and the payroll export, retention by country; experimental |
+| [`payroll-data`](payroll-data/README.md) | HR Payroll data: payroll preparation for Germany and Poland, settings per legal entity and country rules with dated values; never computes payroll; in the HR bundle; experimental |
+| [`approvals`](approvals/README.md) | Approvals: requests other apps send for approval, steps per app and kind with managers and team leads from HR Core, roles, delegations, reminders and escalation on working days, one inbox and a revision-safe trail; defines and holds `approval@1` (ADR 0009); in the HR bundle; experimental |
+| [`leave`](leave/README.md) | HR Leave: leave, sickness and other absences with the law of each legal entity's country from country rule packs (Germany and Poland first); will hold `absence@1`; being built (OPEN-187); in the HR bundle; experimental |
+| [`time`](time/README.md) | HR Time: working time per employment by the law of the legal entity's country (country packs for Germany and Poland, dated values and scenarios): clock and timesheet with start and end, warnings that never block, approvals of exceptions through Approvals, the overtime account with time off in lieu for Leave (holds `overtime-account@1`), the month close and the payroll export, retention by country; in the HR bundle; experimental |
 | [`offboarding`](offboarding/README.md) | HR Offboarding: the people HR Core records an exit for, confidential until HR shows the run to the person; shares HR Onboarding's step engine (identical `engine/`, checked by `scripts/essentials/shared-copies.mjs`); being built (OPEN-204); experimental |
 | [`onboarding`](onboarding/README.md) | HR Onboarding: the people HR Core hires, from the hire to their first weeks; a step engine shared with HR Offboarding (`engine/`, identical copies checked by `scripts/essentials/shared-copies.mjs`); being built (OPEN-203); experimental |
 | [`references`](references/README.md) | HR References: German job references, final and interim, drafted from text modules by the manager's assessment, printed for a handwritten signature and filed in the personnel file; holds `reference@1` for Offboarding; being built (OPEN-204); experimental |
@@ -47,7 +47,8 @@ them against the SDK of the same commit.
 The HR apps follow the UI rules in [`docs/designs/hr-bundle/ui-rules.md`](../docs/designs/hr-bundle/ui-rules.md), with a UI review before a pull request is ready; `node scripts/essentials/ui-rules.mjs [app...]` checks part of them, run by hand.
 
 `bundles/<slug>.json` are App Store bundles: one store page for several
-essential apps, e.g. `office` for Docs, Sheets and Slides (the format is in
+essential apps, e.g. `office` for Docs, Sheets and Slides and `hr-suite` for HR Core,
+HR Leave, HR Time, HR Payroll data and Approvals (the format is in
 `openbase_guide("store")`). The apps stay separate listings.
 
 An app folder has the template's layout (`openbase.app.ts`, `server/`, `src/`,
@@ -239,3 +240,29 @@ Chrome (`CHROME_PATH`, default `/usr/local/bin/google-chrome`) and writes
 `store/<locale>/1.webp` (the editor), `2.webp` (a feature) and `3.webp` (the
 open-source software inside, from the same notices). Rerun it when the
 editor, the store copy (`store-shots/copy.ts`) or the dependencies change.
+
+## Store images of the HR apps
+
+The images of HR Core, HR Leave, HR Time, HR Payroll data and Approvals are
+their real pages on a local stack with the HR test bed's demo company
+(`scripts/hr-testbed/README.md`), framed with the words of
+`scripts/essentials/store-shots/hr-copy.ts`. Every name on them is invented.
+With the test bed seeded, once:
+
+```bash
+npx tsx --env-file=.local/hr-testbed.env scripts/essentials/store-shots/hr.mts --seed
+```
+
+adds what the images show (leave over Christmas, a late time correction,
+deputies, approval policies, payroll files) and moves the test workspace's
+clock on two nights. Then, with the same environment as the seed
+(`OPENBASE_LOCAL_ENV`, `OPENBASE_WEB_URL`, `OPENBASE_URL`, `OPENBASE_WORKSPACE`):
+
+```bash
+npx tsx --env-file=.local/hr-testbed.env scripts/essentials/store-shots/hr.mts [hr-core|leave|time|payroll-data|approvals...] [--locale=de,en]
+```
+
+writes `store/<locale>/1.webp`, `2.webp` and `3.webp` of each app. English,
+German and Norwegian images show the German company, Polish ones the Polish
+company. Rerun it when one of these pages or the copy changes, and look at
+every image in its language.

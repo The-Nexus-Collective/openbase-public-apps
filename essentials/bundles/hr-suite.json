@@ -1,0 +1,29 @@
+{
+  "slug": "hr-suite",
+  "apps": ["hr-core", "leave", "time", "payroll-data", "approvals"],
+  "icon": "users",
+  "color": "teal",
+  "category": "hr",
+  "store": {
+    "en": {
+      "name": "HR",
+      "subtitle": "People, leave, time and payroll data",
+      "description": "HR Core keeps one file per person: role, team, working hours and history. HR Leave and HR Time build on it for time off, sick days, hours and overtime, with the rules for Germany and Poland built in. HR Payroll data gathers each month's changes for your payroll provider, and Approvals puts every request that needs a decision in one inbox, with substitutes and second sign-offs. Install all five at once or only the ones you need."
+    },
+    "de": {
+      "name": "HR",
+      "subtitle": "Personal, Abwesenheiten, Zeiten und Lohndaten",
+      "description": "HR Core führt eine Akte pro Person: Stelle, Team, Arbeitszeit und Verlauf. HR Abwesenheiten und HR Zeiterfassung bauen darauf auf, für Urlaub, Krankheit, Arbeitszeiten und Überstunden, mit den Regeln für Deutschland und Polen. HR Lohndaten stellt die Änderungen jedes Monats für dein Lohnbüro zusammen, und Freigaben sammelt alle Anträge, über die jemand entscheiden muss, an einem Ort, mit Vertretung und zweiter Freigabe. Installiere alle fünf auf einmal oder nur die, die du brauchst."
+    },
+    "pl": {
+      "name": "HR",
+      "subtitle": "Pracownicy, nieobecności, czas pracy i płace",
+      "description": "HR Core prowadzi teczkę każdej osoby: stanowisko, zespół, wymiar czasu pracy i historię. HR Nieobecności i HR Czas pracy korzystają z tych danych przy urlopach, zwolnieniach, godzinach pracy i nadgodzinach, z regułami dla Polski i Niemiec. HR Dane płacowe zbiera zmiany z każdego miesiąca dla biura rachunkowego, a Zatwierdzenia gromadzą w jednym miejscu wszystkie wnioski czekające na decyzję, z zastępstwami i drugą zgodą. Zainstaluj wszystkie pięć naraz albo tylko te, których potrzebujesz."
+    },
+    "nb": {
+      "name": "HR",
+      "subtitle": "Ansatte, fravær, arbeidstid og lønnsgrunnlag",
+      "description": "HR Core samler alt om hver ansatt: stilling, team, arbeidstid og historikk. HR Fravær og HR Arbeidstid bygger på dette for ferie, sykdom, arbeidstimer og overtid, med egne regler for Tyskland og Polen. HR Lønnsdata samler månedens endringer til lønnskontoret, og Godkjenninger samler alle forespørsler som venter på en avgjørelse på ett sted, med stedfortreder og ekstra godkjenning. Installer alle fem på en gang eller bare de du trenger."
+    }
+  }
+}
