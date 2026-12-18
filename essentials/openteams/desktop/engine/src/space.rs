@@ -128,6 +128,8 @@ pub enum Reply {
     OwnStatus { set: bool, got: Answer<OwnStatus> },
     /// Where an attachment was put on this computer.
     File(Answer<String>),
+    /// An attachment written where the person chose.
+    Saved(Answer<()>),
     /// An image of a conversation, kept on this computer to show it.
     Preview(String, Answer<String>),
     /// A person's picture on disk: their id and the path.
@@ -1353,6 +1355,11 @@ impl Space {
         });
     }
 
+    pub fn save_file(&self, id: &str, to: &str) {
+        let (id, to) = (id.to_string(), std::path::PathBuf::from(to));
+        self.run(move |b| Reply::Saved(answer(b.file(&id)).and_then(|bytes| std::fs::write(&to, bytes).map_err(|e| e.to_string()))));
+    }
+
     pub fn start_meeting(&self) {
         let Some(channel) = self.open.clone() else {
             return;
@@ -1530,6 +1537,8 @@ impl Space {
                 }
             }
             Reply::File(Err(e)) => self.say(lang::fill(lang::t().file_not_opened, &[("error", &e)])),
+            Reply::Saved(Ok(())) => {}
+            Reply::Saved(Err(e)) => self.say(lang::fill(lang::t().file_not_saved, &[("error", &e)])),
             Reply::EchoRoot(Err(e), _) | Reply::Opened(Err(e), _) | Reply::Meeting(Err(e)) | Reply::Done(Err(e)) => self.say(e),
             Reply::Done(Ok(())) => {}
             Reply::DoneSaying(Ok(()), text) => self.say(text),

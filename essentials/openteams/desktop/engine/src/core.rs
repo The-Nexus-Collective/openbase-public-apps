@@ -128,6 +128,8 @@ pub enum Command {
     },
     OpenAlert(AlertView),
     OpenFile(String, String),
+    /// An attachment to put where the person chose: its id and the path.
+    SaveFile(String, String),
     Assistant(Ask),
     Meet(Meet),
 }
@@ -1293,6 +1295,7 @@ fn on_space(space: &mut Space, command: Command, now: f64) {
         Command::LoadStatus => space.load_status(),
         Command::SetStatus { text, emoji, busy, end } => space.set_status(&text, &emoji, busy, &end),
         Command::OpenFile(id, name) => space.open_file(&id, &name),
+        Command::SaveFile(id, to) => space.save_file(&id, &to),
         Command::Listen(_)
         | Command::SignIn
         | Command::AddWorkspace

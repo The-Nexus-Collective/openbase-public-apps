@@ -386,7 +386,42 @@ internal sealed class MessageRow : UserControl
             if (viewable) Model.Current.View(new ImageViewing(f.Id, inThread));
             else Model.Current.Engine.OpenFile(f.Id, f.Name);
         };
-        return open;
+        var menu = new MenuFlyout();
+        void Add(string text, string glyph, Action click)
+        {
+            var item = new MenuFlyoutItem { Text = text, Icon = new FontIcon { Glyph = glyph } };
+            item.Click += (_, _) => click();
+            menu.Items.Add(item);
+        }
+        Add(L("Open"), "\uE8A7", () => Model.Current.Engine.OpenFile(f.Id, f.Name));
+        Add(L("Save"), "\uE896", () => _ = Save(f));
+        open.ContextFlyout = menu;
+        if (f.Image) return open;
+        var save = Ui.IconButton("\uE896", L("Save"), () => _ = Save(f), 16);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(save, L("Save"));
+        save.VerticalAlignment = VerticalAlignment.Center;
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, HorizontalAlignment = HorizontalAlignment.Left };
+        row.Children.Add(open);
+        row.Children.Add(save);
+        return row;
+    }
+
+    /// Asks where to put an attachment; the engine fetches it and writes it there.
+    private static async Task Save(FileView f)
+    {
+        var extension = System.IO.Path.GetExtension(f.Name);
+        if (extension.Length == 0) extension = "." + f.ContentType.Split('/').Last();
+        var picker = new Windows.Storage.Pickers.FileSavePicker { SuggestedFileName = System.IO.Path.GetFileNameWithoutExtension(f.Name) };
+        picker.FileTypeChoices.Add(extension.TrimStart('.').ToUpperInvariant(), [extension]);
+        WinRT.Interop.InitializeWithWindow.Initialize(picker, MainWindow.Handle);
+        try
+        {
+            if (await picker.PickSaveFileAsync() is { } to) Model.Current.Engine.SaveFile(f.Id, to.Path);
+        }
+        catch (Exception)
+        {
+            Model.Current.Say(L("Could not save the file."));
+        }
     }
 
     private static UIElement FileBody(FileView f)

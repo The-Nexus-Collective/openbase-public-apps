@@ -971,15 +971,13 @@ struct MessageRow: View, Equatable {
                 .controlSize(.small)
         }
         ForEach(message.files, id: \.id) { file in
-            Button {
+            FileCard(file: file) {
                 if file.image && file.preview != nil {
                     model.viewing = ImageViewing(file: file.id, thread: thread)
                 } else {
                     model.engine.openFile(id: file.id, name: file.name)
                 }
-            } label: { FileCard(file: file) }
-                .buttonStyle(.plain)
-                .help(file.image ? file.name : L("Open"))
+            }
         }
         ForEach(message.links, id: \.url) { link in LinkCard(link: link) }
         if !message.controls.isEmpty { SlackControls(message: message) }
@@ -1229,33 +1227,71 @@ struct Springy: ButtonStyle {
     }
 }
 
+/// An attachment of a message: clicking it opens it; Save, on the card and in its menu, asks
+/// where to put it.
 struct FileCard: View {
+    @Environment(AppModel.self) private var model
     let file: FileView
+    let open: () -> Void
 
     var body: some View {
-        if file.image {
-            ImagePreview(image: file.preview.flatMap(Previews.image), name: file.name)
-        } else {
-            card
+        Group {
+            if file.image {
+                Button(action: open) { ImagePreview(image: file.preview.flatMap(Previews.image), name: file.name) }
+                    .buttonStyle(.plain)
+                    .help(file.name)
+            } else {
+                card
+            }
+        }
+        .contextMenu {
+            Button(L("Open")) { model.engine.openFile(id: file.id, name: file.name) }
+            Button(L("Save")) { save() }
         }
     }
 
     private var card: some View {
-        HStack(spacing: 10) {
-            Image(systemName: file.contentType.hasPrefix("image/") ? "photo" : "doc.text")
-                .font(.title2)
-                .foregroundStyle(Color.accentColor)
-                .frame(width: 36, height: 36)
-                .background(Color.accentColor.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(file.name).fontWeight(.medium).lineLimit(1)
-                Text(file.size).font(.caption).foregroundStyle(.secondary)
+        HStack(spacing: 4) {
+            Button(action: open) {
+                HStack(spacing: 10) {
+                    Image(systemName: file.contentType.hasPrefix("image/") ? "photo" : "doc.text")
+                        .font(.title2)
+                        .foregroundStyle(Color.accentColor)
+                        .frame(width: 36, height: 36)
+                        .background(Color.accentColor.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(file.name).fontWeight(.medium).lineLimit(1)
+                        Text(file.size).font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .help(L("Open"))
+            Button(action: save) {
+                Image(systemName: "arrow.down.to.line")
+                    .font(.body.weight(.medium))
+                    .frame(width: 28, height: 28)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .help(L("Save"))
+            .accessibilityLabel(L("Save"))
         }
         .padding(8)
         .frame(maxWidth: 360, alignment: .leading)
         .background(.background.secondary, in: RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))
+    }
+
+    private func save() {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = file.name
+        panel.begin { [engine = model.engine, id = file.id] answer in
+            guard answer == .OK, let to = panel.url else { return }
+            engine.saveFile(id: id, to: to.path)
+        }
     }
 }
 

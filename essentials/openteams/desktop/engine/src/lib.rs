@@ -333,6 +333,11 @@ impl Engine {
         self.send(Command::OpenFile(id, name));
     }
 
+    /// Fetches an attachment and writes it to `to`, a path the person picked.
+    pub fn save_file(&self, id: String, to: String) {
+        self.send(Command::SaveFile(id, to));
+    }
+
     pub fn open_alert(&self, alert: AlertView) {
         self.send(Command::OpenAlert(alert));
     }
