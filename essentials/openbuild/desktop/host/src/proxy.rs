@@ -182,6 +182,15 @@ fn outside_message() -> &'static str {
     )
 }
 
+fn no_active_turn_message() -> &'static str {
+    t(
+        "This turn has ended. Send a new message in OpenBuild to continue.",
+        "Ten krok już się zakończył. Wyślij nową wiadomość w OpenBuild, aby kontynuować.",
+        "Diese Antwort ist bereits abgeschlossen. Sende eine neue Nachricht in OpenBuild, um weiterzumachen.",
+        "Dette svaret er allerede ferdig. Send en ny melding i OpenBuild for å fortsette.",
+    )
+}
+
 /// A WebSocket to OpenCode, byte for byte once OpenCode accepted it.
 #[allow(clippy::too_many_arguments)]
 fn upgrade(ws: &Workspace, method: &str, path: &str, query: &str, headers: &Headers, mut client: TcpStream, rest: Vec<u8>) -> std::io::Result<()> {
@@ -223,7 +232,8 @@ fn upgrade(ws: &Workspace, method: &str, path: &str, query: &str, headers: &Head
 
 fn model(ws: &Workspace, path: &str, headers: &Headers, body: &[u8], out: &mut dyn Write) -> std::io::Result<()> {
     let Some(active) = ws.active.lock().unwrap().clone() else {
-        return anthropic_error(out, 409, "No turn is running: send a message in OpenBuild first.");
+        // HTTP 400 (not 409): Anthropic/AI SDK clients treat 409 Conflict as retryable, which would loop after a turn ends.
+        return anthropic_error(out, 400, no_active_turn_message());
     };
     if path != "/llm/v1/messages" {
         return anthropic_error(out, 404, "not found");
@@ -254,7 +264,7 @@ fn platform(ws: &Workspace, method: &str, path: &str, query: &str, headers: &Hea
     let mut auth = None;
     if !path.starts_with("/sdk/") {
         let Some(active) = &active else {
-            return refuse(out, 409, "No turn is running: send a message in OpenBuild first.");
+            return refuse_with_message(out, 403, "turn_ended", no_active_turn_message());
         };
         if !guard::platform_path_allowed(path, &active.turn.tenant.slug, &active.turn.app.slug) {
             return refuse(out, 403, "not reachable from OpenBuild");
@@ -288,11 +298,15 @@ fn opencode(ws: &Workspace, method: &str, path: &str, query: &str, headers: &Hea
         return refuse(out, 503, "OpenCode is starting");
     };
     let prompt = guard::prompt_session(method, path).map(str::to_string);
-    if let Some(chat) = &prompt
-        && let Err((status, message)) = begin_turn(ws, &base, &auth, chat, &body)
-    {
-        return opencode_error(out, status, if status == 409 { "ConflictError" } else { "ForbiddenError" }, &message);
-    }
+    let started_turn = match &prompt {
+        Some(chat) => match begin_turn(ws, &base, &auth, chat, &body) {
+            Ok(started) => started,
+            Err((status, message)) => {
+                return opencode_error(out, status, if status == 409 { "ConflictError" } else { "ForbiddenError" }, &message);
+            }
+        },
+        None => false,
+    };
     let query = guard::rewrite_query(query, auth.trim_start_matches("Basic "));
     let target = if query.is_empty() { path.to_string() } else { format!("{path}?{query}") };
     let mut up = ws.local.request(method, &format!("{base}{target}")).set("host", &ws.host);
@@ -307,19 +321,20 @@ fn opencode(ws: &Workspace, method: &str, path: &str, query: &str, headers: &Hea
         up = up.set(&k, v);
     }
     let sent = if body.is_empty() && matches!(method, "GET" | "HEAD" | "DELETE" | "OPTIONS") { up.call() } else { up.send_bytes(&body) };
-    if prompt.is_some() && !matches!(&sent, Ok(r) if r.status() < 300) {
+    if started_turn && !matches!(&sent, Ok(r) if r.status() < 300) {
         finish(ws, false, Some("prompt_refused"));
     }
     relay(sent, out, None)
 }
 
 /// Starts the turn for a message, unless this chat's turn already runs (the person steers it).
-fn begin_turn(ws: &Workspace, base: &str, auth: &str, chat: &str, body: &[u8]) -> Result<(), (u16, String)> {
-    let Some(text) = guard::prompt_text(body) else { return Ok(()) };
+/// Returns `true` when this call started a new platform turn.
+fn begin_turn(ws: &Workspace, base: &str, auth: &str, chat: &str, body: &[u8]) -> Result<bool, (u16, String)> {
+    let Some(text) = guard::prompt_text(body) else { return Ok(false) };
     {
         let active = ws.active.lock().unwrap();
         match active.as_ref() {
-            Some(a) if a.chat == chat => return Ok(()),
+            Some(a) if a.chat == chat => return Ok(false),
             Some(_) => {
                 return Err((
                     409,
@@ -378,7 +393,7 @@ fn begin_turn(ws: &Workspace, base: &str, auth: &str, chat: &str, body: &[u8]) -
         finish(ws, false, Some("clone_failed"));
         return Err((502, e.message()));
     }
-    Ok(())
+    Ok(true)
 }
 
 fn status_of(e: &openbase_desktop::ApiError) -> u16 {
@@ -541,7 +556,8 @@ pub fn finish(ws: &Workspace, done: bool, error: Option<&str>) {
     ws.changed();
 }
 
-/// Watches OpenCode's events for the end of the running turn's work.
+/// Watches OpenCode's events for the end of the running turn's work, and interrupts unprompted
+/// executions (for example a background command finishing after the turn already ended).
 pub fn watch_events(ws: Arc<Workspace>) {
     std::thread::spawn(move || {
         let agent = ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(5)).build();
@@ -552,11 +568,8 @@ pub fn watch_events(ws: Arc<Workspace>) {
                         let reader = std::io::BufReader::new(res.into_reader());
                         for line in std::io::BufRead::lines(reader) {
                             let Ok(line) = line else { break };
-                            if let Some(data) = line.strip_prefix("data: ")
-                                && let Some((chat, done)) = execution_end(data)
-                                && ws.active.lock().unwrap().as_ref().is_some_and(|a| a.chat == chat)
-                            {
-                                finish(&ws, done, (!done).then_some("agent_failed"));
+                            if let Some(data) = line.strip_prefix("data: ") {
+                                handle_execution_event(&ws, data);
                             }
                         }
                     }
@@ -568,15 +581,55 @@ pub fn watch_events(ws: Arc<Workspace>) {
     });
 }
 
-/// The chat whose work ended, and whether it ended well (finished, or stopped by the person).
-pub fn execution_end(data: &str) -> Option<(String, bool)> {
+#[derive(Debug, PartialEq, Eq)]
+pub enum ExecutionEvent {
+    Started { chat: String },
+    Ended { chat: String, done: bool },
+}
+
+pub fn execution_event(data: &str) -> Option<ExecutionEvent> {
     let event: serde_json::Value = serde_json::from_str(data).ok()?;
     let chat = event["data"]["sessionID"].as_str()?.to_string();
     match event["type"].as_str()? {
-        "session.execution.succeeded" => Some((chat, true)),
-        "session.execution.interrupted" => Some((chat, event["data"]["reason"].as_str() == Some("user"))),
-        "session.execution.failed" => Some((chat, false)),
+        "session.execution.started" => Some(ExecutionEvent::Started { chat }),
+        "session.execution.succeeded" => Some(ExecutionEvent::Ended { chat, done: true }),
+        "session.execution.interrupted" => Some(ExecutionEvent::Ended { chat, done: event["data"]["reason"].as_str() == Some("user") }),
+        "session.execution.failed" => Some(ExecutionEvent::Ended { chat, done: false }),
         _ => None,
+    }
+}
+
+fn handle_execution_event(ws: &Arc<Workspace>, data: &str) {
+    match execution_event(data) {
+        Some(ExecutionEvent::Ended { chat, done }) if ws.active.lock().unwrap().as_ref().is_some_and(|a| a.chat == chat) => {
+            finish(ws, done, (!done).then_some("agent_failed"));
+        }
+        Some(ExecutionEvent::Started { chat }) if ws.active.lock().unwrap().is_none() => {
+            interrupt_if_idle(Arc::clone(ws), chat);
+        }
+        _ => {}
+    }
+}
+
+fn interrupt_if_idle(ws: Arc<Workspace>, chat: String) {
+    std::thread::spawn(move || {
+        if ws.active.lock().unwrap().is_some() {
+            return;
+        }
+        if let Some((base, auth)) = ws.sidecar_base()
+            && let Err(e) = ws.local.post(&format!("{base}/api/session/{chat}/interrupt")).set("authorization", &auth).send_json(json!({}))
+        {
+            log::debug!("could not stop unprompted chat {chat}: {e}");
+        }
+    });
+}
+
+/// The chat whose work ended, and whether it ended well (finished, or stopped by the person).
+#[cfg(test)]
+pub fn execution_end(data: &str) -> Option<(String, bool)> {
+    match execution_event(data)? {
+        ExecutionEvent::Ended { chat, done } => Some((chat, done)),
+        ExecutionEvent::Started { .. } => None,
     }
 }
 
@@ -653,12 +706,23 @@ fn refuse(out: &mut dyn Write, status: u16, message: &str) -> std::io::Result<()
     respond(out, status, &[("content-type", "application/json")], json!({ "error": message }).to_string().as_bytes())
 }
 
+fn refuse_with_message(out: &mut dyn Write, status: u16, code: &str, message: &str) -> std::io::Result<()> {
+    respond(out, status, &[("content-type", "application/json")], json!({ "error": code, "message": message }).to_string().as_bytes())
+}
+
 fn opencode_error(out: &mut dyn Write, status: u16, tag: &str, message: &str) -> std::io::Result<()> {
     respond(out, status, &[("content-type", "application/json")], json!({ "_tag": tag, "message": message }).to_string().as_bytes())
 }
 
 fn anthropic_error(out: &mut dyn Write, status: u16, message: &str) -> std::io::Result<()> {
-    let body = json!({ "type": "error", "error": { "type": if status == 409 { "invalid_request_error" } else { "api_error" }, "message": message } });
+    let kind = match status {
+        400 => "invalid_request_error",
+        401 => "authentication_error",
+        403 => "permission_error",
+        404 => "not_found_error",
+        _ => "api_error",
+    };
+    let body = json!({ "type": "error", "error": { "type": kind, "message": message } });
     respond(out, status, &[("content-type", "application/json")], body.to_string().as_bytes())
 }
 
@@ -725,7 +789,70 @@ mod tests {
         );
         assert_eq!(execution_end(r#"{"type":"session.execution.failed","data":{"sessionID":"ses_1","error":{}}}"#), Some(("ses_1".into(), false)));
         assert_eq!(execution_end(r#"{"type":"session.execution.started","data":{"sessionID":"ses_1"}}"#), None);
+        assert_eq!(
+            execution_event(r#"{"type":"session.execution.started","data":{"sessionID":"ses_1"}}"#),
+            Some(ExecutionEvent::Started { chat: "ses_1".into() })
+        );
         assert_eq!(execution_end("not json"), None);
+    }
+
+    #[test]
+    fn no_active_turn_refuses_without_retryable_409() {
+        let dir = std::env::temp_dir().join(format!("openbuild-noturn-{}", turns::uuid()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let desktop = Desktop::offline("http://127.0.0.1:1", Default::default(), vec![]);
+        let ws = Workspace::new("t1".into(), "acme".into(), dir.clone(), "127.0.0.1:4100".into(), dir.clone(), desktop, vec![]);
+        let empty = Vec::new();
+
+        let mut model_out = Vec::new();
+        model(&ws, "/llm/v1/messages", &empty, b"{}", &mut model_out).unwrap();
+        let model_res = String::from_utf8(model_out).unwrap();
+        assert!(model_res.starts_with("HTTP/1.1 400 Bad Request\r\n"));
+        assert!(!model_res.starts_with("HTTP/1.1 409"));
+        let model_body: serde_json::Value = serde_json::from_str(model_res.split_once("\r\n\r\n").unwrap().1).unwrap();
+        assert_eq!(model_body["error"]["type"], "invalid_request_error");
+        assert!(!model_body["error"]["message"].as_str().unwrap().is_empty());
+
+        let mut platform_out = Vec::new();
+        platform(&ws, "GET", "/v1/test-runs/1", "", &empty, Vec::new(), &mut platform_out).unwrap();
+        let platform_res = String::from_utf8(platform_out).unwrap();
+        assert!(platform_res.starts_with("HTTP/1.1 403 Forbidden\r\n"));
+        let platform_body: serde_json::Value = serde_json::from_str(platform_res.split_once("\r\n\r\n").unwrap().1).unwrap();
+        assert_eq!(platform_body["error"], "turn_ended");
+        assert!(!platform_body["message"].as_str().unwrap().is_empty());
+
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn unprompted_execution_after_turn_end_is_interrupted() {
+        use std::io::BufRead;
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut line = String::new();
+            std::io::BufReader::new(&stream).read_line(&mut line).unwrap();
+            tx.send(line).unwrap();
+            let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}");
+        });
+        let dir = std::env::temp_dir().join(format!("openbuild-idle-{}", turns::uuid()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let desktop = Desktop::offline("http://127.0.0.1:1", Default::default(), vec![]);
+        let ws = Arc::new(Workspace::new("t1".into(), "acme".into(), dir.clone(), "127.0.0.1:4100".into(), dir.clone(), desktop, vec![]));
+        let child = std::process::Command::new(if cfg!(windows) { "cmd" } else { "sh" })
+            .args(if cfg!(windows) { ["/c", "exit 0"] } else { ["-c", "exit 0"] })
+            .spawn()
+            .unwrap();
+        *ws.sidecar.lock().unwrap() = Some(crate::sidecar::Sidecar::for_test(port, "pw".into(), child));
+
+        handle_execution_event(&ws, r#"{"type":"session.execution.started","data":{"sessionID":"ses_late"}}"#);
+        let request_line = rx.recv_timeout(Duration::from_secs(3)).expect("interrupt request");
+        assert_eq!(request_line.trim(), "POST /api/session/ses_late/interrupt HTTP/1.1");
+
+        *ws.sidecar.lock().unwrap() = None;
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

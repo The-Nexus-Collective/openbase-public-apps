@@ -24,6 +24,11 @@ impl Sidecar {
     pub fn authorization(&self) -> String {
         format!("Basic {}", STANDARD.encode(format!("opencode:{}", self.password)))
     }
+
+    #[cfg(test)]
+    pub fn for_test(port: u16, password: String, child: Child) -> Self {
+        Self { port, password, child }
+    }
 }
 
 impl Drop for Sidecar {

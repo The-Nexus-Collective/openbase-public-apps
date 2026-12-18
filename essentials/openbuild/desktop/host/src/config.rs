@@ -28,6 +28,8 @@ fn system(language: &str) -> String {
         "You build OpenBase.one apps for a person who is a domain expert, not a developer, on their own computer. \
 Each app is a folder of the current project folder with an openbase.json; read its AGENTS.md first and follow it. \
 The openbase MCP tools and the openbase CLI reach the app of the current turn. \
+Your connection to OpenBase.one and the model ends as soon as your reply ends: never leave background commands running or promise to report back after finishing a reply. \
+If a platform build or test is still running, report its real status so the person can ask again to check it, and always check status before starting another run. \
 Write everything the person reads in {language}, in plain words, without code or file names. \
 When you need to see a web application, use the browser; when it asks for a sign-in, let the person sign in there themselves and never ask for or type their passwords. \
 Before a large piece of work, such as rebuilding an existing application, write down the plan as the app's design and let the person confirm it. \
@@ -151,7 +153,9 @@ mod tests {
         assert_eq!(config["share"], "disabled");
         assert_eq!(config["agents"]["build"]["disabled"], true);
         assert_eq!(config["default_agent"], "openbase");
-        assert!(config["agents"]["openbase"]["system"].as_str().unwrap().contains("German"));
+        let prompt = config["agents"]["openbase"]["system"].as_str().unwrap();
+        assert!(prompt.contains("German"));
+        assert!(prompt.contains("never leave background commands running"));
         assert_eq!(config["permissions"][1]["resource"], "/home/mia/OpenBuild/Acme/**");
         let permissions = config["permissions"].as_array().unwrap();
         assert!(!permissions.iter().any(|p| p["action"] == "browser"));
