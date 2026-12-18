@@ -194,6 +194,54 @@ export const IMPORT_MESSAGES = {
     nb: 'En lokasjon trenger et navn',
   },
   // Rows about someone HR Core knows: org history, working time, pay, pay components, documents
+  numberSeveral: {
+    en: 'Personnel number {value} exists in several legal entities: please give the legal entity',
+    de: 'Personalnummer {value} gibt es in mehreren Gesellschaften: bitte die Gesellschaft angeben',
+    pl: 'Numer kadrowy {value} występuje w kilku podmiotach prawnych: podaj podmiot prawny',
+    nb: 'Ansattnummer {value} finnes i flere juridiske enheter: oppgi den juridiske enheten',
+  },
+  personNotInEntity: {
+    en: 'Nobody in this legal entity has this personnel number',
+    de: 'In dieser Gesellschaft hat niemand diese Personalnummer',
+    pl: 'W tym podmiocie prawnym nikt nie ma tego numeru kadrowego',
+    nb: 'Ingen i denne juridiske enheten har dette ansattnummeret',
+  },
+  personMissing: {
+    en: 'The row names nobody: give a work email, a personnel number, or first name, last name and date of birth',
+    de: 'Die Zeile nennt keine Person: E-Mail (Arbeit), Personalnummer oder Vorname, Nachname und Geburtsdatum angeben',
+    pl: 'Wiersz nie wskazuje osoby: podaj e-mail służbowy, numer kadrowy albo imię, nazwisko i datę urodzenia',
+    nb: 'Raden nevner ingen: oppgi jobb-e-post, ansattnummer eller fornavn, etternavn og fødselsdato',
+  },
+  nameBoth: {
+    en: 'First and last name go together, with the date of birth',
+    de: 'Vorname und Nachname gehören zusammen, mit dem Geburtsdatum',
+    pl: 'Imię i nazwisko podaje się razem, z datą urodzenia',
+    nb: 'Fornavn og etternavn hører sammen, med fødselsdatoen',
+  },
+  nameNeedsBirth: {
+    en: 'A name alone is not enough: please give the date of birth, personnel number or email',
+    de: 'Name allein reicht nicht: bitte Geburtsdatum, Personalnummer oder E-Mail angeben',
+    pl: 'Samo imię i nazwisko nie wystarczy: podaj datę urodzenia, numer kadrowy lub e-mail',
+    nb: 'Navnet alene er ikke nok: oppgi fødselsdato, ansattnummer eller e-post',
+  },
+  nameNoRight: {
+    en: 'Finding people by name and date of birth needs the personal-details right: please give the personnel number or email',
+    de: 'Personen nach Name und Geburtsdatum finden braucht das Recht für persönliche Daten: bitte Personalnummer oder E-Mail angeben',
+    pl: 'Wyszukiwanie osób po imieniu, nazwisku i dacie urodzenia wymaga uprawnienia do danych osobowych: podaj numer kadrowy lub e-mail',
+    nb: 'Å finne personer etter navn og fødselsdato krever retten til personopplysninger: oppgi ansattnummer eller e-post',
+  },
+  nameNobody: {
+    en: 'Nobody in HR Core has this first name, last name and date of birth',
+    de: 'Niemand in HR Core hat diesen Vornamen, Nachnamen und dieses Geburtsdatum',
+    pl: 'Nikt w HR Core nie ma tego imienia, nazwiska i daty urodzenia',
+    nb: 'Ingen i HR Core har dette fornavnet, etternavnet og denne fødselsdatoen',
+  },
+  severalEmployments: {
+    en: 'This person has several employments on this day: please give the legal entity',
+    de: 'Diese Person hat an diesem Tag mehrere Beschäftigungen: bitte die Gesellschaft angeben',
+    pl: 'Ta osoba ma tego dnia kilka zatrudnień: podaj podmiot prawny',
+    nb: 'Denne personen har flere arbeidsforhold denne dagen: oppgi den juridiske enheten',
+  },
   unknownPerson: {
     en: 'Nobody in HR Core has this work email or personnel number; import the people first',
     de: 'Niemand in HR Core hat diese E-Mail (Arbeit) oder Personalnummer; importiere zuerst die Personen',

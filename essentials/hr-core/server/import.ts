@@ -10,7 +10,7 @@ import { FILE_PARTS, SYSTEM_CATEGORIES } from '../shared/documents'
 import { customFieldOptions, type CustomField } from '@openbase/app-sdk'
 import { IMPORT_LABELS as L } from '../shared/import-labels'
 import { importMessage, labelIn, type ImportMessage } from '../shared/import-messages'
-import { conflict, forbidden, hrOf, hrScope, invalid, isHr, listAll, meOf, trimmed, type Collections, type Ctx, type HrRight, type HrScope, type Place, type Rec } from './model'
+import { conflict, forbidden, hasRight, hrOf, hrScope, invalid, isHr, listAll, meOf, trimmed, type Collections, type Ctx, type HrRight, type HrScope, type Place, type Rec } from './model'
 import { assign, planHire, updateEmployment, updatePerson, writeDetails, writeHire, type HireInput, type HirePlan } from './people'
 import { deleteLocation, deleteTeam, saveCostCenter, saveJobTitle, saveLocation, saveTeam } from './org'
 import { readingOnce } from './read-once'
@@ -78,6 +78,19 @@ function byText<K extends keyof Collections & string>(name: K, fields: readonly 
   }
 }
 
+/** Legal entities by name, or by country code where one legal entity alone is in that country (DE, PL), as the HR apps' imports name them. */
+const entitiesNamed: Lookup['find'] = async (values, c) => {
+  const all = await listAll(readingOnce(c as Ctx), 'legalEntities')
+  const out = new Map<string, string>()
+  for (const v of values) {
+    const named = all.filter((e) => lower(e.name) === lower(v))
+    const country = /^[A-Za-z]{2}$/.test(v.trim()) ? all.filter((e) => e.country?.toUpperCase() === v.trim().toUpperCase()) : []
+    const hit = named.length === 1 ? named[0] : !named.length && country.length === 1 ? country[0] : undefined
+    if (hit) out.set(v, hit.id)
+  }
+  return out
+}
+
 /** The names a person is known by in another tool's export: "First Last", "Last, First" and the name they go by. */
 export function namesOf(p: { firstName?: string | null; lastName?: string | null; displayName?: string | null }): string[] {
   const first = (p.firstName ?? '').trim()
@@ -130,7 +143,7 @@ const createAs = (make: (value: string, ctx: Ctx) => unknown): Lookup['create'] 
 }
 
 const lookups = {
-  legalEntity: { labels: L.legalEntity, find: byText('legalEntities', ['name']) },
+  legalEntity: { labels: L.legalEntity, find: entitiesNamed },
   team: { labels: L.team, find: byText('teams', ['name', 'code']), create: createAs((name, ctx) => saveTeam({ name }, ctx)) },
   location: { labels: L.location, find: byText('locations', ['name']), create: createAs((name, ctx) => saveLocation({ name }, ctx)) },
   person: { labels: L.person, rows: true, find: findPeople },
@@ -258,7 +271,7 @@ async function matchPerson(ctx: Ctx, row: ImportRow): Promise<Match | null> {
  * one person with its first name, last name and date of birth, names compared as `identify` compares them. Two such
  * people refuse the row rather than add a third.
  */
-async function byNameAndBirth(ctx: Ctx, row: ImportRow): Promise<Rec<'employees'> | null> {
+async function byNameAndBirth(ctx: Ctx, row: ImportRow, entity?: string): Promise<Rec<'employees'> | null> {
   const first = trimmed(str(row.values.firstName))
   const last = trimmed(str(row.values.lastName))
   const born = str(row.values.dateOfBirth)
@@ -266,7 +279,10 @@ async function byNameAndBirth(ctx: Ctx, row: ImportRow): Promise<Rec<'employees'
   const details = await ctx.db.collection('personalDetails').list({ where: { dateOfBirth: born }, limit: 50 })
   if (!details.length) return null
   const people = await ctx.db.collection('employees').list({ where: { id: { in: [...new Set(details.map((d) => d.employee))] } }, limit: 50 })
-  const hits = people.filter((p) => sameName(p, { firstName: first, lastName: last }))
+  const named = people.filter((p) => sameName(p, { firstName: first, lastName: last }))
+  // Narrowed to the row's legal entity when it names one: people with an employment there.
+  const there = entity && named.length ? new Set((await ctx.db.collection('employments').list({ where: { employee: { in: named.map((p) => p.id) }, legalEntity: entity }, limit: 50 })).map((e) => e.employee)) : null
+  const hits = there ? named.filter((p) => there.has(p.id)) : named
   if (hits.length > 1) throw invalid(await say(ctx, row, 'personSeveral'))
   return hits[0] ?? null
 }
@@ -1004,23 +1020,66 @@ async function writeCustom(ctx: Ctx, patch: ReturnType<typeof customOf>['patch']
   }
 }
 
-/** The columns that name whose entry a row is: work email, else personnel number with the legal entity. */
+/**
+ * The columns that name whose entry a row is (Till, 2026-12-18): work email, personnel number, or first name, last name
+ * and date of birth for people with neither; the legal entity narrows each, since a personnel number is unique only
+ * within one.
+ */
 const whoFields = {
   workEmail: { ...personFields.workEmail, hints: L.personHint },
-  personnelNumber: personFields.personnelNumber,
-  legalEntity: personFields.legalEntity,
+  personnelNumber: { ...personFields.personnelNumber, hints: L.personHint },
+  legalEntity: { ...personFields.legalEntity, hints: L.whoEntityHint },
+  firstName: { ...personFields.firstName, hints: L.whoNameHint },
+  lastName: { ...personFields.lastName, hints: L.whoNameHint },
+  dateOfBirth: { ...personFields.dateOfBirth, hints: L.whoNameHint },
 } satisfies Record<string, ImportField>
 
-/** The employment a dated row is about: of the person it names, with its legal entity, running on its date. */
+/**
+ * The person a dated row names: by work email, by personnel number (within the row's legal entity; without one it must
+ * be the only one in the workspace), or by first name, last name and date of birth (in that legal entity). Refuses the
+ * row with its reason otherwise, never takes the first of several.
+ */
+async function personOfRow(ctx: Ctx, row: ImportRow): Promise<Rec<'employees'>> {
+  const email = str(row.values.workEmail)
+  const number = trimmed(str(row.values.personnelNumber))
+  const entity = row.refs.legalEntity
+  if (email) {
+    const [person] = await ctx.db.collection('employees').list({ where: { workEmail: lower(email) }, limit: 1 })
+    if (!person) throw invalid(await say(ctx, row, 'unknownPerson'))
+    return person
+  }
+  if (number) {
+    const hits = await ctx.db.collection('employments').list({ where: { personnelNumber: number, ...(entity ? { legalEntity: entity } : {}) }, limit: 2 })
+    if (hits.length > 1) throw invalid(await say(ctx, row, 'numberSeveral', number))
+    const person = hits[0] ? await ctx.db.collection('employees').get(hits[0].employee) : null
+    if (!person) throw invalid(await say(ctx, row, entity ? 'personNotInEntity' : 'unknownPerson'))
+    return person
+  }
+  const first = trimmed(str(row.values.firstName))
+  const last = trimmed(str(row.values.lastName))
+  if (!first && !last) throw invalid(await say(ctx, row, 'personMissing'))
+  if (!first || !last) throw invalid(await say(ctx, row, 'nameBoth'))
+  if (!str(row.values.dateOfBirth)) throw invalid(await say(ctx, row, 'nameNeedsBirth'))
+  if (!hasRight(await hrScope(ctx), 'personalDetails')) throw forbidden(await say(ctx, row, 'nameNoRight'))
+  const person = await byNameAndBirth(ctx, row, entity)
+  if (!person) throw invalid(await say(ctx, row, 'nameNobody'))
+  return person
+}
+
+/**
+ * The employment a dated row is about: of the person it names, in the row's legal entity, running on its date. A
+ * person with several employments running that day is refused, never the first of them.
+ */
 async function employmentOfRow(ctx: Ctx, row: ImportRow): Promise<Rec<'employments'>> {
-  const m = await matchPerson(ctx, row)
-  if (!m) throw invalid(await say(ctx, row, 'unknownPerson'))
+  const person = await personOfRow(ctx, row)
   const day = str(row.values.validFrom) ?? str(row.values.date)
   const entity = row.refs.legalEntity
-  const all = (await listAll(ctx, 'employments', { employee: m.person.id })).filter((e) => !entity || e.legalEntity === entity)
+  const all = (await listAll(ctx, 'employments', { employee: person.id })).filter((e) => !entity || e.legalEntity === entity)
   const fits = all.filter((e) => !day || (e.startDate <= day && (!e.exitDate || e.exitDate >= day)))
-  const e = [...(fits.length ? fits : all)].sort((a, b) => b.startDate.localeCompare(a.startDate))[0]
-  if (!e) throw invalid(await say(ctx, row, 'noEmployment'))
+  if (fits.length > 1) throw invalid(await say(ctx, row, 'severalEmployments'))
+  // None on the day: the only one, so the row says it lies outside it; with several the day names none of them.
+  const e = fits[0] ?? (all.length === 1 ? all[0] : undefined)
+  if (!e) throw invalid(await say(ctx, row, all.length ? 'severalEmployments' : 'noEmployment'))
   return e
 }
 
@@ -1064,7 +1123,7 @@ function dated(opts: {
     labels: opts.labels,
     fields: { ...whoFields, validFrom: { input: f.date({ required: true }), labels: L.validFrom, aliases: ['Valid from', 'Valid since', 'Gültig ab', 'Gültig seit', 'From', 'Ab'] }, ...opts.fields },
     lookups: { legalEntity: lookups.legalEntity, ...(opts.lookups ?? {}) },
-    needs: [['workEmail', 'personnelNumber'], ['validFrom']],
+    needs: [['workEmail', 'personnelNumber', 'lastName'], ['validFrom']],
     allowed: async (ctx) => void (await importScope(readingOnce(ctx as Ctx))),
     async check(row, c) {
       const ctx = readingOnce(c as Ctx)
@@ -1228,7 +1287,7 @@ export const payComponents: Target = {
     note: { input: f.text({ maxLength: 1000 }), labels: L.pay_note },
   },
   lookups: { legalEntity: lookups.legalEntity },
-  needs: [['workEmail', 'personnelNumber'], ['kind'], ['validFrom'], ['amount', 'percent']],
+  needs: [['workEmail', 'personnelNumber', 'lastName'], ['kind'], ['validFrom'], ['amount', 'percent']],
   allowed: async (ctx) => void (await importScope(readingOnce(ctx as Ctx))),
   async check(row, c) {
     const ctx = readingOnce(c as Ctx)
@@ -1313,7 +1372,7 @@ export const documents: Target = {
     part: { input: f.enum(FILE_PARTS), labels: L.documentPart, values: Object.fromEntries(FILE_PARTS.map((p) => [p, L[`documentPart_${p}`]])) },
   },
   lookups: { legalEntity: lookups.legalEntity, category: { labels: L.documentCategory, find: findCategory } },
-  needs: [['workEmail', 'personnelNumber'], ['file'], ['category']],
+  needs: [['workEmail', 'personnelNumber', 'lastName'], ['file'], ['category']],
   attachments: { collection: 'personnelDocuments', field: 'file' },
   allowed: async (ctx) => void (await importScope(readingOnce(ctx as Ctx))),
   async check(row, c) {

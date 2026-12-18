@@ -48,7 +48,7 @@ const REASONS: Record<string, ImportMessage[]> = {
   people: ['needsKey', 'needsNames', 'inactiveNoExit', 'unknownStatus', 'unclearType', 'notAnAmount', 'sharesNot100', 'birthDate', 'countryCode', 'personalRight', 'payRight', 'supervisorSeveral', 'supervisorNobody', 'personSeveral', 'emailTaken', 'numberTaken', 'nameEntity', 'onlyHrCreates', 'rehired', 'supervisorOf', 'notStarted', 'rehireStays', 'noRunningEmployment', 'deletionRightPeople', 'orgWaits'],
   teams: ['teamsOnlyHr', 'teamName'],
   locations: ['locationsOnlyHr', 'locationName'],
-  orgHistory: ['unknownPerson', 'noEmployment', 'needsValidFrom', 'outsideEmployment', 'outsideEmploymentOpen', 'changePlanned', 'onlyHrCreates', 'waitsApproval', 'employmentGone', 'deletionRightEntries'],
+  orgHistory: ['unknownPerson', 'numberSeveral', 'personNotInEntity', 'personMissing', 'nameBoth', 'nameNeedsBirth', 'nameNoRight', 'nameNobody', 'severalEmployments', 'noEmployment', 'needsValidFrom', 'outsideEmployment', 'outsideEmploymentOpen', 'changePlanned', 'onlyHrCreates', 'waitsApproval', 'employmentGone', 'deletionRightEntries'],
   workingTime: ['unknownPerson', 'noEmployment', 'needsValidFrom', 'outsideEmployment', 'outsideEmploymentOpen', 'changePlanned', 'waitsApproval', 'hoursOrTemplate', 'employmentGone', 'deletionRightEntries'],
   pay: ['unknownPerson', 'noEmployment', 'needsValidFrom', 'outsideEmployment', 'outsideEmploymentOpen', 'changePlanned', 'waitsApproval', 'payAmount', 'payRowRight', 'employmentGone', 'deletionRightEntries'],
   payComponents: ['unknownPerson', 'noEmployment', 'componentDay', 'amountOrPercent', 'payRowRight', 'deletionPayRight'],

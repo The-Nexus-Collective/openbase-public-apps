@@ -6028,7 +6028,7 @@
     },
     {
       "id": "R71",
-      "text": "Notes and exports are rights of an HR team of their own: without the notes right a team neither reads nor writes HR’s notes, without the export right it exports no list. Imports are one too (ADR 0014): HR imports people with their employments, history, pay, documents, teams and locations from CSV or Excel through HR Core’s own rules, after a dry run that writes nothing, in steps as the person, with a report per row. A person is found by work email, else by personnel number within the legal entity, and updated or left as HR chose; someone new needs one of the two and is not invited. Teams, locations, job titles and cost centres nobody has are created only when HR of the whole company ticks them, legal entities never. HR teams with the import right import only the people they cover; teams and locations stay HR’s of the whole company. Within 7 days HR with the deletion right undoes a run, newest first, except what someone changed since.",
+      "text": "Notes and exports are rights of an HR team of their own: without the notes right a team neither reads nor writes HR’s notes, without the export right it exports no list. Imports are one too (ADR 0014): HR imports people with their employments, history, pay, documents, teams and locations from CSV or Excel through HR Core’s own rules, after a dry run that writes nothing, in steps as the person, with a report per row. A person is found by work email, personnel number (in the legal entity, or unique) or name with birth date, never the first of several, and updated or left as HR chose; someone new needs one of the two and is not invited. Teams, locations, job titles and cost centres nobody has are created only when HR of the whole company ticks them, legal entities never. HR teams with the import right import only the people they cover; teams and locations stay HR’s of the whole company. Within 7 days HR with the deletion right undoes a run, newest first, except what someone changed since.",
       "enforcedBy": [
         "addNote",
         "disabilityList",
@@ -9768,6 +9768,18 @@
       "then": "Alone it is several, never the first; with the legal entity it is that legal entity’s employment; an unknown legal entity is said to be unknown",
       "covers": [
         "identifyEmployments"
+      ]
+    },
+    {
+      "id": "S320",
+      "rule": "R71",
+      "given": "A German and a Polish legal entity whose managing directors both have one personnel number, and a warehouse worker without work email or personnel number whose date of birth HR Core knows",
+      "when": "HR imports org history naming the number without a legal entity, with PL and with an unknown legal entity, and the worker by name with and without the date of birth, by a name nobody has and by the first name only",
+      "then": "The number alone is refused as one of several legal entities, with PL it is the Polish director’s row, an unknown legal entity is refused naming it; the worker is found whatever the case, a name without a date of birth, nobody and one name only are refused with their reason",
+      "covers": [
+        "importStart",
+        "importCheck",
+        "importStatus"
       ]
     }
   ],
