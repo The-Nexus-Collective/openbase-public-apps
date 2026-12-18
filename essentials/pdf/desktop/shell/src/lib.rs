@@ -139,9 +139,6 @@ impl Shell {
         // them.
         let mac_title = cfg!(target_os = "macos") && app.integrated_titlebar;
         app.integrated_titlebar = false;
-        // A Mac document window's layout: one toolbar, the sidebar and the inspector, in the
-        // person's accent colour (desktop/look/native_look.rs).
-        app.native_look = Some(pdfcraft_ui_egui::NativeLook::new(openbase_desktop_egui::system_accent()));
         let desktop = Desktop::load();
         let (tx, rx) = channel();
         let saved: Value = cc.storage.and_then(|s| s.get_string(STORAGE_KEY)).and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
