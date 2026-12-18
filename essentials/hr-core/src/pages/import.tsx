@@ -1,5 +1,6 @@
+import { useState } from 'react'
 import { useCollection } from '@openbase/app-sdk/react'
-import { ImportFlow } from '@openbase/app-sdk/import/ui'
+import { ImportFlow, type ImportMappingShown } from '@openbase/app-sdk/import/ui'
 import { List, ListItem, Page, Section, SegmentedControl, Stack, Text, useNavigate } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { ImportInvite } from '../components/import-invite'
@@ -29,6 +30,7 @@ export function ImportPage({ params }: { params: Record<string, string> }) {
   const navigate = useNavigate()
   const target: Target = isTarget(params.target) ? params.target : 'people'
   const run = params.run ?? null
+  const [shown, setShown] = useState<ImportMappingShown | null>(null)
   const runs = useCollection(app, 'importRuns', { orderBy: { field: 'createdAt', direction: 'desc' }, limit: 10 })
   const when = (iso: string) => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso))
 
@@ -41,9 +43,9 @@ export function ImportPage({ params }: { params: Record<string, string> }) {
             <Text tone="muted">{t(TARGET_HINT[target])}</Text>
           </Stack>
         ) : (
-          <ImportLeft run={run} />
+          <ImportLeft run={run} shown={shown} />
         )}
-        <ImportFlow key={`${target}:${run ?? ''}`} app={app} target={target} run={run} attachments={target === 'documents' ? { collection: 'personnelDocuments', field: 'file' } : undefined} onRunChange={(id) => navigate(id ? `/import/${target}/${id}` : `/import/${target}`)}>
+        <ImportFlow key={`${target}:${run ?? ''}`} app={app} target={target} run={run} attachments={target === 'documents' ? { collection: 'personnelDocuments', field: 'file' } : undefined} onRunChange={(id) => navigate(id ? `/import/${target}/${id}` : `/import/${target}`)} onMappingChange={setShown}>
           {target === 'people' && run ? <ImportInvite run={run} /> : null}
         </ImportFlow>
         {!run && runs.items.length ? (

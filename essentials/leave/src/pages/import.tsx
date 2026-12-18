@@ -1,4 +1,5 @@
-import { ImportFlow } from '@openbase/app-sdk/import/ui'
+import { useState } from 'react'
+import { ImportFlow, type ImportMappingShown } from '@openbase/app-sdk/import/ui'
 import { EmptyState, Page, SegmentedControl, Stack, Text, useNavigate } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { useAccess, useT } from '../i18n'
@@ -20,6 +21,7 @@ export function ImportPage({ params }: { params: Record<string, string> }) {
   const navigate = useNavigate()
   const target: Target = isTarget(params.target) ? params.target : 'absences'
   const run = params.run
+  const [shown, setShown] = useState<ImportMappingShown | null>(null)
   if (!hr) return <Page title={t('import')} icon="upload"><EmptyState icon="lock" title={t('errorForbidden')} description={t('hrOnlyHint')} /></Page>
   return (
     <Page title={t('import')} subtitle={t('importPageHint')} icon="upload" width="wide">
@@ -38,9 +40,9 @@ export function ImportPage({ params }: { params: Record<string, string> }) {
         health ? <EzlaImport /> : <EmptyState icon="lock" title={t('errorForbidden')} description={t('ezlaHealthOnly')} />
       ) : (
         <>
-          {run ? <ImportLeft run={run} /> : null}
+          {run ? <ImportLeft run={run} shown={shown} /> : null}
           {run ? <ImportWaiting run={run} /> : null}
-          <ImportFlow key={`${target}:${run ?? ''}`} app={app} target={target} run={run} onRunChange={(id) => navigate(id ? `/import/${target}/${id}` : `/import/${target}`)} />
+          <ImportFlow key={`${target}:${run ?? ''}`} app={app} target={target} run={run} onRunChange={(id) => navigate(id ? `/import/${target}/${id}` : `/import/${target}`)} onMappingChange={setShown} />
         </>
       )}
     </Page>
