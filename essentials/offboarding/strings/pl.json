@@ -726,5 +726,12 @@
   "field.uploaded-by": "Przesłane przez",
   "field.why": "Powód",
   "field.why-drawing-failed": "Powód niepowodzenia generowania",
-  "field.works-council-heard": "Rada zakładowa wysłuchana"
+  "field.works-council-heard": "Rada zakładowa wysłuchana",
+  "check_people": "Dodaj wasze osoby w HR Core",
+  "check_people_need": "Potrzebne zawsze i jako pierwsze: offboarding zaczyna się, gdy HR Core zapisze odejście osoby. Dopóki nikogo tam nie ma, żaden offboarding się nie rozpocznie.",
+  "check_people_skip": "Nigdy nie pomijaj: szablony dotyczą tylko osób, które są w HR Core.",
+  "check_people_where": "Otwórz HR Core wśród swoich aplikacji. W sekcji Osoby dodaj każdą osobę wraz z jej zatrudnieniem albo zaimportuj wszystkich naraz przez Import. Jeśli HR Core nie ma jeszcze wśród twoich aplikacji, najpierw administrator przestrzeni roboczej instaluje go z App Store.",
+  "noPeople": "Brak osób z HR Core",
+  "noPeopleHint": "Offboardingi zaczynają się dla odejść zapisanych w HR Core. Najpierw dodaj tam wasze osoby wraz z zatrudnieniem; gdy HR Core zapisze odejście, offboarding pojawi się tutaj.",
+  "noPeopleHow": "Jak dodać osoby"
 }

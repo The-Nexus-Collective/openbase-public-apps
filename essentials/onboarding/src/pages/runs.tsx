@@ -5,7 +5,7 @@ import type { FileRef } from '@openbase/app-sdk'
 import app from '../../openbase.app'
 import { localDay } from '../../shared/day'
 import type { Key } from '../../shared/strings'
-import { Help } from '../help'
+import { Help, NoPeople, usePeopleReady } from '../help'
 import { attempt, useAccess, useT } from '../i18n'
 import { legalBasis } from '../legal'
 import type { RunDetail, RunView, StepView } from '../views'
@@ -23,6 +23,8 @@ export function RunsPage() {
   const exporter = useAction<{ file: FileRef; rows: number }>(app, 'exportRuns')
   const client = useClient(app)
   const runs = res.data?.items ?? []
+  // No runs is the usual quiet list; for HR, an empty HR Core is the likelier reason, and it says so.
+  const hrCoreEmpty = usePeopleReady(Boolean(res.data?.hr) && !res.loading && runs.length === 0) === false
   return (
     <Page title={t('onboardings')} subtitle={t('runsHint')} icon="briefcase" actions={<Help terms={res.data?.hr ? ['onboarding', 'overview', 'repeat'] : ['onboarding', 'repeat']} />}>
       <Stack gap="md">
@@ -56,6 +58,8 @@ export function RunsPage() {
             rowPath="/runs/{id}"
             onRowPress={(id) => navigate(`/runs/${id}`)}
           />
+        ) : hrCoreEmpty ? (
+          <NoPeople />
         ) : (
           <EmptyState icon="briefcase" title={t('noRuns')} description={res.data?.hr ? t('noRunsHint') : t('noRunsMemberHint')} />
         )}

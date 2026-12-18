@@ -1,8 +1,10 @@
+import { useState } from 'react'
 import { useAction, useCollection } from '@openbase/app-sdk/react'
 import { Badge, Button, Card, Heading, Stack, Text, useNavigate } from '@openbase/app-sdk/ui'
 import app from '../openbase.app'
 import { isShown, type FieldDef, type Values } from '../rules/fields'
 import type { Key } from '../shared/strings'
+import { AddPeopleDialog, usePeopleReady } from './help'
 import { attempt, useT } from './i18n'
 import type { Entity } from './pages/home'
 
@@ -12,11 +14,16 @@ export function missingEmployer(entity: Entity, values: Values): FieldDef[] {
 }
 
 export type Opens = 'settings' | 'employer' | 'team' | 'export'
-export const SETUP_STEPS = ['entities', 'settings', 'employer', 'export', 'team', 'import', 'connections'] as const
+export const SETUP_STEPS = ['people', 'entities', 'settings', 'employer', 'export', 'team', 'import', 'connections'] as const
 export type SetupStep = (typeof SETUP_STEPS)[number]
 
-/** The steps of setting up payroll, in their order, each done or still to do, with the legal entity its place opens for. */
+/**
+ * The steps of setting up payroll, in their order, each done or still to do, with the legal entity its place opens for.
+ * People in HR Core come first: without them payroll sets everything up and then sees nobody (the first tester of
+ * HR Leave, 2026-12-18).
+ */
 export function setupSteps({
+  people,
   entities,
   settingsRows,
   employerOf,
@@ -26,6 +33,7 @@ export function setupSteps({
   imported,
   connected,
 }: {
+  people: boolean
   entities: readonly Entity[]
   settingsRows: readonly { legalEntity: string }[]
   employerOf: (e: Entity) => Values
@@ -40,6 +48,7 @@ export function setupSteps({
   const first = entities[0]?.ref
   const any = entities.length > 0
   return [
+    { id: 'people', done: people, entity: undefined },
     { id: 'entities', done: any && entities.every((e) => e.country), entity: undefined },
     { id: 'settings', done: any && !withoutSettings, entity: withoutSettings?.ref ?? first },
     { id: 'employer', done: any && !withoutNumbers, entity: withoutNumbers?.ref ?? first },
@@ -72,11 +81,14 @@ export function SetupChecklist({
   const { t } = useT()
   const navigate = useNavigate()
   const finish = useAction(app, 'finishSetup')
+  const [where, setWhere] = useState(false)
+  const people = usePeopleReady(true)
   const { items: mappings } = useCollection(app, 'mappings', { limit: 1 })
   const { items: runs } = useCollection(app, 'importRuns', { where: { target: 'masterData', state: 'done' }, limit: 1 })
   const { items: connections } = useCollection(app, 'connections', { limit: 1 })
   const c = connections[0]
   const steps = setupSteps({
+    people: people === true,
     entities,
     settingsRows,
     employerOf,
@@ -87,6 +99,7 @@ export function SetupChecklist({
     connected: Boolean(c && [c.apps, c.exitReaders, c.proposers].some((x) => Array.isArray(x) && x.length > 0)),
   })
   const open = (s: (typeof steps)[number]) => {
+    if (s.id === 'people') return setWhere(true)
     const dialog = DIALOG[s.id]
     if (dialog && s.entity) return onOpen(dialog, s.entity)
     navigate(s.id === 'import' ? '/import' : s.id === 'connections' ? '/settings/connections' : '/settings/entities')
@@ -121,6 +134,7 @@ export function SetupChecklist({
           </Button>
         </Stack>
       </Stack>
+      <AddPeopleDialog open={where} onClose={() => setWhere(false)} />
     </Card>
   )
 }

@@ -5,8 +5,8 @@ import type { FileRef } from '@openbase/app-sdk'
 import app from '../../openbase.app'
 import { AreaCard, AreaDialog, type AreaView, type EmploymentView } from '../area'
 import { areaKey } from '../fields'
-import { Help } from '../help'
-import { attempt, formatDate, formatMonth, useT } from '../i18n'
+import { Help, NoPeople, usePeopleReady } from '../help'
+import { attempt, formatDate, formatMonth, useRoles, useT } from '../i18n'
 import { missingText } from './people'
 
 /** The person's own payroll data: read, and propose changes HR confirms (P10). */
@@ -17,6 +17,9 @@ export function MePage() {
   const [editing, setEditing] = useState<{ employment: string; timeZone: string; view: AreaView } | null>(null)
   const items = res.data?.items ?? []
   const { items: slips } = useCollection(app, 'payslips', { orderBy: { field: 'month', direction: 'desc' }, limit: 60 })
+  // Only payroll without an employment of their own asks: HR Core may have nobody yet, and then that is the first step.
+  const { payroll } = useRoles()
+  const people = usePeopleReady(payroll && !res.loading && !items.length)
   return (
     <Page title={t('myData')} subtitle={t('myDataHint')} icon="user" actions={<Help terms={['masterData', 'proposal', 'payslip']} />}>
       <Stack gap="lg">
@@ -35,7 +38,7 @@ export function MePage() {
             </Table>
           </Section>
         )}
-        {!items.length && <EmptyState icon="user" title={t('noEmployment')} description={t('noEmploymentHint')} />}
+        {!items.length && (people === false ? <NoPeople /> : <EmptyState icon="user" title={t('noEmployment')} description={t('noEmploymentHint')} />)}
         {items.map((v) => (
           <Stack key={v.employment.ref} gap="md">
             <Heading level={2}>{v.legalEntity.name}</Heading>

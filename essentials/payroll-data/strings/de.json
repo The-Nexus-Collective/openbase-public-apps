@@ -1096,5 +1096,13 @@
   "field.variable-items-from": "Variable Bestandteile aus",
   "field.variable-items-of": "Variable Bestandteile von",
   "field.why": "Warum",
-  "field.why-these-hours": "Warum diese Stunden"
+  "field.why-these-hours": "Warum diese Stunden",
+  "setup_people": "Eure Personen in HR Core anlegen",
+  "setup_people_need": "Brauchst du immer, und zwar zuerst: HR Lohndaten nimmt die Personen jedes Monats aus ihren Arbeitsverhältnissen in HR Core, mit Vergütung und persönlichen Daten. Solange dort niemand angelegt ist, gibt es niemanden, für den du einen Monat abschließen kannst.",
+  "setup_people_skip": "Nie überspringen: Lohneinstellungen, Arbeitgebernummern und der Import gelten nur für Personen, die in HR Core angelegt sind.",
+  "setup_people_where": "Öffne HR Core in deinen Apps. Unter Personen legst du jede Person mit ihrem Arbeitsverhältnis an, oder du holst alle auf einmal per Import. Ist HR Core noch nicht unter deinen Apps, installiert es zuerst ein Admin des Workspace aus dem App Store.",
+  "hrCoreEmpty": "Noch keine Personen aus HR Core",
+  "hrCoreEmptyHint": "HR Lohndaten nimmt die Personen jedes Monats aus ihren Arbeitsverhältnissen in HR Core. Lege eure Personen zuerst dort an, danach erscheinen sie hier.",
+  "hrCoreEmptyHow": "So legst du Personen an",
+  "closeDialog": "Schließen"
 }

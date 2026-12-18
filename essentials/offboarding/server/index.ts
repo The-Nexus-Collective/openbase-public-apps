@@ -13,7 +13,7 @@ import { onSignCancelled, onSignDeclined, onSigned, onSignExpired, sendForSignin
 import { documentDrawn, documentsOf, draftDocument, fileExitDocument, issueDocument, recordDelivery, saveDocument, seedDocuments } from './documents'
 import { exportRuns, getRun, getStep, listRuns, myTasks, runsOf } from './reads'
 import { listHrScopes, saveHrScope } from './scopes'
-import { finishSetup } from './checklist'
+import { finishSetup, peopleReady } from './checklist'
 import { scopeCreated, scopeUpdated } from './scope-steps'
 import { archiveStep, archiveTemplate, copyTemplate, deleteGroup, myAccess, saveGroup, saveStep, saveTemplate, setupCheck } from './setup'
 import { attachUpload, completeStep, reopenStep, saveAnswers, sendMail, skipStep } from './work'
@@ -33,6 +33,7 @@ export default createWorker(app, {
     listHrScopes,
     saveHrScope,
     finishSetup,
+    peopleReady,
     startOffboarding,
     releaseRun,
     setNotice,

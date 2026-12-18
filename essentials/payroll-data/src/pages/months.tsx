@@ -6,7 +6,7 @@ import { monthShows, type Check, type Figures } from '../../shared/close'
 import type { FieldDef, Values } from '../../rules/fields'
 import { FieldsForm, areaKey } from '../fields'
 import { fieldsText, ruleKey, type Key } from '../../shared/strings'
-import { Help, PayrollOnly } from '../help'
+import { Help, NoPeople, PayrollOnly, usePeopleReady } from '../help'
 import { attempt, formatDate, formatMoney, formatMonth, startEntity, useHrNames, useRoles, useT, type T } from '../i18n'
 import type { Entity } from './home'
 import { RulesButton } from './rules'
@@ -160,6 +160,7 @@ function MonthView({ entity, month, onBack }: { entity: Entity; month: string; o
   const [asking, setAsking] = useState<'close' | 'withdraw' | 'reopen' | null>(null)
   const v = res.data?.data
   const names = { month: formatMonth(month, locale), name: entity.name }
+  const hrCoreEmpty = usePeopleReady(Boolean(v) && monthShows(v, res.loading) === 'empty') === false
   const missingSources = Object.entries(v?.sources ?? {}).filter(([, s]) => s !== 'ok').map(([k]) => t(`source_${k}` as Key))
   return (
     <Stack gap="md">
@@ -234,6 +235,8 @@ function MonthView({ entity, month, onBack }: { entity: Entity; month: string; o
           onRowPress={(id) => setPerson(v.people.find((p) => p.employment === id) ?? null)}
         />
         </Section>
+      ) : hrCoreEmpty ? (
+        <NoPeople />
       ) : (
         <EmptyState icon="users" title={t('noPeople')} description={t('noPeopleHint')} />
       )}
@@ -305,6 +308,8 @@ export function MonthsPage() {
   const entity = (entities.data?.items ?? []).find((e) => e.ref === chosen) ?? startEntity(entities.data?.items ?? [], payrollOf)
   const all = entities.data?.items ?? []
   const list = useReadAction<{ items: { month: string; state: string; people: number | null; blocked: number | null; closedAt: string | null }[] }>(app, 'closeList', payroll && entity ? { legalEntity: entity.ref } : null, { collections: ['closes'] })
+  // Without legal entities HR Core is missing or empty; when it has no people either, adding them is the first step.
+  const hrCoreEmpty = usePeopleReady(payroll && !entities.loading && !all.length) === false
   return (
     <Page
       title={t('months')}
@@ -324,7 +329,7 @@ export function MonthsPage() {
         {!rolesLoading && !payroll ? (
           <PayrollOnly />
         ) : payroll && !entities.loading && !all.length ? (
-          <EmptyState icon="building" title={t('noEntities')} description={t('noEntitiesHint')} />
+          hrCoreEmpty ? <NoPeople /> : <EmptyState icon="building" title={t('noEntities')} description={t('noEntitiesHint')} />
         ) : entity && month ? (
           <MonthView entity={entity} month={month} onBack={() => setMonth(null)} />
         ) : (

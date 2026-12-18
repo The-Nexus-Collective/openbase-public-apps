@@ -3,7 +3,7 @@ import { useAction, useReadAction } from '@openbase/app-sdk/react'
 import { Button, Dialog, EmptyState, notify, Page, Section, SegmentedControl, Select, Stack, Table, Text, TextField, useNavigate } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import type { Key } from '../../shared/strings'
-import { Help } from '../help'
+import { Help, NoPeople, usePeopleReady } from '../help'
 import { attempt, useT } from '../i18n'
 import type { ReferenceType } from '../../shared/references'
 import { TypeChoice } from '../type-choice'
@@ -92,6 +92,8 @@ export function ReferencesPage() {
   const own = res.data?.own ?? []
   const all = res.data?.items ?? []
   const items = all.filter((r) => (state === 'open' ? !['issued', 'cancelled', 'expired'].includes(r.state) : r.state === state))
+  // No reference yet is the usual empty list; for HR, an empty HR Core is the likelier reason, and it says so.
+  const hrCoreEmpty = usePeopleReady(hr && !res.loading && all.length === 0) === false
   return (
     <Page
       title={t('appName')}
@@ -141,7 +143,9 @@ export function ReferencesPage() {
             rowPath="/references/{id}"
             onRowPress={(id) => navigate(`/references/${id}`)}
           />
-        ) : res.loading ? null : hr ? (
+        ) : res.loading ? null : hrCoreEmpty ? (
+          <NoPeople />
+        ) : hr ? (
           <Stack gap="sm" align="center">
             <EmptyState icon="document" title={all.length ? t(`noReferences_${state}` as Key) : t('noReferencesYet')} description={t('noReferencesHint')} />
             {!all.length && (

@@ -7,7 +7,7 @@ import { ANCHORS, KINDS, LOCALES } from '../../shared/offboarding'
 import { SIGN_DOCUMENTS } from '../../rules/offboarding'
 import { problemKey, type Key } from '../../shared/strings'
 import { setupChecklist, type ChecklistStep } from '../checklist'
-import { Help } from '../help'
+import { Help, PeopleWhere, usePeopleReady } from '../help'
 import { attempt, useAccess, useHrNames, useT } from '../i18n'
 import { legalBasis, legalCountry } from '../legal'
 
@@ -374,7 +374,8 @@ function HrScopes({ data }: { data: Scopes | null | undefined }) {
 /**
  * What HR sets up, in order, as HR Time shows it (Till, 2026-12-09): each step with when it is needed and when to skip
  * it, whether it is done, and the button that does it. Shown on Settings until HR marks the setup done; `finishSetup`
- * keeps that for everyone in HR.
+ * keeps that for everyone in HR. People in HR Core come first: offboardings start only for exits HR Core records (the
+ * first tester of HR Leave set everything up and then saw nobody, 2026-12-18).
  */
 function SetupChecklist({ steps, actions }: { steps: ChecklistStep[]; actions: Partial<Record<ChecklistStep['key'], ReactNode>> }) {
   const { t } = useT()
@@ -429,6 +430,7 @@ export function SetupPage() {
   const groups = useCollection(app, 'groups', { limit: 200 })
   const packs = useReadAction<Packs>(app, 'countryRules', hr ? {} : null, { collections: ['library', 'templates'] })
   const scopes = useReadAction<Scopes>(app, 'listHrScopes', hr ? {} : null, { collections: ['hrScopes'] })
+  const people = usePeopleReady(hr)
   const check = useReadAction<{ problems: Problem[] }>(app, 'setupCheck', hr ? {} : null, { collections: ['templates', 'library', 'groups'] })
   const copy = useAction(app, 'copyTemplate')
   const archive = useAction(app, 'archiveTemplate')
@@ -438,6 +440,7 @@ export function SetupPage() {
   const [group, setGroup] = useState<{ id?: string; name: Texts; members: string[] } | null>(null)
   const [legal, setLegal] = useState<LegalView | null>(null)
   const [created, setCreated] = useState<string | null>(null)
+  const [where, setWhere] = useState(false)
   const setup = useCollection(app, 'setup', { limit: 1 })
   const finish = useAction(app, 'finishSetup')
   const setupDone = Boolean(setup.items[0]?.doneAt)
@@ -445,6 +448,7 @@ export function SetupPage() {
   const sorted = [...templates.items].sort((a, b) => a.position - b.position)
   const names = new Map(sorted.map((x) => [x.id, tx(x.name)]))
   const steps = setupChecklist({
+    people: people === true,
     templates: templates.items.filter((x) => !x.archived && ((x.steps ?? []) as TemplateStep[]).length > 0).length,
     packs: packs.data?.items ?? [],
     groups: groups.items.length,
@@ -452,7 +456,7 @@ export function SetupPage() {
     scoped: (scopes.data?.people ?? []).some((p) => p.legalEntities.length > 0),
     problems: check.data?.problems.length ?? 0,
   })
-  const ready = !setup.loading && !templates.loading && !groups.loading && Boolean(packs.data) && Boolean(scopes.data) && Boolean(check.data)
+  const ready = !setup.loading && !templates.loading && !groups.loading && Boolean(packs.data) && Boolean(scopes.data) && Boolean(check.data) && people !== null
   const addPacks = (
     <Stack direction="horizontal" gap="sm" wrap>
       {(packs.data?.items ?? []).map((p) => <CountryTemplateButton key={p.country} pack={p} onDone={setCreated} />)}
@@ -464,6 +468,8 @@ export function SetupPage() {
   }
   const newTemplate = <Button variant="secondary" icon="add" onPress={() => setTemplate({ name: {}, rules: [], steps: [] })}>{t('newTemplate')}</Button>
   const newGroup = <Button variant="secondary" icon="add" onPress={() => setGroup({ name: {}, members: [] })}>{t('newGroup')}</Button>
+  // People are added in HR Core, which no link reaches: the step's button says where.
+  const addPeople = <Button variant="secondary" icon="info" onPress={() => setWhere(true)}>{t('noPeopleHow')}</Button>
   return (
     <Page
       title={t('setup')}
@@ -472,7 +478,7 @@ export function SetupPage() {
       actions={setupDone ? <Button variant="ghost" icon="list" loading={finish.loading} onPress={() => void attempt(t, () => finish.run({ done: false }))}>{t('setupShow')}</Button> : undefined}
     >
       <Stack gap="lg">
-        {ready && !setupDone && <SetupChecklist steps={steps} actions={{ template: <Stack direction="horizontal" gap="sm" wrap>{addPacks}{newTemplate}</Stack>, legal: addPacks, groups: newGroup }} />}
+        {ready && !setupDone && <SetupChecklist steps={steps} actions={{ people: addPeople, template: <Stack direction="horizontal" gap="sm" wrap>{addPacks}{newTemplate}</Stack>, legal: addPacks, groups: newGroup }} />}
         <Problems names={names} />
         <Group title={t('groupTemplates')}>
           <Section title={t('templates')} description={t('templatesHint')} actions={<Stack direction="horizontal" gap="xs" align="center"><Help terms={['template']} />{newTemplate}</Stack>}>
@@ -558,6 +564,7 @@ export function SetupPage() {
       {step && <StepDialog draft={step} onClose={() => setStep(null)} />}
       {template && <TemplateDialog draft={template} onClose={() => setTemplate(null)} />}
       {group && <GroupDialog draft={group} onClose={() => setGroup(null)} />}
+      <PeopleWhere open={where} onClose={() => setWhere(false)} />
       {legal && (
         <LegalStepDialog
           step={legal}

@@ -1096,5 +1096,13 @@
   "field.variable-items-from": "Variable elementer fra",
   "field.variable-items-of": "Variable elementer for",
   "field.why": "Hvorfor",
-  "field.why-these-hours": "Hvorfor disse timene"
+  "field.why-these-hours": "Hvorfor disse timene",
+  "setup_people": "Legg inn personene deres i HR Core",
+  "setup_people_need": "Dette trenger du alltid, og først: HR Lønnsdata henter personene for hver måned fra arbeidsforholdene deres i HR Core, med lønn og personopplysninger. Så lenge ingen er lagt inn der, finnes det ingen å avslutte en måned for.",
+  "setup_people_skip": "Hopp aldri over: lønnsinnstillinger, arbeidsgivernumre og importen gjelder bare for personer som finnes i HR Core.",
+  "setup_people_where": "Åpne HR Core blant appene dine. Under Personer legger du inn hver person med arbeidsforholdet sitt, eller du henter inn alle på én gang med Import. Hvis HR Core ikke er blant appene dine ennå, installerer en administrator for arbeidsområdet den fra App Store først.",
+  "hrCoreEmpty": "Ingen personer fra HR Core ennå",
+  "hrCoreEmptyHint": "HR Lønnsdata henter personene for hver måned fra arbeidsforholdene deres i HR Core. Legg inn personene deres der først, så dukker de opp her.",
+  "hrCoreEmptyHow": "Slik legger du inn personer",
+  "closeDialog": "Lukk"
 }

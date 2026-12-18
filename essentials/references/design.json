@@ -715,6 +715,10 @@
       "effect": "write",
       "description": "Marks the setup of HR References done, or shows the checklist again. HR (references) only."
     },
+    "peopleReady": {
+      "effect": "read",
+      "description": "Whether HR Core has at least one person with an employment that the calling HR person may read (`people`). False while HR Core is not installed or has no people yet. HR (references) only."
+    },
     "listHrScopes": {
       "effect": "read",
       "description": "Every holder of HR (references) with the legal entities HR limited them to, and the legal entities HR Core shares. HR (references) only."
@@ -860,9 +864,10 @@
     },
     {
       "id": "R13",
-      "text": "Settings, with the text modules and own sections, is HR’s only and opens from the start page; the sidebar shows only HR References. The setup checklist shows HR until HR marks the setup done, and can be shown again.",
+      "text": "Settings, with the text modules and own sections, is HR’s only and opens from the start page; the sidebar shows only HR References. The setup checklist shows HR until HR marks the setup done, and can be shown again; its first step, people in HR Core, is done once HR reads an employment there, and until then the empty list tells HR to add people there.",
       "enforcedBy": [
         "finishSetup",
+        "peopleReady",
         "legalEntities",
         "setup.access",
         "myAccess"
@@ -1359,6 +1364,17 @@
       "given": "HR (references) in a workspace whose HR Core shares several legal entities",
       "when": "HR names a holder HR of one legal entity and reads who is HR for which",
       "then": "HR sees every holder with the legal entities they are limited to, and the legal entities HR Core shares"
+    },
+    {
+      "id": "S33",
+      "rule": "R13",
+      "covers": [
+        "peopleReady"
+      ],
+      "expect": "refused",
+      "given": "a workspace whose HR Core has no person with an employment yet",
+      "when": "HR opens Settings and the list, then HR Core gets a first person with an employment; a manager asks too",
+      "then": "the first step, adding people in HR Core, is open and the list says so instead of showing an empty table; after the first person it is done; the manager is refused"
     }
   ],
   "answers": {},

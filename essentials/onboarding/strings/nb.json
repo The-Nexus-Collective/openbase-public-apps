@@ -864,5 +864,12 @@
   "field.to-team": "Til team",
   "field.uploaded-by": "Lastet opp av",
   "field.why": "Årsak",
-  "field.why-refused": "Årsak til avslag"
+  "field.why-refused": "Årsak til avslag",
+  "check_people": "Legg inn personene deres i HR Core",
+  "check_people_need": "Dette trenger du alltid, og først: en onboarding starter når HR Core registrerer en ansettelse, og «Start onboardinger» viser de nye ansettelsene fra HR Core. Så lenge ingen er lagt inn der, starter ingen onboarding.",
+  "check_people_skip": "Hopp aldri over: maler gjelder bare for personer som finnes i HR Core.",
+  "check_people_where": "Åpne HR Core blant appene dine. Under Personer legger du inn hver person med arbeidsforholdet sitt, eller du henter inn alle på én gang med Import. Hvis HR Core ikke er blant appene dine ennå, installerer en administrator for arbeidsområdet den fra App Store først.",
+  "noPeople": "Ingen personer fra HR Core ennå",
+  "noPeopleHint": "Onboardinger starter for ansettelsene HR Core registrerer. Legg inn personene deres der først, hver med arbeidsforholdet sitt; nye ansettelser dukker da opp her.",
+  "noPeopleHow": "Slik legger du inn personer"
 }

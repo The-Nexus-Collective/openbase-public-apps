@@ -19,7 +19,7 @@ import { countryRules, seedCountryPack } from './packs'
 import { exportRuns, getRun, getStep, listRuns, myTasks, runsOf } from './reads'
 import { archiveStep, archiveTemplate, copyTemplate, deleteGroup, myAccess, saveGroup, saveStep, saveTemplate, setupCheck } from './setup'
 import { listHrScopes, saveHrScope } from './scopes'
-import { finishSetup } from './checklist'
+import { finishSetup, peopleReady } from './checklist'
 import { handInPayrollData, onPayrollEntry, payrollForm, payrollTimer, refreshPayrollForm } from './payroll'
 import { scopeCreated, scopeUpdated } from './scope-steps'
 import { attachUpload, completeStep, reopenStep, saveAnswers, sendMail, skipStep } from './work'
@@ -41,6 +41,7 @@ export default createWorker(app, {
     listHrScopes,
     saveHrScope,
     finishSetup,
+    peopleReady,
     payrollForm,
     handInPayrollData,
     refreshPayrollForm,

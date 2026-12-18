@@ -22,7 +22,7 @@ const entity = (ref: string, country: string | null): Entity => ({
 const de = entity('le:gmbh', 'DE')
 const pl = entity('le:spzoo', 'PL')
 const steps = (over: Partial<Parameters<typeof setupSteps>[0]> = {}) =>
-  setupSteps({ entities: [de, pl], settingsRows: [], employerOf: () => ({}), hasTeams: false, hasMappings: false, hasParts: false, imported: false, connected: false, ...over })
+  setupSteps({ people: false, entities: [de, pl], settingsRows: [], employerOf: () => ({}), hasTeams: false, hasMappings: false, hasParts: false, imported: false, connected: false, ...over })
 const step = (list: ReturnType<typeof setupSteps>, id: string) => list.find((s) => s.id === id)!
 
 describe('in-app help', () => {
@@ -51,8 +51,13 @@ describe('country rules in the reader’s language', () => {
 describe('set-up checklist', () => {
   it('lists the steps in their order, each still to do on a new workspace', () => {
     const list = steps()
-    expect(list.map((s) => s.id)).toEqual(['entities', 'settings', 'employer', 'export', 'team', 'import', 'connections'])
+    expect(list.map((s) => s.id)).toEqual(['people', 'entities', 'settings', 'employer', 'export', 'team', 'import', 'connections'])
     expect(list.filter((s) => s.id !== 'entities').every((s) => !s.done)).toBe(true)
+  })
+
+  it('the first step, people in HR Core, is done once payroll reads an employment there', () => {
+    expect(step(steps(), 'people').done).toBe(false)
+    expect(step(steps({ people: true }), 'people').done).toBe(true)
   })
 
   it('opens the first legal entity that still lacks its settings or employer numbers', () => {

@@ -35,14 +35,16 @@ const runsOn = (e: Item, day: string) => (text(e.startDate) ?? '9999') <= day &&
 /**
  * Where the pay of each running employment sits in its band on a day, read as the caller: HR Core shares pay only
  * with HR who may read it (C7), so everyone else's pay stays empty and shows as "no pay". Pay is compared as a year at
- * full time (C17); a band in another currency is not converted (C9).
+ * full time (C17); a band in another currency is not converted (C9). `people` is false while the caller reads no
+ * employment at all, running or not: HR Core has nobody yet, is not installed or shares nothing.
  */
-export async function positionsOf(ctx: Ctx, filter: { employee?: string; legalEntity?: string } = {}, attributes = false): Promise<{ day: string; positions: Position[] }> {
+export async function positionsOf(ctx: Ctx, filter: { employee?: string; legalEntity?: string } = {}, attributes = false): Promise<{ day: string; people: boolean; positions: Position[] }> {
   const [places, jobs, bands] = await Promise.all([placesOf(ctx), jobsOf(ctx), listAll(ctx, 'bands')])
   const day = companyDay(places.entities)
   const where: Record<string, string> | undefined = filter.employee ? { employee: filter.employee } : filter.legalEntity ? { legalEntity: filter.legalEntity } : undefined
-  const employments = (await everyOf(ctx, 'employment@1', where)).filter((e) => runsOn(e, day))
-  if (!employments.length) return { day, positions: [] }
+  const read = await everyOf(ctx, 'employment@1', where)
+  const employments = read.filter((e) => runsOn(e, day))
+  if (!employments.length) return { day, people: read.length > 0, positions: [] }
   const one = employments.length === 1 ? { employment: employments[0]!.ref } : undefined
   const [people, pay, time, components] = await Promise.all([
     filter.employee ? everyOf(ctx, 'employee@1').then((all) => all.filter((p) => p.ref === filter.employee)) : everyOf(ctx, 'employee@1'),
@@ -98,7 +100,7 @@ export async function positionsOf(ctx: Ctx, filter: { employee?: string; legalEn
         : {}),
     }
   })
-  return { day, positions: positions.sort((a, b) => a.name.localeCompare(b.name)) }
+  return { day, people: true, positions: positions.sort((a, b) => a.name.localeCompare(b.name)) }
 }
 
 function position(band: ReturnType<typeof shownBand> | null, pay: Money | null, job: string | null): Pick<Position, 'position' | 'compaRatio' | 'standing'> {
@@ -114,7 +116,7 @@ export const positions = defineAction(
   app,
   {
     description:
-      'Where each running employment’s pay sits in the band of its job today: the pay as a year at full time, the band (location, else legal entity, else everywhere), the position from 0 % at the minimum to 100 % at the maximum, the compa-ratio against the midpoint and below, within or above; or why there is none (no job of the catalog, no band, no pay the caller may read in HR Core, another currency). Optionally for one legal entity. HR (compensation); pay only as HR Core lets the caller read it.',
+      'Where each running employment’s pay sits in the band of its job today: the pay as a year at full time, the band (location, else legal entity, else everywhere), the position from 0 % at the minimum to 100 % at the maximum, the compa-ratio against the midpoint and below, within or above; or why there is none (no job of the catalog, no band, no pay the caller may read in HR Core, another currency). `people` says whether the caller reads any employment in HR Core at all, so an empty page can say people are missing there. Optionally for one legal entity. HR (compensation); pay only as HR Core lets the caller read it.',
     effect: 'read',
     input: { legalEntity: f.string({ maxLength: 300, label: 'Legal entity' }) },
   },

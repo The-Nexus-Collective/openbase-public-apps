@@ -515,7 +515,7 @@
   "setupOpen": "Åpne",
   "setupFinish": "Oppsett ferdig",
   "setup_hrCore_need": "Dette trenger du alltid: HR Fravær teller ferie ut fra arbeidsforholdene og arbeidstidene i HR Core.",
-  "setup_hrCore_skip": "Hopp aldri over: uten dette teller HR Fravær ingenting.",
+  "setup_hrCore_skip": "Hopp aldri over: uten dette teller HR Fravær ingenting. Steget er gjort når nattkjøringen har åpnet den første feriekontoen.",
   "setup_types_need": "Dette trenger du hvis selskapet ikke bruker alle typer, eller kolleger skal se noen typer med navn.",
   "setup_types_skip": "Hopp over hvis standardvalgene passer.",
   "setup_policies_need": "Dette trenger du hvis selskapet gir ekstra dager, lar folk gå under null eller begrenser overførte dager.",
@@ -758,5 +758,12 @@
   "field.waiting-import-row": "Ventende importrad",
   "field.collection": "Samling",
   "field.record": "Post",
-  "field.record-version": "Versjon av posten"
+  "field.record-version": "Versjon av posten",
+  "setup_people": "Legg inn personene deres i HR Core",
+  "setup_people_need": "Dette trenger du alltid, og først: HR Fravær teller ferie ut fra personene, arbeidsforholdene og arbeidstidene i HR Core. Så lenge ingen er lagt inn der, viser HR Fravær ingen.",
+  "setup_people_skip": "Hopp aldri over: typer og retningslinjer gjelder bare for personer som finnes i HR Core.",
+  "setup_people_where": "Åpne HR Core blant appene dine. Under Personer legger du inn hver person med arbeidsforholdet sitt, eller du henter inn alle på én gang med Import. Hvis HR Core ikke er blant appene dine ennå, installerer en administrator for arbeidsområdet den fra App Store først.",
+  "noPeople": "Ingen personer fra HR Core ennå",
+  "noPeopleHint": "HR Fravær teller ferie for personene og arbeidsforholdene i HR Core. Legg inn personene deres der først, så dukker de opp her.",
+  "noPeopleHow": "Slik legger du inn personer"
 }

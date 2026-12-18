@@ -1124,5 +1124,13 @@
   "field.variable-items-from": "Zmienne składniki z",
   "field.variable-items-of": "Zmienne składniki za",
   "field.why": "Dlaczego",
-  "field.why-these-hours": "Dlaczego te godziny"
+  "field.why-these-hours": "Dlaczego te godziny",
+  "setup_people": "Dodaj wasze osoby w HR Core",
+  "setup_people_need": "Potrzebne zawsze i jako pierwsze: HR Dane płacowe biorą osoby każdego miesiąca z ich zatrudnień w HR Core, razem z wynagrodzeniem i danymi osobowymi. Dopóki nikogo tam nie ma, nie ma nikogo, dla kogo można zamknąć miesiąc.",
+  "setup_people_skip": "Nigdy nie pomijaj: ustawienia płacowe, numery pracodawcy i import dotyczą tylko osób, które są w HR Core.",
+  "setup_people_where": "Otwórz HR Core wśród swoich aplikacji. W sekcji Osoby dodaj każdą osobę wraz z jej zatrudnieniem albo zaimportuj wszystkich naraz przez Import. Jeśli HR Core nie ma jeszcze wśród twoich aplikacji, najpierw administrator przestrzeni roboczej instaluje go z App Store.",
+  "hrCoreEmpty": "Brak osób z HR Core",
+  "hrCoreEmptyHint": "HR Dane płacowe biorą osoby każdego miesiąca z ich zatrudnień w HR Core. Najpierw dodaj tam wasze osoby, potem pojawią się tutaj.",
+  "hrCoreEmptyHow": "Jak dodać osoby",
+  "closeDialog": "Zamknij"
 }

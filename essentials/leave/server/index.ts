@@ -31,7 +31,7 @@ import { onEmployeeErased, onEmployeeReduced } from './forget'
 import { listHrScopes, saveHrScope } from './scopes'
 import { absentDays, absentOn, account, dayZones, getAbsence, holidays, listAbsences, teams } from './reads'
 import { daily, nightStep } from './schedule'
-import { finishSetup } from './setup'
+import { finishSetup, peopleReady } from './setup'
 
 export default createWorker(app, {
   actions: {
@@ -62,6 +62,7 @@ export default createWorker(app, {
     absenceApps,
     allowApp,
     finishSetup,
+    peopleReady,
     listTypes,
     legalEntities,
     setLeavePlan,

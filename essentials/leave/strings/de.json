@@ -515,7 +515,7 @@
   "setupOpen": "Öffnen",
   "setupFinish": "Einrichtung fertig",
   "setup_hrCore_need": "Das brauchst du immer: HR Abwesenheiten zählt den Urlaub aus den Beschäftigungen und Arbeitszeiten in HR Core.",
-  "setup_hrCore_skip": "Nie überspringen: Ohne das zählt HR Abwesenheiten nichts.",
+  "setup_hrCore_skip": "Nie überspringen: Ohne das zählt HR Abwesenheiten nichts. Der Schritt ist erledigt, sobald der nächtliche Lauf das erste Urlaubskonto eröffnet hat.",
   "setup_types_need": "Das brauchst du, wenn euer Unternehmen nicht jede Art nutzt oder Kolleg:innen manche Arten mit Namen sehen sollen.",
   "setup_types_skip": "Überspring es, wenn die Vorgaben passen.",
   "setup_policies_need": "Das brauchst du, wenn euer Unternehmen zusätzliche Tage gibt, Urlaub unter null erlaubt oder übertragene Tage begrenzt.",
@@ -758,5 +758,12 @@
   "field.waiting-import-row": "Wartende Importzeile",
   "field.collection": "Sammlung",
   "field.record": "Eintrag",
-  "field.record-version": "Version des Eintrags"
+  "field.record-version": "Version des Eintrags",
+  "setup_people": "Eure Personen in HR Core anlegen",
+  "setup_people_need": "Das brauchst du immer, und zwar zuerst: HR Abwesenheiten zählt den Urlaub aus den Personen, Beschäftigungen und Arbeitszeiten in HR Core. Solange dort niemand angelegt ist, zeigt HR Abwesenheiten niemanden.",
+  "setup_people_skip": "Nie überspringen: Arten und Richtlinien gelten nur für Personen, die in HR Core angelegt sind.",
+  "setup_people_where": "Öffne HR Core in deinen Apps. Unter Personen legst du jede Person mit ihrer Beschäftigung an, oder du holst alle auf einmal per Import. Ist HR Core noch nicht unter deinen Apps, installiert es zuerst ein Admin des Workspace aus dem App Store.",
+  "noPeople": "Noch keine Personen aus HR Core",
+  "noPeopleHint": "HR Abwesenheiten zählt den Urlaub für die Personen und Beschäftigungen in HR Core. Lege eure Personen zuerst dort an, danach erscheinen sie hier.",
+  "noPeopleHow": "So legst du Personen an"
 }

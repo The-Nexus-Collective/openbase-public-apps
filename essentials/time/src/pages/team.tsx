@@ -10,7 +10,7 @@ import { WeeksToDecide } from './weeks'
 import { Balances } from './account'
 import { MonthTable } from './months'
 import { Table } from '../table'
-import { Help } from '../help'
+import { Help, NoPeople, usePeopleReady } from '../help'
 
 /** Matches no record: a manager without reports sees nothing. */
 const NOBODY = '00000000-0000-4000-8000-000000000000'
@@ -29,7 +29,7 @@ export function TeamPage() {
   const day = useToday('company')
   const [picked, setWeek] = useState<string | null>(null)
   const week = picked ?? weekStart(day)
-  const { items } = useCollection(app, 'entries', {
+  const { items, loading } = useCollection(app, 'entries', {
     where: { ...(everyone ? {} : { person: { in: reports.length ? reports : [NOBODY] } }), workday: { gte: week, lte: addDays(week, 6) }, state: { in: ['confirmed', 'pending'] } },
     orderBy: { field: 'start', direction: 'asc' },
     limit: 500,
@@ -38,6 +38,14 @@ export function TeamPage() {
   const totals = new Map<string, number>()
   for (const e of items) totals.set(e.person, (totals.get(e.person) ?? 0) + workedMinutes(e))
   const live = clocks.filter((c) => everyone || reports.includes(c.person))
+  // A week without time is usual; for HR, an empty HR Core is the likelier reason, and the page says so.
+  const hrCoreEmpty = usePeopleReady(everyone && !loading && items.length === 0) === false
+  if (hrCoreEmpty)
+    return (
+      <Page title={t('team')} subtitle={t('teamHint')} icon="users" actions={<Help label="helpWhen" texts={['when_team']} />}>
+        <NoPeople />
+      </Page>
+    )
   // The workspace says who reports to whom (its teams and managers): without that a manager sees nobody here, and nobody's week reaches them.
   if (!everyone && !reports.length)
     return (

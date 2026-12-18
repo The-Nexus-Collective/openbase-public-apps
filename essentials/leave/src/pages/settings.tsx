@@ -6,7 +6,7 @@ import { CATEGORIES } from '../../rules/leave'
 import { COLOURS, type TypeDef } from '../../shared/catalog'
 import { localDay } from '../../shared/day'
 import type { Key } from '../../shared/strings'
-import { Help, SetupChecklist, type SetupStep } from '../help'
+import { Help, SetupChecklist, usePeopleReady, type SetupStep } from '../help'
 import { attempt, countryName, formatDate, formatNumber, typeName, useAccess, useT, useZones } from '../i18n'
 
 type Entity = { ref: string; name: string }
@@ -634,9 +634,16 @@ const AREAS = ['types', 'policies', 'plan', 'hr', 'connections'] as const
 type Area = (typeof AREAS)[number]
 const isArea = (v: string | undefined): v is Area => (AREAS as readonly string[]).includes(v ?? '')
 
-/** What HR sets up, in order; read from what is already set, so a step shows done once it is. */
+/**
+ * What HR sets up, in order; read from what is already set, so a step shows done once it is. People in HR Core come
+ * first: without them HR sets up types and policies and then sees nobody (the first tester, 2026-12-18). Letting
+ * HR Leave read them is a second step HR takes in HR Core; it shows done once the nightly run, reading as HR Leave,
+ * opened a leave account.
+ */
 function useSetupSteps(scopes: Scopes | undefined, hr: boolean): SetupStep[] {
   const entities = useEntities(hr)
+  const people = usePeopleReady(hr)
+  const synced = useCollection(app, 'accountSyncs', { limit: 1 })
   const choices = useCollection(app, 'types', { limit: 1 })
   const policies = useCollection(app, 'policies', { limit: 1 })
   const imports = useCollection(app, 'importRuns', { where: { state: 'done' }, limit: 1 })
@@ -644,9 +651,10 @@ function useSetupSteps(scopes: Scopes | undefined, hr: boolean): SetupStep[] {
   const payroll = useReadAction<{ grants: unknown[] }>(app, 'payrollApps', hr ? {} : null, { collections: ['payrollReaders'] }).data?.grants ?? []
   const plans = useCollection(app, 'settings', { where: { key: { in: ['leave.plan', 'pl.leave.plan'] } }, limit: 1 })
   const several = entities.length > 1
-  const step = (id: string, path: string, done: boolean): SetupStep => ({ id, title: `setup_${id}` as Key, need: `setup_${id}_need` as Key, skip: `setup_${id}_skip` as Key, done, path })
+  const step = (id: string, path: string, done: boolean, where?: Key): SetupStep => ({ id, title: `setup_${id}` as Key, need: `setup_${id}_need` as Key, skip: `setup_${id}_skip` as Key, done, path, ...(where ? { where } : {}) })
   return [
-    step('hrCore', '/settings/connections', entities.length > 0),
+    step('people', '/settings/connections', people === true, 'setup_people_where'),
+    step('hrCore', '/settings/connections', synced.items.length > 0),
     step('types', '/settings/types', choices.items.length > 0),
     step('policies', '/settings/policies', policies.items.length > 0),
     step('plan', '/settings/plan', plans.items.length > 0),

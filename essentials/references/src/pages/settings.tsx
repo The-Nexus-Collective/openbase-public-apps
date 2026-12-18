@@ -4,7 +4,7 @@ import { Button, Dialog, EmptyState, Page, Section, Select, Stack, Table, Text, 
 import app from '../../openbase.app'
 import { GRADES, isGraded, SECTIONS, TEXT_LANGUAGES, type Section as SectionKey } from '../../shared/references'
 import type { Key } from '../../shared/strings'
-import { Help } from '../help'
+import { Help, usePeopleReady } from '../help'
 import { attempt, useAccess, useT } from '../i18n'
 import { SetupChecklist } from './setup-checklist'
 
@@ -29,6 +29,8 @@ export function SettingsPage() {
   // Limiting HR to legal entities only means something with several of them.
   const several = (scopes?.legalEntities.length ?? 0) > 1
   const setup = useCollection(app, 'setup', { limit: 1 })
+  const done = Boolean(setup.items[0]?.doneAt)
+  const people = usePeopleReady(hr && !setup.loading && !done)
   const finish = useAction(app, 'finishSetup')
   const save = useAction(app, 'saveModule')
   const archive = useAction(app, 'archiveModule')
@@ -49,7 +51,6 @@ export function SettingsPage() {
   const ownSections = (data?.sections ?? []).filter((s) => !s.archived)
   const entityName = (ref: string | null) => (ref ? (entities.data?.items.find((e) => e.ref === ref)?.name ?? ref) : t('allLegalEntities'))
   const sectionName = (key: string) => ownSections.find((s) => s.id === key)?.name ?? t(`section_${key}` as Key)
-  const done = Boolean(setup.items[0]?.doneAt)
   const order = SECTIONS.flatMap((key) => [{ key, own: null as OwnSection | null }, ...ownSections.filter((s) => s.after === key).map((s) => ({ key: s.id, own: s }))])
   const countIn = (key: string) => (data?.choices ?? []).filter((c) => c.section === key && c.language === lang).length + (data?.pack ?? []).filter((m) => m.section === key && m.language === lang).length + own.filter((m) => m.section === key && m.language === lang).length
   const graded = isGraded(section)
@@ -77,7 +78,7 @@ export function SettingsPage() {
       }
     >
       <Stack gap="md">
-        {!setup.loading && !done && <SetupChecklist ownModules={own.length} ownSections={ownSections.length} scoped={several ? Boolean(scopes?.people.some((p) => p.legalEntities.length)) : null} />}
+        {!setup.loading && !done && <SetupChecklist people={people} ownModules={own.length} ownSections={ownSections.length} scoped={several ? Boolean(scopes?.people.some((p) => p.legalEntities.length)) : null} />}
         <Section
           title={t('sectionsTitle')}
           description={t('sectionsHint')}

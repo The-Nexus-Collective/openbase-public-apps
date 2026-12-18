@@ -168,3 +168,23 @@ export const finishSetup = defineAction(
   },
 )
 
+
+/**
+ * Whether HR Core has a person with an employment that the calling HR person reads: the first setup step, and what
+ * the list waits for before HR can start a reference (HR Leave's first tester did not know HR Core needs people
+ * first). Not installed, no people and no read right all answer false; one read, never a count.
+ */
+export const peopleReady = defineAction(
+  app,
+  {
+    description: 'Whether HR Core has at least one person with an employment that the calling HR person may read (`people`). False while HR Core is not installed or has no people yet. HR (references) only.',
+    effect: 'read',
+    input: {},
+    output: { people: f.boolean({ required: true }) },
+  },
+  async (_input, ctx) => {
+    await requireHr(ctx)
+    const page = await quietly(() => formats(ctx).list('employment@1', { limit: 1 }), { items: [], next: null })
+    return { people: page.items.length > 0 }
+  },
+)

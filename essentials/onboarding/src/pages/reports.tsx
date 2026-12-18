@@ -3,8 +3,8 @@ import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react
 import { Button, EmptyState, Grid, Page, Section, Select, Stack, Stat, Table, notify } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import type { Texts } from '../../engine'
-import { Help } from '../help'
-import { attempt, useT } from '../i18n'
+import { Help, NoPeople, usePeopleReady } from '../help'
+import { attempt, useAccess, useT } from '../i18n'
 import { ANY, picked } from '../select'
 
 type Overview = { open: number; late: number; onTrack: number; beforeStart: number; firstWeeks: number; startingSoon: number; closedRecently: number }
@@ -37,7 +37,10 @@ export function StartPage() {
   const start = useAction<{ started: string[]; skipped: string[] }>(app, 'startOnboardings')
   const [selected, setSelected] = useState<string[]>([])
   const [template, setTemplate] = useState(ANY)
+  const { hr } = useAccess()
   const hires = res.data?.items ?? []
+  // No hire without an onboarding is the usual case; for HR, an empty HR Core is the likelier reason, and it says so.
+  const hrCoreEmpty = usePeopleReady(hr && !res.loading && hires.length === 0) === false
   return (
     <Page title={t('startOnboardings')} subtitle={t('startHint')} icon="play" actions={<Help terms={['template', 'rules']} />}>
       <Stack gap="md">
@@ -73,7 +76,7 @@ export function StartPage() {
             />
           </>
         ) : (
-          !res.loading && <EmptyState icon="users" title={t('noHiresWithoutRun')} description={t('noHiresWithoutRunHint')} />
+          !res.loading && (hrCoreEmpty ? <NoPeople /> : <EmptyState icon="users" title={t('noHiresWithoutRun')} description={t('noHiresWithoutRunHint')} />)
         )}
       </Stack>
     </Page>

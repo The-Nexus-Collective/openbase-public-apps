@@ -8,7 +8,7 @@ import { monthBefore } from '../../shared/time'
 import type { LegalEntity } from '../../shared/hr'
 import { attempt, monthName, useAccess, useT } from '../i18n'
 import { Confirm } from '../confirm'
-import { Help } from '../help'
+import { Help, NoPeople, usePeopleReady } from '../help'
 import { useHours } from './account'
 import { Table } from '../table'
 
@@ -69,7 +69,9 @@ export function MonthTable({ people, month, legalEntity, manage }: { people: str
     where: { month, ...(legalEntity ? { legalEntity } : {}), ...(people === null ? {} : { person: { in: people.length ? people.slice(0, 50) : [NOBODY] } }) },
     limit: 500,
   })
-  if (!items.length) return loading ? null : <EmptyState icon="calendar" title={t('noMonths')} description={t('noMonthsHint')} />
+  // HR's list of everyone is empty until HR Core has people; a manager's list of reports never asks.
+  const hrCoreEmpty = usePeopleReady(people === null && !loading && items.length === 0) === false
+  if (!items.length) return loading ? null : hrCoreEmpty ? <NoPeople /> : <EmptyState icon="calendar" title={t('noMonths')} description={t('noMonthsHint')} />
   const num = (v: number | null | undefined) => (v === null || v === undefined ? '' : hours(v))
   // An open month is counted when it closes: lists read no person's days (Till, OPEN-274); one person's month by month shows it up to today.
   const open = '–'

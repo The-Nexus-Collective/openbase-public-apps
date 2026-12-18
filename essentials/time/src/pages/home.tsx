@@ -5,7 +5,8 @@ import type { FileRef } from '@openbase/app-sdk'
 import app from '../../openbase.app'
 import { addDays, workedMinutes } from '../../shared/time'
 import { useToday } from '../day'
-import { attempt, deviceZone, formatDate, formatHours, formatTime, useT, weekStart } from '../i18n'
+import { attempt, deviceZone, formatDate, formatHours, formatTime, useAccess, useT, weekStart } from '../i18n'
+import { NoPeople, usePeopleReady } from '../help'
 import { EntryDialog, type Editable } from './entry-dialog'
 import { WeekWarnings } from './warnings'
 import { Balances } from './account'
@@ -66,6 +67,9 @@ export function HomePage({ about = false }: { about?: boolean; params?: Record<s
   const collect = useAction(app, 'collectPdf')
   const employed = useReadAction<{ items: { clock?: boolean }[] }>(app, 'myEmployments', me ? {} : null, { collections: ['settings', 'policies', 'assignments'] })
   const jobs = employed.data?.items ?? []
+  const { hr } = useAccess()
+  // Only HR without an employment of their own asks: HR Core may have nobody yet, and then that is the first step.
+  const hrCoreEmpty = usePeopleReady(hr && employed.data?.items.length === 0) === false
   // The clock shows unless every running employment's policy has none.
   const clock = !jobs.length || jobs.some((j) => j.clock !== false)
   const { items: sheets } = useCollection(app, 'exports', { ...(me ? { where: { person: me } } : {}), orderBy: { field: 'createdAt', direction: 'desc' }, limit: 3 })
@@ -105,10 +109,15 @@ export function HomePage({ about = false }: { about?: boolean; params?: Record<s
       }
     >
       <Stack gap="lg">
-        {employed.data && employed.data.items.length === 0 && (
-          <Banner tone="info" title={t('noEmployment')}>
-            {t('noEmploymentHint')}
-          </Banner>
+        {hrCoreEmpty ? (
+          <NoPeople />
+        ) : (
+          employed.data &&
+          employed.data.items.length === 0 && (
+            <Banner tone="info" title={t('noEmployment')}>
+              {t('noEmploymentHint')}
+            </Banner>
+          )
         )}
         <ClockCard me={me} clock={clock} />
         <Stack direction="horizontal" align="center" justify="between" wrap>

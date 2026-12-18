@@ -26,7 +26,7 @@ describe('languages', () => {
 
   it('every step of the setup checklist says when it is needed and when to skip it', () => {
     const en = strings.table('en')!
-    for (const step of ['entities', 'balances', 'policies', 'flags', 'scopes', 'connections']) for (const part of ['', '_need', '_skip']) expect(en[`setup_${step}${part}`], `setup_${step}${part}`).toBeTruthy()
+    for (const step of ['people', 'entities', 'balances', 'policies', 'flags', 'scopes', 'connections']) for (const part of ['', '_need', '_skip']) expect(en[`setup_${step}${part}`], `setup_${step}${part}`).toBeTruthy()
     expect(en['setupOpen']).toBe('Open')
     expect(en['setupToDo']).toBe('To do')
   })

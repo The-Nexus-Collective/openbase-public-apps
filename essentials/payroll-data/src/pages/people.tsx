@@ -5,7 +5,7 @@ import app from '../../openbase.app'
 import { localDay } from '../../shared/day'
 import { categoryKey, fieldsText } from '../../shared/strings'
 import { AreaCard, AreaDialog, type AreaView, type EmploymentView } from '../area'
-import { Help, PayrollOnly } from '../help'
+import { Help, NoPeople, PayrollOnly, usePeopleReady } from '../help'
 import { attempt, formatDate, formatMonth, startEntity, useRoles, useT } from '../i18n'
 import { monthChoices } from './exports'
 import type { Entity } from './home'
@@ -95,6 +95,8 @@ export function PeoplePage() {
   const people = useReadAction<{ items: Person[] }>(app, 'payrollPeople', payroll && legalEntity ? { legalEntity } : null, { collections: ['records', 'settings'] })
   const [open, setOpen] = useState<string | null>(null)
   const items = people.data?.items ?? []
+  // Nobody on a payroll is usually a setting; with no people in HR Core at all, that is the first step, and it says so.
+  const hrCoreEmpty = usePeopleReady(payroll && !entities.loading && !people.loading && items.length === 0) === false
   return (
     <Page
       title={t('people')}
@@ -138,6 +140,8 @@ export function PeoplePage() {
             onRowAction={(d) => setOpen(d.rowId)}
             onRowPress={setOpen}
           />
+        ) : hrCoreEmpty ? (
+          <NoPeople />
         ) : (
           <EmptyState icon="users" title={t('noPeople')} description={t('noPeopleHint')} />
         )}

@@ -712,5 +712,12 @@
   "field.uploaded-by": "Lastet opp av",
   "field.why": "Årsak",
   "field.why-drawing-failed": "Årsak til mislykket generering",
-  "field.works-council-heard": "Bedriftsrådet hørt"
+  "field.works-council-heard": "Bedriftsrådet hørt",
+  "check_people": "Legg inn personene deres i HR Core",
+  "check_people_need": "Dette trenger du alltid, og først: en offboarding starter når HR Core registrerer en fratredelse for en person. Så lenge ingen er lagt inn der, starter ingen offboarding.",
+  "check_people_skip": "Hopp aldri over: maler gjelder bare for personer som finnes i HR Core.",
+  "check_people_where": "Åpne HR Core blant appene dine. Under Personer legger du inn hver person med arbeidsforholdet sitt, eller du henter inn alle på én gang med Import. Hvis HR Core ikke er blant appene dine ennå, installerer en administrator for arbeidsområdet den fra App Store først.",
+  "noPeople": "Ingen personer fra HR Core ennå",
+  "noPeopleHint": "Offboardinger starter for fratredelsene HR Core registrerer. Legg inn personene deres der først, hver med arbeidsforholdet sitt; når HR Core registrerer en fratredelse, dukker offboardingen opp her.",
+  "noPeopleHow": "Slik legger du inn personer"
 }

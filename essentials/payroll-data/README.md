@@ -117,10 +117,11 @@ does not fit its row says why instead of failing (OPEN-267 #19).
   from People, not from the navigation.
 - **Settings** (`/settings/entities` and `/settings/connections`, payroll
   roles read, payroll admins change): first a set-up checklist as in HR Time
-  (legal entities in HR Core, payroll settings, employer numbers, export
-  settings, payroll team and advisors, import, connections), each step done
-  or to do, with when you need it and when to skip it, and an "Open" button to
-  its place; it shows until a payroll admin presses "Setup is done"
+  (people in HR Core, legal entities in HR Core, payroll settings, employer
+  numbers, export settings, payroll team and advisors, import, connections),
+  each step done or to do, with when you need it and when to skip it, and an
+  "Open" button to its place (for the people step, a dialog saying what to do
+  in HR Core, since an app cannot open another app; `peopleReady`); it shows until a payroll admin presses "Setup is done"
   (`finishSetup`, collection `setup`), for everyone, and can be shown again.
   Then one table of the legal entities with a column
   per choice (country rules, payday, four eyes, variable items, pro rata,

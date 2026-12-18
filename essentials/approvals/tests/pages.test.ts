@@ -5,6 +5,7 @@ import roles from '../src/pages/roles.tsx?raw'
 import delegations from '../src/pages/delegations.tsx?raw'
 import settings from '../src/pages/settings.tsx?raw'
 import setup from '../src/setup.tsx?raw'
+import en from '../strings/en.json'
 
 describe('Approvals’ pages: structure and help (UI review 2026-12-09)', () => {
   it('has one Settings page, in the navigation only for approval admins', () => {
@@ -41,6 +42,12 @@ describe('Approvals’ pages: structure and help (UI review 2026-12-09)', () => 
     expect(policies).toMatch(/<Select label=\{t\('attribute'\)\}/)
     // "Always" is the option with the value '' (SDK 1.172, OPEN-267 #30), not a stand-in value.
     expect(policies).toContain("{ value: '', label: t('always') }")
+  })
+
+  it('says where to add people in HR Core, since no link reaches another app or the App Store', () => {
+    expect(setup).toContain("s.id === 'people' ? setWhere(true)")
+    expect(setup).toContain("description={t('setup_people_where')}")
+    for (const place of ['People', 'Import', 'App access', 'App Store']) expect(en.setup_people_where).toContain(place)
   })
 
   it('asks before deleting or ending, and says what follows', () => {

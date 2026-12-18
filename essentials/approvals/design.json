@@ -631,7 +631,7 @@
     },
     "callingApps": {
       "effect": "read",
-      "description": "The apps of the workspace, those asking for approval@1 first, with whether they may ask now and how many policies they have. Other members get only the apps allowed to ask, by name, to limit a delegation to some of them."
+      "description": "The apps of the workspace, those asking for approval@1 first, with whether they may ask now and how many policies they have. Other members get only the apps allowed to ask, by name, to limit a delegation to some of them. For approval admins also `peopleReadable`: whether Approvals reads at least one employment in HR Core (false while HR Core is not installed, has no people or does not let Approvals read them)."
     },
     "dayZones": {
       "effect": "read",
@@ -847,8 +847,9 @@
     },
     {
       "id": "R22",
-      "text": "Settings shows approval admins a setup checklist in order (allow the apps that ask, let Approvals read managers and teams in HR Core, roles, policies), each step with when it is needed and when to skip it and a button to its place, until an approval admin marks the setup done for everyone; they can show it again (Till, 2026-12-09).",
+      "text": "Settings shows approval admins a setup checklist in order (allow the apps that ask, add the people in HR Core and let Approvals read them, roles, policies), each step with when it is needed and when to skip it and a button to its place, until an approval admin marks the setup done for everyone; they can show it again (Till, 2026-12-09).",
       "enforcedBy": [
+        "callingApps",
         "finishSetup"
       ]
     }
@@ -1315,6 +1316,17 @@
       "given": "an approval admin and an employee",
       "when": "the employee and then the admin mark the setup done, and the admin shows it again",
       "then": "the employee is refused; for the admin the setup is done for every member, then open again"
+    },
+    {
+      "id": "S42",
+      "rule": "R22",
+      "covers": [
+        "callingApps"
+      ],
+      "expect": "allowed",
+      "given": "a workspace whose HR Core has no person with an employment yet",
+      "when": "an approval admin opens the setup checklist, then HR Core gets a first person with an employment",
+      "then": "the step to add the people in HR Core and let Approvals read them is open, not done because HR Core answered with nobody; after the first person it is done"
     }
   ],
   "answers": {},

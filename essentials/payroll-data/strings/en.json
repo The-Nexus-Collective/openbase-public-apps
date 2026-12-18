@@ -1096,5 +1096,13 @@
   "field.variable-items-from": "Variable items from",
   "field.variable-items-of": "Variable items of",
   "field.why": "Why",
-  "field.why-these-hours": "Why these hours"
+  "field.why-these-hours": "Why these hours",
+  "setup_people": "Add your people in HR Core",
+  "setup_people_need": "You need this always, and first: HR Payroll data takes the people of each month from their employments in HR Core, with their pay and personal details. Without people there, it has nobody to close a month for.",
+  "setup_people_skip": "Never skip it: payroll settings, employer numbers and the import only apply to people HR Core has.",
+  "setup_people_where": "Open HR Core from your apps. Under People, add each person with their employment, or bring everyone in at once with Import. If HR Core is not among your apps yet, a workspace admin installs it from the App Store first.",
+  "hrCoreEmpty": "No people from HR Core yet",
+  "hrCoreEmptyHint": "HR Payroll data takes the people of each month from their employments in HR Core. Add your people there first; they show up here after that.",
+  "hrCoreEmptyHow": "How to add people",
+  "closeDialog": "Close"
 }

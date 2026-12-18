@@ -1,7 +1,9 @@
 /** What HR sets up, in the order to do it; each step says when it is needed and when to skip it. */
-export type ChecklistStep = { key: 'template' | 'legal' | 'groups' | 'hrScope' | 'connections' | 'check'; done: boolean }
+export type ChecklistStep = { key: 'people' | 'template' | 'legal' | 'groups' | 'hrScope' | 'connections' | 'check'; done: boolean }
 
 export type ChecklistInput = {
+  /** Whether HR Core has a person with an employment the HR person reads. */
+  people: boolean
   /** Templates not archived with at least one step. */
   templates: number
   /** The country packs offered, and whether each was added. */
@@ -19,6 +21,7 @@ export type ChecklistInput = {
 
 export function setupChecklist(i: ChecklistInput): ChecklistStep[] {
   const steps: ChecklistStep[] = [
+    { key: 'people', done: i.people },
     { key: 'template', done: i.templates > 0 },
     { key: 'legal', done: i.packs.some((p) => p.added) },
     { key: 'groups', done: i.groups > 0 },

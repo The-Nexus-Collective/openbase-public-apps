@@ -872,5 +872,12 @@
   "field.to-team": "Do zespołu",
   "field.uploaded-by": "Przesłane przez",
   "field.why": "Powód",
-  "field.why-refused": "Powód odmowy"
+  "field.why-refused": "Powód odmowy",
+  "check_people": "Dodaj wasze osoby w HR Core",
+  "check_people_need": "Potrzebne zawsze i jako pierwsze: onboarding zaczyna się, gdy HR Core zapisze zatrudnienie, a „Rozpocznij onboardingi” pokazuje nowe zatrudnienia z HR Core. Dopóki nikogo tam nie ma, żaden onboarding się nie rozpocznie.",
+  "check_people_skip": "Nigdy nie pomijaj: szablony dotyczą tylko osób, które są w HR Core.",
+  "check_people_where": "Otwórz HR Core wśród swoich aplikacji. W sekcji Osoby dodaj każdą osobę wraz z jej zatrudnieniem albo zaimportuj wszystkich naraz przez Import. Jeśli HR Core nie ma jeszcze wśród twoich aplikacji, najpierw administrator przestrzeni roboczej instaluje go z App Store.",
+  "noPeople": "Brak osób z HR Core",
+  "noPeopleHint": "Onboardingi zaczynają się dla zatrudnień zapisanych w HR Core. Najpierw dodaj tam wasze osoby wraz z zatrudnieniem; nowe zatrudnienia pojawią się wtedy tutaj.",
+  "noPeopleHow": "Jak dodać osoby"
 }

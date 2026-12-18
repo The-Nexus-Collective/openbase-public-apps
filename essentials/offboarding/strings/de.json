@@ -712,5 +712,12 @@
   "field.uploaded-by": "Hochgeladen von",
   "field.why": "Grund",
   "field.why-drawing-failed": "Grund des Erstellungsfehlers",
-  "field.works-council-heard": "Betriebsrat angehört"
+  "field.works-council-heard": "Betriebsrat angehört",
+  "check_people": "Eure Personen in HR Core anlegen",
+  "check_people_need": "Das brauchst du immer, und zwar zuerst: Ein Offboarding beginnt, wenn HR Core für eine Person einen Austritt erfasst. Solange dort niemand angelegt ist, beginnt kein Offboarding.",
+  "check_people_skip": "Nie überspringen: Vorlagen gelten nur für Personen, die in HR Core angelegt sind.",
+  "check_people_where": "Öffne HR Core in deinen Apps. Unter Personen legst du jede Person mit ihrer Beschäftigung an, oder du holst alle auf einmal per Import. Ist HR Core noch nicht unter deinen Apps, installiert es zuerst ein Admin des Workspace aus dem App Store.",
+  "noPeople": "Noch keine Personen aus HR Core",
+  "noPeopleHint": "Offboardings beginnen für die Austritte, die HR Core erfasst. Lege eure Personen zuerst dort an, jeweils mit ihrer Beschäftigung; erfasst HR Core einen Austritt, erscheint das Offboarding hier.",
+  "noPeopleHow": "So legst du Personen an"
 }

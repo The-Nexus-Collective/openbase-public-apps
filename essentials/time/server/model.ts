@@ -35,6 +35,13 @@ export async function requireTimeAdmin(ctx: Ctx): Promise<void> {
   if (!(await isTimeAdmin(ctx))) throw forbidden('Only HR Time admins change this: workspace admins and people with the role HR Time admin')
 }
 
+/** Time's HR rights: Time admins, Time setup, Time payroll (§17). */
+export async function isTimeHr(ctx: Ctx): Promise<boolean> {
+  if (ctx.user.app) return false
+  const me = await ctx.access.me()
+  return me.isAdmin || ['timeAdmin', 'timeSetup', 'timePayroll'].some((r) => me.roles.includes(r))
+}
+
 async function hasRole(ctx: Ctx, role: 'timeSetup' | 'timePayroll'): Promise<boolean> {
   if (ctx.user.app) return false
   const me = await ctx.access.me()

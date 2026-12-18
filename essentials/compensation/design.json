@@ -2207,7 +2207,7 @@
     },
     "setupState": {
       "effect": "read",
-      "description": "What the setup checklist shows: catalog with levels, pay the caller reads in HR Core, bands, evaluated jobs, own weights, categories, done. HR (compensation)."
+      "description": "What the setup checklist shows: a person with an employment in HR Core, catalog with levels, pay the caller reads in HR Core, bands, evaluated jobs, own weights, categories, done. HR (compensation)."
     },
     "finishSetup": {
       "effect": "write",
@@ -2227,7 +2227,7 @@
     },
     "positions": {
       "effect": "read",
-      "description": "Where each running employment's pay sits in its band today, read as the caller; or why there is none. Optionally one legal entity. HR (compensation)."
+      "description": "Where each running employment's pay sits in its band today, read as the caller; or why there is none; and whether the caller reads any employment at all. Optionally one legal entity. HR (compensation)."
     },
     "personPositions": {
       "effect": "read",
@@ -2612,11 +2612,12 @@
     },
     {
       "id": "R8",
-      "text": "Settings shows HR a setup checklist in order (the job catalog and the pay right in HR Core, bands, weights, the evaluation, categories), each step saying when it is needed and when to skip it, until HR marks the setup done for everyone.",
+      "text": "Settings shows HR a setup checklist in order (people in HR Core first, the job catalog and the pay right in HR Core, bands, weights, the evaluation, categories), each step saying when it is needed and when to skip it, until HR marks the setup done for everyone. While HR Core has nobody HR may read, Positions in band says to add people there instead of showing an empty table.",
       "enforcedBy": [
         "setupState",
         "finishSetup",
-        "setup.doneAt"
+        "setup.doneAt",
+        "positions"
       ]
     },
     {
@@ -4048,6 +4049,18 @@
       "given": "Acme GmbH pays in EUR and the Polish legal entity, first by name, in PLN; HR works for Acme GmbH, a second HR person has no employment",
       "when": "each opens a new cycle",
       "then": "HR at Acme GmbH is proposed EUR, not PLN; the second HR person is proposed nothing and told the legal entities pay in EUR and PLN; with only EUR everywhere both are proposed EUR"
+    },
+    {
+      "id": "S93",
+      "rule": "R8",
+      "covers": [
+        "setupState",
+        "positions"
+      ],
+      "expect": "allowed",
+      "given": "a workspace whose HR Core has no person with an employment yet",
+      "when": "HR opens Settings and Positions in band, then HR Core gets a first person with an employment",
+      "then": "the first step, adding people in HR Core, is open and Positions in band says so instead of showing an empty table; after the first person both know there are people"
     }
   ],
   "answers": {},

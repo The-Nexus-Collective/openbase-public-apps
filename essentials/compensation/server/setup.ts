@@ -1,7 +1,7 @@
 import { defineAction } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
-import { everyOf, jobsOf } from './hr'
+import { everyOf, formats, jobsOf, quietly } from './hr'
 import { CYCLE_STATES } from '../shared/cycles'
 import { isHr, isPerson, listAll, requireHr } from './model'
 
@@ -42,13 +42,14 @@ export const setupState = defineAction(
   app,
   {
     description:
-      'What the setup checklist shows HR: whether HR Core has a job catalog with levels, whether the caller reads any pay in HR Core (HR with the pay right), whether bands, evaluated jobs, own weights and confirmed categories exist, and whether HR marked the setup done. HR (compensation).',
+      'What the setup checklist shows HR: whether HR Core has a person with an employment the caller reads (`people`), whether it has a job catalog with levels, whether the caller reads any pay in HR Core (HR with the pay right), whether bands, evaluated jobs, own weights and confirmed categories exist, and whether HR marked the setup done. HR (compensation).',
     effect: 'read',
     input: {},
   },
   async (_input, ctx) => {
     await requireHr(ctx)
-    const [jobs, pay, bands, evaluations, categories, settings, setup] = await Promise.all([
+    const [people, jobs, pay, bands, evaluations, categories, settings, setup] = await Promise.all([
+      quietly(() => formats(ctx).list('employment@1', { limit: 1 }), { items: [], next: null }),
       jobsOf(ctx),
       everyOf(ctx, 'compensation@1').then((x) => x.length > 0),
       ctx.db.collection('bands').count(),
@@ -58,6 +59,7 @@ export const setupState = defineAction(
       ctx.db.collection('setup').list({ limit: 1 }),
     ])
     return {
+      people: people.items.length > 0,
       catalog: jobs.some((j) => j.level),
       payVisible: pay,
       bands: bands > 0,

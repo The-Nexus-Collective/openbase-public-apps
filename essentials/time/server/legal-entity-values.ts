@@ -6,20 +6,13 @@ import { timePackFor } from '../rules/registry'
 import { quietly, text } from '../shared/hr'
 import { today } from '../shared/day'
 import { settingRows } from './facts'
-import { forbidden, invalid, notFound, reader, requireTimeAdmin, scopesOf, type Ctx, type Rec } from './model'
+import { forbidden, invalid, isTimeHr, notFound, reader, requireTimeAdmin, scopesOf, type Ctx, type Rec } from './model'
 import { zonesOf } from './zones'
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 
 type Basis = 'law' | 'default' | SettingBasis
 type Origin = { basis: Basis; validFrom?: string; reference?: string; source?: string }
-
-/** Time's HR rights: Time admins, Time setup, Time payroll (§17). */
-async function isTimeHr(ctx: Ctx): Promise<boolean> {
-  if (ctx.user.app) return false
-  const me = await ctx.access.me()
-  return me.isAdmin || ['timeAdmin', 'timeSetup', 'timePayroll'].some((r) => me.roles.includes(r))
-}
 
 async function readersNow(ctx: Ctx): Promise<string[]> {
   const [row] = await ctx.db.collection('connections').list({ limit: 1 })

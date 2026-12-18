@@ -1189,6 +1189,10 @@
     "hrNames": {
       "effect": "read",
       "description": "HR Core’s names for the values of employment@1 in its languages (employment@1 names, OPEN-267 #32), so a template’s rule names the relationship as HR Core does; empty while HR Core names none."
+    },
+    "peopleReady": {
+      "effect": "read",
+      "description": "Whether HR Core has at least one person with an employment that the calling HR person may read (`people`). False while HR Core is not installed or has no people yet. HR (offboarding) only."
     }
   },
   "contracts": {
@@ -1580,9 +1584,10 @@
     },
     {
       "id": "R40",
-      "text": "Settings shows HR a setup checklist in order (templates, the legal steps of the countries, groups, HR per legal entity and a clean setup check), each step with when it is needed and when to skip it, until HR marks the setup done; HR can show it again. Only HR (offboarding) marks it (Till, 2026-12-09).",
+      "text": "Settings shows HR a setup checklist in order (people in HR Core first, templates, the legal steps of the countries, groups, HR per legal entity and a clean setup check), each step with when it is needed and when to skip it, until HR marks the setup done; HR can show it again. Only HR (offboarding) marks it (Till, 2026-12-09).",
       "enforcedBy": [
-        "finishSetup"
+        "finishSetup",
+        "peopleReady"
       ]
     },
     {
@@ -2510,6 +2515,17 @@
       "given": "a closed offboarding of a person, whose run, a step and a reminder another erasure purges while this one runs",
       "when": "HR Core reduces and erases the person at the same moment",
       "then": "the run, its steps, documents and reminders are gone once, and no trigger run fails"
+    },
+    {
+      "id": "S77",
+      "rule": "R40",
+      "covers": [
+        "peopleReady"
+      ],
+      "expect": "allowed",
+      "given": "a workspace whose HR Core has no person with an employment yet",
+      "when": "HR opens the setup checklist, then HR Core gets a first person with an employment",
+      "then": "the first step, adding people in HR Core, is open and the offboardings say so instead of showing an empty list; after the first person it is done; an employee cannot ask"
     }
   ],
   "answers": {},

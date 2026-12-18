@@ -4,14 +4,14 @@ import { Badge, Button, Card, EmptyState, Form, Heading, Page, Section, Skeleton
 import app from '../../openbase.app'
 import { CRITERIA, DEFAULT_CATEGORY_WIDTH, type Criterion } from '../../shared/pay'
 import type { Key } from '../../shared/strings'
-import { Help } from '../help'
+import { Help, HowButton } from '../help'
 import { attempt, useAccess, useT } from '../i18n'
 import type { EvaluationData } from '../views'
 import { LetterSettings } from './letter-settings'
 import { RangeApps, type Transparency } from './transparency'
 
-type SetupState = { catalog: boolean; payVisible: boolean; bands: boolean; evaluated: boolean; weights: boolean; categories: boolean; done: boolean }
-type Step = { id: string; title: Key; need: Key; skip: Key; done: boolean; path: string | null; where?: Key }
+type SetupState = { people: boolean; catalog: boolean; payVisible: boolean; bands: boolean; evaluated: boolean; weights: boolean; categories: boolean; done: boolean }
+type Step = { id: string; title: Key; need: Key; skip: Key; done: boolean; path: string | null; where?: Key; how?: { label: Key; text: Key } }
 
 /** Settings: the setup checklist first, the app's own settings next, the connection to HR Core last (ui-rules 4, 7). */
 export function SettingsPage() {
@@ -46,13 +46,15 @@ export function SettingsPage() {
 
 /**
  * What HR sets up in HR Compensation, in order, each with when it is needed and when to skip it, as HR Time has it.
- * Shown until HR marks the setup done; `finishSetup` keeps that for everyone.
+ * Shown until HR marks the setup done; `finishSetup` keeps that for everyone. People in HR Core come first: without
+ * them HR sets up bands and then sees nobody (HR Leave's first tester, 2026-12-18).
  */
 function SetupChecklist({ state }: { state: SetupState }) {
   const { t } = useT()
   const navigate = useNavigate()
   const finish = useAction(app, 'finishSetup')
   const steps: Step[] = [
+    { id: 'people', title: 'setup_people', need: 'setup_people_need', skip: 'setup_people_skip', done: state.people, path: null, how: { label: 'noPeopleHow', text: 'setup_people_where' } },
     { id: 'catalog', title: 'setup_catalog', need: 'setup_catalog_need', skip: 'setup_catalog_skip', done: state.catalog, path: null, where: 'setupInHrCore' },
     { id: 'pay', title: 'setup_pay', need: 'setup_pay_need', skip: 'setup_pay_skip', done: state.payVisible, path: null, where: 'setupInHrCore' },
     { id: 'bands', title: 'setup_bands', need: 'setup_bands_need', skip: 'setup_bands_skip', done: state.bands, path: '/bands' },
@@ -81,6 +83,8 @@ function SetupChecklist({ state }: { state: SetupState }) {
             </Stack>
             {s.path ? (
               <Button variant="secondary" onPress={() => navigate(s.path!)}>{t('open')}</Button>
+            ) : s.how ? (
+              <HowButton variant="secondary" title={s.title} label={s.how.label} text={s.how.text} />
             ) : s.where ? (
               <Text tone="muted" size="sm">{t(s.where)}</Text>
             ) : null}

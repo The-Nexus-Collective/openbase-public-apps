@@ -1,19 +1,25 @@
+import { useState } from 'react'
 import { useAction, useCollection } from '@openbase/app-sdk/react'
 import { Badge, Button, Card, Heading, Stack, Text, useNavigate } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import type { Key } from '../../shared/strings'
+import { usePeopleReady, Where } from '../help'
 import { attempt, useT } from '../i18n'
 
 type Step = { id: string; title: Key; need: Key; skip: Key; done: boolean; onOpen: () => void }
 
 /**
  * What HR sets up in HR Time, in order, with when each step is needed and when to skip it (Till, 2026-12-09). Shown on
- * Settings until HR marks the setup done; `finishSetup` keeps that for everyone.
+ * Settings until HR marks the setup done; `finishSetup` keeps that for everyone. People in HR Core come first: without
+ * them HR sets everything up and then sees nobody (the first tester of HR Leave, 2026-12-18). That step is done in HR
+ * Core, which no link reaches, so its button says where instead of going there.
  */
 export function SetupChecklist({ entities, configured, onEntity }: { entities: { ref: string }[]; configured: Set<string>; onEntity: (ref: string) => void }) {
   const { t } = useT()
   const navigate = useNavigate()
   const finish = useAction(app, 'finishSetup')
+  const people = usePeopleReady(true)
+  const [where, setWhere] = useState(false)
   const opening = useCollection(app, 'account', { where: { kind: 'opening' }, limit: 1 })
   const policies = useCollection(app, 'policies', { limit: 1 })
   const flags = useCollection(app, 'flags', { limit: 1 })
@@ -23,6 +29,7 @@ export function SetupChecklist({ entities, configured, onEntity }: { entities: {
   const unset = entities.find((e) => !configured.has(e.ref))
   const step = (id: string, done: boolean, onOpen: () => void): Step => ({ id, title: `setup_${id}` as Key, need: `setup_${id}_need` as Key, skip: `setup_${id}_skip` as Key, done, onOpen })
   const steps: Step[] = [
+    step('people', people === true, () => setWhere(true)),
     step('entities', entities.length > 0 && !unset, () => (unset ? onEntity(unset.ref) : navigate('/settings/entities'))),
     step('balances', opening.items.length > 0, () => navigate('/account')),
     step('policies', policies.items.length > 0, () => navigate('/policies')),
@@ -61,6 +68,7 @@ export function SetupChecklist({ entities, configured, onEntity }: { entities: {
           </Button>
         </Stack>
       </Stack>
+      <Where title="setup_people" text={where ? 'setup_people_where' : null} onClose={() => setWhere(false)} />
     </Card>
   )
 }

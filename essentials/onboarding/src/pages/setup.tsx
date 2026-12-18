@@ -7,7 +7,7 @@ import { ANCHORS, DETAIL_FIELDS, EXTRA_ROLES, KINDS, LOCALES, PLACEHOLDERS, WELC
 import { SIGN_DOCUMENTS } from '../../rules/onboarding'
 import { problemKey, type Key } from '../../shared/strings'
 import { setupChecklist, type ChecklistStep } from '../checklist'
-import { Help } from '../help'
+import { Help, PeopleWhere, usePeopleReady } from '../help'
 import { legalBasis, legalCountry } from '../legal'
 import { ANY, picked } from '../select'
 import { attempt, useAccess, useHrNames, useT } from '../i18n'
@@ -567,17 +567,20 @@ function HrScopes({ data }: { data: Scopes | null | undefined }) {
 /** The parts of Settings a checklist step opens on their own (`/setup/<part>`), as HR Time's checklist opens its pages. */
 const PARTS = ['templates', 'country', 'groups', 'hrScopes', 'connections', 'check'] as const
 type Part = (typeof PARTS)[number]
-const PART_OF: Record<ChecklistStep['key'], Part> = { template: 'templates', legal: 'country', groups: 'groups', hrScope: 'hrScopes', connections: 'connections', check: 'check' }
+const PART_OF: Record<Exclude<ChecklistStep['key'], 'people'>, Part> = { template: 'templates', legal: 'country', groups: 'groups', hrScope: 'hrScopes', connections: 'connections', check: 'check' }
 
 /**
  * What HR sets up, in order, as HR Time shows it (Till, 2026-12-09): each step with when it is needed and when to skip
  * it, whether it is done, and "Open", which shows that part of Settings on its own. Shown on Settings until HR marks the
- * setup done; `finishSetup` keeps that for everyone in HR.
+ * setup done; `finishSetup` keeps that for everyone in HR. People in HR Core come first: onboardings start only for
+ * hires HR Core records (the first tester of HR Leave set everything up and then saw nobody, 2026-12-18). That step is
+ * done in HR Core, which no link reaches, so its "Open" says where.
  */
 function SetupChecklist({ steps }: { steps: ChecklistStep[] }) {
   const { t } = useT()
   const navigate = useNavigate()
   const finish = useAction(app, 'finishSetup')
+  const [where, setWhere] = useState(false)
   const count = steps.filter((s) => s.done).length
   return (
     <Card padding="lg">
@@ -597,7 +600,7 @@ function SetupChecklist({ steps }: { steps: ChecklistStep[] }) {
               <Text tone="muted" size="sm">{t(`check_${s.key}_need` as Key)}</Text>
               <Text tone="muted" size="sm">{t(`check_${s.key}_skip` as Key)}</Text>
             </Stack>
-            <Button variant="secondary" size="sm" onPress={() => navigate(`/setup/${PART_OF[s.key]}`)}>
+            <Button variant="secondary" size="sm" onPress={() => (s.key === 'people' ? setWhere(true) : navigate(`/setup/${PART_OF[s.key]}`))}>
               {t('setupOpen')}
             </Button>
           </Stack>
@@ -608,6 +611,7 @@ function SetupChecklist({ steps }: { steps: ChecklistStep[] }) {
           </Button>
         </Stack>
       </Stack>
+      <PeopleWhere open={where} onClose={() => setWhere(false)} />
     </Card>
   )
 }
@@ -634,6 +638,7 @@ export function SetupPage({ params }: { params?: Record<string, string> }) {
   const scopes = useReadAction<Scopes>(app, 'listHrScopes', hr ? {} : null, { collections: ['hrScopes'] })
   const check = useReadAction<{ problems: Problem[] }>(app, 'setupCheck', hr ? {} : null, { collections: ['templates', 'library', 'groups'] })
   const readers = useReadAction<Readers>(app, 'stepReaderApps', hr ? {} : null, { collections: ['connections'] })
+  const people = usePeopleReady(hr)
   const copy = useAction(app, 'copyTemplate')
   const archive = useAction(app, 'archiveTemplate')
   const apply = useAction<{ runs: number }>(app, 'applyTemplate')
@@ -652,6 +657,7 @@ export function SetupPage({ params }: { params?: Record<string, string> }) {
   const names = new Map(sorted.map((x) => [x.id, tx(x.name)]))
   const legalNames = new Map(library.items.filter((x) => x.legal).map((x) => [x.legal as string, tx(x.name)]))
   const steps = setupChecklist({
+    people: people === true,
     templates: templates.items.filter((x) => !x.archived && ((x.steps ?? []) as TemplateStep[]).length > 0).length,
     packs: packs.data?.items ?? [],
     groups: groups.items.length,
@@ -660,7 +666,7 @@ export function SetupPage({ params }: { params?: Record<string, string> }) {
     readers: (readers.data?.items ?? []).filter((a) => a.allowed).length,
     problems: check.data?.problems.length ?? 0,
   })
-  const ready = !setup.loading && !templates.loading && !groups.loading && Boolean(packs.data) && Boolean(scopes.data) && Boolean(check.data) && Boolean(readers.data)
+  const ready = !setup.loading && !templates.loading && !groups.loading && Boolean(packs.data) && Boolean(scopes.data) && Boolean(check.data) && Boolean(readers.data) && people !== null
   // The countries a template's rule can name: the legal entities' (HR Core), the countries with a template of their own, and any a rule names already.
   const countries = [...new Set([...(scopes.data?.legalEntities ?? []).map((e) => e.country), ...(packs.data?.items ?? []).map((p) => p.country), ...templates.items.flatMap((x) => ((x.rules ?? []) as TemplateRule[]).map((r) => r.country))].filter((c): c is string => typeof c === 'string' && /^[A-Z]{2}$/.test(c)))]
   const addExamples = <Button variant="secondary" icon="add" onPress={() => void attempt(t, () => examples.run({}))}>{t('addExamples')}</Button>

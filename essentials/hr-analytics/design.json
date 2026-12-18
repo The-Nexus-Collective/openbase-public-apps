@@ -305,7 +305,7 @@
     },
     {
       "id": "R21",
-      "text": "Someone HR Core lets read no one but themself gets no figures of a company of one: analyticsOverview and filterOptions say so (onlySelf), and the screens say who HR Analytics is for and that their own details are in HR Core. Someone who may read nothing at all sees that there is nothing to count yet.",
+      "text": "Someone HR Core lets read no one but themself gets no figures of a company of one: analyticsOverview and filterOptions say so (onlySelf), and the screens say who HR Analytics is for and that their own details are in HR Core. Someone who may read nothing at all sees that there is nothing to count yet, that HR adds the people in HR Core first while it has none (HR Analytics cannot tell an empty HR Core from a reader it shows nobody), and where HR adds them, since no link reaches another app (the first tester of HR Leave, 2026-12-18).",
       "enforcedBy": [
         "analyticsOverview",
         "filterOptions"
@@ -695,6 +695,17 @@
       "given": "a trend of headcount and FTE over two months, read in German, Polish and English",
       "when": "HR exports the report",
       "then": "months in words, counts and FTE as numbers a spreadsheet sums (1200 and 1100,5 in German and Polish, split on semicolons; 1200 and 1100.5 in English, split on commas); held-back pay stays empty as on the page (S36)"
+    },
+    {
+      "id": "S39",
+      "rule": "R21",
+      "covers": [
+        "analyticsOverview"
+      ],
+      "expect": "allowed",
+      "given": "a workspace whose HR Core has no person with an employment yet",
+      "when": "HR opens the overview, then HR Core gets a first person with an employment",
+      "then": "nothing to count and nothing fails, so the overview says that HR adds the people in HR Core first and where, instead of empty figures; after the first person HR Analytics counts them"
     }
   ],
   "answers": {},

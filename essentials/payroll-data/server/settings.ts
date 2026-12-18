@@ -132,3 +132,23 @@ export const finishSetup = defineAction(
     return { done: Boolean(saved.doneAt) }
   },
 )
+
+/**
+ * Whether HR Core has an employment the calling payroll person reads: the first setup step, and what payroll's pages
+ * wait for (the first tester of HR Leave did not know HR Core needs people first). Not installed, no people and no
+ * read right all answer false; one read, never a count.
+ */
+export const peopleReady = defineAction(
+  app,
+  {
+    description: 'Whether HR Core has at least one employment the calling payroll person may read (`people`). False while HR Core is not installed or has no people yet. Payroll roles and payroll teams.',
+    effect: 'read',
+    input: {},
+    output: { people: f.boolean({ required: true }) },
+  },
+  async (_input, ctx) => {
+    await requireAnyPayroll(ctx)
+    const page = await quietly(() => reader(ctx).list('employment@1', { limit: 1 }), { items: [] })
+    return { people: page.items.some((i) => i.format === 'employment@1') }
+  },
+)

@@ -7,7 +7,7 @@ import { isDate } from '../../shared/dates'
 import { Filters, filterInput } from '../filters'
 import { numbers, relationshipLabel, valueLabel } from '../format'
 import { useHrNames } from '../hr-names'
-import { Help } from '../help'
+import { Help, NothingToCount } from '../help'
 import { useT } from '../i18n'
 import { useToday } from '../today'
 
@@ -46,11 +46,7 @@ export function OverviewPage() {
     )
   }
   if (!data || data.readable === 0 || data.onlySelf) {
-    return (
-      <Page title={t('overview')}>
-        <EmptyState icon="chart" title={t('nothingToSee')} description={t(data?.onlySelf ? 'onlySelfHint' : 'nothingToSeeHint')} />
-      </Page>
-    )
+    return <Page title={t('overview')}>{data?.onlySelf ? <EmptyState icon="chart" title={t('nothingToSee')} description={t('onlySelfHint')} /> : <NothingToCount />}</Page>
   }
   const months = data.months.map((m) => f.month(m.month))
   return (

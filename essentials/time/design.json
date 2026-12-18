@@ -2144,6 +2144,10 @@
       "effect": "read",
       "description": "The calling person’s employments running today, each with its legal entity’s name and whether their policy has a clock, so the clock asks which one only when there are several and shows only where it may run."
     },
+    "peopleReady": {
+      "effect": "read",
+      "description": "Whether HR Core has at least one person with an employment that the calling HR person may read (`people`). False while HR Core is not installed or has no people yet. Time admins, Time setup, Time payroll and HR for some legal entities."
+    },
     "releaseTimeOff": {
       "effect": "write",
       "description": "Gives back time off in lieu drawn for an absence of the calling app, e.g. when it is cancelled (overtime-account@1 release): the booking is reversed, never deleted."
@@ -2727,9 +2731,10 @@
     },
     {
       "id": "R54",
-      "text": "Settings shows HR a setup checklist in order (rules per legal entity, opening balances, policies, flags, HR for some legal entities, connections), each step with when it is needed and when to skip it, until HR marks the setup done; HR can show it again. Only Time admins mark it (Till, 2026-12-09).",
+      "text": "Settings shows HR a setup checklist in order (people in HR Core first, rules per legal entity, opening balances, policies, flags, HR for some legal entities, connections), each step with when it is needed and when to skip it, until HR marks the setup done; HR can show it again. Only Time admins mark it (Till, 2026-12-09). While HR Core has no person with an employment, HR's pages say so and where to add them instead of showing an empty table; only HR asks.",
       "enforcedBy": [
-        "finishSetup"
+        "finishSetup",
+        "peopleReady"
       ]
     },
     {
@@ -4599,6 +4604,17 @@
       "given": "A German employment since 2016",
       "when": "HR records 12 hours without a break on a day of 2019 from the archive, before the German pack's first day (2023-01-01)",
       "then": "The workday is computed with the pack's earliest values and shows the daily maximum of 10 hours and the missing 45-minute break; no follow-up fails"
+    },
+    {
+      "id": "S168",
+      "rule": "R54",
+      "covers": [
+        "peopleReady"
+      ],
+      "expect": "allowed",
+      "given": "a workspace whose HR Core has no person with an employment yet",
+      "when": "HR opens the setup checklist, then HR Core gets a first person with an employment",
+      "then": "the first step, adding people in HR Core, is open and HR's pages say so instead of showing an empty table; after the first person it is done; an employee cannot ask"
     }
   ],
   "answers": {},

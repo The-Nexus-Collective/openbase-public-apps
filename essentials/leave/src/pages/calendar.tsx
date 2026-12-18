@@ -6,6 +6,7 @@ import { localDay } from '../../shared/day'
 import { EmptyState, Page, Select, Stack, Timeline } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { addDays, addMonths, firstOfMonth, lastOfMonth } from '../../rules/core/dates'
+import { NoPeople, usePeopleReady } from '../help'
 import { typeName, useAccess, useT, useZones } from '../i18n'
 
 /**
@@ -15,7 +16,7 @@ import { typeName, useAccess, useT, useZones } from '../i18n'
  */
 export function CalendarPage() {
   const { t, locale } = useT()
-  const { me, reports } = useAccess()
+  const { me, reports, hr } = useAccess()
   const [show, setShow] = useState('all')
   const [department, setDepartment] = useState('all')
   const today = localDay(useZones().mine)
@@ -29,6 +30,8 @@ export function CalendarPage() {
   const types = useCollection(app, 'types', { limit: 200 })
   const colourOf = new Map(types.items.filter((x) => x.color).map((x) => [x.key, x.color as Colour]))
   const teams = useReadAction<{ teams: Team[] }>(app, 'teams', {}, { collections: [] }).data?.teams ?? []
+  // Nobody away is the usual empty calendar; for HR, an empty HR Core is the likelier reason, and it says so.
+  const hrCoreEmpty = usePeopleReady(hr && !loading && items.length === 0) === false
   if (!me) return <Page title={t('calendar')} icon="users" />
   const collator = new Intl.Collator(locale, { sensitivity: 'base' })
   const people = [...new Set(items.map((a) => a.person))].sort((x, y) => collator.compare(name(x) || x, name(y) || y))
@@ -80,6 +83,8 @@ export function CalendarPage() {
       </Stack>
       {rows.length || loading ? (
         <Timeline rows={rows} from={range.from} to={range.to} label={t('calendar')} scale="month" />
+      ) : hrCoreEmpty ? (
+        <NoPeople />
       ) : (
         <EmptyState icon="calendar" title={t('nobodyAway')} description={t('nobodyAwayHint')} />
       )}

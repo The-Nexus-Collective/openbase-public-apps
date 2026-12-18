@@ -3,7 +3,7 @@ import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react
 import { Banner, Button, Calendar, Checkbox, Dialog, EmptyState, Form, Grid, Page, Section, Select, Stack, Stat, Table, Text, TextField, useNavigate } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import type { Key } from '../../shared/strings'
-import { Help } from '../help'
+import { Help, NoPeople, usePeopleReady } from '../help'
 import { attempt, countryName, formatDate, formatNumber, periodText, typeName, useAccess, useT } from '../i18n'
 
 type TypeInfo = { key: string; name: string | null; counts: string; approval: string; halfDays: boolean; source: string; health: boolean; bookedBy?: 'hr'; perChild?: boolean; inHours?: boolean }
@@ -150,11 +150,13 @@ export function MinePage() {
   const account = useReadAction<Account>(app, 'account', me ? {} : null, { collections: ['ledger', 'absences', 'policies', 'types'] })
   const mine = useCollection(app, 'absences', { where: { person: me ?? '' }, orderBy: { field: 'startDate', direction: 'desc' }, limit: 200 })
   const data = account.data
+  // Only HR without an employment of their own asks: HR Core may have nobody yet, and then that is the first step.
+  const people = usePeopleReady(hr && Boolean(data) && !data?.employment)
   if (!me || !data) return <Page title={t('myLeave')} icon="calendar" />
   if (!data.employment) {
     return (
       <Page title={t('myLeave')} icon="calendar">
-        <EmptyState icon="calendar" title={t('rules_no-employment')} description={t(hr ? 'noEmploymentHrHint' : 'noEmploymentHint')} />
+        {people === false ? <NoPeople /> : <EmptyState icon="calendar" title={t('rules_no-employment')} description={t(hr ? 'noEmploymentHrHint' : 'noEmploymentHint')} />}
       </Page>
     )
   }

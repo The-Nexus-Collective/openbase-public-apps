@@ -1,7 +1,7 @@
 import { createWorker } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
 import { onEmployeeErased, onEmployeeReduced, onEmploymentChanged } from './events'
-import { archiveModule, archiveSection, finishSetup, legalEntities, listModules, saveModule, saveSection } from './modules'
+import { archiveModule, archiveSection, finishSetup, legalEntities, listModules, peopleReady, saveModule, saveSection } from './modules'
 import {
   cancelReference,
   correctReference,
@@ -53,6 +53,7 @@ export default createWorker(app, {
     archiveSection,
     legalEntities,
     finishSetup,
+    peopleReady,
     listHrScopes,
     saveHrScope,
   },

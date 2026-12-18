@@ -864,5 +864,12 @@
   "field.to-team": "To team",
   "field.uploaded-by": "Uploaded by",
   "field.why": "Why",
-  "field.why-refused": "Why refused"
+  "field.why-refused": "Why refused",
+  "check_people": "Add your people in HR Core",
+  "check_people_need": "You need this always, and first: an onboarding starts when HR Core records a hire, and Start onboardings lists HR Core’s new hires. Without people there, no onboarding starts.",
+  "check_people_skip": "Never skip it: templates only apply to people HR Core has.",
+  "check_people_where": "Open HR Core from your apps. Under People, add each person with their employment, or bring everyone in at once with Import. If HR Core is not among your apps yet, a workspace admin installs it from the App Store first.",
+  "noPeople": "No people from HR Core yet",
+  "noPeopleHint": "Onboardings start for the hires HR Core records. Add your people there first, each with their employment; new hires then show up here.",
+  "noPeopleHow": "How to add people"
 }

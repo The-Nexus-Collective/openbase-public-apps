@@ -1358,6 +1358,10 @@
     "hrNames": {
       "effect": "read",
       "description": "HR Core’s names for the values of employment@1 in its languages (employment@1 names, OPEN-267 #32), so a template’s rule names the relationship as HR Core does; empty while HR Core names none."
+    },
+    "peopleReady": {
+      "effect": "read",
+      "description": "Whether HR Core has at least one person with an employment that the calling HR person may read (`people`). False while HR Core is not installed or has no people yet. HR (onboarding) only."
     }
   },
   "contracts": {
@@ -1826,9 +1830,10 @@
     },
     {
       "id": "R52",
-      "text": "Settings shows HR a setup checklist in order (templates, the legal steps of the countries, groups, HR per legal entity and a clean setup check), each step with when it is needed and when to skip it, until HR marks the setup done; HR can show it again. Only HR (onboarding) marks it (Till, 2026-12-09).",
+      "text": "Settings shows HR a setup checklist in order (people in HR Core first, templates, the legal steps of the countries, groups, HR per legal entity, apps that may read onboarding steps and a clean setup check), each step with when it is needed and when to skip it, until HR marks the setup done; HR can show it again. Only HR (onboarding) marks it (Till, 2026-12-09).",
       "enforcedBy": [
-        "finishSetup"
+        "finishSetup",
+        "peopleReady"
       ]
     },
     {
@@ -3010,6 +3015,17 @@
       "given": "a Polish onboarding whose contract step (pl.OP1.contract) blocks \"Ready to start\"",
       "when": "HR switches the blocking off without a reason or with only spaces, then with a reason, then on again",
       "then": "the first two are refused; the change with the reason goes through and the run's history keeps both changes with who made them (O10)"
+    },
+    {
+      "id": "S102",
+      "rule": "R52",
+      "covers": [
+        "peopleReady"
+      ],
+      "expect": "allowed",
+      "given": "a workspace whose HR Core has no person with an employment yet",
+      "when": "HR opens the setup checklist, then HR Core gets a first person with an employment",
+      "then": "the first step, adding people in HR Core, is open and the onboardings and Start onboardings say so instead of showing an empty list; after the first person it is done; an employee cannot ask"
     }
   ],
   "answers": {},

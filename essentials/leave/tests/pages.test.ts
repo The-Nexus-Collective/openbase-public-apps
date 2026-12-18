@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest'
 import main from '../src/main.tsx?raw'
 import help from '../src/help.tsx?raw'
 import settings from '../src/pages/settings.tsx?raw'
+import calendar from '../src/pages/calendar.tsx?raw'
+import hrDesk from '../src/pages/hr.tsx?raw'
+import mine from '../src/pages/mine.tsx?raw'
 import en from '../strings/en.json'
 
 describe('HR Leave’s pages: structure and help (UI review 2026-12-09)', () => {
@@ -35,5 +38,21 @@ describe('HR Leave’s pages: structure and help (UI review 2026-12-09)', () => 
     for (const id of steps) for (const key of [`setup_${id}`, `setup_${id}_need`, `setup_${id}_skip`]) expect(table[key], key).toBeTruthy()
     expect(help).toContain("useAction(app, 'finishSetup')")
     expect(help).toContain("t('setupOpen')")
+  })
+
+  it('starts the setup with the people in HR Core, and says where to add them, since no link reaches another app', () => {
+    const steps = [...settings.matchAll(/step\('([A-Za-z]+)'/g)].map((m) => m[1]!)
+    expect(steps[0]).toBe('people')
+    expect(settings).toContain("step('people', '/settings/connections', people === true, 'setup_people_where')")
+    expect((en as Record<string, string>).setup_people_where).toContain('App Store')
+  })
+
+  it('shows HR why the overview, the HR desk with the balances and the calendar are empty while HR Core has no people', () => {
+    for (const page of [mine, hrDesk, calendar]) {
+      expect(page).toContain('usePeopleReady(')
+      expect(page).toContain('<NoPeople />')
+    }
+    expect(hrDesk).toMatch(/if \(people === false\) return <Page[^\n]*<NoPeople \/>/)
+    expect(help).toMatch(/export function NoPeople[\s\S]*t\('noPeople'\)[\s\S]*t\('noPeopleHow'\)/)
   })
 })

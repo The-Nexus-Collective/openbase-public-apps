@@ -7,7 +7,7 @@ import { localDay } from '../../shared/day'
 import { ruleKey } from '../../shared/duties'
 import { findingText } from '../../shared/findings'
 import type { Key } from '../../shared/strings'
-import { Help } from '../help'
+import { Help, NoPeople, usePeopleReady } from '../help'
 import { attempt, formatDate, formatNumber, useAccess, useT, useZones } from '../i18n'
 import { RequestDialog, type Account } from './mine'
 import { CSV_TYPE, csvDayName, csvFileName } from '../../shared/table-csv'
@@ -416,7 +416,9 @@ export function HrPage() {
   const [follows, setFollows] = useState<{ absence: string; person: string } | null>(null)
   const list = found.data?.findings ?? []
   const { name } = usePeople(app, { ids: [...new Set([...list.map((f) => f.person), ...notes.items.map((n) => n.person), ...open.items.map((r) => r.person)].filter((x): x is string => !!x))] })
+  const people = usePeopleReady(hr)
   if (!hr) return <Page title={t('hrDesk')} icon="briefcase"><EmptyState icon="lock" title={t('errorForbidden')} description={t('hrOnlyHint')} /></Page>
+  if (people === false) return <Page title={t('hrDesk')} subtitle={t('hrDeskHint')} icon="briefcase"><NoPeople /></Page>
   return (
     <Page title={t('hrDesk')} subtitle={t('hrDeskHint')} icon="briefcase" width="wide">
       <Section title={t('findings')} description={t('findingsHint')}>

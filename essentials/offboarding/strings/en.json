@@ -712,5 +712,12 @@
   "field.uploaded-by": "Uploaded by",
   "field.why": "Why",
   "field.why-drawing-failed": "Why drawing failed",
-  "field.works-council-heard": "Works council heard"
+  "field.works-council-heard": "Works council heard",
+  "check_people": "Add your people in HR Core",
+  "check_people_need": "You need this always, and first: an offboarding starts when HR Core records an exit for a person. Without people there, no offboarding starts.",
+  "check_people_skip": "Never skip it: templates only apply to people HR Core has.",
+  "check_people_where": "Open HR Core from your apps. Under People, add each person with their employment, or bring everyone in at once with Import. If HR Core is not among your apps yet, a workspace admin installs it from the App Store first.",
+  "noPeople": "No people from HR Core yet",
+  "noPeopleHint": "Offboardings start for the exits HR Core records. Add your people there first, each with their employment; once HR Core records an exit, the offboarding shows up here.",
+  "noPeopleHow": "How to add people"
 }

@@ -2447,6 +2447,10 @@
     "waitingRows": {
       "effect": "read",
       "description": "The absences and balances of the caller’s imports that wait for the person’s Openbase account, or were booked or refused when it came: of one import, else every one still waiting or refused."
+    },
+    "peopleReady": {
+      "effect": "read",
+      "description": "Whether HR Core has at least one person with an employment that the calling HR person may read (`people`). False while HR Core is not installed or has no people yet. HR for leave."
     }
   },
   "contracts": {
@@ -2948,9 +2952,10 @@
     },
     {
       "id": "R53",
-      "text": "Until HR for leave marks the setup done, Settings shows HR a setup checklist in order (HR Core connected, types, policies, the leave plan, HR per legal entity when there are several, import, apps that may read absences, payroll), each step done or open, with when it is needed and when to skip it. Marked done, it is gone for every HR person; HR can show it again. Nobody else reads or marks it (Till, 2026-12-09).",
+      "text": "Until HR for leave marks the setup done, Settings shows HR a setup checklist in order (people in HR Core first, HR Leave allowed to read them, types, policies, the leave plan, HR per legal entity when there are several, import, apps that may read absences, payroll), each step done or open, with when it is needed and when to skip it. Marked done, it is gone for every HR person; HR can show it again. Nobody else reads or marks it (Till, 2026-12-09).",
       "enforcedBy": [
         "finishSetup",
+        "peopleReady",
         "setup.access"
       ]
     },
@@ -4598,6 +4603,17 @@
       "given": "A vacation day booked for a person",
       "when": "HR lists that day's absences and gets one of them by id",
       "then": "Each absence names the person's display name beside their account, so a reader needs no second lookup"
+    },
+    {
+      "id": "S140",
+      "rule": "R53",
+      "covers": [
+        "peopleReady"
+      ],
+      "expect": "allowed",
+      "given": "a workspace whose HR Core has no person with an employment yet",
+      "when": "HR opens the setup checklist, then HR Core gets a first person with an employment",
+      "then": "the first step, adding people in HR Core, is open and HR’s pages say so instead of showing an empty table; after the first person it is done; an employee cannot ask"
     }
   ],
   "confirmed": true

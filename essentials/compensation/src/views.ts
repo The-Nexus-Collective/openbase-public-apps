@@ -25,7 +25,7 @@ export type PositionView = {
   compaRatio: number | null
   standing: Standing
 }
-export type Positions = { day: string; positions: PositionView[] }
+export type Positions = { day: string; people: boolean; positions: PositionView[] }
 
 export type EvaluationView = { id: string; scores: Scores | null; total: number | null; category: string | null; evaluatedOn: string | null; note: string | null }
 export type CategoryView = { id: string; name: string; legalEntity?: string | null; basis: CategoryBasis; description?: string | null; agreedWith?: string | null; agreedOn?: string | null; confirmedOn?: string | null; jobs: string[] }

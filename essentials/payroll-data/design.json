@@ -2028,6 +2028,10 @@
       "effect": "write",
       "description": "A payroll admin marks the setup of HR Payroll data done (done: true), so the setup checklist on Settings no longer shows, or shows it again (false). Payroll admins only."
     },
+    "peopleReady": {
+      "effect": "read",
+      "description": "Whether HR Core has at least one employment the calling payroll person may read (`people`). False while HR Core is not installed or has no people yet. Payroll roles and payroll teams."
+    },
     "hrNames": {
       "effect": "read",
       "description": "HR Core’s names for the values of employment@1, compensation@1 and pay-component@1 in its languages (their names action, OPEN-267 #32): relationships, exit types, pay intervals, kinds and recurrences of pay components, as Payroll data shows them on its pages and in the files people read; empty where HR Core names none."
@@ -2376,9 +2380,10 @@
     },
     {
       "id": "R33",
-      "text": "Settings shows payroll admins a setup checklist in order (legal entities in HR Core, payroll settings, employer numbers, export settings, payroll team and advisors, import, connections), each step with when it is needed and when to skip it, until a payroll admin marks the setup done for everyone; they can show it again (Till, 2026-12-09).",
+      "text": "Settings shows payroll admins a setup checklist in order (people in HR Core first, legal entities in HR Core, payroll settings, employer numbers, export settings, payroll team and advisors, import, connections), each step with when it is needed and when to skip it, until a payroll admin marks the setup done for everyone; they can show it again (Till, 2026-12-09). While HR Core has no employment payroll may read, payroll's pages say to add people there instead of showing an empty table (2026-12-18).",
       "enforcedBy": [
-        "finishSetup"
+        "finishSetup",
+        "peopleReady"
       ]
     },
     {
@@ -3666,6 +3671,17 @@
         "importStart",
         "importHeaderRow"
       ]
+    },
+    {
+      "id": "S114",
+      "rule": "R33",
+      "covers": [
+        "peopleReady"
+      ],
+      "expect": "allowed",
+      "given": "a workspace whose HR Core has no person with an employment yet",
+      "when": "a payroll admin opens the setup checklist, then HR Core gets a first person with an employment",
+      "then": "the first step, adding people in HR Core, is open and payroll's pages say so instead of showing an empty table; after the first person it is done; an employee cannot ask"
     }
   ],
   "answers": {},

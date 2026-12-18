@@ -217,7 +217,7 @@ export const callingApps = defineAction(
   {
     title: 'Calling apps',
     description:
-      'The apps of the workspace, those asking for approval@1 first, with whether they may ask now and how many policies they have. Other members get only the apps allowed to ask, by name, to limit a delegation to some of them.',
+      'The apps of the workspace, those asking for approval@1 first, with whether they may ask now and how many policies they have. Other members get only the apps allowed to ask, by name, to limit a delegation to some of them. For approval admins also `peopleReadable`: whether Approvals reads at least one employment in HR Core (false while HR Core is not installed, has no people or does not let Approvals read them).',
     effect: 'read',
     input: {},
   },
@@ -229,8 +229,9 @@ export const callingApps = defineAction(
       .filter((a) => admin || allowed.includes(a.id))
       .map((a) => ({ id: a.id, name: a.name, asks: a.asks.includes('approval@1'), allowed: allowed.includes(a.id), policies: policies.filter((p) => p.callerApp === a.id).length }))
       .sort((a, b) => Number(b.asks) - Number(a.asks) || a.name.localeCompare(b.name))
-    // Whether HR Core lets Approvals read employments: without it, manager and team lead steps name nobody and escalate.
-    const peopleReadable = admin ? await reader(ctx).list('employment@1', { limit: 1 }).then(() => true, () => false) : false
+    // Only a first employment read proves both: HR Core has people, and lets Approvals read them. An empty answer or no
+    // holder is not enough; without them manager and team lead steps name nobody and escalate.
+    const peopleReadable = admin ? await reader(ctx).list('employment@1', { limit: 1 }).then((page) => page.items.length > 0, () => false) : false
     return { items, maxSteps: MAX_STEPS, peopleReadable }
   },
 )

@@ -7,7 +7,7 @@ import { outOfBand } from '../../shared/pay'
 import type { PayAttributes } from '../../shared/pay-report'
 import { CSV_TYPE, csvFileName, tableCsv, type CsvColumn } from '../../shared/table-csv'
 import type { Key } from '../../shared/strings'
-import { Help } from '../help'
+import { Help, NoPeople } from '../help'
 import { attempt, useAccess, useT } from '../i18n'
 import { STANDING_TONES, type BandData, type Positions } from '../views'
 
@@ -90,6 +90,8 @@ export function PositionsPage() {
               }))}
             />
           </Stack>
+        ) : data.data?.people === false && entity === ALL ? (
+          <NoPeople />
         ) : (
           <EmptyState icon="users" title={t('noPositions')} description={t('noPositionsHint')} />
         )}

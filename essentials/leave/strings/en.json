@@ -515,7 +515,7 @@
   "setupOpen": "Open",
   "setupFinish": "Setup is done",
   "setup_hrCore_need": "You need this always: HR Leave counts leave from the employments and working times in HR Core.",
-  "setup_hrCore_skip": "Never skip it: without it HR Leave counts nothing.",
+  "setup_hrCore_skip": "Never skip it: without it HR Leave counts nothing. It shows as done once the nightly run has opened the first leave account.",
   "setup_types_need": "You need this if your company does not use every type, or if colleagues should see some types by name.",
   "setup_types_skip": "Skip it if the defaults fit.",
   "setup_policies_need": "You need this if your company gives extra days, lets people go below zero or caps carried-over days.",
@@ -758,5 +758,12 @@
   "field.waiting-import-row": "Waiting import row",
   "field.collection": "Collection",
   "field.record": "Record",
-  "field.record-version": "Record version"
+  "field.record-version": "Record version",
+  "setup_people": "Add your people in HR Core",
+  "setup_people_need": "You need this always, and first: HR Leave counts leave from the people, employments and working times in HR Core. Without people there, HR Leave shows nobody.",
+  "setup_people_skip": "Never skip it: types and policies only apply to people HR Core has.",
+  "setup_people_where": "Open HR Core from your apps. Under People, add each person with their employment, or bring everyone in at once with Import. If HR Core is not among your apps yet, a workspace admin installs it from the App Store first.",
+  "noPeople": "No people from HR Core yet",
+  "noPeopleHint": "HR Leave counts leave for the people and employments in HR Core. Add your people there first; they show up here after that.",
+  "noPeopleHow": "How to add people"
 }

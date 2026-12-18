@@ -525,7 +525,7 @@
   "setupOpen": "Otwórz",
   "setupFinish": "Konfiguracja gotowa",
   "setup_hrCore_need": "Potrzebne zawsze: HR Nieobecności liczą urlop na podstawie zatrudnień i czasu pracy w HR Core.",
-  "setup_hrCore_skip": "Nigdy nie pomijaj: bez tego HR Nieobecności nic nie liczą.",
+  "setup_hrCore_skip": "Nigdy nie pomijaj: bez tego HR Nieobecności nic nie liczą. Krok jest wykonany, gdy nocne przeliczenie otworzy pierwsze konto urlopowe.",
   "setup_types_need": "Potrzebne, jeśli wasza firma nie używa każdego rodzaju albo współpracownicy mają widzieć niektóre rodzaje z nazwy.",
   "setup_types_skip": "Pomiń, jeśli ustawienia domyślne pasują.",
   "setup_policies_need": "Potrzebne, jeśli wasza firma daje dodatkowe dni, pozwala zejść poniżej zera albo ogranicza przeniesione dni.",
@@ -768,5 +768,12 @@
   "field.waiting-import-row": "Oczekujący wiersz importu",
   "field.collection": "Kolekcja",
   "field.record": "Wpis",
-  "field.record-version": "Wersja wpisu"
+  "field.record-version": "Wersja wpisu",
+  "setup_people": "Dodaj wasze osoby w HR Core",
+  "setup_people_need": "Potrzebne zawsze i jako pierwsze: HR Nieobecności liczą urlop na podstawie osób, zatrudnień i czasu pracy w HR Core. Dopóki nikogo tam nie ma, HR Nieobecności nikogo nie pokazują.",
+  "setup_people_skip": "Nigdy nie pomijaj: rodzaje i polityki dotyczą tylko osób, które są w HR Core.",
+  "setup_people_where": "Otwórz HR Core wśród swoich aplikacji. W sekcji Osoby dodaj każdą osobę wraz z jej zatrudnieniem albo zaimportuj wszystkich naraz przez Import. Jeśli HR Core nie ma jeszcze wśród twoich aplikacji, najpierw administrator przestrzeni roboczej instaluje go z App Store.",
+  "noPeople": "Brak osób z HR Core",
+  "noPeopleHint": "HR Nieobecności liczą urlop dla osób i zatrudnień z HR Core. Najpierw dodaj tam wasze osoby, potem pojawią się tutaj.",
+  "noPeopleHow": "Jak dodać osoby"
 }
