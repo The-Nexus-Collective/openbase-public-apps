@@ -359,10 +359,16 @@ internal static class Ui
         return menu;
     }
 
-    /// Fades an element in and out instead of popping it.
-    public static T Fades<T>(this T element, double seconds = 0.12) where T : UIElement
+    /// Fades an element in and out instead of popping it, while it is in the window. With Windows'
+    /// animation effects on, an opacity change that starts a transition on an element outside the
+    /// window crashes WinUI (an access violation in set_Opacity, so Teams did not start); before it
+    /// is shown there is nothing to fade from anyway.
+    public static T Fades<T>(this T element, double seconds = 0.12) where T : FrameworkElement
     {
-        element.OpacityTransition = new ScalarTransition { Duration = TimeSpan.FromSeconds(seconds) };
+        var fade = new ScalarTransition { Duration = TimeSpan.FromSeconds(seconds) };
+        if (element.IsLoaded) element.OpacityTransition = fade;
+        element.Loaded += (_, _) => element.OpacityTransition = fade;
+        element.Unloaded += (_, _) => element.OpacityTransition = null;
         return element;
     }
 

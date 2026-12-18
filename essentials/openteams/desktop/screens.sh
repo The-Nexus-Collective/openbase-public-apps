@@ -80,6 +80,16 @@ esac
 ls -l "$exe"
 # The runner's own console stays in front otherwise.
 [ "$target" = windows-x64 ] && { powershell -NoProfile -Command "(New-Object -ComObject Shell.Application).MinimizeAll()" || true; }
+# Animation effects on, as on people's computers (the runner's session may have them off): Teams
+# once crashed at the start only with them on.
+if [ "$target" = windows-x64 ]; then
+  powershell -NoProfile -Command "
+    \$dll = '[DllImport(' + [char]34 + 'user32.dll' + [char]34 + ')] public static extern bool SystemParametersInfo';
+    Add-Type -Namespace Win32 -Name Spi -MemberDefinition (\$dll + '(uint a, uint u, ref bool v, uint f); ' + \$dll + '(uint a, uint u, System.IntPtr v, uint f);');
+    \$on = \$false; [void][Win32.Spi]::SystemParametersInfo(0x1042, 0, [ref]\$on, 0);
+    [void][Win32.Spi]::SystemParametersInfo(0x1043, 0, [System.IntPtr]1, 3);
+    Write-Output ('animation effects were ' + \$on + ', now on')" || echo "could not turn animation effects on"
+fi
 windows_path() { if command -v cygpath >/dev/null; then cygpath -w "$1"; else echo "$1"; fi; }
 if [ "$target" = macos-universal ]; then
   OPENTEAMS_TOUR="$shots" "$exe" --demo -AppleLanguages "(de)" >"$shots/tour.log" 2>&1 &
