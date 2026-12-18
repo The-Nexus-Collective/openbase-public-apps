@@ -401,6 +401,10 @@ struct EventBlock: View {
                 HStack(spacing: 4) {
                     Text(start).monospacedDigit().opacity(0.8)
                     Text(row.title).fontWeight(.semibold).strikethrough(row.cancelled)
+                    if video {
+                        Spacer(minLength: 0)
+                        Image(systemName: "video.fill").imageScale(.small).opacity(0.85)
+                    }
                 }
                 .font(.system(size: 11))
                 .lineLimit(1)

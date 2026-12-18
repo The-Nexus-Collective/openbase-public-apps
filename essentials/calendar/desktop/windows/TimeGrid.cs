@@ -597,12 +597,24 @@ internal sealed partial class Block : Grid
         var invited = row.Response == "NEEDS-ACTION";
         var ink = selected ? new SolidColorBrush(Colors.White) : Ui.Of(tint.Ink);
         var start = Days.Time(Days.Of(row.Start));
+        var video = row.OwnVideo || row.Meeting != null;
         var text = new StackPanel { Spacing = 1, Padding = new Thickness(invited ? 6 : 8, height < TwoLines ? 2 : 4, 4, 2) };
         if (height < TwoLines)
         {
-            var line = new TextBlock { FontSize = 11, Foreground = ink, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1 };
-            line.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = start + " " });
-            line.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = row.Title, FontWeight = FontWeights.SemiBold, TextDecorations = Ui.Strike(row.Cancelled) });
+            var line = new Grid { ColumnSpacing = 3 };
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var words = new TextBlock { FontSize = 11, Foreground = ink, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1 };
+            words.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = start + " " });
+            words.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = row.Title, FontWeight = FontWeights.SemiBold, TextDecorations = Ui.Strike(row.Cancelled) });
+            line.Children.Add(words);
+            if (video)
+            {
+                var camera = Ui.Icon("\uE714", 10, ink);
+                camera.VerticalAlignment = VerticalAlignment.Center;
+                Grid.SetColumn(camera, 1);
+                line.Children.Add(camera);
+            }
             text.Children.Add(line);
         }
         else
@@ -625,11 +637,11 @@ internal sealed partial class Block : Grid
             var when = Ui.Label(Texts.TimeText(row), 11, ink);
             when.Opacity = 0.85;
             bottom.Children.Add(when);
-            if (row.OwnVideo || row.Meeting != null)
+            if (video)
             {
-                var video = Ui.Icon("\uE714", 10, ink);
-                Grid.SetColumn(video, 1);
-                bottom.Children.Add(video);
+                var camera = Ui.Icon("\uE714", 10, ink);
+                Grid.SetColumn(camera, 1);
+                bottom.Children.Add(camera);
             }
             text.Children.Add(bottom);
             if (invited && height >= 60)
@@ -661,7 +673,7 @@ internal sealed partial class Block : Grid
         }
         body.Children.Add(text);
         ToolTipService.SetToolTip(body, row.Title + "\n" + Texts.TimeText(row));
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(body, row.Title + ", " + Texts.TimeText(row));
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(body, row.Title + ", " + Texts.TimeText(row) + (video ? ", " + L("Video meeting") : ""));
     }
 
     /// The pointer over the event: the resize arrows over its lower edge.
