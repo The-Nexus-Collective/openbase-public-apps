@@ -21,6 +21,7 @@ import {
   Text,
   notify,
   saveFileDialog,
+  saveToDevice,
   usePageOnTop,
   useShellContext,
   type MenuEntry,
@@ -174,6 +175,7 @@ function Attachments({ m, i18n }: { m: Message; i18n: T }) {
   const [preview, setPreview] = useState<{ file: FileRef; record: string } | null>(null)
   const [busy, setBusy] = useState<number | null>(null)
   const [saving, setSaving] = useState<number | null>(null)
+  const { deviceSave } = useShellContext()
   const visible = m.attachments.filter((a) => !(m.invitation && /calendar|ics/i.test(`${a.mediaType} ${a.name}`)))
   if (!visible.length) return null
 
@@ -187,6 +189,22 @@ function Attachments({ m, i18n }: { m: Message; i18n: T }) {
     } finally {
       setBusy(null)
     }
+  }
+
+  async function download(index: number) {
+    setSaving(index)
+    let file: FileRef
+    try {
+      file = (await open.run({ mailbox: m.mailbox, uid: m.uid, index })).file
+    } catch (err) {
+      void notify({ message: `${t('error')}: ${err instanceof Error ? err.message : String(err)}`, tone: 'danger' })
+      return
+    } finally {
+      setSaving(null)
+    }
+    if (await saveToDevice(file)) return
+    // Fetching a large attachment can outlast the press the download counts on; pressing the notice starts it.
+    if ((await notify({ message: t('attachmentReady'), action: t('download') })) === 'action') await saveToDevice(file)
   }
 
   async function saveAttachment(index: number, fallbackName: string, fallbackType: string) {
@@ -224,6 +242,9 @@ function Attachments({ m, i18n }: { m: Message; i18n: T }) {
                 </Stack>
                 <Stack direction="horizontal" gap="none" align="center">
                   <Button variant="ghost" size="sm" icon="eye" label={t('open')} disabled={busy === a.index} onPress={() => void show(a.index)} />
+                  {deviceSave ? (
+                    <Button variant="ghost" size="sm" icon="download" label={t('download')} disabled={saving === a.index} onPress={() => void download(a.index)} />
+                  ) : null}
                   <Button
                     variant="ghost"
                     size="sm"
@@ -245,6 +266,11 @@ function Attachments({ m, i18n }: { m: Message; i18n: T }) {
         onClose={() => setPreview(null)}
         actions={
           <Stack direction="horizontal" gap="sm">
+            {preview && deviceSave ? (
+              <Button variant="secondary" icon="download" onPress={() => void saveToDevice(preview.file)}>
+                {t('download')}
+              </Button>
+            ) : null}
             {preview ? (
               <Button
                 variant="secondary"
