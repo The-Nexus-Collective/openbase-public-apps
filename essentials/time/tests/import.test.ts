@@ -66,7 +66,7 @@ describe('import of opening overtime balances (T11, ADR 0014)', () => {
   it('[S152] HR imports the overtime balances of a synthetic Personio export in German: the columns map on their own, a person without an account waits for it; the run books the opening balances; undoing the run reverses what it booked', async () => {
     const checked = await dryRun(hr, 'ueberstunden-de.csv')
     expect(checked.state).toBe('checked')
-    expect(Object.keys(checked.mapping).sort()).toEqual(['hours', 'person'])
+    expect(Object.keys(checked.mapping).sort()).toEqual(['firstName', 'hours', 'lastName', 'person'])
     expect(checked.counts).toMatchObject({ create: 3 })
     expect(checked.counts.failed ?? 0).toBe(0)
     expect(checked.rows.find((r) => r.line === 4)).toMatchObject({ status: 'create', reason: expect.stringMatching(/^Waits for the person’s Openbase account/) })
@@ -91,7 +91,7 @@ describe('import of opening overtime balances (T11, ADR 0014)', () => {
     const file = new TextEncoder().encode(['Überstunden zum Start', '', 'Vorname;Nachname;E-Mail;Überstunden (bestätigt)', 'Jürgen;Weiß;juergen.weiss@lindenhof-demo.test;12,5'].join('\n'))
     const run = await hr.action<Run & { headerRow: number }>('importStart', { target: 'balances', file: await upload(hr, 'ueberstunden.csv', file) })
     expect(run).toMatchObject({ headerRow: 3, columns: ['Vorname', 'Nachname', 'E-Mail', 'Überstunden (bestätigt)'] })
-    expect(Object.keys(run.mapping).sort()).toEqual(['hours', 'person'])
+    expect(Object.keys(run.mapping).sort()).toEqual(['firstName', 'hours', 'lastName', 'person'])
     expect(await hr.action('importHeaderRow', { run: run.id, headerRow: 1 })).toMatchObject({ headerRow: 1, columns: ['Überstunden zum Start'], mapping: {} })
   })
 
@@ -123,7 +123,7 @@ describe('import of opening overtime balances again, in English', () => {
     expect(seen.first).toMatchObject({ created: 3 })
     expect(seen.booked).toBe(true)
     expect(seen.again).toMatchObject({ skip: 3 })
-    expect(seen.fields).toEqual(['person', 'hours', 'date', 'note'])
+    expect(seen.fields).toEqual(['person', 'legalEntity', 'firstName', 'lastName', 'birthDate', 'hours', 'date', 'note'])
     expect(seen.stopped).toBe('stopped')
     expect(seen.continued).toBe('checked')
     await expect(as('employee').action('importStart', { target: 'balances', file: await upload(as('employee'), 'x.csv', fixture('overtime-en.csv')) })).rejects.toMatchObject({ status: 403 })

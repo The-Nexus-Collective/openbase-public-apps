@@ -1336,7 +1336,7 @@ export default defineApp({
           collectiveAgreement: 'collectiveAgreement',
           executive: 'executive',
         },
-        actions: { names: 'employmentNames', hire: 'hire', ageBands: 'ageBands', missingPersonalDetails: 'missingPersonalDetails', reachesAge: 'reachesAge', workPermit: 'workPermitOn', severeDisability: 'severeDisabilityOn', fixedTerms: 'fixedTermsFor', jobFacts: 'jobFactsFor', payManagers: 'payManagersFor', polishRetention: 'polishRetentionFor', extraLeave: 'extraLeaveFor' },
+        actions: { names: 'employmentNames', hire: 'hire', identify: 'identifyEmployments', ageBands: 'ageBands', missingPersonalDetails: 'missingPersonalDetails', reachesAge: 'reachesAge', workPermit: 'workPermitOn', severeDisability: 'severeDisabilityOn', fixedTerms: 'fixedTermsFor', jobFacts: 'jobFactsFor', payManagers: 'payManagersFor', polishRetention: 'polishRetentionFor', extraLeave: 'extraLeaveFor' },
         // An app acting as itself (Time's and Leave's schedules) reads age bands once HR lets it read people.
         callers: 'readerGrants.apps',
         states: { hired: ['hired'], active: ['active'], leaving: ['leaving'], left: ['left'] },

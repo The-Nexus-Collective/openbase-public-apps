@@ -2747,7 +2747,7 @@
     },
     {
       "id": "R56",
-      "text": "At go-live HR Time payroll imports the overtime balances the earlier tool shows (T11, ADR 0014): one row per person with the balance in hours (decimal or hours and minutes) and the day it stands at, today when the file gives none; each becomes the account’s opening balance with its note. A dry run comes first; someone HR Core knows without an Openbase account waits, keeping only what it books, and is booked by the app with the same rules once HR Core links the account (the undo and HR Core’s reduction or erasure remove it), a balance already booked is skipped, another one is refused until HR reverses the first; a run can be stopped, continued and undone within 7 days by reversing the bookings. The time records themselves stay in the earlier tool (T1).",
+      "text": "At go-live HR Time payroll imports the overtime balances the earlier tool shows (T11, ADR 0014): one row per person with the balance in hours (decimal or hours and minutes) and the day it stands at, today when the file gives none; each becomes the account’s opening balance with its note. A dry run comes first; someone HR Core knows without an Openbase account waits, keeping only what it books, and is booked by the app with the same rules once HR Core links the account (the undo and HR Core’s reduction or erasure remove it), a balance already booked is skipped, another one is refused until HR reverses the first; a run can be stopped, continued and undone within 7 days by reversing the bookings. The time records themselves stay in the earlier tool (T1). A row names its person by personnel number, work email, or first name, last name and date of birth together, matched by HR Core; a name alone, nobody or several people are refused.",
       "enforcedBy": [
         "importStart",
         "importCheck",
@@ -4615,6 +4615,33 @@
       "given": "a workspace whose HR Core has no person with an employment yet",
       "when": "HR opens the setup checklist, then HR Core gets a first person with an employment",
       "then": "the first step, adding people in HR Core, is open and HR's pages say so instead of showing an empty table; after the first person it is done; an employee cannot ask"
+    },
+    {
+      "id": "S169",
+      "rule": "R56",
+      "covers": [
+        "importStart",
+        "importCheck",
+        "importStatus",
+        "importRun"
+      ],
+      "expect": "allowed",
+      "given": "Two people in HR Core, one with personnel number 1004; HR Core’s identify answers whom a file’s rows mean",
+      "when": "HR Time payroll imports overtime balances naming people by number or email, by first name, last name and date of birth, by a name without a date, by a name nobody or two people have, and four rows by name",
+      "then": "Number, email and name with date of birth find the employment and the run books the opening balance; the German name columns map on their own; a name without a date of birth, nobody and two people are refused with the reason; HR Core is asked once a step for the numbers and once a page for the names"
+    },
+    {
+      "id": "S170",
+      "rule": "R56",
+      "covers": [
+        "importStart",
+        "importCheck",
+        "importStatus"
+      ],
+      "expect": "allowed",
+      "given": "Two legal entities of one company, German and Polish, where personnel number 00001 belongs to a different person in each",
+      "when": "HR Time payroll imports overtime balances naming 00001 without a legal entity, with the Polish one by its country code, and with a legal entity HR Core does not have",
+      "then": "Without the legal entity the row is refused: the number exists in several legal entities, please give it; with the legal entity the row is that legal entity’s person; an unknown legal entity is refused naming it; HR Core is asked once for the numbers and once a page for the rows with a legal entity"
     }
   ],
   "answers": {},

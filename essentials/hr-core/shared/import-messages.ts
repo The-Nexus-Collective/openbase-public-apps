@@ -11,6 +11,12 @@ export const IMPORT_MESSAGES = {
     pl: 'Nowa osoba potrzebuje e-maila służbowego, numeru kadrowego albo imienia, nazwiska i daty urodzenia, aby późniejszy import ją odnalazł',
     nb: 'En ny person trenger en jobb-e-post, et ansattnummer eller fornavn, etternavn og fødselsdato, slik at en senere import finner dem igjen',
   },
+  personSeveral: {
+    en: 'Several people in HR Core have this first name, last name and date of birth: give the work email or personnel number',
+    de: 'Mehrere Personen in HR Core haben diesen Vornamen, Nachnamen und dieses Geburtsdatum: bitte E-Mail (Arbeit) oder Personalnummer angeben',
+    pl: 'Kilka osób w HR Core ma to imię, nazwisko i datę urodzenia: podaj e-mail służbowy lub numer kadrowy',
+    nb: 'Flere personer i HR Core har dette fornavnet, etternavnet og denne fødselsdatoen: oppgi jobb-e-post eller ansattnummer',
+  },
   needsNames: {
     en: 'A new person needs a first name, a last name and a start',
     de: 'Eine neue Person braucht Vorname, Nachname und Eintritt',

@@ -2323,7 +2323,7 @@
     },
     {
       "id": "R27",
-      "text": "At go-live payroll imports Payroll data's own master data (ADR 0014): one row per employment by personnel number or work email, every country's fields as columns with DATEV's, Personio's and Polish programs' column names; each row passes the same checks as typed in, a field the employment's country does not keep fails the row, a dry run comes first, the run can be undone within 7 days.",
+      "text": "At go-live payroll imports Payroll data's own master data (ADR 0014): one row per employment by personnel number or work email, every country's fields as columns with DATEV's, Personio's and Polish programs' column names; each row passes the same checks as typed in, a field the employment's country does not keep fails the row, a dry run comes first, the run can be undone within 7 days. A row names its person by personnel number, work email, or first name, last name and date of birth together, matched by HR Core; a name alone, nobody or several people are refused.",
       "enforcedBy": [
         "importStart",
         "importCheck",
@@ -3682,6 +3682,33 @@
       "given": "a workspace whose HR Core has no person with an employment yet",
       "when": "a payroll admin opens the setup checklist, then HR Core gets a first person with an employment",
       "then": "the first step, adding people in HR Core, is open and payroll's pages say so instead of showing an empty table; after the first person it is done; an employee cannot ask"
+    },
+    {
+      "id": "S115",
+      "rule": "R27",
+      "covers": [
+        "importStart",
+        "importCheck",
+        "importStatus",
+        "importRun"
+      ],
+      "expect": "allowed",
+      "given": "The German, Polish and Dutch employments of HR Core with personnel numbers; HR Core’s identify answers whom a file’s rows mean",
+      "when": "Payroll imports master data naming people by number or email, by a number two employments have, by first name, last name and date of birth, by a name without a date, by a name nobody or two people have, and four rows by name",
+      "then": "Number and email find the employment, a number of two employments is refused asking for the email; name with date of birth finds it and the run writes the data; a name without a date of birth, nobody and two people are refused with the reason; HR Core is asked once a step for the numbers and once a page for the names"
+    },
+    {
+      "id": "S116",
+      "rule": "R27",
+      "covers": [
+        "importStart",
+        "importCheck",
+        "importStatus"
+      ],
+      "expect": "allowed",
+      "given": "Two legal entities of one company, German and Polish, where personnel number 00001 belongs to a different person in each",
+      "when": "Payroll imports master data naming 00001 without a legal entity, with the Polish one by its country code, and with a legal entity HR Core does not have",
+      "then": "Without the legal entity the row is refused: the number exists in several legal entities, please give it; with the legal entity the row is that legal entity’s person; an unknown legal entity is refused naming it; HR Core is asked once for the numbers and once a page for the rows with a legal entity"
     }
   ],
   "answers": {},

@@ -50,7 +50,7 @@ describe('Personio migration: the vacation balance of the people list', () => {
   }, 60_000)
 
   it('[S134] the people list maps the person and the paid vacation’s three balance columns by itself, not another type', () => {
-    expect(checked.mapping).toEqual({ person: col('E-Mail'), left: col('Verbleibender Kontostand von Bezahlter Urlaub'), beforePlanned: col('Effektiver Kontostand von Bezahlter Urlaub'), planned: col('Von Bezahlter Urlaub geplante Tage') })
+    expect(checked.mapping).toEqual({ person: col('E-Mail'), firstName: col('Vorname (bürgerlich)'), lastName: col('Nachname (bürgerlich)'), birthDate: col('Geburtsdatum'), left: col('Verbleibender Kontostand von Bezahlter Urlaub'), beforePlanned: col('Effektiver Kontostand von Bezahlter Urlaub'), planned: col('Von Bezahlter Urlaub geplante Tage') })
     expect(checked.columns.filter((_, i) => !Object.values(checked.mapping).includes(i))).toEqual(expect.arrayContaining(['Verbleibender Kontostand von Vacation Poland', 'Bezahlter Urlaub/Richtlinie']))
   })
 

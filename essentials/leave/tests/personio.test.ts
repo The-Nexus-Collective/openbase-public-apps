@@ -72,10 +72,10 @@ describe('Personio migration: absences', () => {
     done = await runIt(checked)
   }, 60_000)
 
-  it('[S123] a synthetic German Personio export of absences maps on its own; the names of people stay out, listed', () => {
+  it('[S123] a synthetic German Personio export of absences maps on its own, the names of people too (they find someone without email with a date of birth)', () => {
     expect(checked.state).toBe('checked')
-    expect(checked.mapping).toMatchObject({ person: 2, type: 3, startDate: 4, endDate: 5, halfStart: 6, halfEnd: 7, days: 8, status: 9 })
-    expect(left(checked)).toEqual(['Vorname', 'Nachname'])
+    expect(checked.mapping).toMatchObject({ firstName: 0, lastName: 1, person: 2, type: 3, startDate: 4, endDate: 5, halfStart: 6, halfEnd: 7, days: 8, status: 9 })
+    expect(left(checked)).toEqual([])
   })
 
   it('[S123] only approved absences come over; someone without an account waits for it, a type of the customer’s own fails, with the reason', () => {
@@ -118,7 +118,7 @@ describe('Personio migration: balances, and the English export of both', () => {
 
   it('[S124] the year total of the balance export is reached by adjustments; other types are skipped', async () => {
     expect(balances.mapping).toMatchObject({ person: 2, type: 3, year: 4, left: 8 })
-    expect(left(balances)).toEqual(['Vorname', 'Nachname', 'Anspruch', 'Übertrag', 'Genommen'])
+    expect(left(balances)).toEqual(['Anspruch', 'Übertrag', 'Genommen'])
     expect(byLine(booked)[5]).toMatch(/skipped: A balance of Überstundenausgleich/)
     expect(booked.counts).toMatchObject({ created: 3 })
     const acc = await hr.action<{ lines: { year: number; part: string; left: number }[] }>('account', { person: people.member.id })
@@ -126,7 +126,7 @@ describe('Personio migration: balances, and the English export of both', () => {
   })
 
   it('[S124] the English export of both maps to the same fields and brings nothing twice', () => {
-    expect(Object.keys(absencesEn.mapping).sort()).toEqual(['days', 'endDate', 'halfEnd', 'halfStart', 'person', 'startDate', 'status', 'type'])
+    expect(Object.keys(absencesEn.mapping).sort()).toEqual(['days', 'endDate', 'firstName', 'halfEnd', 'halfStart', 'lastName', 'person', 'startDate', 'status', 'type'])
     expect(absencesEn.counts.create ?? 0).toBe(0)
     expect(balancesEn.counts.create ?? 0).toBe(0)
     expect(balancesEn.counts.update ?? 0).toBe(0)

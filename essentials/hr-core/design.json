@@ -5051,6 +5051,10 @@
       "effect": "read",
       "description": "For up to 100 employments the caller reads, the managers who read each one's pay as the legal entity's setting says (employment@1 payManagers)."
     },
+    "identifyEmployments": {
+      "effect": "read",
+      "description": "For up to 100 rows of a file, the employment each means: by personnel number, work email, or first and last name with the date of birth (employment@1 identify), each within the legal entity a row names; several matches are refused, never the first. Answers employments only, never a name or a date; by date of birth only HR with the personal-details right."
+    },
     "proposeWorkingTime": {
       "effect": "write",
       "description": "A person proposes their own working time from a date for one of their running employments; as their legal entity says it is applied at once, waits for the Approvals app (default) or is refused (HR only). Returns the proposal."
@@ -6343,7 +6347,7 @@
     },
     {
       "id": "R102",
-      "text": "Other apps, Payroll data first, read birth name, the name prefix and suffix kept apart as DATEV asks (von, Freiherr), birth data, gender, nationality, the national identifier, the private address and the disability (degree, equal status, valid until) through personal-details@1, and names with the title through employee@1. Only as the person or HR with the personal-details right: an app reading as itself gets none of it, and an HR team without the right gets nothing. Every read of personal details is logged, never a value. Apps checking on their own ask only narrow questions that carry no value: which named fields are missing (never the disability), and whether an age is reached on the first day of whole calendar months or within them. For packs they also ask whether a work permit is needed and valid on a day; only HR with that right asks whether the person counts as severely disabled on a day.",
+      "text": "Other apps read birth name, the name prefix and suffix kept apart as DATEV asks (von, Freiherr), birth data, gender, nationality, the national identifier, the private address and the disability (degree, equal status, valid until) through personal-details@1, and names with the title through employee@1. Only as the person or HR with the personal-details right: an app reading as itself gets none of it, and an HR team without the right gets nothing. Every read of personal details is logged, never a value. Imports learn which employment a row means (number, email, or name with date of birth) and get employments only. Apps checking on their own ask only narrow questions that carry no value: which named fields are missing (never the disability), and whether an age is reached on the first day of whole calendar months or within them. For packs they also ask whether a work permit is needed and valid on a day; only HR with that right asks whether the person counts as severely disabled on a day.",
       "enforcedBy": [
         "personalDetails.access",
         "personalDetails.nationalId",
@@ -6353,7 +6357,8 @@
         "missingPersonalDetails",
         "reachesAge",
         "workPermitOn",
-        "severeDisabilityOn"
+        "severeDisabilityOn",
+        "identifyEmployments"
       ]
     },
     {
@@ -9743,6 +9748,26 @@
         "importCheck",
         "importRun",
         "importStatus"
+      ]
+    },
+    {
+      "id": "S318",
+      "rule": "R102",
+      "given": "Jürgen Müller, born on 3 February 1980, with a personnel number and a work email, and two people called Kim Lager born on the same day",
+      "when": "HR asks which employments a file’s rows mean: by number, by email, by name and date of birth written in other cases and orders, by a name without a date, and as an HR team without the personal-details right",
+      "then": "Number, email and the name with the date of birth find their employment whatever the case, accents and order; a name without a date, another date or one name only finds nobody, the two Kim Lagers are several; the team without the right finds nobody and is told so; no answer holds a name or a date",
+      "covers": [
+        "identifyEmployments"
+      ]
+    },
+    {
+      "id": "S319",
+      "rule": "R102",
+      "given": "A German and a Polish legal entity whose managing directors both have personnel number 00001",
+      "when": "HR asks which employment the number means alone, with each legal entity’s name in any case, and with a legal entity HR Core does not have",
+      "then": "Alone it is several, never the first; with the legal entity it is that legal entity’s employment; an unknown legal entity is said to be unknown",
+      "covers": [
+        "identifyEmployments"
       ]
     }
   ],

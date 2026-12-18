@@ -36,7 +36,7 @@ describe('payroll master data kept in a spreadsheet: the spellings it reads', ()
   it('[S111] proposes the person, tax, insurance and bank columns and leaves the rest out', () => {
     const mapping = proposeMapping(sheet.headers, fields)
     expect(mapping).toEqual({
-      person: col('Pers.-Nr.'), firstName: col('Vorname'), lastName: col('Nachname'), category: col('Beschäftigungsart'), personGroup: col('Personengruppe'),
+      person: col('Pers.-Nr.'), firstName: col('Vorname'), lastName: col('Nachname'), birthDate: col('Geburtsdatum'), category: col('Beschäftigungsart'), personGroup: col('Personengruppe'),
       taxId: col('Steuer-ID'), taxClass: col('Steuerklasse'), childAllowances: col('Kinderfreibeträge'), confession: col('Konfession'),
       svNumber: col('SV-Nummer'), insurerName: col('Krankenkasse'), iban: col('IBAN'), bic: col('BIC'),
     })
@@ -76,12 +76,14 @@ describe('payroll master data kept in a spreadsheet: 18 people of a practice', (
   beforeAll(async () => {
     const { de: gmbh } = await entities()
     await fakeHolder('working-time@1', { records: [] })
-    // HR Core after its import of the same file: everyone numbered but the last, who is found by name.
+    // HR Core after its import of the same file: everyone numbered but the last, who is found by name and date of birth.
     const rows = sheet.rows.map((r) => ({ number: r[col('Pers.-Nr.')]!, first: r[col('Vorname')]!, last: r[col('Nachname')]!, start: r[col('Eintritt')]! }))
     const employees = rows.map((r) => ({ id: crypto.randomUUID(), firstName: r.first, lastName: r.last }))
     const refs = (await fakeHolder('employee@1', { records: employees })).refs
     const employments = rows.map((r, i) => ({ id: crypto.randomUUID(), employee: refs[i]!, legalEntity: gmbh, startDate: /^\d{4}-/.test(r.start) ? r.start : '2019-03-01', relationship: 'employee', ...(r.number ? { personnelNumber: r.number } : {}) }))
-    const jobRefs = (await fakeHolder('employment@1', { records: employments })).refs
+    // HR Core's identify: everyone by number, the one without by first name, last name and date of birth (line 2 is the first row).
+    const items = rows.map((r, i) => ({ key: r.number || `line:${i + 2}`, found: 'one', employment: employments[i]!.id }))
+    const jobRefs = (await fakeHolder('employment@1', { records: employments, answers: { identify: { result: { items, birthDates: true } } } })).refs
     jobs = new Map(rows.map((r, i) => [`${r.first} ${r.last}`, jobRefs[i]!]))
     const run = await hr.action<Run>('importStart', { target: 'masterData', file: await hr.files.upload(new Blob([bytes()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), { collection: 'importRuns', field: 'source', name: FILE }) })
     await hr.action('importCheck', { run: run.id })
@@ -102,7 +104,7 @@ describe('payroll master data kept in a spreadsheet: 18 people of a practice', (
     expect(done.counts).toMatchObject({ created: 18 })
   })
 
-  it('[S111] a mini job taxed at a flat rate, found by name without a personnel number', async () => {
+  it('[S111] a mini job taxed at a flat rate, found by name and date of birth without a personnel number', async () => {
     expect(await area('Mia Hofmann', 'tax')).toMatchObject({ flatTax: true, confession: 'none' })
     expect(await area('Mia Hofmann', 'tax')).not.toHaveProperty('taxClass')
     expect(await area('Mia Hofmann', 'category')).toEqual({ category: 'de.mini-job' })

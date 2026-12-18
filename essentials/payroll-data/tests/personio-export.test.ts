@@ -38,7 +38,7 @@ describe('Personio migration: payroll columns of a real export', () => {
 
   it('[S112] proposes the tax, insurance and bank columns: the insurer’s name, its kind and the four contribution digits apart', () => {
     expect(proposeMapping(sheet.headers, fields)).toEqual({
-      person: col('E-Mail'), firstName: col('Vorname (bürgerlich)'), lastName: col('Nachname (bürgerlich)'), category: col('Beschäftigungsart'),
+      person: col('E-Mail'), firstName: col('Vorname (bürgerlich)'), lastName: col('Nachname (bürgerlich)'), birthDate: col('Geburtsdatum'), category: col('Beschäftigungsart'),
       taxId: col('Steueridentifikationsnummer'), taxClass: col('Lohnsteuerklasse'), employer: col('Haupt- oder Nebenarbeitgeber'),
       allowanceYear: col('Jährlicher Steuerfreibetrag'), allowanceMonth: col('Monatlicher Steuerfreibetrag'), factor: col('Faktor'),
       // TODO: the SDK proposes the first of two columns with the same name, here the empty one (docs/designs/hr-bundle/personio-migration.md, F15).

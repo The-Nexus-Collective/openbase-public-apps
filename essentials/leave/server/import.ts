@@ -11,6 +11,7 @@ import { accountLines, stateOf } from './account'
 import { accountOf, countryOf, formats, getEmployment, type Employment } from './hr'
 import { conflict, forbidden, invalid, isHr, isPerson, listAll, notFound, type Collections, type Ctx, type Rec } from './model'
 import { dayOf } from './zones'
+import { nameFields, namedIn, personKey, personLookup, personOf } from './people-match'
 
 type Target = ImportTarget<Collections>
 type Lookup = ImportLookup<Collections>
@@ -67,27 +68,37 @@ async function allowed(ctx: Ctx): Promise<void> {
   if (!(await isHr(ctx))) throw forbidden('Only HR for leave imports balances and absences')
 }
 
-/** The employment a person cell names: a work email (their running employment) or a personnel number. */
+/** The employment a person cell names, as Leave found it before HR Core's identify: a work email (their running employment) or a personnel number. */
 const findEmployment: Lookup['find'] = async (values, ctx) => {
   const out = new Map<string, string>()
   for (const v of values) {
     if (v.includes('@')) {
       const exact = (await formats(ctx).list('employee@1', { where: { workEmail: v.trim() }, limit: 5 })).items
       const people = exact.length ? exact : (await formats(ctx).list('employee@1', { where: { workEmail: lower(v) }, limit: 5 })).items
-      for (const p of people) {
-        const jobs = (await formats(ctx).list('employment@1', { where: { employee: p.ref }, limit: 20 })).items
-        const running = jobs.find((j) => !j.exitDate) ?? jobs[jobs.length - 1]
-        if (running) out.set(v, running.ref)
-      }
+      if (people.length !== 1) continue
+      const jobs = (await formats(ctx).list('employment@1', { where: { employee: people[0]!.ref }, limit: 20 })).items
+      const running = jobs.filter((j) => !j.exitDate)
+      const only = running.length ? running : jobs
+      if (only.length === 1) out.set(v, only[0]!.ref)
     } else {
-      const [job] = (await formats(ctx).list('employment@1', { where: { personnelNumber: v.trim() }, limit: 1 })).items
-      if (job) out.set(v, job.ref)
+      // A personnel number of several legal entities names nobody here: the row says so (personOf).
+      const jobs = (await formats(ctx).list('employment@1', { where: { personnelNumber: v.trim() }, limit: 2 })).items
+      if (jobs.length === 1) out.set(v, jobs[0]!.ref)
     }
   }
   return out
 }
 
-const person: Lookup = { labels: L('person'), find: findEmployment }
+const person: Lookup = personLookup(L('importPerson'), findEmployment)
+
+/** The person columns of both targets: personnel number or work email, else first name, last name and date of birth. */
+const PERSON_FIELDS = {
+  person: { input: f.string({ maxLength: 320 }), labels: L('importPerson'), hints: L('importPersonHint'), aliases: ['Person', 'Osoba', 'Employee', 'Email', 'Personnel number', 'Mitarbeiter', 'Personalnummer', 'Pracownik', ...P.person], lookup: 'person' },
+  ...nameFields({ entity: L('importLegalEntity'), entityHint: L('importLegalEntityHint'), first: L('importFirstName'), last: L('importLastName'), born: L('importBirthDate'), hint: L('importNameHint') }),
+}
+
+/** Finds the row's person in HR Core (`personOf`), so `refs.person` holds their employment, or refuses the row. */
+const named = (ctx: Ctx, row: ImportRow) => personOf(ctx, row, (key, vars) => say(ctx, row, key, vars))
 
 /** A row as the import gives it, or as the app books a waiting one: then `bookedBy` is the HR person who imported it. */
 type Row = ImportRow & { bookedBy?: string }
@@ -130,7 +141,7 @@ const HALVES = ['none', 'start', 'end', 'both'] as const
 const absencesTarget: Target = {
   labels: L('importAbsences'),
   fields: {
-    person: { input: f.string({ maxLength: 320 }), labels: L('person'), aliases: ['Employee', 'Email', 'Personnel number', 'Mitarbeiter', 'Personalnummer', 'Pracownik', ...P.person], lookup: 'person' },
+    ...PERSON_FIELDS,
     type: { input: f.string({ maxLength: 100 }), labels: L('type'), aliases: ['Absence type', 'Abwesenheitsart', 'Time-off type', ...P.type] },
     startDate: { input: f.date(), labels: L('from'), aliases: ['Start', 'Start date', 'Beginn', ...P.startDate] },
     endDate: { input: f.date(), labels: L('until'), aliases: ['End', 'End date', 'Ende', ...P.endDate] },
@@ -142,11 +153,12 @@ const absencesTarget: Target = {
     comment: { input: f.text({ maxLength: 1000 }), labels: L('comment'), aliases: [...P.comment] },
   },
   lookups: { person },
-  needs: [['person'], ['type'], ['startDate']],
-  key: (v, texts) => `${texts.person ?? ''}|${String(v.type ?? '')}|${String(v.startDate ?? '')}|${String(v.endDate ?? v.startDate ?? '')}`,
+  needs: [['person', 'lastName'], ['type'], ['startDate']],
+  key: (v, texts) => `${personKey(v, texts)}|${String(v.type ?? '')}|${String(v.startDate ?? '')}|${String(v.endDate ?? v.startDate ?? '')}`,
   allowed,
   check: async (row, ctx) => {
     if (await notApproved(row, ctx as Ctx)) return 'skip'
+    await named(ctx as Ctx, row)
     const w = keep(row, 'waits', await waitsFor(ctx as Ctx, row, 'absences'))
     if (w) return waiting(ctx as Ctx, row, w)
     const p = keep(row, 'plan', await plan(row, ctx))
@@ -155,6 +167,7 @@ const absencesTarget: Target = {
   write: async (row, ctx) => {
     const status = await notApproved(row, ctx as Ctx)
     if (status) return { status: 'skipped', message: await say(ctx as Ctx, row, 'importNotApproved', { status }) }
+    await named(ctx as Ctx, row)
     const w = await reuse(row, 'waits', () => waitsFor(ctx as Ctx, row, 'absences'))
     if (w) return wait(ctx as Ctx, row, 'absences', w)
     const p = await reuse(row, 'plan', () => plan(row, ctx))
@@ -213,7 +226,7 @@ async function plan(row: Row, ctx: Ctx) {
 const balancesTarget: Target = {
   labels: L('importBalances'),
   fields: {
-    person: { input: f.string({ maxLength: 320 }), labels: L('person'), aliases: ['Employee', 'Email', 'Personnel number', 'Mitarbeiter', 'Personalnummer', 'Pracownik', ...P.person], lookup: 'person' },
+    ...PERSON_FIELDS,
     year: { input: f.number({ integer: true, min: 2000, max: 2200 }), labels: L('year'), hints: L('importYearHint'), aliases: ['Leave year', 'Urlaubsjahr', 'Rok', ...P.year] },
     asOf: { input: f.date(), labels: L('importAsOf'), aliases: [...P.asOf] },
     type: { input: f.string({ maxLength: 100 }), labels: L('type'), hints: L('importBalanceTypeHint'), aliases: [...P.type] },
@@ -224,12 +237,13 @@ const balancesTarget: Target = {
     note: { input: f.text({ maxLength: 500 }), labels: L('note') },
   },
   lookups: { person },
-  needs: [['person'], ['left', 'beforePlanned']],
-  key: (v, texts) => `${texts.person ?? ''}|${String(v.year ?? v.asOf ?? '')}|${String(v.type ?? '')}|${String(v.part ?? 'statutory')}`,
+  needs: [['person', 'lastName'], ['left', 'beforePlanned']],
+  key: (v, texts) => `${personKey(v, texts)}|${String(v.year ?? v.asOf ?? '')}|${String(v.type ?? '')}|${String(v.part ?? 'statutory')}`,
   allowed,
   check: async (row, ctx) => {
     // An export with one column per type (Personio's people list) leaves the cells empty for someone without the type.
     if (!leftOf(row)) return 'skip'
+    await named(ctx as Ctx, row)
     if (await otherType(row, ctx)) return 'skip'
     const w = keep(row, 'waits', await waitsFor(ctx as Ctx, row, 'balances'))
     if (w) return waiting(ctx as Ctx, row, w)
@@ -238,6 +252,7 @@ const balancesTarget: Target = {
   },
   write: async (row, ctx) => {
     if (!leftOf(row)) return { status: 'skipped', message: await say(ctx as Ctx, row, 'importNoBalance') }
+    await named(ctx as Ctx, row)
     const other = await otherType(row, ctx)
     if (other) return { status: 'skipped', message: await say(ctx as Ctx, row, 'importOtherBalance', { type: other }) }
     const w = await reuse(row, 'waits', () => waitsFor(ctx as Ctx, row, 'balances'))
@@ -376,7 +391,7 @@ async function wait(ctx: Ctx, row: Row, target: WaitTarget, w: Waits): Promise<I
     line: row.line,
     employee: w.employment.employee,
     employment: w.employment.ref,
-    named: row.texts.person?.slice(0, 320) ?? null,
+    named: namedIn(row),
     values: w.values,
     language,
     state: 'waiting',

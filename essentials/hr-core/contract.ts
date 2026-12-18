@@ -356,6 +356,53 @@ export const employmentContract: ContractDefinition = {
       apps: true,
     },
     // Added for Compensation's reward letters (Till, 2026-12-11): optional for holders; who reads the pay, as HR Core enforces it.
+    // Added for the HR apps' imports (Till, 2026-12-18): people without work email or personnel number are found by name and date of birth, which never leaves HR Core.
+    identify: {
+      description:
+        'For up to 100 people as a file names them, the employment each one means, never a value about them: by personnel number, by work email (the person’s running employment, else the latest), or by first and last name (`firstName` and `lastName`, or both in `name` as "First Last" or "Last, First") together with the date of birth; each within the legal entity `legalEntity` names (its name, or its country code when it is the only legal entity there), since personnel numbers are unique only within a legal entity. Names compare ignoring case, spaces, punctuation and accents; the date of birth must be equal. Each item answers its `key`, `found` (`one`, `none`, `several`, or `unknownEntity` when no legal entity has that name) and the employment when exactly one matches: a personnel number in several legal entities, or a person with several running employments, is `several`, never the first. A name without a date of birth finds nobody. Among people whoever may read the employment; by date of birth only HR of the person with the personal-details right, and `birthDates` says whether the caller has that right anywhere. Not for apps acting as themselves.',
+      input: {
+        type: 'object',
+        properties: {
+          people: {
+            type: 'array',
+            minItems: 1,
+            maxItems: 100,
+            items: {
+              type: 'object',
+              properties: {
+                key: { type: 'string', maxLength: 400 },
+                personnelNumber: { type: 'string', maxLength: 60 },
+                workEmail: { type: 'string', maxLength: 320 },
+                firstName: { type: 'string', maxLength: 100 },
+                lastName: { type: 'string', maxLength: 100 },
+                name: { type: 'string', maxLength: 200 },
+                dateOfBirth: { type: 'string', format: 'date' },
+                legalEntity: { type: 'string', maxLength: 200 },
+              },
+              required: ['key'],
+            },
+          },
+        },
+        required: ['people'],
+      },
+      output: {
+        type: 'object',
+        properties: {
+          items: {
+            type: 'array',
+            maxItems: 100,
+            items: {
+              type: 'object',
+              properties: { key: { type: 'string', maxLength: 400 }, found: { type: 'string', enum: ['one', 'none', 'several', 'unknownEntity'] }, employment: { type: 'string', ref: 'employment@1' } },
+              required: ['key', 'found'],
+            },
+          },
+          birthDates: { type: 'boolean' },
+        },
+        required: ['items', 'birthDates'],
+      },
+      optional: true,
+    },
     payManagers: {
       description:
         'For up to 100 employments (refs) the caller reads, the accounts of the managers who read each one’s pay as its legal entity says: none, the line manager, or everyone above in the reporting line; nobody once the employment ended. Each item names the employment as it was given. For apps that show pay documents (reward letters) to exactly the people who read the pay. Apps acting as themselves call it for employments HR lets them read; among people whoever may read the employment.',

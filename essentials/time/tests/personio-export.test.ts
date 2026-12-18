@@ -39,7 +39,7 @@ describe('Personio migration: the overtime account of the people list', () => {
   }, 60_000)
 
   it('[S164] the people list maps the person and the overtime account by itself; someone whose time is not tracked is skipped with the reason', () => {
-    expect(checked.mapping).toEqual({ person: col('E-Mail'), hours: col('Überstundenkonto') })
+    expect(checked.mapping).toEqual({ person: col('E-Mail'), firstName: col('Vorname (bürgerlich)'), lastName: col('Nachname (bürgerlich)'), birthDate: col('Geburtsdatum'), hours: col('Überstundenkonto') })
     expect(checked.counts).toMatchObject({ create: 7, skip: 1 })
     expect(checked.counts.failed ?? 0).toBe(0)
     expect(done.counts).toMatchObject({ created: 7, skipped: 1 })

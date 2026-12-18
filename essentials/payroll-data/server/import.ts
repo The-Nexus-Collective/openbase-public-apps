@@ -8,6 +8,7 @@ import type { PayrollPack } from '../rules/payroll'
 import { neutralPack } from '../rules/neutral'
 import { PACKS } from '../rules/registry'
 import { areaRecord, rowsOf, subjectOf } from './master'
+import { nameFields, personKey, personLookup, personOf } from './people-match'
 import { canPayroll, forbidden, invalid, reader, requireAnyPayroll, scopeOf, type Collections, type Ctx, type Rec } from './model'
 import { todayOfEmployment } from './zones'
 
@@ -19,7 +20,7 @@ const L = (key: Key) => strings.byLanguage(key)
 const runLanguages = new Map<string, string>()
 
 /** A row's message in the language of the person who runs the import. */
-async function say(ctx: Ctx, row: ImportRow, key: Key): Promise<string> {
+async function say(ctx: Ctx, row: ImportRow, key: Key, vars?: Record<string, string>): Promise<string> {
   let lang = runLanguages.get(row.run)
   if (!lang) {
     const run = await ctx.db.collection('importRuns').get(row.run).catch(() => null)
@@ -27,7 +28,7 @@ async function say(ctx: Ctx, row: ImportRow, key: Key): Promise<string> {
     if (runLanguages.size > 100) runLanguages.clear()
     runLanguages.set(row.run, lang)
   }
-  return strings.for(lang)(key)
+  return strings.for(lang)(key, vars)
 }
 
 /**
@@ -224,47 +225,31 @@ export function derive(pack: Pick<PayrollPack, 'fields' | 'categories' | 'sugges
   return v
 }
 
-/** The employment a person cell names: a personnel number or a work email (their running employment). */
+/** The employment a person cell names, as Payroll data found it before HR Core's identify: a personnel number or a work email (their running employment). */
 const findEmployment: Lookup['find'] = async (values, ctx) => {
   const out = new Map<string, string>()
   const formats = reader(ctx)
   for (const v of values) {
     if (v.includes('@')) {
       const people = (await quietly(() => formats.list('employee@1', { where: { workEmail: v.trim() }, limit: 5 }), { items: [] })).items
-      for (const p of people) {
-        const jobs = (await quietly(() => formats.list('employment@1', { where: { employee: p.ref }, limit: 20 }), { items: [] })).items.map(employmentOf)
-        const running = jobs.find((j) => !j.exitDate) ?? jobs[jobs.length - 1]
-        if (running) out.set(v, running.ref)
-      }
+      if (people.length !== 1) continue
+      const jobs = (await quietly(() => formats.list('employment@1', { where: { employee: people[0]!.ref }, limit: 20 }), { items: [] })).items.map(employmentOf)
+      const running = jobs.filter((j) => !j.exitDate)
+      const only = running.length ? running : jobs
+      if (only.length === 1) out.set(v, only[0]!.ref)
     } else {
-      const [job] = (await quietly(() => formats.list('employment@1', { where: { personnelNumber: v.trim() }, limit: 1 }), { items: [] })).items
-      if (job) out.set(v, job.ref)
+      // A personnel number of several legal entities names nobody here: the row says so (personOf).
+      const jobs = (await quietly(() => formats.list('employment@1', { where: { personnelNumber: v.trim() }, limit: 2 }), { items: [] })).items
+      if (jobs.length === 1) out.set(v, jobs[0]!.ref)
     }
   }
   return out
 }
 
-/**
- * The employment of a row whose person cell is empty, as a spreadsheet kept by hand has for someone not numbered
- * yet: the one person in HR Core with its first and last name, their running employment.
- */
-async function byName(ctx: Ctx, values: Readonly<Record<string, unknown>>): Promise<string | undefined> {
-  const first = typeof values.firstName === 'string' ? values.firstName.trim() : ''
-  const last = typeof values.lastName === 'string' ? values.lastName.trim() : ''
-  if (!first || !last) return undefined
-  const formats = reader(ctx)
-  const people = (await quietly(() => formats.list('employee@1', { where: { firstName: first, lastName: last }, limit: 2 }), { items: [] })).items
-  if (people.length !== 1) return undefined
-  const jobs = (await quietly(() => formats.list('employment@1', { where: { employee: people[0]!.ref }, limit: 20 }), { items: [] })).items.map(employmentOf)
-  return (jobs.find((j) => !j.exitDate) ?? jobs[jobs.length - 1])?.ref
-}
-
-const ROW_ONLY = new Set(['person', 'validFrom', 'firstName', 'lastName', ...CONTRIBUTION_PARTS])
+const ROW_ONLY = new Set(['person', 'validFrom', 'firstName', 'lastName', 'birthDate', 'legalEntity', ...CONTRIBUTION_PARTS])
 
 /** The row's values sorted into the areas of its country; a field the country does not keep refuses the row. */
-async function prepare(ctx: Ctx, found: string | undefined, given: Readonly<Record<string, unknown>>) {
-  const employment = found ?? (await byName(ctx, given))
-  if (!employment) throw invalid('No employment for this person in HR Core')
+async function prepare(ctx: Ctx, employment: string, given: Readonly<Record<string, unknown>>) {
   const s = await subjectOf(ctx, employment)
   const values = derive(s.pack, given)
   if (!(await canPayroll(ctx, s.entity.ref))) throw forbidden('Only payroll of this legal entity imports its master data')
@@ -296,7 +281,7 @@ const checkedRows = new WeakMap<ImportRow, Checked>()
 async function checked(ctx: Ctx, row: ImportRow): Promise<Checked> {
   const known = checkedRows.get(row)
   if (known) return known
-  const prepared = await prepare(ctx, row.refs.person, row.values)
+  const prepared = await prepare(ctx, await personOf(ctx, row, (key, vars) => say(ctx, row, key, vars)), row.values)
   return { ...prepared, rows: await rowsOf(ctx, prepared.s.employment.ref) }
 }
 
@@ -307,20 +292,20 @@ export const masterData: Target = {
       person: {
         input: f.string({ maxLength: 320 }),
         labels: L('importPerson'),
-        aliases: ['Employee', 'Email', 'Personnel number', 'Mitarbeiter', 'Personalnummer', 'DATEV Personalnummer', 'Personalnr', 'Personalnr.', 'Pers.-Nr.', 'Pers.Nr.', 'Mitarbeiter-ID', 'Mitarbeiternummer', 'Employee ID', 'Employee number', 'Pracownik', 'Numer ewidencyjny'],
+        hints: L('importPersonHint'),
+        aliases: ['Person', 'Osoba', 'Employee', 'Email', 'Personnel number', 'Mitarbeiter', 'Personalnummer', 'DATEV Personalnummer', 'Personalnr', 'Personalnr.', 'Pers.-Nr.', 'Pers.Nr.', 'Mitarbeiter-ID', 'Mitarbeiternummer', 'Employee ID', 'Employee number', 'Pracownik', 'Numer ewidencyjny'],
         lookup: 'person',
       },
-      firstName: { input: f.string({ maxLength: 100 }), labels: L('importFirstName'), hints: L('importNameHint'), aliases: ['Vorname', 'Vorname (bürgerlich)', 'First name', 'Imię', 'Fornavn'] },
-      lastName: { input: f.string({ maxLength: 100 }), labels: L('importLastName'), hints: L('importNameHint'), aliases: ['Nachname', 'Nachname (bürgerlich)', 'Last name', 'Nazwisko', 'Etternavn'] },
+      ...nameFields({ entity: L('importLegalEntity'), entityHint: L('importLegalEntityHint'), first: L('importFirstName'), last: L('importLastName'), born: L('importBirthDate'), hint: L('importNameHint') }),
       validFrom: { input: f.date(), labels: L('validFrom'), aliases: ['Gültig ab', 'Valid from', 'Od'] },
     }
     for (const [key, d] of allFields()) out[key] = fieldOf(d)
     for (const k of CONTRIBUTION_PARTS) out[k] = { input: f.string({ maxLength: 120 }), labels: L(PART_LABELS[k]), hints: L('importContributionPartHint') }
     return out
   },
-  lookups: { person: { labels: L('importPerson'), find: findEmployment } },
-  needs: [['person']],
-  key: (v, texts) => texts.person ?? (typeof v.firstName === 'string' && typeof v.lastName === 'string' ? `${v.firstName} ${v.lastName}`.toLowerCase() : null),
+  lookups: { person: personLookup(L('importPerson'), findEmployment) },
+  needs: [['person', 'lastName']],
+  key: (v, texts) => personKey(v, texts) || null,
   allowed: async (ctx) => requireAnyPayroll(ctx),
   check: async (row, ctx) => {
     checkedRows.delete(row)

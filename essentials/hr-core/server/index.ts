@@ -25,6 +25,7 @@ import { acknowledgeDocument, addDocument, fileFromApp, documentCategoryList, de
 import { importWorkspaceTeams, sendTeamsToWorkspace, workspaceTeams } from './workspace-teams'
 import { deleteWorkspaceGroup, saveWorkspaceGroup, sendGroupsToWorkspace, sendWorkspaceOrg, workspaceGroupKeeping } from './workspace-groups'
 import { addPayComponent, adjustPay, dropOrphanPay, followPerson, payManagersFor, personPay, refreshPayOf, refreshPercentPay, removePay, removePayComponent, savePayComponent, setPay } from './pay'
+import { identifyEmployments } from './identify'
 import { approvalApproved, approvalRejected, personProposals, proposalChanged, proposalCreated, proposalHistory, withdrawProposal } from './proposal-flow'
 import { essentialTerms } from './statement'
 import { refreshGenderFigures, saveFigureSettings } from './gender'
@@ -365,6 +366,7 @@ export default createWorker(app, {
     fixedTermsFor,
     jobFactsFor,
     payManagersFor,
+    identifyEmployments,
     polishRetentionFor,
     extraLeaveFor,
     disabilityList,

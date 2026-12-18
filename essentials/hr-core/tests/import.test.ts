@@ -45,7 +45,7 @@ const csv = (rows: string[][]) => rows.map((r) => r.join(';')).join('\n')
 // What each target may say about a row (F14 of the Personio migration): every reason comes from HR Core's strings.
 const REASONS: Record<string, ImportMessage[]> = {
   every: ['importOnlyHr', 'importRight'],
-  people: ['needsKey', 'needsNames', 'inactiveNoExit', 'unknownStatus', 'unclearType', 'notAnAmount', 'sharesNot100', 'birthDate', 'countryCode', 'personalRight', 'payRight', 'supervisorSeveral', 'supervisorNobody', 'emailTaken', 'numberTaken', 'nameEntity', 'onlyHrCreates', 'rehired', 'supervisorOf', 'notStarted', 'rehireStays', 'noRunningEmployment', 'deletionRightPeople', 'orgWaits'],
+  people: ['needsKey', 'needsNames', 'inactiveNoExit', 'unknownStatus', 'unclearType', 'notAnAmount', 'sharesNot100', 'birthDate', 'countryCode', 'personalRight', 'payRight', 'supervisorSeveral', 'supervisorNobody', 'personSeveral', 'emailTaken', 'numberTaken', 'nameEntity', 'onlyHrCreates', 'rehired', 'supervisorOf', 'notStarted', 'rehireStays', 'noRunningEmployment', 'deletionRightPeople', 'orgWaits'],
   teams: ['teamsOnlyHr', 'teamName'],
   locations: ['locationsOnlyHr', 'locationName'],
   orgHistory: ['unknownPerson', 'noEmployment', 'needsValidFrom', 'outsideEmployment', 'outsideEmploymentOpen', 'changePlanned', 'onlyHrCreates', 'waitsApproval', 'employmentGone', 'deletionRightEntries'],

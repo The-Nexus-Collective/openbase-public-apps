@@ -2667,7 +2667,7 @@
     },
     {
       "id": "R19",
-      "text": "At go-live HR for leave imports absences and the balances the earlier tool shows: absences pass the same rules as a request and are booked by HR, a balance is reached by an adjustment of the difference; a dry run comes first, a row already imported is skipped, a run can be stopped, continued and undone within 7 days. A row of someone HR Core knows without an Openbase account waits, keeping only what it books, and is booked by the app with the same rules once HR Core links the account; the undo and HR Core’s erasure remove it.",
+      "text": "At go-live HR for leave imports absences and the balances the earlier tool shows: absences pass the same rules as a request and are booked by HR, a balance is reached by an adjustment of the difference; a dry run comes first, a row already imported is skipped, a run can be stopped, continued and undone within 7 days. A row of someone HR Core knows without an Openbase account waits, keeping only what it books, and is booked by the app with the same rules once HR Core links the account; the undo and HR Core’s erasure remove it. A row names its person by personnel number, work email, or first name, last name and date of birth together, matched by HR Core; a name alone, nobody or several people are refused.",
       "enforcedBy": [
         "importStart",
         "importCheck",
@@ -4424,7 +4424,7 @@
       "expect": "allowed",
       "given": "A synthetic Personio absence export in German: types by Personio’s names (Urlaub, Krankheit, Elternzeit, Home Office, Sonderurlaub), half days as two yes/no columns, a status per row, someone without an Openbase account and a type of the customer’s own (Bildungsurlaub)",
       "when": "HR for leave checks it without changing the mapping and runs it",
-      "then": "Every known column maps on its own and the name columns are listed as not imported; approved absences come over with their HR Leave types and half days, pending and rejected ones are skipped with the reason, the rows of people without an account wait for them, and the unknown type fails with its reason"
+      "then": "Every known column maps on its own, the name columns too (with a date of birth they find someone without email); approved absences come over with their HR Leave types and half days, pending and rejected ones are skipped with the reason, the rows of people without an account wait for them, and the unknown type fails with its reason"
     },
     {
       "id": "S124",
@@ -4614,6 +4614,34 @@
       "given": "a workspace whose HR Core has no person with an employment yet",
       "when": "HR opens the setup checklist, then HR Core gets a first person with an employment",
       "then": "the first step, adding people in HR Core, is open and HR’s pages say so instead of showing an empty table; after the first person it is done; an employee cannot ask"
+    },
+    {
+      "id": "S141",
+      "rule": "R19",
+      "covers": [
+        "importDescribe",
+        "importStart",
+        "importCheck",
+        "importStatus",
+        "importRun"
+      ],
+      "expect": "allowed",
+      "given": "HR Core knows the employee by personnel number P-1 and the colleague by work email; HR Core’s identify answers whom a file’s rows mean",
+      "when": "HR for leave imports absences naming people by number or email, by first name, last name and date of birth in their own columns or as one name in the person column, by a name without a date, by a name nobody or two people have, as HR without the personal-details right, and four rows by name",
+      "then": "The template starts with the person column, then first name, last name and date of birth, each with a hint saying what finds a person, and a German file maps them on its own; number, email and name with date find their employment and the run books the absence; a name without a date of birth, nobody, two people or one name only are refused with a reason in the person’s language; without the right HR is told names need it; HR Core is asked once a step for the numbers and once a page for the names, never once a row"
+    },
+    {
+      "id": "S142",
+      "rule": "R19",
+      "covers": [
+        "importStart",
+        "importCheck",
+        "importStatus"
+      ],
+      "expect": "allowed",
+      "given": "Two legal entities of one company, German and Polish, where personnel number 00001 belongs to a different person in each",
+      "when": "HR for leave imports absences naming 00001 without a legal entity, with the Polish one by its country code, and with a legal entity HR Core does not have",
+      "then": "Without the legal entity the row is refused: the number exists in several legal entities, please give it; with the legal entity the row is that legal entity’s person; an unknown legal entity is refused naming it; HR Core is asked once for the numbers and once a page for the rows with a legal entity"
     }
   ],
   "confirmed": true

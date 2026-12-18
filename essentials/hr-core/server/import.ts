@@ -14,6 +14,7 @@ import { conflict, forbidden, hrOf, hrScope, invalid, isHr, listAll, meOf, trimm
 import { assign, planHire, updateEmployment, updatePerson, writeDetails, writeHire, type HireInput, type HirePlan } from './people'
 import { deleteLocation, deleteTeam, saveCostCenter, saveJobTitle, saveLocation, saveTeam } from './org'
 import { readingOnce } from './read-once'
+import { sameName } from './identify'
 import { removeEverything } from './retention'
 import { setWorkingTime, writeWorkingTime } from './time'
 import { checkPayChange, removePayComponent, savePayComponent, setPay, writePay } from './pay'
@@ -92,7 +93,12 @@ const findPeople: Lookup['find'] = async (values, ctx) => {
   const emails = values.filter((v) => v.includes('@'))
   if (emails.length) for (const p of await ctx.db.collection('employees').list({ where: { workEmail: { in: emails.map(lower) } }, limit: 50 })) for (const v of emails) if (lower(v) === p.workEmail) out.set(v, p.id)
   const numbers = values.filter((v) => !v.includes('@'))
-  if (numbers.length) for (const e of await ctx.db.collection('employments').list({ where: { personnelNumber: { in: numbers.map((n) => n.trim()) } }, limit: 50 })) for (const v of numbers) if (v.trim() === e.personnelNumber && !out.has(v)) out.set(v, e.employee)
+  if (numbers.length) {
+    // A personnel number is unique within a legal entity only: one that people of several legal entities have names nobody, never the first of them.
+    const byNumber = new Map<string, Set<string>>()
+    for (const e of await ctx.db.collection('employments').list({ where: { personnelNumber: { in: numbers.map((n) => n.trim()) } }, limit: 50 })) byNumber.set(e.personnelNumber ?? '', (byNumber.get(e.personnelNumber ?? '') ?? new Set()).add(e.employee))
+    for (const v of numbers) if (!out.has(v) && byNumber.get(v.trim())?.size === 1) out.set(v, [...byNumber.get(v.trim())!][0]!)
+  }
   const names = numbers.filter((v) => !out.has(v) && /\p{L}/u.test(v))
   if (names.length) {
     const all = await listAll(readingOnce(ctx as Ctx), 'employees')
@@ -249,18 +255,20 @@ async function matchPerson(ctx: Ctx, row: ImportRow): Promise<Match | null> {
 
 /**
  * A row without work email or personnel number, as a spreadsheet kept by hand has for someone not numbered yet: the
- * one person with its first name, last name and date of birth.
+ * one person with its first name, last name and date of birth, names compared as `identify` compares them. Two such
+ * people refuse the row rather than add a third.
  */
 async function byNameAndBirth(ctx: Ctx, row: ImportRow): Promise<Rec<'employees'> | null> {
   const first = trimmed(str(row.values.firstName))
   const last = trimmed(str(row.values.lastName))
   const born = str(row.values.dateOfBirth)
   if (!first || !last || !born) return null
-  const named = await ctx.db.collection('employees').list({ where: { firstName: first, lastName: last }, limit: 20 })
-  if (!named.length) return null
-  const details = await ctx.db.collection('personalDetails').list({ where: { employee: { in: named.map((p) => p.id) } }, limit: 20 })
-  const hits = details.filter((d) => d.dateOfBirth === born)
-  return hits.length === 1 ? (named.find((p) => p.id === hits[0]!.employee) ?? null) : null
+  const details = await ctx.db.collection('personalDetails').list({ where: { dateOfBirth: born }, limit: 50 })
+  if (!details.length) return null
+  const people = await ctx.db.collection('employees').list({ where: { id: { in: [...new Set(details.map((d) => d.employee))] } }, limit: 50 })
+  const hits = people.filter((p) => sameName(p, { firstName: first, lastName: last }))
+  if (hits.length > 1) throw invalid(await say(ctx, row, 'personSeveral'))
+  return hits[0] ?? null
 }
 
 /** The input of `hire` a row gives; values another row or a ticked value plans are left out for the dry run. */

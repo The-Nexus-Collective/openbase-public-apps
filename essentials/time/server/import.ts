@@ -8,6 +8,7 @@ import { PERSONIO_COLUMNS } from '../shared/personio'
 import { strings, type Key } from '../shared/strings'
 import { today } from '../shared/day'
 import { zoneOfEmployment } from './zones'
+import { nameFields, namedIn, personKey, personLookup, personOf } from './people-match'
 import { conflict, hrTeamFor, invalid, notFound, reader, requirePayroll, type Collections, type Ctx, type Rec } from './model'
 
 type Target = ImportTarget<Collections>
@@ -64,7 +65,7 @@ const sayIn = (language: string | null | undefined, key: Key, vars?: Record<stri
 /** A row as the import gives it, or as the app books a waiting one: then `waited` is set. */
 type Row = ImportRow & { waited?: boolean }
 
-/** The employment a person cell names: a work email (the running one, else the latest) or a personnel number. */
+/** The employment a person cell names, as Time found it before HR Core's identify: a work email (the running one, else the latest) or a personnel number. */
 const findEmployment: Lookup['find'] = async (values, ctx) => {
   const r = reader(ctx as Ctx)
   const out = new Map<string, string>()
@@ -73,9 +74,14 @@ const findEmployment: Lookup['find'] = async (values, ctx) => {
     if (v.includes('@')) {
       const people = (await quietly(() => r.list('employee@1', { where: { workEmail: lower(v) }, limit: 5 }), { items: [] })).items
       for (const p of people) jobs.push(...(await quietly(() => r.list('employment@1', { where: { employee: p.ref }, limit: 20 }), { items: [] })).items.map(employmentOf))
-    } else jobs.push(...(await quietly(() => r.list('employment@1', { where: { personnelNumber: v.trim() }, limit: 5 }), { items: [] })).items.map(employmentOf))
-    const running = jobs.find((j) => !j.exitDate) ?? [...jobs].sort((a, b) => (b.startDate ?? '').localeCompare(a.startDate ?? ''))[0]
-    if (running) out.set(v, running.ref)
+    } else {
+      // A personnel number of several legal entities names nobody here: the row says so (personOf).
+      const numbered = (await quietly(() => r.list('employment@1', { where: { personnelNumber: v.trim() }, limit: 2 }), { items: [] })).items.map(employmentOf)
+      if (numbered.length === 1) jobs.push(...numbered)
+    }
+    const running = jobs.filter((j) => !j.exitDate)
+    const only = running.length ? running : jobs
+    if (only.length === 1) out.set(v, only[0]!.ref)
   }
   return out
 }
@@ -133,18 +139,20 @@ const sameAs = (w: Rec<'importWaits'>, p: { hours: number; date: string }) => {
 const balancesTarget: Target = {
   labels: L('importBalances'),
   fields: {
-    person: { input: f.string({ maxLength: 320 }), labels: L('importPerson'), hints: L('importPersonHint'), aliases: ['Employee', 'Email', 'Work email', 'Personnel number', 'Mitarbeiter', 'E-Mail', 'Personalnummer', 'Pracownik', ...PERSONIO_COLUMNS.person], lookup: 'person' },
+    person: { input: f.string({ maxLength: 320 }), labels: L('importPerson'), hints: L('importPersonHint'), aliases: ['Person', 'Osoba', 'Employee', 'Email', 'Work email', 'Personnel number', 'Mitarbeiter', 'E-Mail', 'Personalnummer', 'Pracownik', ...PERSONIO_COLUMNS.person], lookup: 'person' },
+    ...nameFields({ entity: L('importLegalEntity'), entityHint: L('importLegalEntityHint'), first: L('importFirstName'), last: L('importLastName'), born: L('importBirthDate'), hint: L('importNameHint') }),
     hours: { input: f.string({ maxLength: 20 }), labels: L('importHours'), hints: L('importHoursHint'), aliases: ['Balance', 'Overtime balance', 'Saldo', 'Überstunden', 'Nadgodziny', ...PERSONIO_COLUMNS.hours] },
     date: { input: f.date(), labels: L('importDate'), aliases: ['As of', 'Date', 'Stichtag', 'Datum', 'Stand', 'Na dzień', ...PERSONIO_COLUMNS.date] },
     note: { input: f.text({ maxLength: 1000 }), labels: L('note'), aliases: ['Comment', 'Kommentar', 'Notiz', 'Uwagi'] },
   },
-  lookups: { person: { labels: L('importPerson'), find: findEmployment } },
-  needs: [['person'], ['hours']],
-  key: (_v, texts) => (texts.person ? lower(texts.person) : null),
+  lookups: { person: personLookup(L('importPerson'), findEmployment) },
+  needs: [['person', 'lastName'], ['hours']],
+  key: (v, texts) => personKey(v, texts) || null,
   allowed: async (ctx) => requirePayroll(ctx as Ctx),
   async check(row, ctx) {
     // A people list with the overtime account as a column leaves it empty for someone whose time is not tracked.
     if (row.values.hours === undefined) return 'skip'
+    await personOf(ctx as Ctx, row, (key, vars) => say(ctx as Ctx, row, key, vars))
     const p = keep(row, 'plan', await plan(row, ctx as Ctx))
     if (!p.person) {
       // The dry run says the balance waits for the person's account, or waits already.
@@ -159,6 +167,7 @@ const balancesTarget: Target = {
   async write(row, c) {
     const ctx = c as Ctx
     if (row.values.hours === undefined) return { status: 'skipped', message: await say(ctx, row, 'importNoHours') }
+    await personOf(ctx, row, (key, vars) => say(ctx, row, key, vars))
     const p = await reuse(row, 'plan', () => plan(row, ctx))
     if (!p.person) return wait(ctx, row, p)
     if (p.had) return { status: 'skipped', message: await say(ctx, row, 'importOpeningShown') }
@@ -177,7 +186,7 @@ async function wait(ctx: Ctx, row: Row, p: Awaited<ReturnType<typeof plan>>): Pr
   if (p.waiting) return { status: 'skipped', message: sayIn(language, 'importAlreadyWaits') }
   // The day is the one the import gave it (the file's, else the day HR imported), not the day of the sign-in.
   const values = { hours: row.values.hours, date: p.date, ...(row.values.note !== undefined ? { note: row.values.note } : {}) }
-  const made = await ctx.db.collection('importWaits').insert({ run: row.run, startedBy: ctx.user.id, line: row.line, employee: p.employee, employment: p.employment, named: row.texts.person?.slice(0, 320) ?? null, values, language, state: 'waiting' })
+  const made = await ctx.db.collection('importWaits').insert({ run: row.run, startedBy: ctx.user.id, line: row.line, employee: p.employee, employment: p.employment, named: namedIn(row), values, language, state: 'waiting' })
   return { status: 'created', records: [{ collection: 'importWaits', id: made.id, version: made.version }], message: sayIn(language, 'importWaitsForAccount') }
 }
 
