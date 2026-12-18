@@ -174,7 +174,6 @@
   <data name="Search chats" xml:space="preserve"><value>Søk i chatter</value></data>
   <data name="Search names" xml:space="preserve"><value>Søk etter navn</value></data>
   <data name="Searching …" xml:space="preserve"><value>Søker …</value></data>
-  <data name="Sees %@ with you" xml:space="preserve"><value>Ser %@ sammen med deg</value></data>
   <data name="Send" xml:space="preserve"><value>Send</value></data>
   <data name="Send (Enter)" xml:space="preserve"><value>Send (Enter)</value></data>
   <data name="Send again" xml:space="preserve"><value>Send på nytt</value></data>
@@ -295,4 +294,15 @@
   <data name="Fit to window" xml:space="preserve"><value>Tilpass vinduet</value></data>
   <data name="Show at actual size" xml:space="preserve"><value>Vis i faktisk størrelse</value></data>
   <data name="Could not save the file." xml:space="preserve"><value>Kunne ikke lagre filen.</value></data>
+  <data name="Join huddle" xml:space="preserve"><value>Bli med i huddle</value></data>
+  <data name="Start a huddle" xml:space="preserve"><value>Start en huddle</value></data>
+  <data name="Join the huddle with %@" xml:space="preserve"><value>Bli med i huddle med %@</value></data>
+  <data name="Huddle going on" xml:space="preserve"><value>Huddle pågår</value></data>
+  <data name="Huddle in %@" xml:space="preserve"><value>Huddle i %@</value></data>
+  <data name="Collapse %@" xml:space="preserve"><value>Skjul %@</value></data>
+  <data name="Expand %@" xml:space="preserve"><value>Vis %@</value></data>
+  <data name="Create or browse channels" xml:space="preserve"><value>Opprett eller bla gjennom kanaler</value></data>
+  <data name="Beside %@" xml:space="preserve"><value>Ved siden av %@</value></data>
+  <data name="%1$@ and %2$@" xml:space="preserve"><value>%1$@ og %2$@</value></data>
+  <data name="Channel" xml:space="preserve"><value>Kanal</value></data>
 </root>

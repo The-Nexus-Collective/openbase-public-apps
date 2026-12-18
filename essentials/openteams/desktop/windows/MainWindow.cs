@@ -2,6 +2,7 @@ using Microsoft.UI;
 using Microsoft.UI.Text;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Input;
@@ -18,13 +19,13 @@ internal sealed partial class MainWindow : Window
     private readonly Grid root = new();
     private readonly Grid shell = new();
     private readonly Grid signIn = new();
-    private readonly StackPanel rail = new() { Spacing = 6, Padding = new Thickness(8, 8, 8, 12), HorizontalAlignment = HorizontalAlignment.Center };
+    private readonly StackPanel rail = new() { Spacing = 8, Padding = new Thickness(0, 4, 0, 0) };
     private readonly Button account = new() { Padding = new Thickness(0), Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0) };
     private readonly TextBlock workspaceName = new() { FontSize = 16, FontWeight = FontWeights.Bold, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
     private readonly ListView sidebar = new() { SelectionMode = ListViewSelectionMode.Single, Padding = new Thickness(0, 0, 0, 12) };
     private readonly TextBlock title = new() { FontSize = 15, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly TextBlock topic = new() { FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis };
-    private readonly TextBlock members = new() { FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock members = new() { FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
     /// The counts last shown per conversation and workspace, so a badge pops only when its count rises.
     private readonly Dictionary<string, uint> counts = [];
     private readonly Dictionary<string, bool> presence = [];
@@ -35,9 +36,22 @@ internal sealed partial class MainWindow : Window
     private readonly AssistantPanel sideAssistant = new(true);
     private readonly AssistantChats allChats = new();
     private readonly Grid header = new() { Padding = new Thickness(20, 0, 12, 0), ColumnSpacing = 12, BorderBrush = Ui.Divider, BorderThickness = new Thickness(0, 0, 0, 1) };
-    private readonly Grid threadHeader = new() { Padding = new Thickness(16, 0, 8, 0), BorderBrush = Ui.Divider, BorderThickness = new Thickness(0, 0, 0, 1) };
-    private readonly Button assistantButton = new() { Padding = new Thickness(10, 4, 10, 4), VerticalAlignment = VerticalAlignment.Center };
-    private readonly TextBlock assistantButtonName = new() { FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
+    private readonly Grid threadHeader = new() { Padding = new Thickness(18, 0, 8, 0), BorderBrush = Ui.Divider, BorderThickness = new Thickness(0, 0, 0, 1) };
+    private readonly Button assistantButton = new() { Padding = new Thickness(10, 0, 10, 0), Height = 32, VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock assistantButtonName = new() { FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
+    private readonly Button startHuddle = Ui.IconButton(Ui.Headset, L("Start a huddle"), () => { }, 16);
+    private readonly TextBlock joinHuddleName = new() { Text = L("Join huddle"), FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
+    private readonly Button joinHuddle = new() { Padding = new Thickness(10, 0, 10, 0), Height = 32, VerticalAlignment = VerticalAlignment.Center, BorderThickness = new Thickness(0) };
+    private readonly Border huddleBar = new()
+    {
+        Margin = new Thickness(16, 10, 16, 4),
+        Padding = new Thickness(12, 10, 12, 10),
+        CornerRadius = new CornerRadius(6),
+        BorderThickness = new Thickness(1),
+        Visibility = Visibility.Collapsed,
+    };
+    private readonly TextBlock huddleText = new() { FontSize = 14, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+    private readonly StackPanel huddleFaces = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
     private bool assistantChatsShown = false;
     private AssistantPlace shownPlace = AssistantPlace.Hidden;
     private readonly TextBlock threadTopic = new() { FontSize = 12 };
@@ -53,8 +67,15 @@ internal sealed partial class MainWindow : Window
     private string sidebarShape = "";
     private int noticeSerial;
     private FrameworkElement? peopleButton;
-    private readonly Button addButton = Ui.IconButton("\uE710", L("Channel or direct message"), () => { });
+    private readonly Button addButton = Ui.IconButton("\uE70F", L("Channel or direct message"), () => { }, 16);
     private readonly Grid sidebarHost;
+
+    private const double RailWidth = 68;
+    private const double SideWidth = 272;
+    /// The width of the thread and of the assistant beside a conversation.
+    private const double PaneWidth = 392;
+    /// The sidebar's, the conversation's and the right-hand pane's titles line up.
+    private const double HeaderHeight = 56;
 
     /// The window's handle, which the file picker needs to open over it.
     public static nint Handle { get; private set; }
@@ -69,7 +90,11 @@ internal sealed partial class MainWindow : Window
         ExtendsContentIntoTitleBar = true;
         var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
         var scale = GetDpiForWindow(Handle) / 96.0;
-        var size = new SizeInt32(Math.Min((int)(1280 * scale), (int)(area.Width * 0.92)), Math.Min((int)(820 * scale), (int)(area.Height * 0.92)));
+        // The tour's pictures are as large as the design's boards, where the screen has room.
+        var (width, height) = Tour.Folder != null ? (1440, 900) : (1280, 820);
+        // The tour's window may reach past a small screen: its pictures are of the window alone.
+        var fit = Tour.Folder != null ? 4.0 : 0.96;
+        var size = new SizeInt32(Math.Min((int)(width * scale), (int)(area.Width * fit)), Math.Min((int)(height * scale), (int)(area.Height * fit)));
         AppWindow.MoveAndResize(new RectInt32(area.X + (area.Width - size.Width) / 2, area.Y + (area.Height - size.Height) / 2, size.Width, size.Height));
         var icon = Path.Combine(AppContext.BaseDirectory, "openteams.ico");
         if (File.Exists(icon)) AppWindow.SetIcon(icon);
@@ -206,18 +231,22 @@ internal sealed partial class MainWindow : Window
 
     private void BuildShell()
     {
-        shell.RowDefinitions.Add(new RowDefinition { Height = new GridLength(40) });
+        shell.RowDefinitions.Add(new RowDefinition { Height = new GridLength(48) });
         shell.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
         var titleBar = new Grid();
         var brand = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(18, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
         var iconPath = Path.Combine(AppContext.BaseDirectory, "openteams.ico");
         if (File.Exists(iconPath)) brand.Children.Add(new Image { Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(iconPath)), Width = 16, Height = 16 });
-        brand.Children.Add(new TextBlock { Text = "Teams", FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Foreground = Ui.Secondary });
+        brand.Children.Add(new TextBlock { Text = "Teams", FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
         backButton.Click += (_, _) => model.Engine.GoBack();
         forwardButton.Click += (_, _) => model.Engine.GoForward();
+        history.Margin = new Thickness(8, 0, 0, 0);
         foreach (var b in new[] { backButton, forwardButton })
         {
+            b.Width = 32;
+            b.Height = 28;
+            b.Padding = new Thickness(0);
             // Nothing to go to: only the arrow fades, no box behind it.
             b.Resources["ButtonBackgroundDisabled"] = new SolidColorBrush(Colors.Transparent);
             history.Children.Add(b);
@@ -253,8 +282,8 @@ internal sealed partial class MainWindow : Window
 
         var body = new Grid();
         Grid.SetRow(body, 1);
-        body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(64) });
-        body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(280) });
+        body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(RailWidth) });
+        body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(SideWidth) });
         body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         body.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         shell.Children.Add(body);
@@ -267,16 +296,16 @@ internal sealed partial class MainWindow : Window
         railColumn.Children.Add(rail);
         Grid.SetRow(places, 1);
         railColumn.Children.Add(places);
-        account.Margin = new Thickness(0, 0, 0, 14);
+        account.Margin = new Thickness(0, 0, 0, 16);
         account.HorizontalAlignment = HorizontalAlignment.Center;
         Grid.SetRow(account, 3);
         railColumn.Children.Add(account);
         body.Children.Add(railColumn);
 
         var side = new Grid { Background = Ui.Theme("LayerFillColorDefaultBrush"), BorderBrush = Ui.Divider, BorderThickness = new Thickness(1, 1, 1, 0), CornerRadius = new CornerRadius(8, 0, 0, 0) };
-        side.RowDefinitions.Add(new RowDefinition { Height = new GridLength(52) });
+        side.RowDefinitions.Add(new RowDefinition { Height = new GridLength(HeaderHeight) });
         side.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        var sideHeader = new Grid { Padding = new Thickness(16, 0, 8, 0) };
+        var sideHeader = new Grid { Padding = new Thickness(18, 0, 8, 0) };
         sideHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         sideHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         sideHeader.Children.Add(workspaceName);
@@ -294,19 +323,29 @@ internal sealed partial class MainWindow : Window
         sidebar.SelectionChanged += (_, _) =>
         {
             if (selecting) return;
-            if (sidebar.SelectedItem is ListViewItem { Tag: string id } && id != model.Selection) model.Select(id);
+            if (sidebar.SelectedItem is ListViewItem { Tag: string id })
+            {
+                if (id != model.Selection) model.Select(id);
+            }
+            else if (sidebar.SelectedItem != null)
+            {
+                // A section's title was clicked beside its buttons: it is no place to go to.
+                selecting = true;
+                sidebar.SelectedItem = sidebar.Items.OfType<ListViewItem>().FirstOrDefault(i => i.Tag as string == model.Selection);
+                selecting = false;
+            }
         };
         Grid.SetColumn(side, 1);
         body.Children.Add(side);
 
         var main = new Grid { Background = Ui.Theme("LayerFillColorDefaultBrush"), BorderBrush = Ui.Divider, BorderThickness = new Thickness(0, 1, 0, 0) };
-        main.RowDefinitions.Add(new RowDefinition { Height = new GridLength(52) });
+        main.RowDefinitions.Add(new RowDefinition { Height = new GridLength(HeaderHeight) });
+        main.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         main.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         main.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        header.ColumnSpacing = 6;
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        for (var i = 0; i < 5; i++) header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var heading = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         heading.Children.Add(title);
         topic.Foreground = Ui.Secondary;
@@ -314,12 +353,13 @@ internal sealed partial class MainWindow : Window
         header.Children.Add(heading);
         members.Foreground = Ui.Secondary;
         var memberContent = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        memberContent.Children.Add(Ui.Icon("\uE716", 14).Also(i => i.Foreground = Ui.Secondary));
+        memberContent.Children.Add(Ui.Icon("\uE716", 16).Also(i => i.Foreground = Ui.Secondary));
         memberContent.Children.Add(members);
         var people = new Button
         {
             Content = memberContent,
-            Padding = new Thickness(8, 4, 8, 4),
+            Padding = new Thickness(8, 0, 8, 0),
+            Height = 32,
             Background = new SolidColorBrush(Colors.Transparent),
             BorderThickness = new Thickness(0),
             VerticalAlignment = VerticalAlignment.Center,
@@ -329,48 +369,64 @@ internal sealed partial class MainWindow : Window
         peopleButton = people;
         Grid.SetColumn(people, 1);
         header.Children.Add(people);
+        BuildHuddle();
+        Grid.SetColumn(startHuddle, 2);
+        header.Children.Add(startHuddle);
+        Grid.SetColumn(joinHuddle, 3);
+        header.Children.Add(joinHuddle);
         var meet = Ui.IconButton("\uE714", L("Start meeting"), () => model.Engine.StartMeeting(), 16);
-        Grid.SetColumn(meet, 2);
+        Grid.SetColumn(meet, 4);
         header.Children.Add(meet);
         var assistantContent = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         assistantContent.Children.Add(AssistantUi.Mark(16).Also(m => m.VerticalAlignment = VerticalAlignment.Center));
         assistantContent.Children.Add(assistantButtonName);
         assistantButton.Content = assistantContent;
         assistantButton.Click += (_, _) => model.Engine.ToggleAssistantBeside();
-        Grid.SetColumn(assistantButton, 3);
+        Grid.SetColumn(assistantButton, 5);
         header.Children.Add(assistantButton);
+        // Where the conversation is narrow (the thread or the assistant beside it), the buttons
+        // keep only their icons so the title keeps its room.
+        header.SizeChanged += (_, e) =>
+        {
+            var room = e.NewSize.Width >= 560 ? Visibility.Visible : Visibility.Collapsed;
+            members.Visibility = room;
+            joinHuddleName.Visibility = room;
+            assistantButtonName.Visibility = room;
+        };
         main.Children.Add(header);
-        Grid.SetRow(banner, 1);
+        Grid.SetRow(huddleBar, 1);
+        main.Children.Add(huddleBar);
+        Grid.SetRow(banner, 2);
         main.Children.Add(banner);
-        Grid.SetRow(conversation, 2);
+        Grid.SetRow(conversation, 3);
         main.Children.Add(conversation);
         foreach (var pane in new UIElement[] { mainAssistant, allChats })
         {
-            Grid.SetRowSpan((FrameworkElement)pane, 3);
+            Grid.SetRowSpan((FrameworkElement)pane, 4);
             pane.Visibility = Visibility.Collapsed;
             main.Children.Add(pane);
         }
         Grid.SetColumn(main, 2);
         body.Children.Add(main);
 
-        threadColumn.Width = 400;
+        threadColumn.Width = PaneWidth;
         // The messages keep room to read: on a small window the sidebar and the thread give way.
         body.SizeChanged += (_, e) =>
         {
-            var sideWidth = e.NewSize.Width < 1100 ? 240 : 280;
+            var sideWidth = e.NewSize.Width < 1100 ? 240 : SideWidth;
             body.ColumnDefinitions[1].Width = new GridLength(sideWidth);
-            var room = e.NewSize.Width - 64 - sideWidth;
-            threadColumn.Width = Math.Max(280, Math.Min(Math.Clamp(room * 0.42, 300, 420), room - 380));
+            var room = e.NewSize.Width - RailWidth - sideWidth;
+            threadColumn.Width = Math.Max(280, Math.Min(Math.Clamp(room * 0.42, 300, PaneWidth), room - 380));
         };
         threadColumn.Background = Ui.Theme("LayerFillColorDefaultBrush");
         threadColumn.BorderBrush = Ui.Divider;
         threadColumn.BorderThickness = new Thickness(1, 1, 0, 0);
-        threadColumn.RowDefinitions.Add(new RowDefinition { Height = new GridLength(52) });
+        threadColumn.RowDefinitions.Add(new RowDefinition { Height = new GridLength(HeaderHeight) });
         threadColumn.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         threadHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         threadHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var threadTitle = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        threadTitle.Children.Add(new TextBlock { Text = L("Thread"), FontWeight = FontWeights.Bold, FontSize = 15 });
+        threadTitle.Children.Add(new TextBlock { Text = L("Thread"), FontWeight = FontWeights.SemiBold, FontSize = 15 });
         threadTopic.Foreground = Ui.Secondary;
         threadTitle.Children.Add(threadTopic);
         threadHeader.Children.Add(threadTitle);
@@ -383,13 +439,9 @@ internal sealed partial class MainWindow : Window
         Grid.SetRowSpan(sideAssistant, 2);
         sideAssistant.Visibility = Visibility.Collapsed;
         threadColumn.Children.Add(sideAssistant);
+        // Opens and closes at once, as in Slack: a sliding column would rewrap the messages
+        // beside it while it moves.
         threadColumn.Visibility = Visibility.Collapsed;
-        Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetIsTranslationEnabled(threadColumn, true);
-        if (Ui.Motion)
-        {
-            Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetImplicitShowAnimation(threadColumn, Slide(true));
-            Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetImplicitHideAnimation(threadColumn, Slide(false));
-        }
         Grid.SetColumn(threadColumn, 3);
         body.Children.Add(threadColumn);
     }
@@ -409,26 +461,6 @@ internal sealed partial class MainWindow : Window
             return new RectInt32((int)(bounds.X * scale), (int)(bounds.Y * scale), (int)(bounds.Width * scale), (int)(bounds.Height * scale));
         }
         Microsoft.UI.Input.InputNonClientPointerSource.GetForWindowId(AppWindow.Id).SetRegionRects(Microsoft.UI.Input.NonClientRegionKind.Passthrough, [Area(search), Area(history)]);
-    }
-
-    private Microsoft.UI.Composition.CompositionAnimationGroup Slide(bool show)
-    {
-        var compositor = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(root).Compositor;
-        var ease = compositor.CreateCubicBezierEasingFunction(new(0.2f, 0.8f), new(0.2f, 1f));
-        var slide = compositor.CreateVector3KeyFrameAnimation();
-        slide.Target = "Translation";
-        slide.InsertKeyFrame(0, show ? new System.Numerics.Vector3(48, 0, 0) : System.Numerics.Vector3.Zero);
-        slide.InsertKeyFrame(1, show ? System.Numerics.Vector3.Zero : new System.Numerics.Vector3(48, 0, 0), ease);
-        slide.Duration = TimeSpan.FromMilliseconds(show ? 240 : 160);
-        var fade = compositor.CreateScalarKeyFrameAnimation();
-        fade.Target = "Opacity";
-        fade.InsertKeyFrame(0, show ? 0 : 1);
-        fade.InsertKeyFrame(1, show ? 1 : 0);
-        fade.Duration = TimeSpan.FromMilliseconds(show ? 180 : 140);
-        var group = compositor.CreateAnimationGroup();
-        group.Add(slide);
-        group.Add(fade);
-        return group;
     }
 
     private void BuildSignIn()
@@ -538,32 +570,44 @@ internal sealed partial class MainWindow : Window
         }
     }
 
+    /// The chosen place's mark at the rail's or a list's left edge, as Fluent's navigation draws it.
+    private static Border Pill(double height) => new()
+    {
+        Width = 3,
+        Height = height,
+        CornerRadius = new CornerRadius(1.5),
+        Background = Ui.Accent,
+        HorizontalAlignment = HorizontalAlignment.Left,
+        VerticalAlignment = VerticalAlignment.Center,
+    };
+
     private UIElement Tile(WorkspaceView w, bool selected)
     {
-        var tile = new Grid { Width = 48, Height = 48 };
-        tile.Children.Add(new Border
+        var face = new Grid { Width = 44, Height = 44 };
+        face.Children.Add(new Border
         {
             Width = 40,
             Height = 40,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
-            CornerRadius = new CornerRadius(selected ? 10 : 12),
+            CornerRadius = new CornerRadius(8),
             Background = Ui.Brush(w.Color),
-            BorderBrush = selected ? Ui.Theme("TextFillColorPrimaryBrush") : new SolidColorBrush(Colors.Transparent),
-            BorderThickness = new Thickness(selected ? 2 : 0),
-            Child = new TextBlock { Text = w.Initials, Foreground = new SolidColorBrush(Colors.White), FontWeight = FontWeights.Bold, FontSize = 15, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
+            Child = new TextBlock { Text = w.Initials, Foreground = new SolidColorBrush(Colors.White), FontWeight = FontWeights.Bold, FontSize = 14, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
         });
+        if (selected) face.Children.Add(new Border { CornerRadius = new CornerRadius(10), BorderBrush = Ui.Accent, BorderThickness = new Thickness(2) });
         if (w.Attention > 0)
         {
             var badge = Ui.Badge(w.Attention);
             badge.HorizontalAlignment = HorizontalAlignment.Right;
             badge.VerticalAlignment = VerticalAlignment.Top;
-            tile.Children.Add(badge);
+            badge.Margin = new Thickness(0, -4, -6, 0);
+            face.Children.Add(badge);
             if (Rose("w:" + w.Id, w.Attention)) Ui.Pop(badge);
         }
         else counts.Remove("w:" + w.Id);
-        var b = new Button { Content = tile, Padding = new Thickness(0), Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0) };
+        var b = new Button { Content = face, Padding = new Thickness(0), Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Center };
         ToolTipService.SetToolTip(b, w.Name);
+        AutomationProperties.SetName(b, w.Attention > 0 ? $"{w.Name}, {w.Attention}" : w.Name);
         b.Click += (_, _) => model.Engine.SelectWorkspace(w.Id);
         if (!model.Demo && model.Account.Workspaces.Count() > 1)
         {
@@ -571,7 +615,10 @@ internal sealed partial class MainWindow : Window
             AddItem(menu, L("Sign out of %@", w.Name), "\uF3B1", () => model.Engine.SignOutOf(w.Id));
             b.ContextFlyout = menu;
         }
-        return Ui.Springy(b);
+        var tile = new Grid { Width = RailWidth, Height = 44 };
+        tile.Children.Add(Ui.Springy(b));
+        if (selected) tile.Children.Add(Pill(20));
+        return tile;
     }
 
     private UIElement AddTile()
@@ -580,14 +627,15 @@ internal sealed partial class MainWindow : Window
         {
             Width = 40,
             Height = 40,
-            Margin = new Thickness(4),
-            CornerRadius = new CornerRadius(12),
+            Margin = new Thickness(2),
+            CornerRadius = new CornerRadius(8),
             BorderBrush = Ui.Secondary,
             BorderThickness = new Thickness(1.5),
             Child = new FontIcon { Glyph = "\uE710", FontSize = 16, Foreground = Ui.Secondary },
         };
-        var b = new Button { Content = tile, Padding = new Thickness(0), Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0) };
+        var b = new Button { Content = tile, Padding = new Thickness(0), Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Center };
         ToolTipService.SetToolTip(b, L("Add workspace"));
+        AutomationProperties.SetName(b, L("Add workspace"));
         b.Click += (_, _) => model.Engine.AddWorkspace();
         return Ui.Springy(b);
     }
@@ -598,7 +646,7 @@ internal sealed partial class MainWindow : Window
         backButton.IsEnabled = s.CanGoBack;
         forwardButton.IsEnabled = s.CanGoForward;
         var assistant = AssistantRows();
-        var shape = string.Join('|', s.Sections.Select(x => x.Id + ":" + string.Join(',', x.Rows.Select(r => r.Id)))) + "|a:" + string.Join(',', assistant.Select(a => a.Tag));
+        var shape = string.Join('|', s.Sections.Select(x => x.Id + (folded.Contains(x.Id) ? "-:" : ":") + string.Join(',', x.Rows.Select(r => r.Id)))) + "|a:" + string.Join(',', assistant.Select(a => a.Tag));
         selecting = true;
         if (shape != sidebarShape)
         {
@@ -606,20 +654,25 @@ internal sealed partial class MainWindow : Window
             sidebar.Items.Clear();
             foreach (var section in s.Sections)
             {
-                sidebar.Items.Add(new ListViewItem
+                var heading = new ListViewItem
                 {
-                    Content = new TextBlock { Text = section.Title, FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = Ui.Secondary },
-                    IsHitTestVisible = false,
+                    Content = SectionHeader(section),
                     IsTabStop = false,
-                    Padding = new Thickness(16, 14, 8, 2),
+                    Padding = new Thickness(18, 8, 4, 0),
                     MinHeight = 0,
-                });
+                    HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                };
+                // Its buttons take the clicks; the title itself does not light up like a row.
+                foreach (var key in new[] { "ListViewItemBackgroundPointerOver", "ListViewItemBackgroundPressed" })
+                    heading.Resources[key] = new SolidColorBrush(Colors.Transparent);
+                sidebar.Items.Add(heading);
+                if (folded.Contains(section.Id)) continue;
                 if (section.Id == "direct")
                 {
                     foreach (var (tag, make, sub) in assistant)
-                        sidebar.Items.Add(new ListViewItem { Tag = tag, Content = make(), Padding = new Thickness(12, 0, 8, 0), MinHeight = sub ? 28 : 34 });
+                        sidebar.Items.Add(new ListViewItem { Tag = tag, Content = make(), Padding = new Thickness(12, 0, 10, 0), MinHeight = sub ? 28 : 34, HorizontalContentAlignment = HorizontalAlignment.Stretch });
                 }
-                foreach (var row in section.Rows) sidebar.Items.Add(new ListViewItem { Tag = row.Id, Content = SidebarRow(row), Padding = new Thickness(12, 0, 8, 0), MinHeight = 34 });
+                foreach (var row in section.Rows) sidebar.Items.Add(new ListViewItem { Tag = row.Id, Content = SidebarRow(row), Padding = new Thickness(12, 0, 10, 0), MinHeight = 34, HorizontalContentAlignment = HorizontalAlignment.Stretch });
             }
         }
         else
@@ -639,6 +692,74 @@ internal sealed partial class MainWindow : Window
         ShowPlace();
     }
 
+    /// The ids of the folded sections of the sidebar, kept between starts.
+    private readonly HashSet<string> folded = ReadFolded();
+
+    private static string FoldedFile => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpenTeams", "sidebar-folded");
+
+    private static HashSet<string> ReadFolded()
+    {
+        try
+        {
+            return File.Exists(FoldedFile) ? File.ReadAllText(FoldedFile).Split(',', StringSplitOptions.RemoveEmptyEntries).ToHashSet() : [];
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return [];
+        }
+    }
+
+    private void Fold(string section)
+    {
+        if (!folded.Remove(section)) folded.Add(section);
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(FoldedFile)!);
+            File.WriteAllText(FoldedFile, string.Join(',', folded.Order()));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+        }
+        ShowSidebar();
+    }
+
+    /// A section's title, with what adds to it and the chevron that folds it.
+    private UIElement SectionHeader(SectionView section)
+    {
+        var g = new Grid { Height = 24 };
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var title = new TextBlock { Text = section.Title, FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = Ui.Secondary, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+        AutomationProperties.SetHeadingLevel(title, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2);
+        g.Children.Add(title);
+        Button? add = section.Id switch
+        {
+            "channels" => Ui.IconButton("\uE710", L("Create or browse channels"), () => { }, 12).Also(b =>
+            {
+                var menu = new MenuFlyout();
+                AddItem(menu, L("New channel …"), "\uE8F4", NewChannel);
+                AddItem(menu, L("Browse channels …"), "\uE721", Browse);
+                b.Flyout = menu;
+            }),
+            "direct" => Ui.IconButton("\uE710", L("New direct message"), NewDirect, 12),
+            _ => null,
+        };
+        var isFolded = folded.Contains(section.Id);
+        var fold = Ui.IconButton(isFolded ? "\uE76C" : "\uE70D", isFolded ? L("Expand %@", section.Title) : L("Collapse %@", section.Title), () => Fold(section.Id), 10);
+        foreach (var (b, column) in new[] { (add, 1), (fold, 2) })
+        {
+            if (b == null) continue;
+            b.Width = 24;
+            b.Height = 24;
+            b.Padding = new Thickness(0);
+            b.Foreground = Ui.Secondary;
+            Grid.SetColumn(b, column);
+            g.Children.Add(b);
+        }
+        return g;
+    }
+
     /// The assistant at the top of the direct messages, its newest chats under it.
     private List<(string Tag, Func<UIElement> Make, bool Sub)> AssistantRows()
     {
@@ -655,13 +776,14 @@ internal sealed partial class MainWindow : Window
 
     private UIElement AssistantContact(AssistantView a)
     {
-        var g = new Grid { ColumnSpacing = 8 };
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(20) });
+        var g = new Grid { ColumnSpacing = 10 };
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(22) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        g.Children.Add(AssistantUi.Mark(18).Also(m => m.VerticalAlignment = VerticalAlignment.Center));
-        var name = new TextBlock { Text = a.Name, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+        g.Children.Add(AssistantUi.Mark(20).Also(m => { m.VerticalAlignment = VerticalAlignment.Center; m.HorizontalAlignment = HorizontalAlignment.Center; }));
+        var chosen = model.Assistant.Place == AssistantPlace.Chat;
+        var name = new TextBlock { Text = a.Name, FontSize = 14, FontWeight = chosen || a.Waiting > 0 ? FontWeights.SemiBold : FontWeights.Normal, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
         Grid.SetColumn(name, 1);
         g.Children.Add(name);
         if (a.Waiting > 0)
@@ -705,6 +827,7 @@ internal sealed partial class MainWindow : Window
         mainAssistant.Visibility = inChat ? Visibility.Visible : Visibility.Collapsed;
         allChats.Visibility = inAll ? Visibility.Visible : Visibility.Collapsed;
         foreach (var e in new UIElement[] { header, banner, conversation }) e.Visibility = inChat || inAll ? Visibility.Collapsed : Visibility.Visible;
+        ShowHuddle();
         if (inChat) mainAssistant.Update(a);
         if (inAll)
         {
@@ -715,47 +838,73 @@ internal sealed partial class MainWindow : Window
         shownPlace = a.Place;
         assistantButton.Visibility = a.Available ? Visibility.Visible : Visibility.Collapsed;
         assistantButtonName.Text = a.Name;
-        assistantButton.Style = beside ? (Style)Application.Current.Resources["AccentButtonStyle"] : null;
+        // A plain button while the assistant is away; tinted with the accent while it is beside.
+        if (beside)
+        {
+            assistantButton.Background = Ui.AccentTint;
+            assistantButton.Foreground = Ui.AccentText;
+            assistantButton.BorderBrush = new SolidColorBrush(Colors.Transparent);
+        }
+        else
+        {
+            assistantButton.ClearValue(Control.BackgroundProperty);
+            assistantButton.ClearValue(Control.ForegroundProperty);
+            assistantButton.ClearValue(Control.BorderBrushProperty);
+        }
+        AutomationProperties.SetName(assistantButton, beside ? L("Close assistant (Ctrl+J)") : L("Ask %@ about this conversation (Ctrl+J)", a.Name));
         ToolTipService.SetToolTip(assistantButton, beside ? L("Close assistant (Ctrl+J)") : L("Ask %@ about this conversation (Ctrl+J)", a.Name));
         ShowThread();
         ShowSidebar();
         UpdateTitle();
     }
 
+    /// A conversation in the sidebar: primary text, semibold when chosen or new, a muted one
+    /// secondary; a green headset while a huddle goes on in it.
     private UIElement SidebarRow(RowView row)
     {
-        var g = new Grid { ColumnSpacing = 8 };
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(20) });
+        var g = new Grid { ColumnSpacing = 10 };
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(22) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var quiet = row.Muted ? Ui.Secondary : Ui.Theme("TextFillColorPrimaryBrush");
         UIElement icon = row.Kind switch
         {
-            RowKind.Channel => Ui.Icon("#", 14).Also(i => { i.FontFamily = new FontFamily("Segoe UI"); i.Foreground = Ui.Secondary; }),
-            RowKind.Private => Ui.Icon("\uE72E", 12).Also(i => i.Foreground = Ui.Secondary),
-            RowKind.Group => Ui.Icon("\uE716", 12).Also(i => i.Foreground = Ui.Secondary),
-            _ => row.Person is PersonView p ? Presence(p, Changed(p)) : Ui.Icon("\uE77B", 12),
+            RowKind.Channel => new TextBlock { Text = "#", FontSize = 16, FontFamily = new FontFamily("Segoe UI"), Foreground = quiet, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
+            RowKind.Private => Ui.Icon("\uE72E", 15).Also(i => i.Foreground = quiet),
+            RowKind.Group => Ui.Icon("\uE716", 15).Also(i => i.Foreground = quiet),
+            _ => row.Person is PersonView p ? Presence(p, Changed(p)) : Ui.Icon("\uE77B", 15).Also(i => i.Foreground = quiet),
         };
         g.Children.Add(icon);
         var name = new TextBlock
         {
+            FontSize = 14,
             TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center,
-            FontWeight = row.Unread > 0 && !row.Muted ? FontWeights.SemiBold : FontWeights.Normal,
+            FontWeight = row.Id == model.Selection || (row.Unread > 0 && !row.Muted) ? FontWeights.SemiBold : FontWeights.Normal,
+            Foreground = quiet,
         };
         name.Inlines.Add(new Run { Text = row.Title });
-        if (row.Person is PersonView person && person.StatusEmoji.Length > 0) name.Inlines.Add(new Run { Text = " " + person.StatusEmoji, FontSize = 12 });
-        if (row.Muted) name.Foreground = Ui.Tertiary;
+        if (row.Person is PersonView person && person.StatusEmoji.Length > 0) name.Inlines.Add(new Run { Text = " " + person.StatusEmoji, FontSize = 13 });
         Grid.SetColumn(name, 1);
         g.Children.Add(name);
-        var count = row.Mentions > 0 ? row.Mentions : (row.Kind is RowKind.Direct or RowKind.Group && !row.Muted ? row.Unread : 0);
+        var signs = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
+        if (row.Huddle)
+        {
+            var headset = Ui.Icon(Ui.Headset, 15).Also(i => i.Foreground = Ui.HuddleGreen);
+            ToolTipService.SetToolTip(headset, L("Huddle going on"));
+            AutomationProperties.SetName(headset, L("Huddle going on"));
+            signs.Children.Add(headset);
+        }
+        var count = BadgeCount(row);
         if (count > 0)
         {
             var badge = Ui.Badge(count);
-            Grid.SetColumn(badge, 2);
-            g.Children.Add(badge);
+            signs.Children.Add(badge);
             if (Rose("c:" + row.Id, count)) Ui.Pop(badge);
         }
         else counts.Remove("c:" + row.Id);
+        Grid.SetColumn(signs, 2);
+        g.Children.Add(signs);
         var menu = new MenuFlyout();
         AddItem(menu, row.Starred ? L("Unstar") : L("Star"), "\uE734", () => model.Engine.Star(row.Id, !row.Starred));
         AddItem(menu, row.Muted ? L("Unmute") : L("Mute"), "\uE74F", () => model.Engine.Mute(row.Id, !row.Muted));
@@ -781,18 +930,19 @@ internal sealed partial class MainWindow : Window
 
     private static UIElement Presence(PersonView p, bool changed)
     {
-        var g = new Grid { Width = 20, Height = 20 };
-        g.Children.Add(Ui.Avatar(p, 18));
+        var g = new Grid { Width = 22, Height = 22 };
+        g.Children.Add(Ui.Avatar(p, 22));
         var dot = new Border
         {
-            Width = 8,
-            Height = 8,
-            CornerRadius = new CornerRadius(4),
+            Width = 10,
+            Height = 10,
+            CornerRadius = new CornerRadius(5),
             Background = p.Online ? new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x22, 0xC5, 0x5E)) : Ui.Tertiary,
             BorderBrush = Ui.Theme("SolidBackgroundFillColorBaseBrush"),
-            BorderThickness = new Thickness(1.5),
+            BorderThickness = new Thickness(2),
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Bottom,
+            Margin = new Thickness(0, 0, -2, -2),
         };
         g.Children.Add(dot);
         if (changed) Ui.Pop(dot);
@@ -803,6 +953,7 @@ internal sealed partial class MainWindow : Window
     {
         var c = model.Conversation;
         conversation.Update(c);
+        ShowHuddle();
         if (c == null)
         {
             title.Text = "";
@@ -819,6 +970,79 @@ internal sealed partial class MainWindow : Window
             ToolTipService.SetToolTip(peopleButton, L("Show %@ members", c.Members.ToString()));
         }
         UpdateTitle();
+    }
+
+    /// A huddle's button turns green while one goes on; the same green, as Slack's, fills nothing
+    /// else.
+    private void BuildHuddle()
+    {
+        var green = Ui.HuddleGreen.Color;
+        var white = new SolidColorBrush(Colors.White);
+        joinHuddle.Resources["ButtonBackground"] = Ui.HuddleGreen;
+        joinHuddle.Resources["ButtonBackgroundPointerOver"] = new SolidColorBrush(Windows.UI.Color.FromArgb(0xE6, green.R, green.G, green.B));
+        joinHuddle.Resources["ButtonBackgroundPressed"] = new SolidColorBrush(Windows.UI.Color.FromArgb(0xCC, green.R, green.G, green.B));
+        foreach (var key in new[] { "ButtonForeground", "ButtonForegroundPointerOver", "ButtonForegroundPressed" }) joinHuddle.Resources[key] = white;
+        foreach (var key in new[] { "ButtonBorderBrush", "ButtonBorderBrushPointerOver", "ButtonBorderBrushPressed" }) joinHuddle.Resources[key] = new SolidColorBrush(Colors.Transparent);
+        var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        content.Children.Add(Ui.Icon(Ui.Headset, 16));
+        content.Children.Add(joinHuddleName);
+        joinHuddle.Content = content;
+        foreach (var b in new[] { startHuddle, joinHuddle })
+        {
+            b.Click += (_, _) =>
+            {
+                if (model.Conversation is not { CanHuddle: true } c) return;
+                var devices = MeetingSettings.Load();
+                model.Engine.OpenHuddle(c.Channel, devices.MicrophoneDevice, devices.SpeakerDevice);
+            };
+        }
+
+        // The huddle's green, faint, in light and dark alike (Fluent's success fill turns olive in dark).
+        huddleBar.Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0x1F, green.R, green.G, green.B));
+        huddleBar.BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(0x59, green.R, green.G, green.B));
+        var row = new Grid { ColumnSpacing = 10 };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.Children.Add(Ui.Icon(Ui.Headset, 18).Also(i => i.Foreground = Ui.HuddleGreen));
+        Grid.SetColumn(huddleText, 1);
+        row.Children.Add(huddleText);
+        Grid.SetColumn(huddleFaces, 2);
+        row.Children.Add(huddleFaces);
+        huddleBar.Child = row;
+    }
+
+    /// Who is in the open conversation's huddle: the header offers to join it, and a bar under the
+    /// header says who is there.
+    private void ShowHuddle()
+    {
+        var c = model.Conversation;
+        var people = c?.Huddle ?? Array.Empty<PersonView>();
+        var running = people.Length > 0;
+        var inPane = model.Assistant.Place is AssistantPlace.Chat or AssistantPlace.All;
+        startHuddle.Visibility = c is { CanHuddle: true } && !running ? Visibility.Visible : Visibility.Collapsed;
+        joinHuddle.Visibility = c is { CanHuddle: true } && running ? Visibility.Visible : Visibility.Collapsed;
+        huddleBar.Visibility = c != null && running && !inPane ? Visibility.Visible : Visibility.Collapsed;
+        if (c == null || !running) return;
+        var names = people.Length switch
+        {
+            1 => people[0].Name,
+            2 => L("%1$@ and %2$@", people[0].Name, people[1].Name),
+            _ => $"{people[0].Name}, {people[1].Name} {L("+%@ more", (people.Length - 2).ToString())}",
+        };
+        var where = c.Kind is RowKind.Direct or RowKind.Group ? c.Title : $"#{c.Title}";
+        ToolTipService.SetToolTip(joinHuddle, L("Join the huddle with %@", names));
+        AutomationProperties.SetName(joinHuddle, L("Join the huddle with %@", names));
+        huddleText.Inlines.Clear();
+        huddleText.Inlines.Add(new Run { Text = L("Huddle in %@", where), FontWeight = FontWeights.SemiBold });
+        huddleText.Inlines.Add(new Run { Text = " · " + names });
+        huddleFaces.Children.Clear();
+        foreach (var p in people.Take(3))
+        {
+            var face = Ui.Avatar(p, 24);
+            if (huddleFaces.Children.Count > 0) face.Margin = new Thickness(-6, 0, 0, 0);
+            huddleFaces.Children.Add(face);
+        }
     }
 
     /// Who is in the conversation; a click on someone else opens the direct conversation with them.
@@ -1341,8 +1565,40 @@ internal sealed partial class MainWindow
         sideAssistant.Ask("Entwirf eine Antwort");
         await Task.Delay(4000);
         await Tour.Shot(root, folder, "13-assistant-draft");
+        await Boards(folder);
         await MeetingTour(folder);
         Close();
+    }
+
+    /// The two states the design's boards draw: a channel with a thread open (the demo's threads
+    /// are in #produkt), and Activity with #vertrieb (its huddle and the Deploy app's card) and the
+    /// assistant beside it, answering. Last of the assistant's pictures, since it answers the
+    /// question whether to send to the AI, which the ones before show.
+    private async Task Boards(string folder)
+    {
+        model.Engine.CloseAssistant();
+        model.Engine.Open("c-produkt");
+        await Task.Delay(2500);
+        if (model.Conversation?.Messages.LastOrDefault(m => m.Replies > 0) is MessageView asked)
+        {
+            model.Engine.OpenThread(asked.Id);
+            await Task.Delay(2000);
+        }
+        await Tour.Shot(root, folder, "20-board-thread");
+        model.Engine.CloseThread();
+        Go(Place.Activity);
+        model.Engine.Open("c-vertrieb");
+        await Task.Delay(2500);
+        model.Engine.ToggleAssistantBeside();
+        await Task.Delay(1200);
+        model.Engine.AnswerAssistantConsent(true);
+        await Task.Delay(500);
+        sideAssistant.Ask("Was ist heute in #vertrieb passiert?");
+        await Task.Delay(4000);
+        await Tour.Shot(root, folder, "21-board-activity");
+        model.Engine.CloseAssistant();
+        Go(Place.Home);
+        await Task.Delay(1000);
     }
 
     private async Task MeetingTour(string folder)

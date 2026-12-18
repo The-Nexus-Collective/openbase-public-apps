@@ -32,10 +32,27 @@ internal static class Ui
     public static Brush Stroke => Theme("CardStrokeColorDefaultBrush");
     public static Brush Divider => Theme("DividerStrokeColorDefaultBrush");
 
+    /// The accent, faint: the fill of what is the person's own or switched on (their reaction,
+    /// their question to the assistant, the assistant beside the conversation).
+    public static Brush AccentTint
+    {
+        get
+        {
+            var accent = ((SolidColorBrush)Theme("AccentFillColorDefaultBrush")).Color;
+            return new SolidColorBrush(Color.FromArgb(0x24, accent.R, accent.G, accent.B));
+        }
+    }
+
+    /// A huddle going on. Fluent has no green to fill a button with, so this one is fixed.
+    public static readonly SolidColorBrush HuddleGreen = new(Color.FromArgb(255, 0x1F, 0x9D, 0x55));
+
+    /// A headset, a huddle's sign.
+    public const string Headset = "\uE95B";
+
     /// A person's picture or initials.
     public static FrameworkElement Avatar(PersonView person, double size = 36)
     {
-        var corner = new CornerRadius(size * 0.28);
+        var corner = new CornerRadius(size / 2);
         var face = new Grid();
         face.Children.Add(new TextBlock
         {
@@ -71,7 +88,7 @@ internal static class Ui
     {
         return new Border
         {
-            Background = new SolidColorBrush(Color.FromArgb(255, 0xE0, 0x1E, 0x1E)),
+            Background = Accent,
             CornerRadius = new CornerRadius(9),
             MinWidth = 18,
             Height = 18,
@@ -80,8 +97,8 @@ internal static class Ui
             {
                 Text = count > 99 ? "99+" : count.ToString(),
                 FontSize = 11,
-                FontWeight = FontWeights.Bold,
-                Foreground = new SolidColorBrush(Colors.White),
+                FontWeight = FontWeights.SemiBold,
+                Foreground = Theme("TextOnAccentFillColorPrimaryBrush"),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
             },
@@ -124,7 +141,7 @@ internal static class Ui
         foreach (var (name, text, more) in lines)
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
-            row.Children.Add(new Border { Width = 36, Height = 36, CornerRadius = new CornerRadius(10), Background = Subtle, VerticalAlignment = VerticalAlignment.Top });
+            row.Children.Add(new Border { Width = 36, Height = 36, CornerRadius = new CornerRadius(18), Background = Subtle, VerticalAlignment = VerticalAlignment.Top });
             var bars = new StackPanel { Spacing = 8, Margin = new Thickness(0, 2, 0, 0) };
             bars.Children.Add(new Border { Width = name, Height = 10, CornerRadius = new CornerRadius(5), Background = Subtle, HorizontalAlignment = HorizontalAlignment.Left });
             bars.Children.Add(new Border { Width = text, Height = 10, CornerRadius = new CornerRadius(5), Background = Subtle, HorizontalAlignment = HorizontalAlignment.Left });
@@ -215,6 +232,7 @@ internal static class Ui
             BorderThickness = new Thickness(0),
         };
         ToolTipService.SetToolTip(b, tip);
+        AutomationProperties.SetName(b, tip);
         b.Click += (_, _) => click();
         return b;
     }
@@ -387,13 +405,12 @@ internal static class Ui
     ];
 }
 
-/// The selection of a list as a mark that glides from the old row to the new one instead of
-/// jumping. The list's own selected background is turned off; the mark lies behind the rows.
+/// The selection of a list as a mark behind the rows: the subtle fill and the accent pill of
+/// Fluent's navigation. It moves at once, as in Slack; the list's own selected background is off.
 internal sealed class Glide
 {
     private readonly ListView list;
     private readonly Border mark;
-    private readonly Vector3Transition move = new() { Duration = TimeSpan.FromMilliseconds(200) };
 
     public Grid Host { get; } = new();
 
@@ -404,7 +421,7 @@ internal sealed class Glide
         foreach (var key in new[] { "ListViewItemBackgroundSelected", "ListViewItemBackgroundSelectedPointerOver", "ListViewItemBackgroundSelectedPressed" })
             list.Resources[key] = clear;
         list.Resources["ListViewItemSelectionIndicatorVisualEnabled"] = false;
-        mark = new Border { Background = fill, CornerRadius = new CornerRadius(6), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false, Opacity = 0 }.Fades(0.15);
+        mark = new Border { Background = fill, CornerRadius = new CornerRadius(4), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false, Opacity = 0 };
         if (pill)
         {
             mark.Child = new Border { Width = 3, Height = 16, CornerRadius = new CornerRadius(1.5), Background = Ui.Accent, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
@@ -412,18 +429,18 @@ internal sealed class Glide
         Host.Children.Add(mark);
         Host.Children.Add(list);
         Host.SizeChanged += (_, e) => Host.Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, e.NewSize.Width, e.NewSize.Height) };
-        list.SelectionChanged += (_, _) => Later(true);
-        list.SizeChanged += (_, _) => Later(false);
+        list.SelectionChanged += (_, _) => Later();
+        list.SizeChanged += (_, _) => Later();
         list.Loaded += (_, _) =>
         {
-            if (Ui.Find<ScrollViewer>(list) is ScrollViewer scroller) scroller.ViewChanging += (_, _) => Place(false);
+            if (Ui.Find<ScrollViewer>(list) is ScrollViewer scroller) scroller.ViewChanging += (_, _) => Place();
         };
     }
 
-    private void Later(bool animate) =>
-        list.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => Place(animate));
+    private void Later() =>
+        list.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, Place);
 
-    private void Place(bool animate)
+    private void Place()
     {
         if (list.SelectedItem == null || list.ContainerFromItem(list.SelectedItem) is not ListViewItem item || item.ActualHeight <= 0)
         {
@@ -431,8 +448,6 @@ internal sealed class Glide
             return;
         }
         var at = item.TransformToVisual(Host).TransformPoint(new Windows.Foundation.Point(0, 0));
-        var wasShown = mark.Opacity > 0;
-        mark.TranslationTransition = animate && wasShown && Ui.Motion ? move : null;
         mark.Width = Math.Max(0, item.ActualWidth - 8);
         mark.Height = Math.Max(0, item.ActualHeight - 4);
         mark.Translation = new System.Numerics.Vector3((float)at.X + 4, (float)at.Y + 2, 0);

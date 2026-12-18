@@ -12,7 +12,7 @@ internal static class Slack
 
     public static UIElement Controls(MessageView m)
     {
-        var panel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 2, 0, 0) };
+        var panel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 2, 0, 0) };
         foreach (var c in m.Controls)
         {
             switch (c.Kind)
@@ -24,6 +24,20 @@ internal static class Slack
                     panel.Children.Add(b);
                     break;
                 case ControlKind.Choice:
+                    // One choice of a list, as Fluent asks for it: a ComboBox.
+                    var combo = new ComboBox { PlaceholderText = c.Label.Length > 0 ? c.Label : L("Choose"), MinWidth = 140 };
+                    foreach (var o in c.Options)
+                    {
+                        combo.Items.Add(new ComboBoxItem { Content = o.Label, Tag = o.Value });
+                        if (o.Value == c.Initial) combo.SelectedIndex = combo.Items.Count - 1;
+                    }
+                    if (c.Label.Length > 0) Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(combo, c.Label);
+                    combo.SelectionChanged += (_, _) =>
+                    {
+                        if (combo.SelectedItem is ComboBoxItem { Tag: string value }) Press(combo.XamlRoot, m, c, value);
+                    };
+                    panel.Children.Add(combo);
+                    break;
                 case ControlKind.Choices:
                     var menu = new MenuFlyout();
                     var drop = new DropDownButton { Content = c.Options.FirstOrDefault(o => o.Value == c.Initial)?.Label ?? (c.Label.Length > 0 ? c.Label : L("Choose")), Flyout = menu };

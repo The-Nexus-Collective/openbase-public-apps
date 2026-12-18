@@ -63,16 +63,9 @@ internal sealed class Composer : UserControl
         foreach (var key in new[] { "TextControlBackgroundPointerOver", "TextControlBackgroundFocused", "TextControlBorderBrush", "TextControlBorderBrushPointerOver", "TextControlBorderBrushFocused" })
             box.Resources[key] = clear;
         box.Resources["TextControlBorderThemeThicknessFocused"] = new Thickness(0);
-        send = new Button
-        {
-            Content = Ui.Icon("\uE724", 14),
-            Padding = new Thickness(9, 6, 9, 6),
-            CornerRadius = new CornerRadius(6),
-            Style = (Style)Application.Current.Resources["AccentButtonStyle"],
-            IsEnabled = false,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
+        send = SendButton();
         ToolTipService.SetToolTip(send, L("Send (Enter)"));
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(send, L("Send"));
         send.Click += (_, _) => Send();
         Ui.Springy(send);
         box.Fades(0.25);
@@ -112,32 +105,33 @@ internal sealed class Composer : UserControl
             Visibility = Visibility.Collapsed,
         };
 
+        // A channel's composer has every tool; a thread's the ones a reply needs, and the choice
+        // to send it to the channel too.
         var tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
-        tools.Children.Add(AddButton());
+        tools.Children.Add(Tool(AddButton()));
         formatToggle = new ToggleButton
         {
             Content = new TextBlock { Text = "Aa", FontSize = 13, FontWeight = FontWeights.SemiBold },
-            Padding = new Thickness(7, 4, 7, 4),
             Background = clear,
             BorderThickness = new Thickness(0),
         };
         ToolTipService.SetToolTip(formatToggle, L("Formatting"));
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(formatToggle, L("Formatting"));
         formatToggle.Click += (_, _) =>
         {
             formatBar.Visibility = formatToggle.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
             FocusText();
         };
-        tools.Children.Add(formatToggle);
-        tools.Children.Add(EmojiButton());
-        tools.Children.Add(Ui.IconButton("\uE910", L("Mention someone (@)"), () =>
+        if (!thread) tools.Children.Add(Tool(formatToggle));
+        tools.Children.Add(Tool(EmojiButton()));
+        tools.Children.Add(Tool(Ui.IconButton("\uE910", L("Mention someone (@)"), () =>
         {
             box.Text += box.Text.Length == 0 || box.Text.EndsWith(' ') || box.Text.EndsWith('\r') ? "@" : " @";
             box.SelectionStart = box.Text.Length;
             FocusText();
-        }, 13));
-        tools.Children.Add(new Border { Width = 1, Height = 16, Background = Ui.Divider, Margin = new Thickness(4, 0, 4, 0) });
-        tools.Children.Add(Ui.IconButton("\uE714", L("Start meeting"), () => Model.Current.Engine.StartMeeting(), 13));
-        if (thread) tools.Children.Add(also);
+        }, 16)));
+        if (!thread) tools.Children.Add(Tool(Ui.IconButton("\uE714", L("Start meeting"), () => Model.Current.Engine.StartMeeting(), 16)));
+        else tools.Children.Add(also);
 
         var bottom = new Grid { Margin = new Thickness(0, 2, 0, 0) };
         bottom.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -149,12 +143,10 @@ internal sealed class Composer : UserControl
         frame = new Grid
         {
             Background = Ui.Theme("ControlFillColorDefaultBrush"),
-            BorderBrush = Ui.Theme("ControlStrokeColorDefaultBrush"),
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(10),
-            Padding = new Thickness(4),
+            CornerRadius = new CornerRadius(8),
             AllowDrop = true,
         };
+        Lit(false);
         for (var i = 0; i < 4; i++) frame.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         frame.Children.Add(formatBar);
         Grid.SetRow(chipScroll, 1);
@@ -163,16 +155,57 @@ internal sealed class Composer : UserControl
         frame.Children.Add(box);
         Grid.SetRow(bottom, 3);
         frame.Children.Add(bottom);
-        box.GotFocus += (_, _) => frame.BorderBrush = Ui.Accent;
-        box.LostFocus += (_, _) => frame.BorderBrush = Ui.Theme("ControlStrokeColorDefaultBrush");
+        box.GotFocus += (_, _) => Lit(true);
+        box.LostFocus += (_, _) => Lit(false);
         frame.AddHandler(DragOverEvent, new DragEventHandler(OnDragOver), true);
         frame.AddHandler(DropEvent, new DragEventHandler(OnDrop), true);
-        frame.DragLeave += (_, _) => frame.BorderBrush = Ui.Theme("ControlStrokeColorDefaultBrush");
+        frame.DragLeave += (_, _) => Lit(box.FocusState != FocusState.Unfocused);
 
-        var panel = new StackPanel { Padding = new Thickness(16, 6, 16, 2) };
+        var panel = new StackPanel { Padding = new Thickness(16, 6, 16, 16) };
         panel.Children.Add(mentionPanel);
         panel.Children.Add(frame);
         Content = panel;
+    }
+
+    /// The frame of a Fluent text field: a line under it, the accent and twice as thick while
+    /// the person writes here (or drags a file onto it). The padding gives back what the thicker
+    /// line takes, so the text does not move.
+    private void Lit(bool on) => Frame(frame, on);
+
+    public static void Frame(Grid frame, bool on)
+    {
+        frame.BorderBrush = Ui.Theme(on ? "TextControlBorderBrushFocused" : "TextControlBorderBrush");
+        frame.BorderThickness = new Thickness(1, 1, 1, on ? 2 : 1);
+        frame.Padding = new Thickness(6, 6, 6, on ? 3 : 4);
+    }
+
+    /// A tool under the text: 30 by 28, as Fluent's command bar draws them.
+    private static Control Tool(Control tool)
+    {
+        tool.Width = 30;
+        tool.Height = 28;
+        tool.Padding = new Thickness(0);
+        return tool;
+    }
+
+    /// Quiet while there is nothing to send; the accent once there is.
+    public static Button SendButton()
+    {
+        var send = new Button
+        {
+            Content = Ui.Icon("\uE724", 14),
+            Width = 32,
+            Height = 28,
+            Padding = new Thickness(0),
+            Style = (Style)Application.Current.Resources["AccentButtonStyle"],
+            IsEnabled = false,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        var clear = new SolidColorBrush(Colors.Transparent);
+        send.Resources["AccentButtonBackgroundDisabled"] = clear;
+        send.Resources["AccentButtonBorderBrushDisabled"] = clear;
+        send.Resources["AccentButtonForegroundDisabled"] = Ui.Secondary;
+        return send;
     }
 
     private void BuildFormatBar()
@@ -182,6 +215,7 @@ internal sealed class Composer : UserControl
         {
             var b = new Button { Content = content, Padding = new Thickness(7, 4, 7, 4), MinWidth = 30, Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0) };
             ToolTipService.SetToolTip(b, tip);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, tip);
             b.Click += (_, _) => Apply(format);
             row.Children.Add(b);
         }
@@ -211,18 +245,7 @@ internal sealed class Composer : UserControl
 
     private Button AddButton()
     {
-        var add = new Button
-        {
-            Content = Ui.Icon("\uE710", 12),
-            Width = 26,
-            Height = 26,
-            Padding = new Thickness(0),
-            CornerRadius = new CornerRadius(13),
-            Background = Ui.Subtle,
-            BorderThickness = new Thickness(0),
-            Margin = new Thickness(2, 0, 4, 0),
-        };
-        ToolTipService.SetToolTip(add, L("Attach"));
+        var add = Ui.IconButton("\uE710", L("Attach"), () => { }, 16);
         var menu = new MenuFlyout { Placement = FlyoutPlacementMode.TopEdgeAlignedLeft };
         var upload = new MenuFlyoutItem { Text = L("Upload a file from the computer …"), Icon = new FontIcon { Glyph = "\uE898" }, KeyboardAcceleratorTextOverride = KeyNames("Ctrl+O") };
         upload.Click += (_, _) => _ = ChooseFiles();
@@ -236,7 +259,7 @@ internal sealed class Composer : UserControl
 
     private Button EmojiButton()
     {
-        var emoji = Ui.IconButton("\uE76E", L("Emoji"), () => { }, 13);
+        var emoji = Ui.IconButton("\uE76E", L("Emoji"), () => { }, 16);
         var flyout = new Flyout();
         var grid = new GridView { MaxWidth = 320, MaxHeight = 260, SelectionMode = ListViewSelectionMode.None, IsItemClickEnabled = true };
         foreach (var e in Ui.Emoji) grid.Items.Add(new TextBlock { Text = e, FontSize = 22, Width = 30, TextAlignment = TextAlignment.Center });
@@ -622,14 +645,14 @@ internal sealed class Composer : UserControl
         e.AcceptedOperation = DataPackageOperation.Copy;
         e.DragUIOverride.Caption = L("Attach");
         e.Handled = true;
-        frame.BorderBrush = Ui.Accent;
+        Lit(true);
     }
 
     private async void OnDrop(object sender, DragEventArgs e)
     {
         if (!e.DataView.Contains(StandardDataFormats.StorageItems)) return;
         e.Handled = true;
-        frame.BorderBrush = Ui.Theme("ControlStrokeColorDefaultBrush");
+        Lit(box.FocusState != FocusState.Unfocused);
         try
         {
             var items = await e.DataView.GetStorageItemsAsync();

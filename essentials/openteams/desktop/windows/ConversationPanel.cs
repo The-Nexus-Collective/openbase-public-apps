@@ -27,7 +27,7 @@ internal sealed class ConversationPanel : UserControl
     private int shownUnseen = -1;
     private readonly Composer composer;
     private readonly TextBlock typing = new() { FontSize = 12, Height = 18 };
-    private readonly StackPanel typingRow = new() { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(18, 0, 16, 6) };
+    private readonly StackPanel typingRow = new() { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(20, 0, 20, 0) };
     private readonly Grid empty = new();
     private ConversationView? conv;
     private readonly SlackFormDialog form = new();
@@ -48,7 +48,7 @@ internal sealed class ConversationPanel : UserControl
         list.Children.Add(top);
         list.Children.Add(repeater);
         list.Children.Add(newer);
-        scroll = new ScrollViewer { Content = list, VerticalAnchorRatio = 1.0, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled }.Fades(0.16);
+        scroll = new ScrollViewer { Content = list, VerticalAnchorRatio = 1.0, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         scroll.ViewChanged += (_, _) => Scrolled();
         list.SizeChanged += (_, _) =>
         {
@@ -93,15 +93,16 @@ internal sealed class ConversationPanel : UserControl
         messages.Children.Add(bottom);
         messages.Children.Add(empty);
         grid.Children.Add(messages);
-        Grid.SetRow(composer, 1);
-        grid.Children.Add(composer);
+        // Who is writing, right above where the person writes.
         typing.Foreground = Ui.Secondary;
         typingRow.Children.Add(Ui.TypingDots());
         typingRow.Children.Add(typing);
         typingRow.Opacity = 0;
         typingRow.Fades(0.2);
-        Grid.SetRow(typingRow, 2);
+        Grid.SetRow(typingRow, 1);
         grid.Children.Add(typingRow);
+        Grid.SetRow(composer, 2);
+        grid.Children.Add(composer);
         Content = grid;
 
         empty.Children.Add(new TextBlock
@@ -127,8 +128,7 @@ internal sealed class ConversationPanel : UserControl
         }
         if (switched)
         {
-            scroll.Opacity = 0;
-            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => scroll.Opacity = 1);
+            // The new conversation replaces the old one at once, as in Slack: no crossfade.
             stick = true;
             items.Clear();
             composer.Reset((thread ? "thread:" : "") + next.Channel);
@@ -147,13 +147,14 @@ internal sealed class ConversationPanel : UserControl
         {
             rootRow.Show(rootMessage, true, true);
             top.Children.Add(rootRow);
-            top.Children.Add(new TextBlock
-            {
-                Text = L(count: next.Messages.Length, "%@ replies"),
-                FontSize = 12,
-                Foreground = Ui.Secondary,
-                Margin = new Thickness(16, 6, 16, 6),
-            });
+            var replies = new Grid { ColumnSpacing = 10, Margin = new Thickness(20, 8, 20, 8) };
+            replies.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            replies.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            replies.Children.Add(new TextBlock { Text = L(count: next.Messages.Length, "%@ replies"), FontSize = 12, Foreground = Ui.Secondary });
+            var line = new Border { Height = 1, Background = Ui.Divider, VerticalAlignment = VerticalAlignment.Center };
+            Grid.SetColumn(line, 1);
+            replies.Children.Add(line);
+            top.Children.Add(replies);
         }
         var lastBefore = items.Count > 0 ? items[^1].Key : null;
         Diff.Sync(items, next.Messages, m => m.Key, (a, b) => a.Signature() == b.Signature());

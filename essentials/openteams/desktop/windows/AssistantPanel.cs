@@ -1,6 +1,7 @@
 using Microsoft.UI;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using uniffi.openteams_engine;
@@ -104,11 +105,11 @@ internal sealed class AssistantPanel : UserControl
     private readonly Grid root = new();
     private readonly TextBlock title = new() { FontSize = 15, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly TextBlock subtitle = new() { FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis };
-    private readonly StackPanel lines = new() { Spacing = 14, Padding = new Thickness(20, 16, 20, 16) };
+    private readonly StackPanel lines = new() { Spacing = 16, Padding = new Thickness(18) };
     private readonly ScrollViewer scroll = new() { HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
     private readonly TextBox input = new() { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MaxHeight = 180, BorderThickness = new Thickness(0), Background = new SolidColorBrush(Colors.Transparent) };
-    private readonly Button send = new() { Content = Ui.Icon("\uE724", 14), Padding = new Thickness(8, 6, 8, 6) };
-    private readonly Button stop = new() { Content = Ui.Icon("\uE71A", 14), Padding = new Thickness(8, 6, 8, 6) };
+    private readonly Button send = Composer.SendButton();
+    private readonly Button stop = new() { Content = Ui.Icon("\uE71A", 14), Width = 32, Height = 28, Padding = new Thickness(0) };
     private readonly Button expand;
     private readonly Dictionary<string, (string Signature, UIElement Element)> drawn = [];
     private string? shownChat = "";
@@ -119,11 +120,11 @@ internal sealed class AssistantPanel : UserControl
     public AssistantPanel(bool beside)
     {
         this.beside = beside;
-        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(52) });
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(56) });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-        var header = new Grid { Padding = new Thickness(16, 0, 8, 0), ColumnSpacing = 10, BorderBrush = Ui.Divider, BorderThickness = new Thickness(0, 0, 0, 1) };
+        var header = new Grid { Padding = new Thickness(18, 0, 8, 0), ColumnSpacing = 10, BorderBrush = Ui.Divider, BorderThickness = new Thickness(0, 0, 0, 1) };
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -142,6 +143,7 @@ internal sealed class AssistantPanel : UserControl
             if (this.beside && chat?.Id is string id) Model.Engine.OpenAssistant(id);
             else Model.Engine.NewAssistantChat();
         });
+        if (beside) actions.Children.Add(Ui.IconButton("\uE70F", L("New chat"), () => Model.Engine.NewAssistantChat(), 16));
         actions.Children.Add(expand);
         if (beside) actions.Children.Add(Ui.IconButton("\uE711", L("Close assistant (Ctrl+J)"), () => Model.Engine.CloseAssistant()));
         else actions.Children.Add(Ui.IconButton("\uE8FD", L("All chats"), () => Model.Engine.AllAssistantChats()));
@@ -153,23 +155,29 @@ internal sealed class AssistantPanel : UserControl
         Grid.SetRow(scroll, 1);
         root.Children.Add(scroll);
 
-        var box = new Grid { ColumnSpacing = 6, Padding = new Thickness(10, 6, 6, 6), Background = Ui.Card, BorderBrush = Ui.Stroke, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8) };
-        box.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        box.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        // Written in like the conversation's composer: the text, and under it the send button.
+        var box = new Grid { Background = Ui.Theme("ControlFillColorDefaultBrush"), CornerRadius = new CornerRadius(8) };
+        Composer.Frame(box, false);
+        box.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        box.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        foreach (var key in new[] { "TextControlBackgroundPointerOver", "TextControlBackgroundFocused", "TextControlBorderBrush", "TextControlBorderBrushPointerOver", "TextControlBorderBrushFocused" })
+            input.Resources[key] = new SolidColorBrush(Colors.Transparent);
+        input.Resources["TextControlBorderThemeThicknessFocused"] = new Thickness(0);
+        input.GotFocus += (_, _) => Composer.Frame(box, true);
+        input.LostFocus += (_, _) => Composer.Frame(box, false);
         box.Children.Add(input);
-        send.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
-        send.VerticalAlignment = VerticalAlignment.Bottom;
-        stop.VerticalAlignment = VerticalAlignment.Bottom;
         ToolTipService.SetToolTip(send, L("Send (Enter)"));
+        AutomationProperties.SetName(send, L("Send"));
         ToolTipService.SetToolTip(stop, L("Stop"));
+        AutomationProperties.SetName(stop, L("Stop"));
         send.Click += (_, _) => Send();
         stop.Click += (_, _) => Model.Engine.StopAssistant();
-        var buttons = new Grid();
+        var buttons = new Grid { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 2, 0, 0) };
         buttons.Children.Add(send);
         buttons.Children.Add(stop);
-        Grid.SetColumn(buttons, 1);
+        Grid.SetRow(buttons, 1);
         box.Children.Add(buttons);
-        var dock = new Grid { Padding = new Thickness(beside ? 12 : 16, 10, beside ? 12 : 16, 12) };
+        var dock = new Grid { Padding = new Thickness(16, 6, 16, 16) };
         dock.Children.Add(box);
         Grid.SetRow(dock, 2);
         root.Children.Add(dock);
@@ -210,7 +218,7 @@ internal sealed class AssistantPanel : UserControl
         var c = a.Chat;
         chat = c;
         title.Text = beside ? a.Name : c.Title;
-        subtitle.Text = beside ? (c.Context is string ctx ? L("Sees %@ with you", ctx) : L("Your assistant")) : L("With %@ · only visible to you", a.Name);
+        subtitle.Text = beside ? (c.Context is string ctx ? L("Beside %@", ctx) : L("Your assistant")) : L("With %@ · only visible to you", a.Name);
         input.PlaceholderText = c.Placeholder;
         send.Visibility = c.Busy ? Visibility.Collapsed : Visibility.Visible;
         stop.Visibility = c.Busy ? Visibility.Visible : Visibility.Collapsed;
@@ -312,15 +320,16 @@ internal sealed class AssistantPanel : UserControl
         switch (line.Kind)
         {
             case AssistantLineKind.Mine:
+                // The person's question, on the right on a faint accent.
                 return new Border
                 {
                     HorizontalAlignment = HorizontalAlignment.Right,
-                    MaxWidth = 560,
+                    MaxWidth = beside ? 280 : 560,
                     Margin = new Thickness(40, 0, 0, 0),
                     Padding = new Thickness(12, 8, 12, 8),
-                    CornerRadius = new CornerRadius(12),
-                    Background = Ui.Accent,
-                    Child = Ui.Rich(line.Spans, Ui.Theme("TextOnAccentFillColorPrimaryBrush")),
+                    CornerRadius = new CornerRadius(8),
+                    Background = Ui.AccentTint,
+                    Child = Ui.Rich(line.Spans),
                 };
             case AssistantLineKind.Error:
                 var err = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
@@ -331,7 +340,7 @@ internal sealed class AssistantPanel : UserControl
                 var g = new Grid { ColumnSpacing = 10 };
                 g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                g.Children.Add(AssistantUi.Mark(22).Also(m => m.VerticalAlignment = VerticalAlignment.Top));
+                g.Children.Add(AssistantUi.Mark(24).Also(m => m.VerticalAlignment = VerticalAlignment.Top));
                 var body = new StackPanel { Spacing = 6 };
                 foreach (var step in line.Steps) body.Children.Add(Step(step));
                 if (line.Spans.Length > 0) body.Children.Add(Ui.Rich(line.Spans));
@@ -412,10 +421,10 @@ internal sealed class AssistantChats : UserControl
     public AssistantChats()
     {
         var root = new Grid();
-        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(52) });
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(56) });
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        var header = new Grid { Padding = new Thickness(16, 0, 12, 0), ColumnSpacing = 10, BorderBrush = Ui.Divider, BorderThickness = new Thickness(0, 0, 0, 1) };
+        var header = new Grid { Padding = new Thickness(18, 0, 12, 0), ColumnSpacing = 10, BorderBrush = Ui.Divider, BorderThickness = new Thickness(0, 0, 0, 1) };
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });

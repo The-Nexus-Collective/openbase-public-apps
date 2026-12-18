@@ -174,7 +174,6 @@
   <data name="Search chats" xml:space="preserve"><value>Szukaj czatów</value></data>
   <data name="Search names" xml:space="preserve"><value>Szukaj osób</value></data>
   <data name="Searching …" xml:space="preserve"><value>Szukam …</value></data>
-  <data name="Sees %@ with you" xml:space="preserve"><value>Widzi z Tobą %@</value></data>
   <data name="Send" xml:space="preserve"><value>Wyślij</value></data>
   <data name="Send (Enter)" xml:space="preserve"><value>Wyślij (Enter)</value></data>
   <data name="Send again" xml:space="preserve"><value>Wyślij ponownie</value></data>
@@ -295,4 +294,15 @@
   <data name="Fit to window" xml:space="preserve"><value>Dopasuj do okna</value></data>
   <data name="Show at actual size" xml:space="preserve"><value>Pokaż w rzeczywistym rozmiarze</value></data>
   <data name="Could not save the file." xml:space="preserve"><value>Nie udało się zapisać pliku.</value></data>
+  <data name="Join huddle" xml:space="preserve"><value>Dołącz do huddle</value></data>
+  <data name="Start a huddle" xml:space="preserve"><value>Rozpocznij huddle</value></data>
+  <data name="Join the huddle with %@" xml:space="preserve"><value>Dołącz do huddle z: %@</value></data>
+  <data name="Huddle going on" xml:space="preserve"><value>Trwa huddle</value></data>
+  <data name="Huddle in %@" xml:space="preserve"><value>Huddle w %@</value></data>
+  <data name="Collapse %@" xml:space="preserve"><value>Zwiń: %@</value></data>
+  <data name="Expand %@" xml:space="preserve"><value>Rozwiń: %@</value></data>
+  <data name="Create or browse channels" xml:space="preserve"><value>Utwórz lub przeglądaj kanały</value></data>
+  <data name="Beside %@" xml:space="preserve"><value>Obok %@</value></data>
+  <data name="%1$@ and %2$@" xml:space="preserve"><value>%1$@ i %2$@</value></data>
+  <data name="Channel" xml:space="preserve"><value>Kanał</value></data>
 </root>

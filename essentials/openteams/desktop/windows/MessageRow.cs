@@ -20,6 +20,9 @@ internal sealed class MessageRow : UserControl
     private bool isRoot;
     private readonly Grid row = new();
     private readonly StackPanel outer = new();
+    /// Holds the row; marked with the subtle fill and an accent edge while its thread is open.
+    private readonly Grid frame = new();
+    private readonly Border openEdge = new() { Width = 3, HorizontalAlignment = HorizontalAlignment.Left, Visibility = Visibility.Collapsed };
     private StackPanel? toolbar;
     private TextBlock? compactTime;
     private bool editing;
@@ -32,12 +35,32 @@ internal sealed class MessageRow : UserControl
         row.Fades(0.3);
         PointerEntered += (_, _) => Hover(true);
         PointerExited += (_, _) => Hover(false);
-        Loaded += (_, _) => Model.Current.EditRequested += EditRequested;
-        Unloaded += (_, _) => Model.Current.EditRequested -= EditRequested;
+        frame.Children.Add(row);
+        frame.Children.Add(openEdge);
+        Loaded += (_, _) =>
+        {
+            Model.Current.EditRequested += EditRequested;
+            Model.Current.ThreadChanged += ShowOpen;
+            ShowOpen();
+        };
+        Unloaded += (_, _) =>
+        {
+            Model.Current.EditRequested -= EditRequested;
+            Model.Current.ThreadChanged -= ShowOpen;
+        };
         RightTapped += (_, e) =>
         {
             if (message is { Deleted: false, OnlyMe: false } m && !m.Pending()) Menu(m).ShowAt(this, e.GetPosition(this));
         };
+    }
+
+    /// The message whose thread is open beside the conversation.
+    private void ShowOpen()
+    {
+        var open = !thread && message != null && Model.Current.Thread?.Thread == message.Id;
+        frame.Background = open ? Ui.Subtle : null;
+        openEdge.Background = Ui.Accent;
+        openEdge.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void EditRequested(string id)
@@ -68,7 +91,7 @@ internal sealed class MessageRow : UserControl
         row.ColumnDefinitions.Clear();
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(48) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        row.Padding = new Thickness(16, m.Compact ? 2 : 8, 16, 2);
+        row.Padding = new Thickness(20, m.Compact ? 2 : 7, 20, 2);
         row.Background = Background(m, false);
         row.Opacity = m.Delivery is Delivery.Sending or Delivery.Waiting ? 0.55 : 1;
         ToolTipService.SetToolTip(row, m.When);
@@ -82,8 +105,9 @@ internal sealed class MessageRow : UserControl
         else
         {
             compactTime = null;
-            var avatar = Ui.Avatar(m.Author);
+            var avatar = m.Bot == null ? Ui.Avatar(m.Author) : AppMark(m.Bot);
             avatar.VerticalAlignment = VerticalAlignment.Top;
+            avatar.HorizontalAlignment = HorizontalAlignment.Left;
             avatar.Margin = new Thickness(0, 2, 0, 0);
             if (m.Bot == null) Profile.Link(avatar, m.Author);
             row.Children.Add(avatar);
@@ -92,6 +116,9 @@ internal sealed class MessageRow : UserControl
         var body = new StackPanel { Spacing = 4 };
         Grid.SetColumn(body, 1);
         if (!m.Compact) body.Children.Add(Header(m));
+        // An app's message with buttons or choices is a card of its own, as Slack draws it.
+        var card = m.Bot != null && m.Controls.Length > 0 && !m.Deleted;
+        var content = card ? new StackPanel { Spacing = 10 } : body;
         if (m.Deleted)
         {
             body.Children.Add(new TextBlock { Text = L("This message was deleted."), FontStyle = Windows.UI.Text.FontStyle.Italic, Foreground = Ui.Secondary });
@@ -99,8 +126,8 @@ internal sealed class MessageRow : UserControl
         else
         {
             var text = Ui.Rich(m.Spans, m.Notice ? Ui.Secondary : null);
-            body.Children.Add(text);
-            if (m.Edited) body.Children.Add(Ui.Label(L("(edited)"), 11, Ui.Tertiary));
+            content.Children.Add(text);
+            if (m.Edited) content.Children.Add(Ui.Label(L("(edited)"), 11, Ui.Tertiary));
         }
         if (m.Meeting is string reference && !m.Deleted)
         {
@@ -117,7 +144,22 @@ internal sealed class MessageRow : UserControl
         }
         foreach (var f in m.Files) body.Children.Add(FileCard(f, thread));
         foreach (var l in m.Links) body.Children.Add(LinkCard(l));
-        if (m.Controls.Length > 0 && !m.Deleted) body.Children.Add(Slack.Controls(m));
+        if (card)
+        {
+            content.Children.Add(Slack.Controls(m));
+            body.Children.Add(new Border
+            {
+                Child = content,
+                Margin = new Thickness(0, 2, 0, 0),
+                Padding = new Thickness(12),
+                MaxWidth = 440,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Background = Ui.Card,
+                BorderBrush = Ui.Stroke,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(6),
+            });
+        }
         if (m.OnlyMe) body.Children.Add(Slack.OnlyYou(m));
         if (m.Reactions.Length > 0) body.Children.Add(Reactions(m));
         if (m.Replies > 0 && !thread) body.Children.Add(Replies(m));
@@ -138,7 +180,31 @@ internal sealed class MessageRow : UserControl
             Grid.SetColumnSpan(toolbar, 2);
             row.Children.Add(toolbar);
         }
-        outer.Children.Add(row);
+        outer.Children.Add(frame);
+        ShowOpen();
+    }
+
+    /// An app's picture: a rounded square with its first letter, where a person has a round one.
+    private static FrameworkElement AppMark(string name)
+    {
+        var mark = new Border
+        {
+            Width = 36,
+            Height = 36,
+            CornerRadius = new CornerRadius(8),
+            Background = Ui.Theme("ControlStrongFillColorDefaultBrush"),
+            Child = new TextBlock
+            {
+                Text = name.Length > 0 ? name[..1].ToUpperInvariant() : "",
+                FontSize = 15,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = Ui.Theme("TextOnAccentFillColorPrimaryBrush"),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            },
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(mark, name);
+        return mark;
     }
 
     private static Brush Background(MessageView m, bool hover)
@@ -189,17 +255,18 @@ internal sealed class MessageRow : UserControl
 
     private static UIElement DayDivider(string label)
     {
-        var g = new Grid { Margin = new Thickness(16, 14, 16, 6) };
+        var g = new Grid { Margin = new Thickness(20, 10, 20, 10) };
         g.Children.Add(new Border { Height = 1, Background = Ui.Divider, VerticalAlignment = VerticalAlignment.Center });
         g.Children.Add(new Border
         {
             HorizontalAlignment = HorizontalAlignment.Center,
+            Height = 22,
             Background = Ui.Card,
             BorderBrush = Ui.Stroke,
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(12),
-            Padding = new Thickness(12, 3, 12, 3),
-            Child = new TextBlock { Text = label, FontSize = 12, FontWeight = FontWeights.SemiBold },
+            CornerRadius = new CornerRadius(11),
+            Padding = new Thickness(10, 0, 10, 0),
+            Child = new TextBlock { Text = label, FontSize = 12, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center },
         });
         return g;
     }
@@ -207,7 +274,7 @@ internal sealed class MessageRow : UserControl
     private static UIElement UnreadDivider()
     {
         var red = new SolidColorBrush(Color.FromArgb(255, 0xE0, 0x1E, 0x1E));
-        var g = new Grid { Margin = new Thickness(16, 4, 16, 4), ColumnSpacing = 8 };
+        var g = new Grid { Margin = new Thickness(20, 4, 20, 4), ColumnSpacing = 8 };
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         g.Children.Add(new Border { Height = 1, Background = red, VerticalAlignment = VerticalAlignment.Center });
@@ -343,22 +410,25 @@ internal sealed class MessageRow : UserControl
 
     private UIElement Reactions(MessageView m)
     {
-        var list = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+        var list = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 2, 0, 0) };
         foreach (var r in m.Reactions)
         {
             var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-            content.Children.Add(new TextBlock { Text = r.Emoji, FontSize = 13 });
-            content.Children.Add(new TextBlock { Text = r.Count.ToString(), FontSize = 12, FontWeight = FontWeights.SemiBold });
+            content.Children.Add(new TextBlock { Text = r.Emoji, FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
+            content.Children.Add(new TextBlock { Text = r.Count.ToString(), FontSize = 12, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+            // The person's own reaction: the accent's edge and a faint accent fill.
             var b = new Button
             {
                 Content = content,
-                Padding = new Thickness(8, 1, 8, 1),
-                CornerRadius = new CornerRadius(11),
-                Background = r.Mine ? new SolidColorBrush(Color.FromArgb(40, 0, 120, 212)) : Ui.Subtle,
-                BorderBrush = r.Mine ? Ui.Accent : new SolidColorBrush(Colors.Transparent),
+                Height = 24,
+                Padding = new Thickness(8, 0, 8, 0),
+                CornerRadius = new CornerRadius(12),
+                Background = r.Mine ? Ui.AccentTint : Ui.Card,
+                BorderBrush = r.Mine ? Ui.Accent : Ui.Stroke,
                 BorderThickness = new Thickness(1),
             };
             ToolTipService.SetToolTip(b, r.People);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, $"{r.Emoji} {r.Count}, {r.People}");
             b.Click += (_, _) => Model.Engine.React(m.Id, r.Emoji);
             list.Children.Add(Ui.Springy(b));
         }
@@ -367,11 +437,18 @@ internal sealed class MessageRow : UserControl
 
     private UIElement Replies(MessageView m)
     {
-        var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        foreach (var p in m.Repliers.Take(3)) content.Children.Add(Ui.Avatar(p, 20));
-        content.Children.Add(new TextBlock { Text = L(count: (int)m.Replies, "%@ replies"), FontWeight = FontWeights.SemiBold, Foreground = Ui.AccentText, VerticalAlignment = VerticalAlignment.Center });
+        var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var faces = new StackPanel { Orientation = Orientation.Horizontal };
+        foreach (var p in m.Repliers.Take(3))
+        {
+            var face = Ui.Avatar(p, 20);
+            if (faces.Children.Count > 0) face.Margin = new Thickness(-6, 0, 0, 0);
+            faces.Children.Add(face);
+        }
+        content.Children.Add(faces);
+        content.Children.Add(new TextBlock { Text = L(count: (int)m.Replies, "%@ replies"), FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = Ui.AccentText, VerticalAlignment = VerticalAlignment.Center });
         if (m.LastReply is string last) content.Children.Add(new TextBlock { Text = last, FontSize = 12, Foreground = Ui.Secondary, VerticalAlignment = VerticalAlignment.Center });
-        var b = new Button { Content = content, Padding = new Thickness(4, 2, 8, 2), Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0) };
+        var b = new Button { Content = content, Margin = new Thickness(-4, 2, 0, 0), Padding = new Thickness(4, 2, 8, 2), Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0) };
         b.Click += (_, _) => Model.Engine.OpenThread(m.Id);
         return b;
     }

@@ -16,12 +16,12 @@ internal sealed partial class MainWindow
     private enum Place { Home, Direct, Activity }
 
     private Place place = Place.Home;
-    private readonly StackPanel places = new() { Spacing = 2, HorizontalAlignment = HorizontalAlignment.Center };
+    private readonly StackPanel places = new() { Spacing = 8, Margin = new Thickness(0, 8, 0, 0) };
     private readonly ListView directList = new() { SelectionMode = ListViewSelectionMode.Single, Padding = new Thickness(0, 4, 0, 12) };
-    private readonly ListView activityList = new() { SelectionMode = ListViewSelectionMode.None, IsItemClickEnabled = true, Padding = new Thickness(0, 0, 0, 12) };
+    private readonly ListView activityList = new() { SelectionMode = ListViewSelectionMode.Single, IsItemClickEnabled = true, Padding = new Thickness(0, 0, 0, 12) };
     private readonly Grid directPane = new() { Visibility = Visibility.Collapsed };
     private readonly Grid activityPane = new() { Visibility = Visibility.Collapsed };
-    private readonly CheckBox unreadOnly = new() { Content = L("Unread only"), Margin = new Thickness(16, 0, 0, 2), MinHeight = 28 };
+    private readonly CheckBox unreadOnly = new() { Content = L("Unread only"), Margin = new Thickness(18, 0, 0, 8), MinHeight = 28 };
     private readonly ProgressRing activityLoading = new() { IsActive = true, Width = 20, Height = 20, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     private FrameworkElement directEmpty = null!;
     private FrameworkElement activityEmpty = null!;
@@ -29,6 +29,8 @@ internal sealed partial class MainWindow
     private Button readAllButton = null!;
     private string directShape = "";
     private string activityShape = "";
+    /// The notification opened last, marked in the list while it is there.
+    private string? openedNotice;
 
     /// Its presence keeps "Unread only" on between starts.
     private static string UnreadOnlyFile => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpenTeams", "activity-unread-only");
@@ -36,11 +38,10 @@ internal sealed partial class MainWindow
     /// The DMs and Activity lists in the sidebar column's list row, and what acts on them in its title.
     private void BuildPlaces(Grid side, Grid sideHeader)
     {
-        newDirectButton = Ui.IconButton("\uE70F", L("New direct message"), NewDirect);
-        readAllButton = Ui.IconButton("\uE8FB", L("Mark all as read"), () => model.Engine.ReadAllNotices());
+        newDirectButton = Ui.IconButton("\uE70F", L("New direct message"), NewDirect, 16);
+        readAllButton = Ui.IconButton("\uE8FB", L("Mark all as read"), () => model.Engine.ReadAllNotices(), 16);
         foreach (var b in new[] { newDirectButton, readAllButton })
         {
-            AutomationProperties.SetName(b, (string)ToolTipService.GetToolTip(b));
             b.Visibility = Visibility.Collapsed;
             Grid.SetColumn(b, 1);
             sideHeader.Children.Add(b);
@@ -76,14 +77,18 @@ internal sealed partial class MainWindow
         };
         activityPane.Children.Add(unreadOnly);
         activityEmpty = Empty(L("No activity"), L("Mentions, replies in your threads and direct messages show up here."), null);
-        foreach (var e in new FrameworkElement[] { activityList, activityEmpty, activityLoading })
+        foreach (var e in new FrameworkElement[] { new Glide(activityList, Ui.Subtle, pill: true).Host, activityEmpty, activityLoading })
         {
             Grid.SetRow(e, 1);
             activityPane.Children.Add(e);
         }
         activityList.ItemClick += (_, e) =>
         {
-            if (e.ClickedItem is FrameworkElement { Tag: string id }) model.Engine.OpenNotice(id);
+            if (e.ClickedItem is FrameworkElement { Tag: string id })
+            {
+                openedNotice = id;
+                model.Engine.OpenNotice(id);
+            }
         };
         Grid.SetRow(activityPane, 1);
         side.Children.Add(activityPane);
@@ -136,31 +141,40 @@ internal sealed partial class MainWindow
         var dot = channels.Any(r => r.Mentions > 0 || (r.Unread > 0 && !r.Muted));
         var direct = (uint)model.Sidebar.Direct.Sum(r => (long)BadgeCount(r));
         places.Children.Clear();
-        places.Children.Add(new Border { Width = 32, Height = 1, Background = Ui.Divider, Margin = new Thickness(0, 2, 0, 6), HorizontalAlignment = HorizontalAlignment.Center });
+        places.Children.Add(new Border { Width = 32, Height = 1, Background = Ui.Divider, HorizontalAlignment = HorizontalAlignment.Center });
         places.Children.Add(PlaceButton(Place.Home, L("Home"), "\uE80F", home, dot));
         places.Children.Add(PlaceButton(Place.Direct, L("DMs"), "\uE8F2", direct, false));
         places.Children.Add(PlaceButton(Place.Activity, L("Activity"), "\uEA8F", model.Activity.Unread, false));
     }
 
+    /// A place in the rail: a 20 px icon over its name; the chosen one on the subtle fill with the
+    /// accent pill at the rail's edge, its icon and name in the accent.
     private UIElement PlaceButton(Place target, string name, string glyph, uint count, bool dot)
     {
         var chosen = place == target;
-        var icon = new Grid
+        var color = chosen ? Ui.AccentText : Ui.Theme("TextFillColorPrimaryBrush");
+        var face = new Grid { Width = 60, Height = 56 };
+        var stack = new StackPanel { Spacing = 4, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        stack.Children.Add(new FontIcon { Glyph = glyph, FontSize = 20, Foreground = color });
+        stack.Children.Add(new TextBlock
         {
-            Width = 40,
-            Height = 32,
-            CornerRadius = new CornerRadius(8),
-            Background = chosen ? Ui.Theme("SubtleFillColorTertiaryBrush") : new SolidColorBrush(Colors.Transparent),
-        };
-        icon.Children.Add(new FontIcon { Glyph = glyph, FontSize = 17, Foreground = chosen ? Ui.Theme("TextFillColorPrimaryBrush") : Ui.Secondary });
+            Text = name,
+            FontSize = 11,
+            FontWeight = chosen ? FontWeights.SemiBold : FontWeights.Normal,
+            Foreground = color,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            MaxWidth = 58,
+        });
+        face.Children.Add(stack);
         var key = "p:" + target;
         if (count > 0)
         {
             var badge = Ui.Badge(count);
             badge.HorizontalAlignment = HorizontalAlignment.Right;
             badge.VerticalAlignment = VerticalAlignment.Top;
-            badge.Margin = new Thickness(0, -5, -8, 0);
-            icon.Children.Add(badge);
+            badge.Margin = new Thickness(0, 2, 8, 0);
+            face.Children.Add(badge);
             if (Rose(key, count)) Ui.Pop(badge);
         }
         else
@@ -168,35 +182,33 @@ internal sealed partial class MainWindow
             counts.Remove(key);
             if (dot)
             {
-                icon.Children.Add(new Microsoft.UI.Xaml.Shapes.Ellipse
+                face.Children.Add(new Microsoft.UI.Xaml.Shapes.Ellipse
                 {
-                    Width = 9,
-                    Height = 9,
-                    Fill = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xE0, 0x1E, 0x1E)),
-                    Stroke = Ui.Theme("SolidBackgroundFillColorBaseBrush"),
-                    StrokeThickness = 1.5,
+                    Width = 8,
+                    Height = 8,
+                    Fill = Ui.Accent,
                     HorizontalAlignment = HorizontalAlignment.Right,
                     VerticalAlignment = VerticalAlignment.Top,
-                    Margin = new Thickness(0, 2, 4, 0),
+                    Margin = new Thickness(0, 6, 16, 0),
                 });
             }
         }
-        var content = new StackPanel { Spacing = 2, Width = 56 };
-        content.Children.Add(icon.Also(i => i.HorizontalAlignment = HorizontalAlignment.Center));
-        content.Children.Add(new TextBlock
+        var b = new Button
         {
-            Text = name,
-            FontSize = 10,
-            FontWeight = FontWeights.SemiBold,
+            Content = face,
+            Padding = new Thickness(0),
+            CornerRadius = new CornerRadius(6),
+            Background = chosen ? Ui.Subtle : new SolidColorBrush(Colors.Transparent),
+            BorderThickness = new Thickness(0),
             HorizontalAlignment = HorizontalAlignment.Center,
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            Foreground = chosen ? Ui.Theme("TextFillColorPrimaryBrush") : Ui.Secondary,
-        });
-        var b = new Button { Content = content, Padding = new Thickness(0, 4, 0, 4), Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0) };
+        };
         ToolTipService.SetToolTip(b, name);
         AutomationProperties.SetName(b, count > 0 ? $"{name}, {count}" : name);
         b.Click += (_, _) => Go(target);
-        return Ui.Springy(b);
+        var host = new Grid { Width = RailWidth };
+        host.Children.Add(Ui.Springy(b));
+        if (chosen) host.Children.Add(Pill(20));
+        return host;
     }
 
     /// What a conversation's badge counts: its mentions, or a direct message's unread ones.
@@ -279,8 +291,9 @@ internal sealed partial class MainWindow
             foreach (var n in items)
             {
                 var row = NoticeRow(n);
-                activityList.Items.Add(new ListViewItem { Tag = n.Id, Content = row, Padding = new Thickness(8, 2, 8, 2), HorizontalContentAlignment = HorizontalAlignment.Stretch });
+                activityList.Items.Add(new ListViewItem { Tag = n.Id, Content = row, Padding = new Thickness(12, 10, 10, 10), HorizontalContentAlignment = HorizontalAlignment.Stretch });
             }
+            activityList.SelectedItem = activityList.Items.OfType<ListViewItem>().FirstOrDefault(i => i.Tag as string == openedNotice);
         }
         activityLoading.Visibility = a.Loaded ? Visibility.Collapsed : Visibility.Visible;
         activityEmpty.Visibility = a.Loaded && items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -288,51 +301,51 @@ internal sealed partial class MainWindow
         ShowPlaces();
     }
 
-    private static FrameworkElement NoticeRow(NoticeView n)
+    /// A notification: who (semibold while unread) and when; what it is and where; what was
+    /// written. An accent dot on the right marks it unread.
+    private FrameworkElement NoticeRow(NoticeView n)
     {
-        var g = new Grid { ColumnSpacing = 10, Padding = new Thickness(8, 6, 8, 6), CornerRadius = new CornerRadius(6), Tag = n.Id };
-        if (n.Unread)
-        {
-            var accent = (Windows.UI.Color)Application.Current.Resources["SystemAccentColor"];
-            g.Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0x24, accent.R, accent.G, accent.B));
-        }
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(28) });
+        var g = new Grid { ColumnSpacing = 10, Tag = n.Id };
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(32) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var avatar = n.Sender is PersonView p ? Ui.Avatar(p, 28) : Ui.Icon("\uEA8F", 16).Also(i => i.Foreground = Ui.Secondary);
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) });
+        var avatar = n.Sender is PersonView p ? Ui.Avatar(p, 32) : Ui.Icon("\uEA8F", 16).Also(i => i.Foreground = Ui.Secondary);
         avatar.VerticalAlignment = VerticalAlignment.Top;
         g.Children.Add(avatar);
         var text = new StackPanel { Spacing = 1 };
-        text.Children.Add(Ui.Label(n.When, 11.5, Ui.Secondary));
-        text.Children.Add(new TextBlock
-        {
-            Text = n.Title,
-            FontWeight = n.Unread ? FontWeights.SemiBold : FontWeights.Normal,
-            TextWrapping = TextWrapping.Wrap,
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            MaxLines = 2,
-        });
-        if (n.Body.Length > 0)
-        {
-            text.Children.Add(new TextBlock
-            {
-                Text = n.Body,
-                FontSize = 12.5,
-                Foreground = Ui.Secondary,
-                TextWrapping = TextWrapping.Wrap,
-                TextTrimming = TextTrimming.CharacterEllipsis,
-                MaxLines = 2,
-            });
-        }
+        var top = new Grid { ColumnSpacing = 6 };
+        top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        top.Children.Add(Ui.Label(n.Sender?.Name ?? n.Title, 13, bold: n.Unread));
+        var when = Ui.Label(n.When, 11, Ui.Secondary);
+        when.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(when, 1);
+        top.Children.Add(when);
+        text.Children.Add(top);
+        text.Children.Add(Ui.Label(NoticeWhat(n), 12, Ui.Secondary));
+        if (n.Body.Length > 0) text.Children.Add(Ui.Label(n.Body, 13));
         Grid.SetColumn(text, 1);
         g.Children.Add(text);
         if (n.Unread)
         {
-            var dot = new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 7, Height = 7, Fill = Ui.Accent, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 6, 0, 0) };
+            var dot = new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 8, Height = 8, Fill = Ui.Accent, VerticalAlignment = VerticalAlignment.Center };
             Grid.SetColumn(dot, 2);
             g.Children.Add(dot);
         }
         AutomationProperties.SetName(g, n.Unread ? L("Unread: %@", n.Title) : n.Title);
         return g;
+    }
+
+    /// Why a notification came and where: a direct message, a thread or a channel by its name.
+    private string NoticeWhat(NoticeView n)
+    {
+        var row = n.Channel == null ? null : model.Rows.Concat(model.Sidebar.Direct).FirstOrDefault(r => r.Id == n.Channel);
+        var where = row == null ? null : row.Kind is RowKind.Channel or RowKind.Private ? $"#{row.Title}" : row.Title;
+        return n.Reason switch
+        {
+            NoticeReason.Direct => L("Direct message"),
+            NoticeReason.Thread => where == null ? L("Thread") : $"{L("Thread")} · {where}",
+            _ => where ?? L("Channel"),
+        };
     }
 }
