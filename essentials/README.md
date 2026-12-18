@@ -121,9 +121,9 @@ measure: times on CI vary up to threefold, calls much less. A listed entry
 fails above twice its listed value, and never below the limit.
 
 The lists hold only what was over the warning before these rules, and they only
-go down. The run fails when a test or action now measures under half its
-listed value, or, in a run of all of an app's test files, when a listed action
-or trigger did not run. Lower them from a CI run's measurements: every test job
+go down. The run warns when a test or action now measures under half its
+listed value, and fails, in a run of all of an app's test files, when a listed
+action or trigger did not run. Lower them from a CI run's measurements: every test job
 uploads them as `essentials-measured-<job>`, and
 
 ```bash

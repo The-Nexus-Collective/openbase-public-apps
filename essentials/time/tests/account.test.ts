@@ -12,6 +12,7 @@ type Balance = { person: string; employment: string; hours: number; booked: numb
 let job: Awaited<ReturnType<typeof hrCore>>
 beforeAll(async () => {
   job = await hrCore()
+  await hr.action('bookAccount', { person: people.employee.id, employment: job.employeeJob, kind: 'opening', hours: 12, date: daysAgo(200), note: 'Balance from Personio at go-live' })
 })
 
 const balance = async (persona: Parameters<typeof as>[0], person: string): Promise<number | undefined> => {
@@ -21,7 +22,6 @@ const balance = async (persona: Parameters<typeof as>[0], person: string): Promi
 
 describe('the overtime account', () => {
   it('[S46][S47] HR books an opening balance; the person and the manager read it, a colleague does not', async () => {
-    await hr.action('bookAccount', { person: people.employee.id, employment: job.employeeJob, kind: 'opening', hours: 12, date: daysAgo(200), note: 'Balance from Personio at go-live' })
     expect(await balance('employee', people.employee.id)).toBe(12)
     expect(await balance('manager', people.employee.id)).toBe(12)
     // HR books on the employment by its legal entity's name, not a number, when a person has several.
@@ -30,11 +30,17 @@ describe('the overtime account', () => {
     expect((await as('colleague').action<{ items: Balance[] }>('myBalances', { people: [people.employee.id] })).items).toEqual([])
     expect(await as('colleague').collection('account').list({ where: { person: people.employee.id }, limit: 5 })).toEqual([])
   })
+})
+
+describe('the overtime account', () => {
+  beforeAll(async () => {
+    await hr.action('bookAccount', { person: people.employee.id, employment: job.employeeJob, kind: 'payout', hours: -4, date: daysAgo(40), factor: 1.25, note: 'Paid in November' })
+    await hr.action('allowApp', { app: LEAVE.id, allowed: true })
+  })
 
   it('[S48] one opening balance per account, payouts take hours with their factor', async () => {
     await expect(hr.action('bookAccount', { person: people.employee.id, employment: job.employeeJob, kind: 'opening', hours: 3, date: daysAgo(150), note: 'Twice' })).rejects.toMatchObject({ status: 400 })
     await expect(hr.action('bookAccount', { person: people.employee.id, employment: job.employeeJob, kind: 'payout', hours: -4, date: daysAgo(40), note: 'Paid in November' })).rejects.toMatchObject({ status: 400, issues: [expect.stringContaining('factor')] })
-    await hr.action('bookAccount', { person: people.employee.id, employment: job.employeeJob, kind: 'payout', hours: -4, date: daysAgo(40), factor: 1.25, note: 'Paid in November' })
     expect(await balance('employee', people.employee.id)).toBe(8)
     await expect(as('employee').action('bookAccount', { person: people.employee.id, employment: job.employeeJob, kind: 'adjustment', hours: 40, date: daysAgo(40), note: 'More please' })).rejects.toMatchObject({ status: 403 })
   })
@@ -59,6 +65,7 @@ describe('the overtime account', () => {
   })
 
   it('[S50] a cancelled absence gives its time off back', async () => {
+    await leave.action('drawTimeOff', { employment: job.employeeJob, hours: 5, date: daysAgo(-3), source: 'absence@1:leave:a1' })
     expect(await leave.action('releaseTimeOff', { source: 'absence@1:leave:a1' })).toEqual({ released: true })
     expect(await leave.action('releaseTimeOff', { source: 'absence@1:leave:a1' })).toEqual({ released: false })
     expect(await balance('employee', people.employee.id)).toBe(8)

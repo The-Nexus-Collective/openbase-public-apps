@@ -11,6 +11,26 @@ const admin = () => createTestClient(app, { as: 'admin' })
 const analyst = () => createTestClient(app, { as: 'manager' })
 const employee = () => createTestClient(app, { as: 'employee' })
 
+beforeAll(async () => {
+  const heard = (companyDomain: string) => ({
+    text: JSON.stringify({
+      relevant: true,
+      weight: 40,
+      companyDomain,
+      companyName: companyDomain,
+      summary: 'Evaluating governed internal app platforms.',
+      draftReply: '',
+    }),
+  })
+  const { stream } = (await analyst().action('createListeningStream', {
+    name: 'Platform Evaluations',
+    sourceKind: 'community',
+    query: 'governed internal app platforms',
+  })) as { stream: { id: string } }
+  await admin().ai.script([heard('lumenworks.example'), heard('tidalgrid.example')], { reset: true })
+  await analyst().action('scanListeningStream', { streamId: stream.id })
+})
+
 describe('Signals (Waterfall TAM, Community/Job Listening, PLG & Session Replay)', () => {
   it('[S1] [S2] configures enrichment origins, PLG/replay webhooks and statistics consent snippets (admin only)', async () => {
     const adm = admin()

@@ -11,6 +11,32 @@ const admin = () => createTestClient(app, { as: 'admin' })
 const pm = () => createTestClient(app, { as: 'manager' })
 const employee = () => createTestClient(app, { as: 'employee' })
 
+beforeAll(async () => {
+  const mgr = pm()
+  const { creator } = (await mgr.action('enrollCreator', {
+    name: 'Maya Okafor',
+    email: 'maya@fieldnotes.example',
+    channel: 'linkedin',
+    kind: 'ugc_creator',
+    referralCode: 'maya-li',
+  })) as { creator: { id: string } }
+  const { brief } = (await mgr.action('createCreatorBrief', {
+    creatorId: creator.id,
+    title: 'Field Notes: Modular Ops Software',
+    payoutMinor: 180_000,
+  })) as { brief: { id: string } }
+  const serverApi = createApiTestClient('server')
+  const issued = (await serverApi.action('issueCreatorPortalToken', { creatorId: creator.id })) as { token: string }
+  const portal = createApiTestClient({ customer: issued.token })
+  await admin().ai.script([{ text: JSON.stringify({ complianceScore: 96, reviewNotes: 'Clear #ad disclosure.' }) }], { reset: true })
+  const sent = (await portal.action('creatorSubmitDeliverable', {
+    briefId: brief.id,
+    assetUrl: 'https://example.com/maya-draft-v1',
+    captionText: '#ad Field notes on modular operations software.',
+  })) as { deliverable: { id: string } }
+  await mgr.action('reviewDeliverable', { deliverableId: sent.deliverable.id, decision: 'approve' })
+})
+
 describe('Creators (External Creator Portal, AI Compliance & Disclosure Review, UTM Commissions & Customer Advocacy)', () => {
   it('[S1] [S2] configures referral webhooks (admin only), enrolls creators, enforces roster transitions and mints server-key portal tokens', async () => {
     const adm = admin()

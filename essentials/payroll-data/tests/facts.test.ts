@@ -14,6 +14,7 @@ beforeAll(async () => {
   await hr.action('saveMasterData', { employment: job.employeeJob, area: 'family', validFrom: '2026-01-01', values: { children: [{ birthDate: '2015-03-10' }, { birthDate: '2021-07-01' }], singleParent: true } })
   await hr.action('saveMasterData', { employment: job.employeeJob, area: 'category', validFrom: '2026-01-01', values: { category: 'de.regular' } })
   await hr.action('saveMasterData', { employment: job.employeeJob, area: 'category', validFrom: '2026-07-01', values: { category: 'de.mini-job' } })
+  await hr.action('saveMasterData', { employment: job.employeeJob, area: 'category', validFrom: '2026-09-01', values: { category: 'de.regular' } })
   await hr.action('saveMasterData', { employment: job.colleagueJob, area: 'family', validFrom: '2026-01-01', values: { members: [{ relation: 'child', name: 'Ola', birthDate: '2016-05-05' }, { relation: 'spouse', name: 'Jan', birthDate: '1985-01-01' }] } })
 })
 
@@ -27,6 +28,7 @@ describe('payroll-facts@1: narrow answers for Leave and Time', () => {
   })
 
   it('[S33] Leave learns the insurance kind and the children under 12, never the data behind them', async () => {
+    await hr.action('allowApp', { app: CALLER.id, allowed: true })
     expect(await caller.action('childrenFact', { employment: job.employeeJob, on: '2026-03-01', ageUnder: 12 })).toEqual({ known: true, count: 2, singleParent: true })
     // The child born in March 2015 turns 12 in March 2027.
     expect(await caller.action('childrenFact', { employment: job.employeeJob, on: '2027-03-10', ageUnder: 12 })).toEqual({ known: true, count: 1, singleParent: true })
@@ -37,14 +39,15 @@ describe('payroll-facts@1: narrow answers for Leave and Time', () => {
   })
 
   it('[S34] Time learns whether minimum-wage records are required, from the category on that day', async () => {
+    await hr.action('allowApp', { app: CALLER.id, allowed: true })
     expect(await caller.action('minimumWageRecords', { employment: job.employeeJob, on: '2026-03-01' })).toEqual({ known: true, required: false, reason: 'none' })
     expect(await caller.action('minimumWageRecords', { employment: job.employeeJob, on: '2026-08-01' })).toEqual({ known: true, required: true, reason: 'mini-job' })
     expect(await caller.action('minimumWageRecords', { employment: job.colleagueJob, on: '2026-08-01' })).toEqual({ known: false, required: false, reason: 'none' })
   })
 
   it('[S75] in a sector of § 2a SchwarzArbG records are required unless the MiLoDokV pay exception lifts them, and Time never learns the pay', async () => {
+    await hr.action('allowApp', { app: CALLER.id, allowed: true })
     // Regular again from September, in a construction company from then on.
-    await hr.action('saveMasterData', { employment: job.employeeJob, area: 'category', validFrom: '2026-09-01', values: { category: 'de.regular' } })
     await hr.action('saveEmployer', { legalEntity: job.de, validFrom: '2026-09-01', values: { companyNumber: '12345678', taxNumber: '27/123/45678', sector: 'construction' } })
     // 2,500 a month; from October 2025 2,900 with a monthly allowance of 100 and a company car, which is no payment; 4,500 from November 2026.
     await fakeHolder('compensation@1', {

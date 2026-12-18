@@ -140,7 +140,7 @@ describe('statement of the essential terms (NachwG)', () => {
     expect(statementHtml(terms, textFor('de'), 'de-DE')).toContain('Art. 29 § 3 des polnischen Arbeitsgesetzbuchs')
 
     expect(await hr.action<Statement>('essentialTerms', { employment: trial.id })).toMatchObject({ form: 'kp', contractKind: 'trial', notice: { period: 'weeks-2', basis: 'art. 34 KP', next: null } })
-    const german = await hire({ firstName: 'Gerd', lastName: unique('Nachweis'), startDate: day(14) })
+    const german = await hire({ firstName: 'Gerd', lastName: unique('Nachweis'), startDate: day(14), legalEntity: (await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Nachweis DE'), country: 'DE' })).id })
     expect(await hr.action<Statement>('essentialTerms', { employment: german.id })).toMatchObject({ form: 'nachwg', norm: null, notice: null })
   })
 

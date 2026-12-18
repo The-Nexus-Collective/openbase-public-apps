@@ -54,6 +54,7 @@ describe('payroll-exit@1: what the exit documents get from payroll (OP24)', () =
   })
 
   it('[S78] before the close the month is open without pay, yet notes, the order mark and the children are there; after it the frozen pay comes too', async () => {
+    await hr.action('reviewPerson', { legalEntity: pl, month: '2026-10', employment: leaver, garnishments: 'Komornik Sądowy Jan Nowak, KM 123/26: 1 200,00 zł deducted', unpaidDues: 'Overtime for September, 840,00 zł' })
     const open = await hr.action('exitMonth', { employment: leaver })
     expect(open).toMatchObject({
       month: '2026-10',
@@ -80,6 +81,8 @@ describe('payroll-exit@1: what the exit documents get from payroll (OP24)', () =
   })
 
   it('[S79] an app allowed the narrow facts and a person without a payroll role read nothing until a payroll admin names the app for the exit', async () => {
+    const [close] = await hr.collection('closes').list({ where: { legalEntity: pl, month: '2026-10' }, limit: 1 })
+    if (close?.state !== 'closed') await hr.action('closeMonth', { legalEntity: pl, month: '2026-10' })
     await hr.action('allowApp', { app: CALLER.id, allowed: true })
     await expect(caller.action('exitMonth', { employment: leaver })).rejects.toMatchObject({ status: 403 })
     await expect(as('employee').action('exitMonth', { employment: leaver })).rejects.toMatchObject({ status: 403 })

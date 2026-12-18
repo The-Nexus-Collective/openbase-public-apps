@@ -186,6 +186,8 @@ describe('account syncs on the platform', () => {
   })
 
   it('[S74] HR for leave cannot book through the sync record: only the app books the account with it', async () => {
+    await hr.action('recalculate', { employment: c.eEmployee })
+    await settle()
     const [sync] = (await hr.collection('accountSyncs').list({ where: { employment: c.eEmployee }, limit: 1 })) as { id: string; version: number }[]
     expect(sync).toBeTruthy()
     const count = async () => (await hr.collection('ledger').list({ where: { employment: c.eEmployee }, limit: 500 })).length

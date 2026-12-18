@@ -173,15 +173,14 @@ describe('chart, feed and form views', () => {
     expect(row.row.values).toMatchObject({ [ids.stage]: option.doing, [ids.points]: 2 })
   })
 
-  let ideas: Promise<{ ids: { db: string; tags: string }; option: { blue: string }; id: string }> | undefined
-  const ideasForm = () => (ideas ??= (async () => {
+  async function ideasForm() {
     const made = await formDatabase('Ideas Board', [{ name: 'Tags', type: 'multi', options: ['Red', 'Blue'] }])
     const tags = made.prop('Tags')
     const ids = { db: made.db, tags: tags.id }
     const option = { blue: tags.options![1]!.id }
     await employee.action('setForm', { form: made.form.id, title: 'Ideas', questions: [{ property: 'title', required: true }, { property: ids.tags }], audience: 'workspace' })
     return { ids, option, id: made.form.id }
-  })())
+  }
 
   it('[S174] a form open to the workspace takes answers from members who may not add rows', async () => {
     const { ids, option, id } = await ideasForm()

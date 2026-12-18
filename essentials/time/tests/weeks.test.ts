@@ -154,7 +154,8 @@ describe('approvals of exceptions', () => {
   })
 
   it('[S41][S42] the manager reads an employee’s week, a colleague does not', async () => {
-    const day = daysAgo(33)
+    const day = daysAgo(149)
+    await lateChange(day)
     expect(await weekOf('manager', people.employee.id, day)).toBeDefined()
     expect(await weekOf('colleague', people.employee.id, day)).toBeUndefined()
   })

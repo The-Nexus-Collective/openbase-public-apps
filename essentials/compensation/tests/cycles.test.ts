@@ -617,12 +617,15 @@ describe('reward letters from a template', () => {
 
   it('[S41] the preview shows a needed value the letter leaves empty and keys that are not Compensation’s', async () => {
     await templateApp()
+    await hr.action('saveLetterTemplate', { legalEntity: w.entity, language: 'any', template: TEMPLATE.id, category: 'payroll' })
     const preview = await hr.action<PreviewAnswer>('previewLetter', { cycle: w.cycle })
     expect(preview).toMatchObject({ state: 'ready', missing: ['job.new'], unknown: ['custom.costCentre'] })
     expect(preview.link).toBeTruthy()
   })
 
   it('[S42] a template removed after it was chosen falls back to the base letter and tells HR', async () => {
+    await templateApp()
+    await hr.action('saveLetterTemplate', { legalEntity: w.entity, language: 'any', template: TEMPLATE.id, category: 'payroll' })
     await fakeHolder('signature-request@1', { records: [], answers: { templates: { result: { templates: [] } } } })
     expect(await hr.action<Made>('makeLetters', { cycle: w.cycle })).toMatchObject({ made: 1, hint: 'templateGone' })
     await hr.triggers.settle()
@@ -643,6 +646,10 @@ describe('reward letters from a template', () => {
   })
 
   it('[S43] once signed for receipt the signed copy goes into the personnel file', async () => {
+    await templateApp()
+    await hr.action('saveLetterTemplate', { legalEntity: w.entity, language: 'any', template: TEMPLATE.id, category: 'correspondence', signForReceipt: true })
+    await hr.action('makeLetters', { cycle: w.cycle })
+    await hr.action('sendForReceipt', { cycle: w.cycle })
     const { app, request } = await templateApp(true)
     await app.raise('completed', request)
     await hr.triggers.settle()

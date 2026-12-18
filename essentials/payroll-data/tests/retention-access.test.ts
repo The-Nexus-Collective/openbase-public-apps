@@ -66,6 +66,7 @@ describe('answers and reviews while they are kept (section 13)', () => {
   })
 
   it('[S109] what the night keeps of an ended employment is read by payroll admins only, not the person, their manager or the role Payroll', async () => {
+    await hr.action('reviewPerson', { legalEntity: de, month: '2026-11', employment, note: 'Last month' })
     await hr.triggers.fire('purge')
     await settle()
     expect(await hr.collection('leavers').list({ where: { employment }, limit: 1 })).toHaveLength(1)

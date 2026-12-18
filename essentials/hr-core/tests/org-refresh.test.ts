@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import { TEST_PAGE_SIZE } from '@openbase/app-sdk/testing'
 import { as, day, hr, people, settle, settleChanges, unique, type Hired } from './helpers'
 
@@ -12,12 +12,15 @@ describe('the workspace refresh after employment changes', () => {
   let entity = ''
   let bossId = ''
 
-  it('[S315] a hire’s manager and HR team read the new employment once the refresh has run, not before', async () => {
+  beforeAll(async () => {
     entity = (await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Import GmbH') })).id
     await hr.action('saveHrTeam', { name: unique('HR Import'), people: [people.member.id], legalEntities: [entity] })
     const boss = await hr.action<Hired>('hire', { relationship: 'employee', firstName: 'Mia', lastName: unique('Chefin'), account: people.manager.id, legalEntity: entity, startDate: day(-400) })
     bossId = boss.employee
-    const made = await hr.action<Hired>('hire', { relationship: 'employee', firstName: 'Ole', lastName: unique('Neu'), legalEntity: entity, manager: boss.employee, startDate: day(-30) })
+  })
+
+  it('[S315] a hire’s manager and HR team read the new employment once the refresh has run, not before', async () => {
+    const made = await hr.action<Hired>('hire', { relationship: 'employee', firstName: 'Ole', lastName: unique('Neu'), legalEntity: entity, manager: bossId, startDate: day(-30) })
     await settleChanges()
     const refreshes = await hr.triggers.runs({ trigger: 'orgRefresh', limit: 10 })
     expect(refreshes.length).toBeGreaterThan(0)

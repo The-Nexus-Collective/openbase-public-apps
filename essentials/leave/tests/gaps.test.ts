@@ -20,6 +20,8 @@ async function employments(exit: string | null): Promise<void> {
 beforeAll(async () => {
   c = await company('DE')
   await employments(null)
+  await as('employee').action('requestAbsence', { type: 'sick', startDate: '2026-10-05', endDate: '2026-10-13' })
+  await settle()
 })
 
 // A fake Approvals app stays for the whole run unless removed: later files test leave without one.
@@ -76,10 +78,10 @@ describe('the account for HR (L20)', () => {
     const balances = await hr.action<{ rows: { personnelNumber: string; year: number; part: string; left: number; unit: string }[] }>('balanceExport', { legalEntity: c.entity, year: 2026 })
     expect(balances.rows.some((r) => r.personnelNumber === 'P-1' && r.year === 2026 && r.part === 'statutory' && r.unit === 'days')).toBe(true)
     await expect(as('employee').action('balanceExport', {})).rejects.toMatchObject({ status: 403 })
-    const month = await hr.action<{ rows: { personnelNumber: string; category: string; certificate: string }[] }>('monthExport', { month: '2026-11' })
+    const month = await hr.action<{ rows: { personnelNumber: string; category: string; certificate: string }[] }>('monthExport', { month: '2026-10' })
     expect(month.rows.find((r) => r.personnelNumber === 'P-1' && r.category === 'sick')?.certificate).toBe('expected')
     await memberAsHr(false)
-    const plain = await as('member').action<{ rows: { personnelNumber: string; category: string; certificate: string }[] }>('monthExport', { month: '2026-11' })
+    const plain = await as('member').action<{ rows: { personnelNumber: string; category: string; certificate: string }[] }>('monthExport', { month: '2026-10' })
     expect(plain.rows.find((r) => r.personnelNumber === 'P-1' && r.category === 'sick')?.certificate).toBe('')
     const entities = await hr.action<{ entities: { ref: string; name: string }[] }>('legalEntities', {})
     expect(entities.entities).toContainEqual(expect.objectContaining({ ref: c.entity, name: 'Acme SAS' }))
@@ -102,12 +104,12 @@ describe('Approvals and the API', () => {
   })
 
   it('[S52] the API lists and gets absences as the caller may read them', async () => {
-    const list = await as('manager').action<{ absences: { id: string; type: string | null; healthType: string | null; person: string }[] }>('listAbsences', { from: '2026-11-01', to: '2026-11-30', person: people.employee.id })
+    const list = await as('manager').action<{ absences: { id: string; type: string | null; healthType: string | null; person: string }[] }>('listAbsences', { from: '2026-10-01', to: '2026-10-31', person: people.employee.id })
     const sick = list.absences.find((a) => a.type === 'sick')
     expect(sick).toBeTruthy()
     expect(sick!.healthType).toBeNull()
     const one = await as('employee').action<{ absence: { id: string; startDate: string } }>('getAbsence', { id: sick!.id })
-    expect(one.absence.startDate).toBe('2026-11-02')
+    expect(one.absence.startDate).toBe('2026-10-05')
     await expect(hr.action('listAbsences', { from: '2026-11-30', to: '2026-11-01' })).rejects.toMatchObject({ status: 400 })
     await expect(hr.action('getAbsence', { id: '00000000-0000-4000-8000-000000000000' })).rejects.toMatchObject({ status: 404 })
   })

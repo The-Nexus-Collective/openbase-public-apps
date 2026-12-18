@@ -20,18 +20,14 @@ const flag = async (entity: string) => Boolean((await hr.collection('legalEntiti
 
 describe('establishments, collective agreements and works councils', () => {
   let w: Awaited<ReturnType<typeof werke>>
-  let werk: Id
   beforeAll(async () => {
     w = await werke('colleague', 'member')
   })
 
-  it('[S304] HR records the binding and groups locations into establishments', async () => {
+  it('[S304] HR records the binding, groups locations into establishments and records works councils; the legal entity’s works council follows the terms; members read who sits on it', async () => {
     expect(await hr.action('saveLegalEntity', { legalEntity: w.entity, collectiveBinding: 'bound', collectiveAgreement: 'ERA Metall Bayern' })).toMatchObject({ collectiveBinding: 'bound', collectiveAgreement: 'ERA Metall Bayern' })
-    werk = await hr.action<Id>('saveEstablishment', { legalEntity: w.entity, name: 'Werk Nord', locations: [w.nord] })
+    const werk = await hr.action<Id>('saveEstablishment', { legalEntity: w.entity, name: 'Werk Nord', locations: [w.nord] })
     expect(await hr.collection('locations').get(w.nord)).toMatchObject({ establishment: werk.id })
-  })
-
-  it('[S304] HR records works councils; the legal entity’s works council follows the terms; members read who sits on it', async () => {
     const ended = await hr.action<Id>('saveWorksCouncil', { legalEntity: w.entity, establishment: werk.id, validFrom: day(-1500), validTo: day(-40), members: [people.colleague.id] })
     expect(await flag(w.entity)).toBe(false)
     await hr.action('saveWorksCouncil', { legalEntity: w.entity, establishment: werk.id, validFrom: day(-30), members: [people.colleague.id, people.member.id] })

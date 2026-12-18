@@ -5,6 +5,8 @@ import { as, caller, company, day, hr, people, plannedDayByDay, plannedEveryDay,
 let c: Company
 beforeAll(async () => {
   c = await company()
+  await as('employee').action('requestAbsence', { type: 'sick', startDate: day(30), endDate: day(30) })
+  await settle()
 })
 
 const employee = () => as('employee')
@@ -156,19 +158,19 @@ describe('Approvals (L13)', () => {
 
 describe('absence@1', () => {
   it('[S11] an allowed app asks who is absent and for how many hours, never why', async () => {
-    await expect(caller.action('absentOn', { person: people.employee.id, date: day(28) })).rejects.toMatchObject({ status: 403 })
+    await expect(caller.action('absentOn', { person: people.employee.id, date: day(30) })).rejects.toMatchObject({ status: 403 })
     type Listed = { apps: { id: string; allowed: boolean }[] }
     expect((await hr.action<Listed>('absenceApps', {})).apps.find((a) => a.id === TEST_APPS.caller.id)?.allowed).toBe(false)
     await hr.action('allowApp', { app: TEST_APPS.caller.id, allowed: true })
     expect((await hr.action<Listed>('absenceApps', {})).apps.find((a) => a.id === TEST_APPS.caller.id)?.allowed).toBe(true)
-    expect(await caller.action('absentOn', { person: people.employee.id, date: day(28) })).toMatchObject({ absent: true, share: 1 })
+    expect(await caller.action('absentOn', { person: people.employee.id, date: day(30) })).toMatchObject({ absent: true, share: 1 })
     expect(await caller.action('absentOn', { person: people.employee.id, date: day(29) })).toMatchObject({ absent: false })
     const trip = await as('manager').action<Made>('requestAbsence', { type: 'training', startDate: day(36), endDate: day(36), person: people.employee.id, half: 'end' })
     await settle()
     expect((await hr.collection('absences').get(trip.id))?.state).toBe('approved')
-    const res = await caller.action<{ days: { date: string; share: number; hours: number; away: boolean }[] }>('absentDays', { employment: c.eEmployee, from: day(28), to: day(36) })
+    const res = await caller.action<{ days: { date: string; share: number; hours: number; away: boolean }[] }>('absentDays', { employment: c.eEmployee, from: day(30), to: day(36) })
     expect(res.days).toEqual([
-      { date: day(28), share: 1, hours: 8, away: true },
+      { date: day(30), share: 1, hours: 8, away: true },
       { date: day(36), share: 0.5, hours: 4, away: false },
     ])
   })
@@ -176,6 +178,7 @@ describe('absence@1', () => {
 
 describe('account', () => {
   it('[S12] the person reads their account: granted, taken and left per year and part, what open requests hold; a colleague may not', async () => {
+    await employee().action('requestAbsence', { type: 'vacation', startDate: day(70), endDate: day(74) })
     await settle()
     const acc = await employee().action<{ unit: string; rules: string; lines: { year: number; part: string; granted: number }[]; pending: number; types: { key: string }[] }>('account', {})
     expect(acc).toMatchObject({ unit: 'days', rules: 'no-rules' })

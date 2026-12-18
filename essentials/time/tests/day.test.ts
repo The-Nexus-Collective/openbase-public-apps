@@ -105,7 +105,6 @@ describe('which zone a day counts in', () => {
  */
 describe('entries count in the zone of their employment', () => {
   const day = daysAgo(250)
-  const made: string[] = []
 
   beforeAll(async () => {
     const entities = await fakeHolder('legal-entity@1', {
@@ -141,13 +140,11 @@ describe('entries count in the zone of their employment', () => {
   })
 
   afterAll(async () => {
-    for (const id of made) await hr.action('withdrawEntry', { id, reason: 'zone test' })
     await hrCore()
   })
 
   const save = async (person: string, start: string, end: string) => {
     const saved = await hr.action<{ id: string; workday: string }>('saveEntry', { person, start, end, reason: 'zone test', timeZone: 'Asia/Kolkata' })
-    made.push(saved.id)
     return (await hr.collection('entries').get(saved.id)) as unknown as { workday: string; timeZone: string }
   }
 

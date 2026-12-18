@@ -46,6 +46,9 @@ describe('database views', () => {
 
   let released: ReturnType<typeof releasePlan> | undefined
   const sharedRelease = () => (released ??= releasePlan())
+  beforeAll(async () => {
+    await sharedRelease()
+  })
 
   async function ownRow() {
     const { db, prop } = await databaseWith((await places()).own, 'Own Plan', [{ name: 'When', type: 'date' }])

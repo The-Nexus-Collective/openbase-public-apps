@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { MeetingPanel, NoteSummary, NoteView, Settings, ShareOptions, TakeNotesResult } from '../shared/notes'
 import { admin, as, failure, fakeMeet, makeOccurrence, people, settle, unique } from './helpers'
 
@@ -135,6 +135,57 @@ describe('Polling, generation, access isolation, editing, regeneration and shari
   let participantActionId = ''
   let hostActionId = ''
 
+  beforeAll(async () => {
+    await admin.action('saveSettings', { mode: 'always', limit: 'participants', instruction: '' })
+    const sessionId = unique('sess')
+    const captureId = unique('cap')
+    const meet = await fakeMeet(
+      [{ title: 'Product Review', host: people.manager.id }],
+      {
+        capture: { result: { status: 'started', session: sessionId, capture: captureId } },
+        occurrence: {
+          result: makeOccurrence({
+            session: sessionId,
+            capture: captureId,
+            participants: [
+              { identity: `member:${people.manager.id}`, kind: 'member', id: people.manager.id, name: people.manager.name },
+              { identity: `member:${people.employee.id}`, kind: 'member', id: people.employee.id, name: people.employee.name },
+              { identity: `member:${people.colleague.id}`, kind: 'member', id: people.colleague.id, name: people.colleague.name },
+            ],
+          }),
+        },
+      },
+    )
+    sharedMeetingRef = meet.refs[0]!
+    await meet.raise('started', sharedMeetingRef)
+    await settle()
+    sharedNoteId = (await host.action<MeetingPanel>('panel', { meeting: sharedMeetingRef })).notes[0]!.id
+
+    await admin.ai.script(
+      [
+        {
+          json: {
+            language: 'en',
+            summary: 'Agreed to launch the beta on Friday and prepare the checklist.',
+            decisions: ['Launch beta on Friday'],
+            questions: [],
+            actions: [
+              { text: 'Prepare the release checklist', owner: people.employee.name, due: '2026-12-15' },
+              { text: 'Confirm launch announcement', owner: people.manager.name, due: null },
+            ],
+          },
+        },
+      ],
+      { reset: true },
+    )
+    await admin.triggers.fire('poll', sharedNoteId)
+    await settle()
+
+    const ready = await host.action<NoteView>('note', { id: sharedNoteId })
+    participantActionId = ready.actions.find((a) => a.text === 'Prepare the release checklist')!.id
+    hostActionId = ready.actions.find((a) => a.text === 'Confirm launch announcement')!.id
+  })
+
   it('[S6] ended polls processing (reschedules) and then generates notes once occurrence is done', async () => {
     await admin.action('saveSettings', { mode: 'always', limit: 'participants', instruction: 'Include concrete owners.' })
     await settle()
@@ -158,7 +209,6 @@ describe('Polling, generation, access isolation, editing, regeneration and shari
       },
     )
     const ref = meetProcessing.refs[0]!
-    sharedMeetingRef = ref
 
     await meetProcessing.raise('started', ref)
     await settle()
@@ -166,7 +216,6 @@ describe('Polling, generation, access isolation, editing, regeneration and shari
     const waitingPanel = await host.action<MeetingPanel>('panel', { meeting: ref })
     expect(waitingPanel.notes.length).toBe(1)
     const noteId = waitingPanel.notes[0]!.id
-    sharedNoteId = noteId
 
     // Meeting ends → schedules poll timer (~2 min).
     await meetProcessing.raise('ended', ref)
@@ -236,11 +285,9 @@ describe('Polling, generation, access isolation, editing, regeneration and shari
     expect(empItem.owner).toEqual({ id: people.employee.id, name: people.employee.name })
     expect(empItem.due).toBe('2026-12-15')
     expect(empItem.canTick).toBe(true)
-    participantActionId = empItem.id
 
     const hostItem = ready.actions.find((a) => a.text === 'Confirm launch announcement')!
     expect(hostItem.owner).toEqual({ id: people.manager.id, name: people.manager.name })
-    hostActionId = hostItem.id
 
     const guestItem = ready.actions.find((a) => a.text === 'Share feedback after testing')!
     expect(guestItem.owner).toEqual({ id: null, name: 'External Guest' })
@@ -264,6 +311,7 @@ describe('Polling, generation, access isolation, editing, regeneration and shari
   })
 
   it('[S7] notes and action items are never readable via meeting room access alone', async () => {
+    await fakeMeet([{ id: sharedMeetingRef.slice(sharedMeetingRef.lastIndexOf(':') + 1), title: 'Product Review', host: people.manager.id }])
     // Participant can read the meeting in Meet (fakeHolder readable=true), yet cannot see the unshared note.
     const panelForOther = await participant.action<MeetingPanel>('panel', { meeting: sharedMeetingRef })
     expect(panelForOther.notes).toEqual([])
@@ -390,6 +438,7 @@ describe('Polling, generation, access isolation, editing, regeneration and shari
   })
 
   it('[S10] non-host viewer cannot edit, regenerate, read shareOptions or share', async () => {
+    await host.action('share', { id: sharedNoteId, people: [people.employee.id, people.colleague.id] })
     expect((await failure(participant.action('editNote', { id: sharedNoteId, summary: 'Hijack' }))).code).toBe('forbidden')
     expect((await failure(participant.action('regenerate', { id: sharedNoteId, instruction: 'Shorter' }))).code).toBe('forbidden')
     expect((await failure(participant.action('shareOptions', { id: sharedNoteId }))).code).toBe('forbidden')
@@ -397,6 +446,7 @@ describe('Polling, generation, access isolation, editing, regeneration and shari
   })
 
   it('[S11] action item owner can tick their own action item', async () => {
+    await host.action('share', { id: sharedNoteId, people: [people.employee.id, people.colleague.id] })
     const ticked = await participant.action<{ id: string; done: boolean }>('tickAction', { id: participantActionId, done: true })
     expect(ticked).toEqual({ id: participantActionId, done: true })
 
@@ -405,6 +455,7 @@ describe('Polling, generation, access isolation, editing, regeneration and shari
   })
 
   it('[S12] viewer who is neither host nor action owner cannot tick an action item', async () => {
+    await host.action('share', { id: sharedNoteId, people: [people.employee.id, people.colleague.id] })
     const err = await failure(secondParticipant.action('tickAction', { id: participantActionId, done: false }))
     expect(err.code).toBe('forbidden')
   })
@@ -459,9 +510,9 @@ describe('Polling, generation, access isolation, editing, regeneration and shari
     expect(regenerated.actions.find((a) => a.text === 'New follow-up item')?.done).toBe(false)
 
     // Tightening workspace limit to `host` removes existing viewers.
+    await host.action('share', { id: sharedNoteId, people: [people.employee.id, people.colleague.id] })
     await admin.action('saveSettings', { mode: 'always', limit: 'host', instruction: '' })
     await settle()
-
     const afterTighten = await host.action<NoteView>('note', { id: sharedNoteId })
     expect(afterTighten.viewers).toEqual([])
     expect(await participant.collection('notes').get(sharedNoteId)).toBeNull()

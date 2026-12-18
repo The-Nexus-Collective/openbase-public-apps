@@ -8,6 +8,9 @@ const employee = as('employee')
 
 let entered: Promise<string> | undefined
 const own = () => (entered ??= employee.action<{ own: string }>('enter', {}).then((e) => e.own))
+beforeAll(async () => {
+  await own()
+})
 const database = async (title: string) => (await employee.action<Made>('createDatabase', { parent: await own(), title })).id
 
 describe('a database as a whole', () => {

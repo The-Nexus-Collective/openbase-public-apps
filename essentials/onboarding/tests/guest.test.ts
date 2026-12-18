@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import { fakeHolder, TEST_EMAILS } from '@openbase/app-sdk/testing'
 import { guestLanguageOf } from '../server/guest'
 import { all, as, day, hr, hrCore, people, settle, unique } from './helpers'
@@ -8,7 +8,7 @@ type RunView = { id: string; person: string | null; guest: boolean; invitedAt: s
 type Detail = { run: RunView; steps: StepView[] }
 type Call = { action: string; input: Record<string, unknown> }
 
-const templates: { guest?: Promise<string> } = {}
+let template: string
 
 async function guestTemplate(nl: string): Promise<string> {
   const step = async (kind: string, name: string, items: unknown[]) => (await hr.action<{ id: string }>('saveStep', { kind, name: all(unique(name)), items })).id
@@ -45,7 +45,6 @@ async function guestRun(opts: { email?: string | null; account?: string | null; 
       guestInvited: { result: { employee, status: 'guest' } },
     },
   })
-  const template = await (templates.guest ??= guestTemplate(core.nl))
   const { run } = await hr.action<{ run: string }>('startOnboarding', { employment: core.refs[0]!, template })
   await settle()
   const detail = () => hr.action<Detail>('getRun', { run })
@@ -64,6 +63,10 @@ describe('the language a guest is invited in (OPEN-244)', () => {
 })
 
 describe('the new hire as a guest before the start (O3, O22)', () => {
+  beforeAll(async () => {
+    template = await guestTemplate((await hrCore([])).nl)
+  })
+
   it('[S34] HR invites the new hire as a guest at the private email from HR Core: the guest is the run’s person, HR Core hears who it is, the invitation step is done and the address is kept only in the HR-only guest copy', async () => {
     const { run, employee, holder, detail, stepOf } = await guestRun()
     expect((await detail()).run).toMatchObject({ person: null, guest: false })

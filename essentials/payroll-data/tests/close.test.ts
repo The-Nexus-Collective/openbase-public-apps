@@ -40,6 +40,10 @@ beforeAll(async () => {
 
 const overview = async (legalEntity: string, month: string) => (await hr.action<{ data: Overview }>('monthOverview', { legalEntity, month })).data
 const row = (o: Overview, employment: string) => o.people.find((p) => p.employment === employment)!
+const closed = async (legalEntity: string, month: string) => {
+  const [close] = await hr.collection('closes').list({ where: { legalEntity, month }, limit: 1 })
+  if (close?.state !== 'closed') await hr.action('closeMonth', { legalEntity, month })
+}
 
 describe('the month close (P7, P8)', () => {
   it('[S42] an open month lists everyone on payroll with base pay, the checklist and the sources that do not answer', async () => {
@@ -82,6 +86,7 @@ describe('the month close (P7, P8)', () => {
   })
 
   it('[S45] a change dated into a closed month goes into the next close as a correction marked with its month, once', async () => {
+    await closed(job.de, '2026-08')
     await pay('2026-08-01')
     const september = await overview(job.de, '2026-09')
     expect(row(september, job.employeeJob)).toMatchObject({ corrections: 1 })
@@ -93,6 +98,8 @@ describe('the month close (P7, P8)', () => {
   })
 
   it('[S46] a month is reopened only with a reason and while the next is open; closing again supersedes what it froze', async () => {
+    await closed(job.de, '2026-09')
+    await closed(job.de, '2026-08')
     await expect(hr.action('reopenMonth', { legalEntity: job.de, month: '2026-08', reason: 'Wrong bonus' })).rejects.toMatchObject({ status: 409 })
     await expect(hr.action('reopenMonth', { legalEntity: job.de, month: '2026-09', reason: ' ' })).rejects.toMatchObject({ status: 400 })
     await expect(as('employee').action('reopenMonth', { legalEntity: job.de, month: '2026-09', reason: 'Mine' })).rejects.toMatchObject({ status: 403 })
@@ -191,6 +198,7 @@ describe('the month close (P7, P8)', () => {
   })
 
   it('[S50] a close rejected in the Approvals app opens the month again; nobody runs a close’s steps directly', async () => {
+    await hr.action('saveSettings', { legalEntity: job.pl, validFrom: '2026-01-01', fourEyes: true })
     await hr.assignRole('payroll', people.manager.id)
     try {
       const request = id()
@@ -253,6 +261,7 @@ describe('the month close (P7, P8)', () => {
   })
 
   it('[S48] the months of a legal entity show their state; the payroll roles are reminded on the day the legal entity set', async () => {
+    await closed(job.de, '2026-09')
     const { items } = await hr.action<{ items: { month: string; state: string }[] }>('closeList', { legalEntity: job.de })
     expect(items).toHaveLength(13)
     expect(items.find((m) => m.month === '2026-09')?.state).toBe('closed')

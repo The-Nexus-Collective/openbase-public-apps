@@ -105,6 +105,7 @@ describe('the actions behind the screens', () => {
 
   it('[S33] shows how far sorting is, per status of contributions and pages', async () => {
     const latest = await contribute({ title: 'Courtyard gate', content: fact('The courtyard gate opens at six.') })
+    await newPage('Loading Bay', 'The loading bay is open until noon.')
     const gone = await newPage('Bin Store', 'The bin store is emptied on Fridays.')
     await client.action('retract', { contribution: gone.id })
     await client.action('archivePage', { id: (await pageBySlug('bin-store')).id })

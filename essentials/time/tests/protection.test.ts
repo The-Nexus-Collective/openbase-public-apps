@@ -18,6 +18,7 @@ type Balance = { employment: string; yearCap: { used: number; limit: number; yea
 
 let job = ''
 let polish = ''
+let made: { state: string }
 beforeAll(async () => {
   const { pl } = await entities()
   polish = pl
@@ -28,15 +29,15 @@ beforeAll(async () => {
     records: [{ employment: job, validFrom: '2020-01-01', kind: 'fixed', weeklyHours: 40, daysPerWeek: 5, fte: 1 }],
     answers: { personDays: { result: { employment: job, from: other, to: day, total: 16, days: [{ date: other, hours: 8, scheduled: 8, reason: 'working' }, { date: day, hours: 8, scheduled: 8, reason: 'working' }] } } },
   })
+  // One day only, so no other file's days of the colleague carry the flag.
+  await hr.action('setFlag', { person: people.colleague.id, kind: 'pregnant', from: day, to: day })
+  made = await hr.action<{ state: string }>('saveEntry', { person: people.colleague.id, start: warsaw(day, '07:00'), end: warsaw(day, '17:00'), reason: 'From the paper sheet' })
+  await settle()
 })
 
 describe('overtime of a pregnant employee in Poland (art. 178 § 1 KP)', () => {
   it('[S129] ten hours count as worked, warn that overtime is not allowed, and the person and HR are told at once; the manager is not', async () => {
-    // One day only, so no other file's days of the colleague carry the flag.
-    await hr.action('setFlag', { person: people.colleague.id, kind: 'pregnant', from: day, to: day })
-    const made = await hr.action<{ state: string }>('saveEntry', { person: people.colleague.id, start: warsaw(day, '07:00'), end: warsaw(day, '17:00'), reason: 'From the paper sheet' })
     expect(made.state).toBe('confirmed')
-    await settle()
     const [d] = (await as('colleague').collection('days').list({ where: { person: people.colleague.id, date: day }, limit: 5 })) as unknown as Day[]
     expect(d?.hrFindings.map((f) => f.rule)).toContain('pl.PL39.pregnant-overtime')
     const mine = (await as('colleague').notifications.list({ limit: 100 })).items.filter((n) => n.record.id === d!.id)

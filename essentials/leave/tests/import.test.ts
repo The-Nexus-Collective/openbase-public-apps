@@ -9,6 +9,8 @@ let c: Company
 beforeAll(async () => {
   c = await company()
   await plannedEveryDay(c, '2030-01-01', '2030-12-31')
+  await hr.action('requestAbsence', { type: 'vacation', startDate: '2030-08-05', endDate: '2030-08-09', person: people.employee.id })
+  await settle()
 })
 
 const upload = (client: Client, name: string, body: string): Promise<FileRef> =>
@@ -67,7 +69,7 @@ describe('import at go-live (L23, ADR 0014)', () => {
 
   it('[S36] only HR for leave imports; an absence imported before is skipped; a run stops and continues', async () => {
     await expect(as('employee').action('importStart', { target: 'absences', file: await upload(as('employee'), 'x.csv', 'person;type;from\nx;vacation;2030-01-01') })).rejects.toMatchObject({ status: 403 })
-    const checked = await dryRun(hr, 'absences', ['person;type;from;until', 'employee@acme.test;Vacation;2030-06-03;2030-06-07', 'employee@acme.test;vacation;2030-07-01;2030-07-02'].join('\n'))
+    const checked = await dryRun(hr, 'absences', ['person;type;from;until', 'employee@acme.test;Vacation;2030-08-05;2030-08-09', 'employee@acme.test;vacation;2030-07-01;2030-07-02'].join('\n'))
     expect(checked.counts).toMatchObject({ skip: 1, create: 1 })
     await hr.action('importRun', { run: checked.id, create: [] })
     await hr.action('importStop', { run: checked.id })

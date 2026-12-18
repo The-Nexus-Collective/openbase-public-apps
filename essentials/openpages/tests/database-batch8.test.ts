@@ -96,6 +96,7 @@ describe('files in their own order', () => {
 
   it('moves a file to the end', async () => {
     const { photos, files } = await sharedFiles()
+    await employee.action('moveCellFile', { id: files[2]!.id, before: files[0]!.id })
     expect(names((await employee.action<Values>('moveCellFile', { id: files[0]!.id }))[photos.id])).toEqual(['c.png', 'b.png', 'a.png'])
   })
 
@@ -142,12 +143,11 @@ describe('gallery cards from a files property', () => {
 describe('forms with a look, anonymous answers and access to the answer', () => {
   const colleague = as('colleague')
 
-  let requests: Promise<{ db: string; id: string }> | undefined
-  const requestForm = () => (requests ??= (async () => {
+  async function requestForm() {
     const db = await database('Requests')
     const view = await employee.action<{ id: string; form?: { id: string } }>('createView', { database: db, name: 'Form', type: 'form' })
     return { db, id: (await employee.action<{ form: { id: string } }>('queryView', { database: db, view: view.id })).form.id }
-  })())
+  }
 
   async function form(look: Record<string, unknown>) {
     const { db, id } = await requestForm()

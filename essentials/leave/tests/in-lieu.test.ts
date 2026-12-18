@@ -36,6 +36,7 @@ describe('time off in lieu (L27)', () => {
   })
 
   it('[S62] HR sets time off beyond the hours with a warning; when Time refuses the draw, the absence is cancelled with Time’s words', async () => {
+    await hr.action('saveType', { key: 'time-off-in-lieu', active: true })
     const said = 'The overtime account has 10 hours; 16 would take it below 0'
     await fakeHolder('overtime-account@1', {
       records: [{ person: people.employee.id, employment: c.eEmployee, hours: -8, kind: 'time-off', date: '2031-03-10' }],
@@ -50,6 +51,7 @@ describe('time off in lieu (L27)', () => {
   })
 
   it('[S63] Leave asks Time what time off would cost and decides by that: what HR sets fits by its factor, a person’s request may cost more than its hours', async () => {
+    await hr.action('saveType', { key: 'time-off-in-lieu', active: true })
     const account = await fakeHolder('overtime-account@1', { records: [{ person: people.employee.id, employment: c.eEmployee, hours: -8, kind: 'time-off', date: '2031-03-17' }] })
     const cheap = await fakeHolder('overtime-account@1', {
       records: [{ person: people.employee.id, employment: c.eEmployee, hours: -8, kind: 'time-off', date: '2031-03-17' }],

@@ -7,6 +7,9 @@ let c: Company
 beforeAll(async () => {
   c = await company('DE')
   await plannedEveryDay(c, '2026-01-01', '2026-12-31')
+  await hr.action('requestAbsence', { type: 'de.parental', startDate: '2026-02-16', endDate: '2026-03-01', person: people.employee.id })
+  await hr.action('requestAbsence', { type: 'de.parental', startDate: '2026-07-20', endDate: '2026-08-02', person: people.manager.id })
+  await settle()
 })
 
 describe('returns from maternity, paternity, parental or carers’ leave (leave-return@1, CE27)', () => {
@@ -52,6 +55,9 @@ describe('returns from maternity, paternity, parental or carers’ leave (leave-
     expect(returns.map((r) => r.returnedOn)).toEqual(['2026-08-29'])
   })
   it('[S128] when HR Core erases a person who came back from such leave, their returns go with the rest of their leave records (OPEN-305)', async () => {
+    await hr.action('recalculate', { employment: c.eManager })
+    await hr.action('recalculate', { employment: c.eEmployee })
+    await settle()
     expect(await hr.collection('leaveReturns').list({ where: { employment: c.eManager }, limit: 10 })).toHaveLength(1)
     await c.persons.raise('erased', c.manager)
     await settle()

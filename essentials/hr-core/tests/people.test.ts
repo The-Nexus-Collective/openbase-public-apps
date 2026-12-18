@@ -91,19 +91,20 @@ describe('hiring and the states that follow the dates', () => {
 
   it('[S10] a personnel number is unique within a legal entity, not across them', async () => {
     const number = unique('P').replace(/\s/g, '')
+    const home = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Acme GmbH'), country: 'DE' })
     const other = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Acme Nordic AS'), country: 'NO' })
-    await hire({ firstName: 'Ken', lastName: unique('Thompson'), startDate: day(-5), personnelNumber: number })
-    await expect(hr.action('hire', { firstName: 'Dennis', lastName: unique('Ritchie'), startDate: day(-5), personnelNumber: number })).rejects.toMatchObject({ status: 409 })
+    await hire({ firstName: 'Ken', lastName: unique('Thompson'), startDate: day(-5), personnelNumber: number, legalEntity: home.id })
+    await expect(hr.action('hire', { firstName: 'Dennis', lastName: unique('Ritchie'), startDate: day(-5), personnelNumber: number, legalEntity: home.id })).rejects.toMatchObject({ status: 409 })
     const elsewhere = await hire({ firstName: 'Dennis', lastName: unique('Ritchie'), startDate: day(-5), personnelNumber: number, legalEntity: other.id })
     expect(elsewhere.id).toBeTruthy()
   })
 
   it('[S32] another app hires with refs of the contracts HR Core holds, as a contract call hands them over', async () => {
     const team = await hr.action<{ id: string }>('saveTeam', { name: unique('Recruiting') })
-    const entities = await hr.collection('legalEntities').list({ limit: 1 })
+    const entity = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Recruiting GmbH') })
     const app = '0e5a7000-0000-4000-8000-0000000000c1'
-    const made = await hire({ firstName: 'Sally', lastName: unique('Ride'), startDate: day(15), team: `team@1:${app}:${team.id}`, legalEntity: `legal-entity@1:${app}:${entities[0]!.id}` })
-    expect(await hr.collection('employments').get(made.id)).toMatchObject({ team: team.id, legalEntity: entities[0]!.id })
+    const made = await hire({ firstName: 'Sally', lastName: unique('Ride'), startDate: day(15), team: `team@1:${app}:${team.id}`, legalEntity: `legal-entity@1:${app}:${entity.id}` })
+    expect(await hr.collection('employments').get(made.id)).toMatchObject({ team: team.id, legalEntity: entity.id })
     await expect(hr.action('hire', { firstName: 'X', lastName: unique('Y'), startDate: day(1), team: 'team@1:not-a-ref' })).rejects.toMatchObject({ status: 400 })
   })
 

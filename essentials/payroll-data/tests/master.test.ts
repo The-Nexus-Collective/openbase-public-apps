@@ -27,6 +27,7 @@ describe('master data entered by HR', () => {
   })
 
   it('[S17] the person reads their own payroll data; a colleague and a manager do not', async () => {
+    await hr.action('saveMasterData', { employment: job.employeeJob, area: 'tax', validFrom: '2026-01-01', values: { taxId: '86095742719', employer: 'main' } })
     const own = await view(job.employeeJob, 'employee', '2026-06-01')
     expect(area(own, 'tax').values).toMatchObject({ taxId: '86095742719' })
     expect(own.areas.every((a) => a.history.length === 0)).toBe(true)
@@ -66,6 +67,9 @@ describe('master data entered by HR', () => {
   it('[S21] the payroll list shows each person’s category, a masked IBAN and what is missing; relationships kept off payroll are marked', async () => {
     await hr.action('saveSettings', { legalEntity: job.nl, validFrom: '2026-01-01', notOnPayroll: ['contractor'] })
     await hr.action('saveMasterData', { employment: job.employeeJob, area: 'category', validFrom: '2026-01-01', values: { category: 'de.regular' } })
+    await hr.action('saveMasterData', { employment: job.employeeJob, area: 'tax', validFrom: '2026-01-01', values: { taxId: '86095742719', employer: 'main' } })
+    await hr.action('saveMasterData', { employment: job.employeeJob, area: 'insurance', validFrom: '2026-01-01', values: { insuranceKind: 'statutory', insurerName: 'TK', personGroup: '101', contributionGroup: '1111' } })
+    await hr.action('saveMasterData', { employment: job.employeeJob, area: 'bank', validFrom: '2026-01-01', values: { iban: 'DE89370400440532013000' } })
     const de = await hr.action<{ items: { employment: string; category: string; iban: string; missing: string[]; onPayroll: boolean }[] }>('payrollPeople', { legalEntity: job.de, on: '2026-06-01' })
     expect(de.items).toEqual([expect.objectContaining({ employment: job.employeeJob, name: 'Emil Employee', category: 'de.regular', iban: 'DE•• •••• 3000', onPayroll: true, missing: [] })])
     // The DEÜV keys the category and insurance suggest stand next to the form; HR confirms them (PD30).
@@ -170,7 +174,7 @@ describe('self-service proposals (P10)', () => {
       await hr.action('decideProposal', { proposal: p.id, decision: 'approve' })
       expect(await proposal(p.id)).toMatchObject({ state: 'failed', note: expect.stringContaining('not found') })
     } finally {
-      job = await hrCore()
+      await fakeHolder('employment@1', { records: job.employmentRecords })
     }
   })
 

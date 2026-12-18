@@ -64,10 +64,15 @@ describe('the month for payroll (time-month@1)', () => {
     expect(open).toMatchObject({ person: people.colleague.id, employment: job, legalEntity: pl, month, state: 'open' })
     expect(blank(open, ['workedHours', 'overtimeHours', 'closedAt'])).toEqual([])
   })
+})
 
-  it('[S106] closing the month fills the hours payroll needs: target, worked, overtime by 50 and 100 %, Sunday hours without a day off, the settlement norm', async () => {
+describe('the month for payroll (time-month@1)', () => {
+  beforeAll(async () => {
     await hr.action('closeMonth', { month: (await monthRecord()).id, reason: 'Payroll run' })
     await hr.triggers.settle()
+  })
+
+  it('[S106] closing the month fills the hours payroll needs: target, worked, overtime by 50 and 100 %, Sunday hours without a day off, the settlement norm', async () => {
     const closed = await record()
     expect(closed).toMatchObject({
       state: 'closed',

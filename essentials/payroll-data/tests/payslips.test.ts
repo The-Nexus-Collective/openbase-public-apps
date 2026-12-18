@@ -33,6 +33,8 @@ describe('payslips (sections 10, 12)', () => {
   })
 
   it('[S73] the payslip and the proofs behind master data go into HR Core’s personnel file, titled in the person’s language; Payroll data keeps its copies', async () => {
+    await hr.action('uploadPayslip', { employment: job.employeeJob, month: '2026-10', file: await pdf() })
+    await hr.action('uploadPayslip', { employment: job.employeeJob, month: '2026-11', file: await pdf(), releaseOn: '2099-12-01' })
     const filed = (await personnelFile.calls()).filter((c) => c.action === 'file')
     expect(filed).toEqual(expect.arrayContaining([expect.objectContaining({ input: expect.objectContaining({ employee: job.employee, category: 'payroll', notify: false, title: expect.stringContaining('2026-10') }) })]))
     expect(filed.some((c) => String(c.input.title).includes('2026-11'))).toBe(false)
@@ -44,6 +46,7 @@ describe('payslips (sections 10, 12)', () => {
   })
 
   it('[S74] the employee cannot file documents into the personnel file', async () => {
+    await hr.action('uploadPayslip', { employment: job.employeeJob, month: '2026-10', file: await pdf() })
     await expect(as('employee').action('fileDocuments', { employment: job.employeeJob })).rejects.toMatchObject({ status: 403 })
   })
 })

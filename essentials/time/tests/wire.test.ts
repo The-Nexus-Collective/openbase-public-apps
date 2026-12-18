@@ -74,6 +74,9 @@ beforeAll(async () => {
       },
     },
   })
+  await hr.action('saveEntry', { person: people.member.id, start: warsaw(dayA, '08:00'), end: warsaw(dayA, '18:00'), reason: 'From the paper sheet' })
+  await hr.action('saveEntry', { person: people.member.id, start: warsaw(dayB, '08:00'), end: warsaw(dayB, '16:00'), reason: 'From the paper sheet' })
+  await settle()
 })
 
 const daysOf = async (person: string, date: string): Promise<DayRow[]> => (await hr.collection('days').list({ where: { person, date }, limit: 5 })) as never
@@ -126,8 +129,6 @@ describe('overtime findings, supplements and the time-off ratio', () => {
       },
     })
     await hr.action('saveSettings', { legalEntity: pl, validFrom: '2020-01-01', upperCap: 1 })
-    await hr.action('saveEntry', { person: people.member.id, start: warsaw(dayA, '08:00'), end: warsaw(dayA, '18:00'), reason: 'From the paper sheet' })
-    await hr.action('saveEntry', { person: people.member.id, start: warsaw(dayB, '08:00'), end: warsaw(dayB, '16:00'), reason: 'From the paper sheet' })
     await settle()
     const { items } = await hr.action<{ items: Balance[] }>('myBalances', { people: [people.member.id] })
     const b = items.find((x) => x.employment === plJob)!

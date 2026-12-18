@@ -146,6 +146,9 @@ async function installMoveCrmFakes(opts?: {
 
 beforeAll(async () => {
   await admin().assignRole('rep', TEST_PEOPLE.manager.id)
+  const crm = await installMoveCrmFakes()
+  await admin().action('moveToCrm', { dryRun: false })
+  await crm.removeAll()
 })
 
 afterEach(async () => {

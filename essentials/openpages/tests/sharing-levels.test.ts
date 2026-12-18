@@ -43,6 +43,7 @@ describe('Can create on a database', () => {
   })
 
   it('[S905] shows the database writers every row', async () => {
+    await employee.action('renamePage', { id: at.ana, title: 'Taxi to the trade fair' })
     const [lead, owner] = await Promise.all([manager.action<Queried>('queryView', { database: at.db }), admin.action<Queried>('queryView', { database: at.db })])
     expect(titles(lead)).toEqual(['Hotel in Lyon', 'Taxi to the trade fair'])
     expect(titles(owner)).toEqual(['Hotel in Lyon', 'Taxi to the trade fair'])

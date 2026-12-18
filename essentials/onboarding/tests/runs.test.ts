@@ -184,7 +184,9 @@ describe('runs (O7, O8, O9)', () => {
   })
 
   it('[S69] an export is a file only the person who made it reads, with every row; the night removes it a day later', async () => {
-    await hired()
+    const core = await hrCore([{ start: day(10), manager: 'colleague' }])
+    const t = await officeTemplate({ legalEntity: core.de })
+    await hr.action('startOnboarding', { employment: core.refs[0]!, template: t.template })
     const out = await hr.action<{ id: string; file: { id: string }; rows: number }>('exportRuns', { state: 'open' })
     expect(await hr.collection('exports').get(out.id)).toMatchObject({ requestedBy: people.admin.id, rows: out.rows })
     expect(await as('manager').collection('exports').get(out.id).catch(() => null)).toBeNull()

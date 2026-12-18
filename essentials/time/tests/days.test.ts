@@ -40,7 +40,9 @@ describe('workdays under the country rules', () => {
   })
 
   it('[S30][S31] the manager reads an employee’s workday, a colleague does not', async () => {
-    const day = daysAgo(10)
+    const day = daysAgo(9)
+    await as('employee').action('saveEntry', { start: berlin(day, '08:00'), end: berlin(day, '12:00') })
+    await settle()
     expect(await dayOf('manager', people.employee.id, day)).toBeDefined()
     expect(await dayOf('colleague', people.employee.id, day)).toBeUndefined()
   })

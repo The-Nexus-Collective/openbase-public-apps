@@ -8,8 +8,8 @@ type MonthRow = { id: string; month: string; state: string; totals: { worked: nu
 const day = daysAgo(400)
 const month = day.slice(0, 7)
 
-async function memberMonth(): Promise<MonthRow> {
-  const [m] = (await hr.collection('months').list({ where: { person: people.member.id, month }, limit: 1 })) as unknown as MonthRow[]
+async function memberMonth(of = month): Promise<MonthRow> {
+  const [m] = (await hr.collection('months').list({ where: { person: people.member.id, month: of }, limit: 1 })) as unknown as MonthRow[]
   return m!
 }
 
@@ -32,14 +32,18 @@ describe('the month close', () => {
   })
 
   it('[S57][S62] HR reopens a closed month only with a reason, changes it and closes it again', async () => {
-    const m = await memberMonth()
+    const day = daysAgo(440)
+    await hr.action('saveEntry', { person: people.member.id, start: at(day, '08:00'), end: at(day, '12:00'), reason: 'Recorded from the paper sheet' })
+    await hr.triggers.settle()
+    const m = await memberMonth(day.slice(0, 7))
+    await hr.action('closeMonth', { month: m.id, reason: 'Exit at month end' })
     await expect(hr.action('reopenMonth', { month: m.id, reason: ' ' })).rejects.toMatchObject({ status: 400 })
     await expect(as('member').action('reopenMonth', { month: m.id, reason: 'Mine' })).rejects.toMatchObject({ status: 403 })
     expect(await hr.action('reopenMonth', { month: m.id, reason: 'A missing hour' })).toMatchObject({ state: 'open' })
     await hr.action('saveEntry', { person: people.member.id, start: at(day, '13:00'), end: at(day, '14:00'), reason: 'One more hour' })
     await hr.triggers.settle()
     await hr.action('closeMonth', { month: m.id, reason: 'Corrected' })
-    expect(await memberMonth()).toMatchObject({ state: 'closed', totals: { worked: 5 } })
+    expect(await memberMonth(day.slice(0, 7))).toMatchObject({ state: 'closed', totals: { worked: 5 } })
     await expect(hr.collection('months').transition(m.id, 'reopen', { data: { reason: 'by hand' } })).resolves.toMatchObject({ state: 'open' })
     await expect(as('member').collection('months').transition(m.id, 'close')).rejects.toMatchObject({ status: expect.any(Number) })
     await hr.action('closeMonth', { month: m.id, reason: 'Corrected again' })
@@ -47,6 +51,10 @@ describe('the month close', () => {
   })
 
   it('[S58][S59] the person and HR read a month; a colleague does not', async () => {
+    const day = daysAgo(480)
+    const month = day.slice(0, 7)
+    await hr.action('saveEntry', { person: people.member.id, start: at(day, '08:00'), end: at(day, '12:00'), reason: 'Recorded from the paper sheet' })
+    await hr.triggers.settle()
     expect(((await as('member').collection('months').list({ where: { month }, limit: 5 })) as unknown[]).length).toBe(1)
     expect(await as('colleague').collection('months').list({ where: { person: people.member.id, month }, limit: 5 })).toEqual([])
   })
