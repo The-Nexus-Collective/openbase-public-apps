@@ -71,7 +71,7 @@ final class MessagesController: UIViewController, UICollectionViewDelegate, UICo
         // below lands on its estimated height and its last lines stayed under the composer.
         growing = collection.observe(\.contentSize, options: [.old, .new]) { [weak self] _, change in
             guard change.oldValue?.height != change.newValue?.height else { return }
-            MainActor.assumeIsolated { self?.followNewest() }
+            MainActor.assumeIsolated { self?.followNewest(inLayout: true) }
         }
 
         composer.translatesAutoresizingMaskIntoConstraints = false
@@ -82,10 +82,13 @@ final class MessagesController: UIViewController, UICollectionViewDelegate, UICo
         view.addSubview(jump)
 
         NSLayoutConstraint.activate([
-            collection.topAnchor.constraint(equalTo: view.topAnchor),
+            // Inside the safe area, so no row ever has a safe-area inset: a row measured against
+            // the inset of where it stands changes height as it moves, and UIKit ends the app for
+            // the layout loop. The composer's blur reaches over the strip below.
+            collection.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
             collection.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             collection.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            collection.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            collection.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
             composer.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             composer.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             composer.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
@@ -138,9 +141,8 @@ final class MessagesController: UIViewController, UICollectionViewDelegate, UICo
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        let top = view.safeAreaInsets.top
-        let bottom = max(view.bounds.maxY - composer.frame.minY, view.safeAreaInsets.bottom)
-        let insets = UIEdgeInsets(top: top, left: 0, bottom: bottom, right: 0)
+        let bottom = max(collection.frame.maxY - composer.frame.minY, 0)
+        let insets = UIEdgeInsets(top: 0, left: 0, bottom: bottom, right: 0)
         if collection.contentInset != insets {
             collection.contentInset = insets
             collection.verticalScrollIndicatorInsets = insets
@@ -251,9 +253,9 @@ final class MessagesController: UIViewController, UICollectionViewDelegate, UICo
         }
     }
 
-    /// A row drawn by SwiftUI. The list runs under the home indicator, and a row there took that
-    /// safe area as padding: it grew each time it was measured, until UIKit ended the app for
-    /// the layout loop.
+    /// A row drawn by SwiftUI. It ignores the keyboard's safe area for the same reason the list
+    /// stays inside the container's: a row padded by it grew each time it was measured, until
+    /// UIKit ended the app for the layout loop.
     private func hosted<Content: View>(@ViewBuilder _ content: () -> Content) -> UIHostingConfiguration<some View, EmptyView> {
         UIHostingConfiguration { content().ignoresSafeArea() }.margins(.all, 0)
     }
@@ -264,10 +266,11 @@ final class MessagesController: UIViewController, UICollectionViewDelegate, UICo
         collection.contentSize.height + collection.contentInset.bottom - (collection.contentOffset.y + collection.bounds.height)
     }
 
-    private func scrollToBottom(animated: Bool) {
+    private func scrollToBottom(animated: Bool, inLayout: Bool = false) {
         let count = collection.numberOfItems(inSection: 0)
         guard count > 0 else { return }
-        collection.layoutIfNeeded()
+        // While the list lays itself out, a forced layout from here nests a second pass in it.
+        if !inLayout { collection.layoutIfNeeded() }
         let y = max(-collection.contentInset.top, collection.contentSize.height + collection.contentInset.bottom - collection.bounds.height)
         guard collection.contentOffset.y != y else { return }
         scrollingToBottom = animated
@@ -276,9 +279,9 @@ final class MessagesController: UIViewController, UICollectionViewDelegate, UICo
 
     /// Back onto the newest message after the list or the space for it changed size, unless the
     /// person is moving it. A scroll already on its way keeps going, to the new end.
-    private func followNewest() {
+    private func followNewest(inLayout: Bool = false) {
         guard positioned, stick, !collection.isTracking, !collection.isDecelerating, benchmark == nil else { return }
-        scrollToBottom(animated: scrollingToBottom)
+        scrollToBottom(animated: scrollingToBottom, inLayout: inLayout)
     }
 
     private func visibleAnchor() -> (Item, CGFloat)? {
