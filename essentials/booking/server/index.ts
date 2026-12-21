@@ -12,6 +12,7 @@ import type {
 } from '../shared/types'
 import { validZone } from '../shared/tz'
 import { bookSlot, cancelBookingRecord, listAvailableSlots, rescheduleBookingRecord } from './booking'
+import { bookContractAnswer, slotsContractAnswer } from './contract-answer'
 import { sendBookingReminder, syncBookingMail } from './mail'
 import {
   bookingByToken,
@@ -118,6 +119,58 @@ const book = defineAction(
     },
   },
   async (input, ctx) => bookSlot(ctx, input),
+)
+
+// Contract answers for booking@1. The page actions above keep the richer
+// shapes the Booking screens read (`days`, and `token` with the booking).
+const contractSlots = defineAction(
+  app,
+  {
+    description: 'Returns free start times for a host handle and event-type slug in a range',
+    effect: 'read',
+    public: true,
+    input: {
+      handle: f.string({ required: true, maxLength: 40 }),
+      slug: f.string({ required: true, maxLength: 60 }),
+      from: f.datetime({ required: true }),
+      to: f.datetime({ required: true }),
+      token: f.string({ maxLength: 80, description: 'Optional manage token when rescheduling so the current booking does not block itself.' }),
+    },
+    output: {
+      slots: f.list(f.datetime({ required: true })),
+    },
+  },
+  async (input, ctx) => {
+    const excludeBooking = input.token ? await bookingByToken(ctx, input.token) : null
+    const result = await listAvailableSlots(ctx, { handle: input.handle, slug: input.slug, from: input.from, to: input.to, excludeBooking })
+    return slotsContractAnswer(result)
+  },
+)
+
+const contractBook = defineAction(
+  app,
+  {
+    description: 'Books a free slot for a guest and puts the event on the host calendar',
+    effect: 'write',
+    public: true,
+    input: {
+      handle: f.string({ required: true, maxLength: 40 }),
+      slug: f.string({ required: true, maxLength: 60 }),
+      start: f.datetime({ required: true }),
+      name: f.string({ required: true, maxLength: 160 }),
+      email: f.string({ required: true, maxLength: 254 }),
+      message: f.text({ maxLength: 2_000 }),
+      phone: f.string({ maxLength: 40 }),
+      timeZone: f.string({ required: true, maxLength: 80 }),
+      locale: f.string({ maxLength: 20 }),
+      requestId: f.string({ required: true, minLength: 16, maxLength: 80 }),
+    },
+    output: {
+      id: f.string({ required: true }),
+      manageUrl: f.string({ format: 'url', maxLength: 2000 }),
+    },
+  },
+  async (input, ctx) => bookContractAnswer(ctx, await bookSlot(ctx, input)),
 )
 
 const intakePage = defineAction(app, {
@@ -507,6 +560,8 @@ export default createWorker(app, {
     page,
     slots,
     book,
+    contractSlots,
+    contractBook,
     intakePage,
     lookup,
     cancel,

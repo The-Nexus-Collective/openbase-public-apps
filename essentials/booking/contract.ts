@@ -2,7 +2,7 @@ import type { ContractDefinition } from '@openbase/app-sdk'
 
 /**
  * Public booking as a shared contract. Websites and other apps ask for
- * `booking@1` and call `slots` / `book` (mapped to Booking's public actions).
+ * `booking@1` and call `slots` / `book` (mapped to Booking's contract actions).
  * Records of bookable event types stay in Booking; visitors only see what
  * `visitors:active` opens.
  */

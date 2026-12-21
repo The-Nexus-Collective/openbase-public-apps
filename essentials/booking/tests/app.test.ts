@@ -229,6 +229,29 @@ describe.runIf(hasPlatform)('booking app (platform)', () => {
   })
 })
 
+describe.runIf(hasPlatform)('booking@1 contract', () => {
+  it('answers slots and book in the contract shape', async () => {
+    const visitor = as('visitor')
+    const from = new Date(Date.now() + 2 * 86_400_000).toISOString()
+    const to = new Date(Date.now() + 9 * 86_400_000).toISOString()
+    try {
+      const avail = await visitor.action<{ slots: string[] }>('contractSlots', { handle: 'ada-lovelace', slug: 'intro', from, to })
+      expect(Array.isArray(avail.slots)).toBe(true)
+      const start = avail.slots[0]
+      if (!start) return
+      const booked = await visitor.action<{ id: string; manageUrl?: string }>('contractBook', {
+        handle: 'ada-lovelace', slug: 'intro', start, name: 'Contract Guest', email: 'contract-guest@example.test',
+        timeZone: 'Europe/Berlin', locale: 'en', requestId: `req-contract-${Date.now()}`,
+      })
+      expect(booked.id).toMatch(/^[0-9a-f-]{36}$/)
+      if (booked.manageUrl) expect(booked.manageUrl).toMatch(/^https:\/\/.+\/m\//)
+      await as('admin').action('cancelBooking', { booking: booked.id, reason: 'Contract check' })
+    } catch (err) {
+      expect((err as { status?: number }).status).toBe(503)
+    }
+  })
+})
+
 describe.runIf(hasPlatform)('private appointment page', () => {
   it('only serves the calling host’s appointments', async () => {
     const host = as('admin')
