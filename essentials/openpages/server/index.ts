@@ -1680,31 +1680,31 @@ const startImportAction = defineAction(
 
 const IMPORT_RETRY_WAITS_MS = [30_000, 120_000, 600_000]
 const IMPORT_BUSY_WAIT_MS = 15_000
+const IMPORT_RUN_LIMIT_MS = 150_000
 
 type Importing = { id: string; attempt?: number }
 
 const importLater = (ctx: Ctx, work: Importing, wait = 0) => ctx.timers.set({ trigger: 'continueWork', key: `import:${work.id}`, at: new Date(Date.now() + wait), data: { importing: work } })
 
 async function continueImport(ctx: Ctx, work: Importing): Promise<void> {
+  const attempt = work.attempt ?? 0
+  const retryWait = IMPORT_RETRY_WAITS_MS[attempt]
+  if (retryWait !== undefined) await importLater(ctx, { id: work.id, attempt: attempt + 1 }, IMPORT_RUN_LIMIT_MS + retryWait)
   let step: Awaited<ReturnType<typeof importStep>>
   try {
     step = await importStep(ctx, work.id)
   } catch (err) {
     console.error('openpages: an import step could not run', err)
-    const attempt = (work.attempt ?? 0) + 1
-    const wait = IMPORT_RETRY_WAITS_MS[attempt - 1]
-    if (wait !== undefined) await importLater(ctx, { id: work.id, attempt }, wait)
+    if (retryWait !== undefined) await importLater(ctx, { id: work.id, attempt: attempt + 1 }, retryWait)
     return
   }
   const { state, ran } = step
   if (state.phase === 'planning' || state.phase === 'creating' || state.phase === 'filling') return void (await importLater(ctx, { id: work.id }, ran ? 0 : IMPORT_BUSY_WAIT_MS))
   if (state.phase !== 'failed' || !state.resumable) return
-  const attempt = work.attempt ?? 0
-  const wait = IMPORT_RETRY_WAITS_MS[attempt]
   const record = await importById(ctx, work.id)
-  if (wait === undefined || !record.failedIn) return
+  if (retryWait === undefined || !record.failedIn) return
   await imports(ctx).update(work.id, { phase: record.failedIn, error: null, failedIn: null }, { expectedVersion: record.version })
-  await importLater(ctx, { id: work.id, attempt: attempt + 1 }, wait)
+  await importLater(ctx, { id: work.id, attempt: attempt + 1 }, retryWait)
 }
 
 async function importStep(ctx: Ctx, id: string): Promise<{ state: ReturnType<typeof importState>; ran: boolean }> {

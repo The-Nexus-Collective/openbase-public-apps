@@ -11,6 +11,7 @@ import { bodyFits, fitBody, sha256 } from './wiki'
 
 const ID = /\s([0-9a-f]{32})$/
 const CREATE_BATCH = 20
+const CREATE_STEP_MS = 45_000
 const FILL_BATCH = 10
 const FILL_STEP_MS = 45_000
 const FILES_PER_PAGE = 500
@@ -515,9 +516,10 @@ export async function createStep(ctx: Ctx, record: ImportRecord, plan: Plan): Pr
   }
   await placeImportedSpace(ctx, record, roots, claims)
   let count = 0
+  const until = Date.now() + CREATE_STEP_MS
   for (const item of plan.items) {
     if (claims.get(item.key)?.page) continue
-    if (count === sized(ctx, CREATE_BATCH, 2)) return { made: [...claims.values()].filter((c) => c.page).length, done: false }
+    if (count === sized(ctx, CREATE_BATCH, 2) || Date.now() > until) return { made: [...claims.values()].filter((c) => c.page).length, done: false }
     const parent = item.parent ? claims.get(item.parent)?.page : record.parent
     if (!parent) continue
     const plain = item.kind !== 'database' && item.kind !== 'row'
