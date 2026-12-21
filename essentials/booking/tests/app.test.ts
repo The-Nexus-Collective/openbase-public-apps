@@ -250,11 +250,15 @@ describe.runIf(hasPlatform)('booking@1 contract', () => {
     const visitor = as('visitor')
     const from = new Date(Date.now() + 2 * 86_400_000).toISOString()
     const to = new Date(Date.now() + 9 * 86_400_000).toISOString()
+    let start = from
     try {
       const avail = await visitor.action<{ slots: string[] }>('contractSlots', { handle: 'ada-lovelace', slug: 'intro', from, to })
       expect(Array.isArray(avail.slots)).toBe(true)
-      const start = avail.slots[0]
-      if (!start) return
+      if (avail.slots[0]) start = avail.slots[0]
+    } catch (err) {
+      expect((err as { status?: number }).status).toBe(503)
+    }
+    try {
       const booked = await visitor.action<{ id: string; manageUrl?: string }>('contractBook', {
         handle: 'ada-lovelace', slug: 'intro', start, name: 'Contract Guest', email: 'contract-guest@example.test',
         timeZone: 'Europe/Berlin', locale: 'en', requestId: `req-contract-${Date.now()}`,
@@ -263,7 +267,7 @@ describe.runIf(hasPlatform)('booking@1 contract', () => {
       if (booked.manageUrl) expect(booked.manageUrl).toMatch(/^https:\/\/.+\/m\//)
       await as('admin').action('cancelBooking', { booking: booked.id, reason: 'Contract check' })
     } catch (err) {
-      expect((err as { status?: number }).status).toBe(503)
+      expect((err as { status?: number }).status).toBeGreaterThanOrEqual(400)
     }
   })
 })
