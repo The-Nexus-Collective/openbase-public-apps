@@ -2,6 +2,8 @@
 
 Public booking pages on your calendar: workspace members choose a public handle, lend a calendar to the app, and define bookable event types with weekly hours, buffers, notice, horizon, location (video meeting, phone, or place) and optional form questions. Visitors open `/b/<handle>` or `/b/<handle>/<slug>` without signing in, see live free times, and book directly into the host's calendar. Guests receive a calendar invitation, localized confirmation and reminder mails, and a secret link (`/m/<token>`) to reschedule or cancel.
 
+Choose **Connect Google Calendar** in Setup to open the shell's account settings. Select calendars, then choose a writable destination and any extra calendars that should block times. Confirm the grants in the shell. Google sends invitations for events on Google calendars. Use the booking link to reschedule or cancel so the booking record and reminders change too. If a selected calendar disappears, booking pauses until the host restores access or saves the new selection.
+
 Booking is an official OpenBase.one app that workspaces install from the App Store, marked experimental there. `design.json` holds its collections, actions, rules and scenarios; `domain.md` summarizes the domain rules.
 
 Booking sends the host a separate email through the workspace member directory when a guest books, reschedules or cancels. The guest confirmation and reminder include the video link for video calls. The reminder defaults to one hour before the meeting and follows the event type setting. The optional guest-supplied `hostNote` goes only to the host. It is omitted from public responses, guest emails and the calendar. Treat the contents as unverified guest input.

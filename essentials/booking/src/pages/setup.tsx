@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { lendCalendar } from '@openbase/app-sdk/client'
+import { lendCalendar, onMailAccountsChanged, openMailSettings } from '@openbase/app-sdk/client'
 import { useAction, useMe, usePeople, useReadAction } from '@openbase/app-sdk/react'
 import { Banner, Button, Checkbox, Page, Section, Select, Skeleton, Stack, Switch, Text, TextField, notify, useNavigate } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
@@ -38,6 +38,7 @@ export function SetupPage() {
   const { host, loading } = useMyHost()
   const base = usePublicBase()
   const calendars = useReadAction<CalendarChoice[]>(app, 'myCalendars', {}, { collections: ['hosts'] })
+  useEffect(() => onMailAccountsChanged(() => { void calendars.refresh().catch(() => undefined) }), [calendars.refresh])
   const save = useAction(app, 'saveHost')
   const [form, setForm] = useState<{ handle: string; name: string; timeZone: string; calendar: string; busy: string[]; active: boolean } | null>(null)
   const [lending, setLending] = useState(false)
@@ -64,7 +65,7 @@ export function SetupPage() {
   const bookable = choices.filter((c) => !c.readOnly)
   const target = choices.find((c) => c.id === form.calendar) ?? null
   const handleError = form.handle && !HANDLE.test(form.handle) ? t('handleRule') : undefined
-  const ready = Boolean(form.name.trim() && HANDLE.test(form.handle) && form.calendar && form.timeZone)
+  const ready = Boolean(form.name.trim() && HANDLE.test(form.handle) && target && !target.readOnly && form.timeZone)
 
   const submit = async () => {
     if (!ready) return
@@ -77,14 +78,14 @@ export function SetupPage() {
         if (!ok) return setDeclined(true)
       }
       const busy: string[] = []
-      for (const id of form.busy.filter((x) => x !== form.calendar)) {
-        const c = choices.find((x) => x.id === id)
-        if (c?.lent || (await lendCalendar(id, 'busy'))) busy.push(id)
+      for (const c of choices.filter((c) => c.id !== form.calendar && form.busy.includes(c.id))) {
+        if (!c.lent && !(await lendCalendar(c.id, 'busy'))) return setDeclined(true)
+        busy.push(c.id)
       }
       const ok = await attempt(t, () => save.run({ handle: form.handle, name: form.name.trim(), timeZone: form.timeZone, calendar: form.calendar, busyCalendars: busy, active: form.active }))
       if (ok) {
         void notify({ message: t('saved'), tone: 'success' })
-        void calendars.refresh()
+        void calendars.refresh().catch(() => undefined)
         if (!host) navigate('/types/new')
       }
     } finally {
@@ -111,7 +112,7 @@ export function SetupPage() {
             <Switch label={t('acceptBookings')} description={t('acceptBookingsHint')} checked={form.active} onChange={(active) => setForm({ ...form, active })} />
           </Stack>
         </Section>
-        <Section title={t('calendarsTitle')} description={t('calendarsHint')}>
+        <Section title={t('calendarsTitle')} description={t('calendarsHint')} actions={<Button variant="secondary" onPress={openMailSettings}>{t('connectGoogleCalendar')}</Button>}>
           {calendars.loading ? (
             <Skeleton lines={3} />
           ) : bookable.length === 0 ? (

@@ -91,9 +91,9 @@ export function useEventActions(i18n: T) {
   return useMemo(() => {
     const fail = (err: unknown) => void notify({ message: isConflict(err) ? t('conflict') : `${t('error')}: ${errorText(err)}`, tone: 'danger' })
 
-    async function withUndo(calendar: string, uid: string, message: string, run: () => Promise<unknown>) {
+    async function withUndo(calendar: string, uid: string, message: string, run: (sourceEtag?: string) => Promise<unknown>) {
       const before = await sourceA.run({ calendar, uid }).catch(() => null)
-      await run()
+      await run(before?.etag)
       void refreshAll()
       if (!before) {
         void notify({ message })
@@ -147,8 +147,9 @@ export function useEventActions(i18n: T) {
       }
       optimistic.change(e.key, change)
       try {
-        await withUndo(e.calendar, e.uid, e.guests.length ? `${t('moved')} · ${t('sendUpdate')}` : t('moved'), () =>
-          saveA.run({ calendar: e.calendar, uid: e.uid, etag: e.etag, event: change, timeZone, ...(e.recurring && e.recurrenceId ? { recurrenceId: e.recurrenceId, scope } : {}), occurrence: { start: e.start, end: e.end, allDay: e.allDay } }),
+        // A provider can version an occurrence independently of the series we are editing.
+        await withUndo(e.calendar, e.uid, e.guests.length ? `${t('moved')} · ${t('sendUpdate')}` : t('moved'), (sourceEtag) =>
+          saveA.run({ calendar: e.calendar, uid: e.uid, etag: e.recurring ? sourceEtag ?? e.etag : e.etag, event: change, timeZone, ...(e.recurring && e.recurrenceId ? { recurrenceId: e.recurrenceId, scope } : {}), occurrence: { start: e.start, end: e.end, allDay: e.allDay } }),
         )
       } catch (err) {
         optimistic.forget(e.key)

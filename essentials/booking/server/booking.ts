@@ -79,7 +79,8 @@ async function requireLentCalendars(ctx: Ctx, host: HostRecord): Promise<{ targe
   if (!target || target.access !== 'book' || target.readOnly) {
     throw unavailable('This booking page is temporarily unavailable')
   }
-  const busyIds = Array.from(new Set([host.calendar, ...(host.busyCalendars ?? [])])).filter((id) => byId.has(id))
+  const busyIds = Array.from(new Set([host.calendar, ...(host.busyCalendars ?? [])]))
+  if (busyIds.some(id => !byId.has(id))) throw unavailable('A calendar used for availability is disconnected')
   return { target: host.calendar, busyIds }
 }
 

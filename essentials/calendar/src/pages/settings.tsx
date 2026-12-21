@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { openMailSettings } from '@openbase/app-sdk/client'
 import { useAction } from '@openbase/app-sdk/react'
 import { Button, ColorField, Dialog, EmptyState, Form, List, ListItem, notify, Page, Section, Select, Stack, Switch, Text, TextField, useNavigate } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
@@ -96,6 +97,7 @@ export function SettingsPage() {
         description={t('calendarsHint')}
         actions={
           <>
+            <Button variant="secondary" icon="calendar" onPress={openMailSettings}>{t('connectGoogleCalendar')}</Button>
             <Button variant="secondary" icon="link" onPress={() => setSubscribing(true)}>
               {t('subscribeCalendar')}
             </Button>

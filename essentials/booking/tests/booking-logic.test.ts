@@ -301,6 +301,26 @@ function futureMondayDate(): string {
 }
 
 describe('booking server workflow', () => {
+  it('blocks slots from every selected calendar and writes the booking only to the target', async () => {
+    const { ctx, tables, calEvents } = createFakeEnv()
+    const [target, personal] = await ctx.calendars.app.calendars()
+    const other = { ...personal!, id: '33333333-3333-4333-8333-333333333333', readOnly: true }
+    ctx.calendars.app.calendars = async () => [target!, personal!, other]
+    tables.hosts[0]!.busyCalendars = [personal!.id, other.id]
+    const day = futureMondayDate()
+    const at = (hour: number) => `${day}T${hour}:00:00.000Z`
+    for (const [hour, calendar] of [[10, target!.id], [11, personal!.id], [12, other.id]] as const) {
+      calEvents.set(calendar, { calendar, uid: calendar, start: at(hour), end: at(hour + 1), summary: '', etag: '"a"',
+        description: '', attendees: [], conferences: [], allDay: false, transparent: false, status: 'CONFIRMED' })
+    }
+    const { days } = await listAvailableSlots(ctx, { handle: 'ada', slug: 'intro', from: day, to: day })
+    for (const hour of [10, 11, 12]) expect(days[0]!.slots).not.toContain(at(hour))
+    expect(days[0]!.slots).toContain(at(14))
+    await bookSlot(ctx, { handle: 'ada', slug: 'intro', start: at(14), name: 'Guest', email: 'guest@example.test',
+      locale: 'en', timeZone: 'UTC', requestId: 'mixed-calendar-0001', answers: { topic: 'Sales' } })
+    expect([...calEvents.values()].filter(e => e.start === at(14))).toMatchObject([{ calendar: target!.id }])
+  })
+
   it('sends the owner the private context once and keeps it out of the invite and guest mails', async () => {
     const env = createFakeEnv()
     const start = `${futureMondayDate()}T10:00:00.000Z`

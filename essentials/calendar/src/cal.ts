@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
+import { onMailAccountsChanged } from '@openbase/app-sdk/client'
 import { useCollection, useMe, useReadAction } from '@openbase/app-sdk/react'
 import { usePageOnTop, type NavAvatarColor } from '@openbase/app-sdk/ui'
 import app from '../openbase.app'
@@ -82,6 +83,7 @@ export function useCalendarLooks(calendars: CalendarSummary[]) {
 
 export function useOverview() {
   const r = useReadAction<{ calendars: CalendarSummary[] }>(app, 'overview', {}, { collections: [] })
+  useEffect(() => onMailAccountsChanged(() => { void r.refresh().catch(() => undefined) }), [r.refresh])
   const calendars = r.data?.calendars ?? []
   const primary = calendars.find((c) => c.own && c.isDefault) ?? calendars.find((c) => c.own && !c.readOnly) ?? calendars[0] ?? null
   return { ...r, calendars, primary }
@@ -203,8 +205,10 @@ export function useEvents(days: string[], calendar?: string) {
   if (r.data) last.current = r.data
   const refresh = r.refresh
   useEffect(() => {
+    const unsubscribe = onMailAccountsChanged(() => { void refresh().catch(() => undefined) })
     store.refreshers.add(refresh)
     return () => {
+      unsubscribe()
       store.refreshers.delete(refresh)
     }
   }, [refresh])
