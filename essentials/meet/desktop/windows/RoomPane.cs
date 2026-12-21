@@ -21,6 +21,7 @@ internal sealed class RoomPane
     private readonly Button more;
     private readonly Button join;
     private readonly TextBox titleBox = new() { Header = L("Title"), MaxLength = 200 };
+    private StackPanel? titleHost;
     private string? titleOf;
 
     public Grid View { get; } = new();
@@ -70,7 +71,7 @@ internal sealed class RoomPane
 
     private void SaveTitle()
     {
-        if (model.OpenRoom() is not RoomView room || !room.CanEdit) return;
+        if (model.OpenRoom() is not RoomView room || !room.CanEdit || room.Key != titleOf) return;
         var text = titleBox.Text.Trim();
         if (text != room.Title) model.Engine.Update(room.Key, new RoomChange(text, null, null, null, null));
     }
@@ -209,7 +210,7 @@ internal sealed class RoomPane
                 Child = new TextBlock { Text = room.Link, FontFamily = new FontFamily("Cascadia Mono, Consolas"), FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis, IsTextSelectionEnabled = true },
             });
         }
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var buttons = new StackPanel { Spacing = 8 };
         if (room.Link.Length > 0) buttons.Children.Add(Ui.TextButton("\uE8C8", L("Copy link"), () => Copied(room.Link)));
         if (room.Guests)
         {
@@ -220,7 +221,7 @@ internal sealed class RoomPane
                 buttons.Children.Add(Ui.TextButton("\uE72C", make, () => model.Engine.NewGuestLink(room.Key)));
             }
         }
-        if (buttons.Children.Count > 0) body.Children.Add(new ScrollViewer { Content = buttons, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalScrollMode = ScrollMode.Auto, VerticalScrollMode = ScrollMode.Disabled });
+        if (buttons.Children.Count > 0) body.Children.Add(buttons);
         var code = new Grid { ColumnSpacing = 8 };
         code.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         code.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -263,7 +264,9 @@ internal sealed class RoomPane
         var card = Card(L("Settings"), out var body);
         if (titleOf != room.Key || titleBox.FocusState == FocusState.Unfocused) titleBox.Text = room.Title;
         titleOf = room.Key;
-        if (titleBox.Parent is Panel old) old.Children.Remove(titleBox);
+        // A detached card can still own the text box even when Parent is null.
+        titleHost?.Children.Remove(titleBox);
+        titleHost = body;
         body.Children.Add(titleBox);
         body.Children.Add(Toggle(L("Everyone in the workspace may join"), room.OpenToWorkspace, on => new RoomChange(null, on, null, null, null)));
         body.Children.Add(Toggle(L("Hosts let people in"), room.Lobby, on => new RoomChange(null, null, on, null, null)));

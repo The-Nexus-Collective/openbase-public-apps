@@ -79,6 +79,7 @@ internal sealed class ComposeWindow : Window
 
         var fields = new StackPanel { Padding = new Thickness(20, 0, 20, 0), Background = Ui.Paper };
         fields.Children.Add(Line(L("To"), to));
+        bccLine = Line(L("Bcc"), bcc);
         showBcc.Content = new TextBlock { Text = L("Bcc"), Foreground = Ui.Secondary };
         showBcc.Click += (_, _) =>
         {
@@ -87,7 +88,6 @@ internal sealed class ComposeWindow : Window
             bcc.Focus(FocusState.Programmatic);
         };
         fields.Children.Add(Line(L("Cc"), cc, showBcc));
-        bccLine = Line(L("Bcc"), bcc);
         var copies = draft.Bcc.Length > 0;
         bccLine.Visibility = copies ? Visibility.Visible : Visibility.Collapsed;
         showBcc.Visibility = copies ? Visibility.Collapsed : Visibility.Visible;

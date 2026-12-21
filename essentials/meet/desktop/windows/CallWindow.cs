@@ -766,7 +766,7 @@ internal sealed partial class CallWindow : Window
         camButton.Set(v.Camera ? ControlButton.State.On : ControlButton.State.Off, v.Camera ? L("Turn camera off") : L("Turn camera on"));
         shareButton.Set(v.Screen ? ControlButton.State.Active : ControlButton.State.On, v.Screen ? L("Stop sharing") : L("Share screen"));
         shareButton.Visibility = model.CallsHere ? Visibility.Visible : Visibility.Collapsed;
-        handButton.Set(v.Hand ? ControlButton.State.Raised : ControlButton.State.On, v.Hand ? L("Lower hand") : L("Raise hand"));
+        handButton.Set(v.Hand ? ControlButton.State.Raised : ControlButton.State.On, v.Hand ? L("Lower hand") : L("Raise hand"), updateLabel: true);
         moreButton.Visibility = v.Moderator ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -1297,9 +1297,10 @@ internal sealed partial class ControlButton : Button
         Set(State.On, label);
     }
 
-    public void Set(State state, string tip)
+    public void Set(State state, string tip, bool updateLabel = false)
     {
         Ui.Tip(this, tip);
+        if (updateLabel) word.Text = tip;
         var (back, fore) = state switch
         {
             State.Off => (CallWindow.OffColor, Colors.White),

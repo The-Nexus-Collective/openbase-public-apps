@@ -70,7 +70,13 @@ internal sealed class Model
             switch (topic)
             {
                 case Topic.Account: Account = Engine.Account(); AccountChanged?.Invoke(); break;
-                case Topic.Calendars: Calendars = Engine.Calendars(); CalendarsChanged?.Invoke(); break;
+                case Topic.Calendars:
+                    Calendars = Engine.Calendars();
+                    if (OpenEvent()?.Row is EventRow row && Calendars.Sections.SelectMany(s => s.Calendars)
+                        .Any(c => c.Hidden && c.Workspace == row.Workspace && c.Id == row.Calendar))
+                        Selected = null;
+                    CalendarsChanged?.Invoke();
+                    break;
                 case Topic.Events: Events = Engine.Events(); EventsChanged?.Invoke(); break;
                 case Topic.Event:
                     Event = Engine.Event();

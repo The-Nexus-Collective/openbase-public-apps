@@ -345,14 +345,20 @@ internal sealed class MessageList
         if (!compact && row.Preview.Length > 0) text.Children.Add(Ui.Label(row.Preview, 13, Ui.Secondary));
         if (model.Listing.Role == null && model.Origin(row) is MailOrigin origin) text.Children.Add(OriginLine(origin));
 
-        item.Content = Swipe(row, grid);
+        // Keep the pointer interaction attached to the same control across list refreshes.
+        if (item.Content is not SwipeControl swipe)
+        {
+            swipe = new SwipeControl();
+            item.Content = swipe;
+        }
+        swipe.Content = grid;
+        Swipe(swipe, row);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(item, who + ", " + subject.Text);
     }
 
     /// On a touch screen: right to mark read or unread, left to archive or delete.
-    private SwipeControl Swipe(MailRow row, UIElement content)
+    private void Swipe(SwipeControl swipe, MailRow row)
     {
-        var swipe = new SwipeControl { Content = content };
         var read = new SwipeItem
         {
             Text = row.Seen ? L("Unread") : L("Read"),
@@ -389,7 +395,6 @@ internal sealed class MessageList
         trash.Invoked += (_, _) => model.Engine.Trash(row.Members);
         right.Add(trash);
         swipe.RightItems = right;
-        return swipe;
     }
 
     /// Where a mail lies: its workspace with that one's colour, then its account.

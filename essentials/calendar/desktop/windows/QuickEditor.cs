@@ -12,8 +12,18 @@ internal static class QuickEditor
 {
     public static void Show(Model model, Dialogs dialogs, EditorState state, FrameworkElement anchor, Action closed)
     {
+        const double width = 440;
+        // A day-wide block can leave neither side wide enough for a flyout.
+        // Newly inserted blocks have a Width before their first layout pass.
+        var anchorWidth = double.IsNaN(anchor.Width) ? anchor.ActualWidth : anchor.Width;
+        if (anchor.XamlRoot is not XamlRoot root || root.Size.Width - anchorWidth < 2 * (width + 48))
+        {
+            closed();
+            _ = Editor.Open(model, dialogs, state);
+            return;
+        }
         var all = model.Writable();
-        var panel = new StackPanel { Spacing = 12, Width = 440, Padding = new Thickness(4) };
+        var panel = new StackPanel { Spacing = 12, Width = width, Padding = new Thickness(4) };
         var flyout = new Flyout { Content = panel, Placement = FlyoutPlacementMode.RightEdgeAlignedTop };
         var add = new Button { Content = L("Add"), Style = (Style)Application.Current.Resources["AccentButtonStyle"], IsEnabled = state.Valid };
         // The times are right, and guests have a calendar that sends their invitations.

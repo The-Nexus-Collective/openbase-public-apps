@@ -96,7 +96,21 @@ internal sealed class ComposerState
         _ => L("Reply"),
     };
 
-    public bool CanSend => sender != null && (Recipients(To).Length > 0 || Recipients(Cc).Length > 0 || Recipients(Bcc).Length > 0);
+    public bool CanSend
+    {
+        get
+        {
+            if (sender == null) return false;
+            var recipients = Recipients(To).Concat(Recipients(Cc)).Concat(Recipients(Bcc));
+            var found = false;
+            foreach (var address in recipients)
+            {
+                if (!System.Net.Mail.MailAddress.TryCreate(address, out _)) return false;
+                found = true;
+            }
+            return found;
+        }
+    }
 
     public bool OffersOriginalAttachments => Draft.Mode == ComposeMode.Forward && Draft.HasOriginalAttachments;
 
@@ -163,7 +177,7 @@ internal sealed class ComposerState
         value.Split([',', ';']).Select(p => p.Trim()).Where(p => p.Length > 0).ToArray();
 
     /// The last address being typed into a field.
-    private static string Last(string value) => value.Split(',').LastOrDefault()?.Trim() ?? "";
+    private static string Last(string value) => value.Split(',', ';')[^1].Trim();
 
     /// Asks for addresses that start like the last one typed into a field.
     public void Suggest(string value)
@@ -176,7 +190,7 @@ internal sealed class ComposerState
     /// The field with its last address replaced by the suggestion picked.
     public static string Picking(SuggestionView suggestion, string value)
     {
-        var parts = value.Split(',').Select(p => p.Trim()).ToList();
+        var parts = value.Split(',', ';').Select(p => p.Trim()).ToList();
         if (parts.Count > 0) parts.RemoveAt(parts.Count - 1);
         parts.Add(suggestion.Address);
         return string.Join(", ", parts.Where(p => p.Length > 0)) + ", ";

@@ -25,7 +25,7 @@ internal sealed class Sidebar
         Margin = new Thickness(8, 4, 8, 10),
     };
     private readonly Dictionary<string, (Button Row, Border Pill)> rows = [];
-    private readonly TextBlock callTime = new() { FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
+    private TextBlock? callTime;
 
     /// Whether the call's own window shows; the card stands in for it while it does not.
     public bool CallShown { get; set; }
@@ -42,9 +42,7 @@ internal sealed class Sidebar
         View.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         View.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-        var top = new Grid { ColumnSpacing = 8, Margin = new Thickness(12, 4, 12, 12) };
-        top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var top = new StackPanel { Spacing = 8, Margin = new Thickness(12, 4, 12, 12) };
         var create = Ui.TextButton("\uE710", L("New meeting"), () => _ = dialogs.NewMeeting(model), accent: true);
         var join = Ui.TextButton("\uE765", L("Join with a code"), () => _ = dialogs.Join(model));
         foreach (var b in new[] { create, join })
@@ -54,7 +52,6 @@ internal sealed class Sidebar
         }
         ToolTipService.SetToolTip(create, L("New meeting"));
         ToolTipService.SetToolTip(join, L("Join with a code"));
-        Grid.SetColumn(join, 1);
         top.Children.Add(create);
         top.Children.Add(join);
         View.Children.Add(top);
@@ -88,6 +85,7 @@ internal sealed class Sidebar
     public void Call()
     {
         callHost.Children.Clear();
+        callTime = null;
         if (model.Meeting is not MeetingView m || CallShown) return;
         var live = m.Phase is MeetingPhase.Live or MeetingPhase.Reconnecting;
         var card = new StackPanel { Spacing = 10, Padding = new Thickness(12) };
@@ -99,7 +97,7 @@ internal sealed class Sidebar
         var title = Ui.Label(m.Title, 14, bold: true);
         Grid.SetColumn(title, 1);
         head.Children.Add(title);
-        callTime.Foreground = Ui.Secondary;
+        callTime = new TextBlock { FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Foreground = Ui.Secondary };
         Tick();
         Grid.SetColumn(callTime, 2);
         head.Children.Add(callTime);
@@ -142,7 +140,10 @@ internal sealed class Sidebar
     }
 
     /// The time of the call, every second.
-    public void Tick() => callTime.Text = model.InCallSince is DateTime since ? Texts.Running(since) : "";
+    public void Tick()
+    {
+        if (callTime != null) callTime.Text = model.InCallSince is DateTime since ? Texts.Running(since) : "";
+    }
 
     /// A microphone or camera button, red and crossed out while it is off.
     private static Button Switch(string glyph, bool on, string tip, Action click)

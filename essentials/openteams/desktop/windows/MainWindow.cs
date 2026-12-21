@@ -1710,6 +1710,8 @@ internal static class Tour
         {
             var bitmap = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
             await bitmap.RenderAsync(element);
+            // A popup can close while the main window is being captured.
+            if (!withPopups && (bitmap.PixelWidth == 0 || bitmap.PixelHeight == 0)) return;
             var pixels = await bitmap.GetPixelsAsync();
             var bytes = new byte[pixels.Length];
             using (var reader = Windows.Storage.Streams.DataReader.FromBuffer(pixels)) reader.ReadBytes(bytes);
