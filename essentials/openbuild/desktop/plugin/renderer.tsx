@@ -95,6 +95,10 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     manage: (tenant, slug, path) => bridge.manage({ tenant, slug, path }),
     siteDetail: (tenant, slug) => bridge.siteDetail({ tenant, slug }),
     goLive: (tenant, slug, input) => bridge.goLive({ tenant, slug, ...input }),
+    rollback: (tenant, slug) => bridge.rollback({ tenant, slug }),
+    siteHead: (tenant, slug) => bridge.siteHead({ tenant, slug }),
+    siteSubjects: (tenant, slug, commits) =>
+      bridge.siteSubjects({ tenant, slug, commits: [...commits] }).then((rows) => rows.map((row) => ({ ...row }))),
     reveal: (tenant, directory) => bridge.reveal({ tenant, directory }),
     rename: (tenant, slug, name) => bridge.rename({ tenant, slug, name }),
     remove: (tenant, input) => bridge.remove({ tenant, ...input }),

@@ -2,7 +2,17 @@ import { createSignal, type Accessor } from "solid-js"
 import type { AppListing, BridgeState } from "./contract"
 import type en from "./i18n/en"
 
-export type { AppListing, BridgeState, BridgeWorkspace, BuildableApp, BuildableSite, DraftApp, GoLiveResult, SiteDetail } from "./contract"
+export type {
+  AppListing,
+  BridgeState,
+  BridgeWorkspace,
+  BuildableApp,
+  BuildableSite,
+  DraftApp,
+  GoLiveResult,
+  SiteBuild,
+  SiteDetail,
+} from "./contract"
 
 export type OpenBuildTextKey = keyof typeof en
 
@@ -33,8 +43,14 @@ export type OpenBuildBridge = {
   goLive(
     tenant: string,
     slug: string,
-    input?: { legalPagesConfirmed?: boolean; appContractsConfirmed?: boolean },
+    input?: { deploymentId?: string; legalPagesConfirmed?: boolean; appContractsConfirmed?: boolean },
   ): Promise<import("./contract").GoLiveResult>
+  /** Puts the version that was live before the current one back on the visitor address. */
+  rollback(tenant: string, slug: string): Promise<{ liveUrl: string | null }>
+  /** The local website checkout's HEAD, or null when the folder has none yet. */
+  siteHead(tenant: string, slug: string): Promise<string | null>
+  /** Subjects of commits the local website folder already has. Commits it does not have are omitted. */
+  siteSubjects(tenant: string, slug: string, commits: readonly string[]): Promise<{ commit: string; subject: string }[]>
   rename(tenant: string, slug: string, name: string): Promise<void>
   /** Opens one app's folder in the file manager, when it sits in the workspace folder. */
   reveal(tenant: string, directory: string): Promise<void>

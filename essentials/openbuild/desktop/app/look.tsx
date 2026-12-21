@@ -44,8 +44,8 @@ export function Mark(props: { label: string; color: string; size: number; radius
   )
 }
 
-/** An app's own icon image, or its initials on its colour; a new app without a name yet draws a plus. */
-export function AppMark(props: { tenant: string; app?: BuildableApp; name: string; size: number }) {
+/** An app's own icon image, or its initials on its colour; a website shows its initials; a new app without a name yet draws a plus. */
+export function AppMark(props: { tenant: string; app?: BuildableApp; name: string; size: number; existing?: boolean }) {
   const [image] = createResource(
     () => {
       const sha = props.app?.iconImage
@@ -60,7 +60,7 @@ export function AppMark(props: { tenant: string; app?: BuildableApp; name: strin
       when={image()}
       fallback={
         <Mark
-          label={props.app ? initials(props.name) : "+"}
+          label={props.app || props.existing ? initials(props.name) : "+"}
           color={props.app ? APP_COLORS[props.app.color] : NEW_APP_COLOR}
           size={props.size}
           radius={radius()}

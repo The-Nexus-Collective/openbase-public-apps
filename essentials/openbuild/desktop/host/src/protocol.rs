@@ -72,9 +72,27 @@ pub enum Command {
         tenant: String,
         slug: String,
         #[serde(default)]
+        deployment_id: Option<String>,
+        #[serde(default)]
         legal_pages_confirmed: Option<bool>,
         #[serde(default)]
         app_contracts_confirmed: Option<bool>,
+    },
+    /// Rolls a live website back to the version that was live before.
+    Rollback {
+        tenant: String,
+        slug: String,
+    },
+    /// The local website checkout's current commit.
+    SiteHead {
+        tenant: String,
+        slug: String,
+    },
+    /// First lines of commits the local website folder already has.
+    SiteSubjects {
+        tenant: String,
+        slug: String,
+        commits: Vec<String>,
     },
     /// Opens one app's folder in the file manager, when it sits in the workspace folder.
     Reveal {
@@ -110,6 +128,9 @@ impl Command {
                 | Command::Manage { .. }
                 | Command::SiteDetail { .. }
                 | Command::GoLive { .. }
+                | Command::Rollback { .. }
+                | Command::SiteHead { .. }
+                | Command::SiteSubjects { .. }
                 | Command::Rename { .. }
                 | Command::Remove { .. }
         )
@@ -221,6 +242,9 @@ mod tests {
         let r: Request = serde_json::from_str(r#"{"id":9,"op":"reveal","tenant":"t1","directory":"/apps/crm"}"#).unwrap();
         assert_eq!(r.command, Command::Reveal { tenant: "t1".into(), directory: "/apps/crm".into() });
         assert!(!r.command.is_slow());
+        let r: Request = serde_json::from_str(r#"{"id":10,"op":"siteSubjects","tenant":"t1","slug":"reabc","commits":["72aa166"]}"#).unwrap();
+        assert_eq!(r.command, Command::SiteSubjects { tenant: "t1".into(), slug: "reabc".into(), commits: vec!["72aa166".into()] });
+        assert!(r.command.is_slow());
     }
 
     #[test]

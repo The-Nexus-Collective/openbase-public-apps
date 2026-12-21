@@ -1,22 +1,29 @@
-import { Show } from "solid-js"
 import { useOpenBuild } from "./context"
 import { AppMark } from "./look"
 import { t } from "./text"
 
-/** Heads a new chat with the app it changes, where OpenCode shows its wordmark. */
+/** Heads a new chat with the app or website it changes, where OpenCode shows its wordmark. */
 export function OpenBuildDraftHeading() {
   const build = useOpenBuild()
   const entry = () => build?.selected()
   const tenant = () => build?.current()?.tenant ?? ""
+  const heading = () => {
+    const current = entry()
+    if (current?.site) return t("draft.site", { name: current.site.name || current.name })
+    if (current?.app) return t("draft.app", { name: current.app.name })
+    return t("draft.new")
+  }
 
   return (
     <div class="flex flex-col items-center gap-4 text-center">
-      <AppMark tenant={tenant()} app={entry()?.app} name={entry()?.name ?? ""} size={48} />
-      <h1 class="text-balance text-[22px] font-medium leading-tight tracking-[-0.01em] text-v2-text-text-base">
-        <Show when={entry()?.app} fallback={t("draft.new")}>
-          {(app) => t("draft.app", { name: app().name })}
-        </Show>
-      </h1>
+      <AppMark
+        tenant={tenant()}
+        app={entry()?.app}
+        name={entry()?.name ?? ""}
+        size={48}
+        existing={!!(entry()?.app || entry()?.site)}
+      />
+      <h1 class="text-balance text-[22px] font-medium leading-tight tracking-[-0.01em] text-v2-text-text-base">{heading()}</h1>
     </div>
   )
 }

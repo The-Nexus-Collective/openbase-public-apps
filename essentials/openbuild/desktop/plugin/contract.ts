@@ -97,6 +97,18 @@ export const AppListing = Schema.Struct({
 
 export type AppListing = typeof AppListing.Type
 
+export const SiteBuild = Schema.Struct({
+  id: Schema.String,
+  status: Schema.String,
+  commit: Schema.String,
+  createdAt: Schema.String,
+  error: Schema.NullOr(Schema.String),
+  isPreview: Schema.Boolean,
+  isLive: Schema.Boolean,
+})
+
+export type SiteBuild = typeof SiteBuild.Type
+
 export const SiteDetail = Schema.Struct({
   slug: Schema.String,
   siteId: Schema.String,
@@ -108,6 +120,8 @@ export const SiteDetail = Schema.Struct({
   liveUrl: Schema.NullOr(Schema.String),
   managePath: Schema.String,
   checklist: Schema.Array(Schema.Struct({ item: Schema.String, done: Schema.Boolean })),
+  /** Newest builds, when the portal sends them. Older portals omit the list. */
+  builds: Schema.optional(Schema.Array(SiteBuild)),
 })
 
 export type SiteDetail = typeof SiteDetail.Type
@@ -171,10 +185,29 @@ export const OpenBase = Ipc.define({
       input: Schema.Struct({
         tenant: Schema.NonEmptyString,
         slug: Schema.NonEmptyString,
+        deploymentId: Schema.optional(Schema.String),
         legalPagesConfirmed: Schema.optional(Schema.Boolean),
         appContractsConfirmed: Schema.optional(Schema.Boolean),
       }),
       output: GoLiveResult,
+    },
+    rollback: {
+      input: Schema.Struct({ tenant: Schema.NonEmptyString, slug: Schema.NonEmptyString }),
+      output: Schema.Struct({ liveUrl: Schema.NullOr(Schema.String) }),
+    },
+    /** The website checkout's current commit, when the folder is already on this computer. */
+    siteHead: {
+      input: Schema.Struct({ tenant: Schema.NonEmptyString, slug: Schema.NonEmptyString }),
+      output: Schema.NullOr(Schema.String),
+    },
+    /** Commit subjects from the local website folder, for the builds list. Missing commits are omitted. */
+    siteSubjects: {
+      input: Schema.Struct({
+        tenant: Schema.NonEmptyString,
+        slug: Schema.NonEmptyString,
+        commits: Schema.Array(Schema.String),
+      }),
+      output: Schema.Array(Schema.Struct({ commit: Schema.String, subject: Schema.String })),
     },
     reveal: { input: Schema.Struct({ tenant: Schema.NonEmptyString, directory: Schema.String }) },
     rename: { input: Schema.Struct({ tenant: Schema.NonEmptyString, slug: Schema.NonEmptyString, name: Schema.NonEmptyString }) },

@@ -88,8 +88,18 @@ export function OpenBuildTitlebar() {
       <Show when={entry()?.site && build}>
         {(siteBuild) => {
           const site = () => entry()!.site!
+          const previewOn = () => siteBuild().sitePreviewOpen()
           return (
             <>
+              <Tooltip value={t("site.preview.title")} placement="bottom">
+                <Button
+                  size="small"
+                  variant={previewOn() ? "neutral" : "ghost"}
+                  onClick={() => siteBuild().toggleSitePreview()}
+                >
+                  {t("site.preview")}
+                </Button>
+              </Tooltip>
               <Tooltip value={t("site.openWebsite.title")} placement="bottom">
                 <Button
                   size="small"
@@ -135,7 +145,14 @@ function checklistLabel(item: string): string {
   return item
 }
 
-function GoLiveDialog(props: { build: OpenBuild; slug: string; name: string; onClose: () => void }) {
+export function GoLiveDialog(props: {
+  build: OpenBuild
+  slug: string
+  name: string
+  /** A chosen ready build. Absent publishes the newest ready build. */
+  deploymentId?: string
+  onClose: () => void
+}) {
   const [busy, setBusy] = createSignal(false)
   const [legal, setLegal] = createSignal(false)
   const [contracts, setContracts] = createSignal(false)
@@ -150,6 +167,7 @@ function GoLiveDialog(props: { build: OpenBuild; slug: string; name: string; onC
     setBusy(true)
     try {
       const result = await props.build.goLive(props.slug, {
+        ...(props.deploymentId ? { deploymentId: props.deploymentId } : {}),
         legalPagesConfirmed: legal(),
         appContractsConfirmed: contracts(),
       })
@@ -165,7 +183,13 @@ function GoLiveDialog(props: { build: OpenBuild; slug: string; name: string; onC
     <Dialog size="normal" fit>
       <DialogHeader>
         <DialogTitleGroup
-          title={doneUrl() !== null ? t("site.goLive.done", { name: props.name }) : t("site.goLive.ask", { name: props.name })}
+          title={
+            doneUrl() !== null
+              ? t("site.goLive.done", { name: props.name })
+              : props.deploymentId
+                ? t("site.goLive.chosen.ask", { name: props.name })
+                : t("site.goLive.ask", { name: props.name })
+          }
         />
       </DialogHeader>
       <DialogBody>
@@ -173,7 +197,7 @@ function GoLiveDialog(props: { build: OpenBuild; slug: string; name: string; onC
           when={doneUrl() !== null}
           fallback={
             <div class="flex flex-col gap-3 text-[13px] leading-[1.5] text-v2-text-text-base">
-              <p>{t("site.goLive.hint")}</p>
+              <p>{props.deploymentId ? t("site.goLive.chosen.hint") : t("site.goLive.hint")}</p>
               <Show when={detail()?.checklist}>
                 {(list) => (
                   <ul class="flex flex-col gap-1.5">

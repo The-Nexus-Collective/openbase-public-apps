@@ -300,9 +300,31 @@ impl Bridge {
             Command::GoLive {
                 tenant,
                 slug,
+                deployment_id,
                 legal_pages_confirmed,
                 app_contracts_confirmed,
-            } => apps::go_live(&self.desktop, &tenant, &slug, legal_pages_confirmed, app_contracts_confirmed).map_err(|e| turns::refusal(&e)),
+            } => apps::go_live(
+                &self.desktop,
+                &tenant,
+                &slug,
+                deployment_id.as_deref(),
+                legal_pages_confirmed,
+                app_contracts_confirmed,
+            )
+            .map_err(|e| turns::refusal(&e)),
+            Command::Rollback { tenant, slug } => apps::rollback(&self.desktop, &tenant, &slug).map_err(|e| turns::refusal(&e)),
+            Command::SiteHead { tenant, slug } => {
+                let root = workspace_root(&self.desktop, &tenant)?;
+                Ok(apps::site_head(&root, &slug).map(serde_json::Value::String).unwrap_or(serde_json::Value::Null))
+            }
+            Command::SiteSubjects { tenant, slug, commits } => {
+                let root = workspace_root(&self.desktop, &tenant)?;
+                let rows: Vec<serde_json::Value> = apps::site_subjects(&root, &slug, &commits)
+                    .into_iter()
+                    .map(|(commit, subject)| serde_json::json!({ "commit": commit, "subject": subject }))
+                    .collect();
+                Ok(serde_json::Value::Array(rows))
+            }
             Command::Reveal { tenant, directory } => {
                 let root = workspace_root(&self.desktop, &tenant)?;
                 let dir = apps::owned_folder(&root, &directory).map_err(folder_error)?;

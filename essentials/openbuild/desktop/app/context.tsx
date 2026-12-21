@@ -12,6 +12,14 @@ import {
   type OpenBuildBridge,
   type SiteDetail,
 } from "@opencode/gui-plugins/openbase/store"
+import {
+  onOpenBuildPreviewBlocked,
+  onOpenBuildPreviewCheck,
+  openBuildPreviewBlocked,
+  openBuildPreviewCheck,
+  setOpenBuildPreviewBlocked,
+  setOpenBuildSiteBrowser,
+} from "@opencode/gui-plugins/openbase/browser-gate"
 import { usePlatform } from "@/runtime/platform/platform"
 import { useGlobal } from "@/runtime/server/runtime"
 import { ServerConnection } from "@/runtime/server/registry"
@@ -20,7 +28,34 @@ import { useTabs } from "@/shell/tabs/tabs"
 import { createProjectSessionActions } from "@/shell/tabs/project-sessions"
 
 const CURRENT_KEY = "openbuild.workspace"
+const SITE_PREVIEW_KEY = "openbuild.sitePreview"
+/** Renew the embed link this long before it expires, so an open preview never hits the lock page. */
+const PREVIEW_RENEW_BEFORE_MS = 60 * 60 * 1000
 const CHATS_LIMIT = 30
+
+function loadSitePreviewOpen(): boolean {
+  try {
+    const raw = localStorage.getItem(SITE_PREVIEW_KEY)
+    if (raw === null) return true
+    return raw === "1" || raw === "true"
+  } catch {
+    return true
+  }
+}
+
+/** Expiry of the embed token in a preview URL, or null when the URL carries none. */
+function previewLinkExpiry(url: string): number | null {
+  try {
+    const token = new URL(url).searchParams.get("openbase_preview")
+    const payload = token?.split(".")[1]
+    if (!payload) return null
+    const padded = payload.replace(/-/g, "+").replace(/_/g, "/")
+    const json = JSON.parse(atob(padded + "=".repeat((4 - (padded.length % 4)) % 4))) as { exp?: unknown }
+    return typeof json.exp === "number" ? json.exp * 1000 : null
+  } catch {
+    return null
+  }
+}
 
 /** An app or website of the sidebar, or a new app's folder before its first message. */
 export type AppEntry = {
@@ -174,6 +209,269 @@ function createOpenBuild(bridge: OpenBuildBridge) {
     )
   })
 
+  const [sitePreviewOpen, setSitePreviewOpen] = createSignal(loadSitePreviewOpen())
+  const rememberPreviewOpen = (open: boolean) => {
+    setSitePreviewOpen(open)
+    try {
+      localStorage.setItem(SITE_PREVIEW_KEY, open ? "1" : "0")
+    } catch {
+      // Preference lasts for this window only.
+    }
+  }
+  /** Fresh embed address from the last site detail. The listing keeps the address from when the window loaded. */
+  const [previewLink, setPreviewLink] = createSignal<string | null>(null)
+  const [previewFailed, setPreviewFailed] = createSignal(false)
+  const [previewBlocked, setPreviewBlocked] = createSignal(openBuildPreviewBlocked())
+  const [previewCheck, setPreviewCheck] = createSignal(openBuildPreviewCheck())
+  const [previewReloadToken, setPreviewReloadToken] = createSignal(0)
+  /** A ready build to look at. Null keeps the newest ready build, which is the one the chats are working toward. */
+  const [viewingBuild, setViewingBuild] = createSignal<string | null>(null)
+  let previewRefreshTimers: ReturnType<typeof setTimeout>[] = []
+  let previewRenewTimer: ReturnType<typeof setTimeout> | undefined
+  let previewFetch = 0
+  let previewRecoveries = 0
+
+  const clearPreviewRefreshTimers = () => {
+    for (const timer of previewRefreshTimers) clearTimeout(timer)
+    previewRefreshTimers = []
+  }
+
+  const clearPreviewRenewTimer = () => {
+    if (previewRenewTimer) clearTimeout(previewRenewTimer)
+    previewRenewTimer = undefined
+  }
+
+  const bumpPreviewReload = () => setPreviewReloadToken((n) => n + 1)
+
+  const schedulePreviewRenew = (url: string) => {
+    clearPreviewRenewTimer()
+    const expiry = previewLinkExpiry(url)
+    if (!expiry) return
+    const wait = expiry - Date.now() - PREVIEW_RENEW_BEFORE_MS
+    previewRenewTimer = setTimeout(() => {
+      previewRenewTimer = undefined
+      if (!sitePreviewOpen() || !selected()?.site) return
+      void reopenPreview()
+    }, Math.max(15_000, wait))
+  }
+
+  /** Loads a new preview link. The page already on screen stays until the new address is ready. */
+  const refreshPreviewLink = async () => {
+    const site = selected()?.site
+    const ws = current()
+    if (!site || !ws) return false
+    const ticket = ++previewFetch
+    try {
+      const detail = await bridge.siteDetail(ws.tenant, site.slug)
+      if (ticket !== previewFetch || selected()?.site?.slug !== site.slug) return false
+      const next = detail.previewUrl ?? detail.liveUrl
+      if (!next) {
+        if (!previewLink()) setPreviewFailed(true)
+        return false
+      }
+      setPreviewLink(next)
+      setPreviewFailed(false)
+      schedulePreviewRenew(next)
+      return true
+    } catch {
+      if (ticket !== previewFetch) return false
+      if (!previewLink()) setPreviewFailed(true)
+      return false
+    }
+  }
+
+  /** Opens the current preview again with a newly issued link. */
+  const reopenPreview = async () => {
+    rememberPreviewOpen(true)
+    if (previewFailed()) previewRecoveries = 0
+    const ok = await refreshPreviewLink()
+    if (ok) bumpPreviewReload()
+    else if (!previewLink() || previewBlocked()) setPreviewFailed(true)
+  }
+
+  const toggleSitePreview = () => {
+    if (!sitePreviewOpen()) {
+      void reopenPreview()
+      return
+    }
+    if (previewFailed() || previewBlocked()) {
+      previewRecoveries = 0
+      void reopenPreview()
+      return
+    }
+    rememberPreviewOpen(false)
+  }
+
+  createEffect(
+    on(
+      () => selected()?.site?.slug,
+      () => setViewingBuild(null),
+      { defer: true },
+    ),
+  )
+
+  function sitePreviewHref(): string | null {
+    const site = selected()?.site
+    if (!site) return null
+    const base = previewLink()
+    if (!base) return null
+    const token = previewReloadToken()
+    const build = viewingBuild()
+    if (!token && !build) return base
+    try {
+      const url = new URL(base)
+      if (token) url.searchParams.set("ob_preview", String(token))
+      if (build) url.searchParams.set("openbase_build", build)
+      return url.toString()
+    } catch {
+      return base
+    }
+  }
+
+  const viewBuild = (deploymentId: string | null) => {
+    setViewingBuild(deploymentId)
+    previewRecoveries = 0
+    void reopenPreview()
+  }
+
+  createEffect(() => {
+    const url = sitePreviewHref()
+    const show = !!sitePreviewOpen() && !!selected()?.site
+    setOpenBuildSiteBrowser({ show, url: show ? url : null })
+  })
+  onCleanup(() => {
+    clearPreviewRenewTimer()
+    setOpenBuildSiteBrowser({ show: false, url: null })
+    setOpenBuildPreviewBlocked(false)
+  })
+
+  createEffect(() => {
+    const stop = onOpenBuildPreviewBlocked(() => setPreviewBlocked(openBuildPreviewBlocked()))
+    onCleanup(stop)
+  })
+  createEffect(() => {
+    const stop = onOpenBuildPreviewCheck(() => setPreviewCheck(openBuildPreviewCheck()))
+    onCleanup(stop)
+  })
+
+  // A lock page or a reload without the embed cookie: issue a new link once, then offer Erneut öffnen.
+  createEffect(
+    on(previewCheck, () => {
+      if (!sitePreviewOpen() || !selected()?.site) return
+      if (!untrack(previewBlocked)) {
+        previewRecoveries = 0
+        return
+      }
+      if (previewRecoveries >= 1) {
+        setPreviewFailed(true)
+        return
+      }
+      previewRecoveries += 1
+      void reopenPreview()
+    }),
+  )
+
+  const resumePreview = () => {
+    if (!sitePreviewOpen() || !selected()?.site) return
+    if (previewBlocked() || previewFailed()) {
+      previewRecoveries = 0
+      void reopenPreview()
+      return
+    }
+    const link = previewLink()
+    const expiry = link ? previewLinkExpiry(link) : null
+    if (!link || (expiry != null && expiry - Date.now() <= PREVIEW_RENEW_BEFORE_MS)) void reopenPreview()
+  }
+  const onPreviewVisible = () => {
+    if (document.visibilityState === "visible") resumePreview()
+  }
+  window.addEventListener("focus", resumePreview)
+  document.addEventListener("visibilitychange", onPreviewVisible)
+  onCleanup(() => {
+    window.removeEventListener("focus", resumePreview)
+    document.removeEventListener("visibilitychange", onPreviewVisible)
+  })
+
+  createEffect(
+    on(
+      () => [selected()?.site?.slug, sitePreviewOpen(), current()?.tenant] as const,
+      ([slug, open]) => {
+        if (!slug || !open) return
+        previewRecoveries = 0
+        void refreshPreviewLink().then((ok) => {
+          if (ok) bumpPreviewReload()
+        })
+      },
+    ),
+  )
+
+  const sameCommit = (build: string, head: string) => {
+    if (build.length < 7 || head.length < 7) return false
+    const left = build.toLowerCase()
+    const right = head.toLowerCase()
+    return left.startsWith(right) || right.startsWith(left)
+  }
+
+  const previewShowsHead = async () => {
+    const site = selected()?.site
+    const ws = current()
+    if (!site || !ws) return false
+    const head = await siteHead(site.slug)
+    if (!head) return false
+    try {
+      const detail = await bridge.siteDetail(ws.tenant, site.slug)
+      const preview = detail.builds?.find((row) => row.isPreview && row.status === "ready")
+      return !!preview && sameCommit(preview.commit, head)
+    } catch {
+      return false
+    }
+  }
+
+  const startPreviewRefresh = () => {
+    clearPreviewRefreshTimers()
+    void reopenPreview()
+    const tick = () => {
+      if (!sitePreviewOpen() || !selected()?.site) return
+      void previewShowsHead().then((ready) => {
+        if (!sitePreviewOpen() || !selected()?.site) return
+        void reopenPreview()
+        if (!ready) previewRefreshTimers.push(setTimeout(tick, 5_000))
+      })
+    }
+    previewRefreshTimers.push(setTimeout(tick, 4_000))
+  }
+
+  const siteSessionBusy = createMemo(() => {
+    if (!sitePreviewOpen() || !selected()?.site) return false
+    const route = layout.route()
+    if (route.type !== "session") return false
+    const ctx = server()
+    if (!ctx) return false
+    const session = ctx.data.session.get(route.sessionId)
+    if (!session || !sameFolder(session.location.directory, selected()?.directory)) return false
+    return ctx.data.session.status(route.sessionId) === "running"
+  })
+
+  createEffect(
+    on(siteSessionBusy, (busy, prev) => {
+      if (prev === true && busy === false) startPreviewRefresh()
+      if (busy) clearPreviewRefreshTimers()
+    }),
+  )
+
+  createEffect(
+    on(
+      () => selected()?.site?.slug,
+      () => {
+        clearPreviewRefreshTimers()
+        clearPreviewRenewTimer()
+        setPreviewLink(null)
+        setPreviewFailed(false)
+        previewRecoveries = 0
+      },
+    ),
+  )
+
   const routeKey = () => {
     const route = layout.route()
     return route.type === "session" ? route.sessionId : route.type === "draft" ? route.draftID : route.type
@@ -283,17 +581,52 @@ function createOpenBuild(bridge: OpenBuildBridge) {
 
   const goLive = async (
     slug: string,
-    input?: { legalPagesConfirmed?: boolean; appContractsConfirmed?: boolean },
+    input?: { deploymentId?: string; legalPagesConfirmed?: boolean; appContractsConfirmed?: boolean },
   ): Promise<GoLiveResult | undefined> => {
     const ws = current()
     if (!ws) return
     try {
       const result = await bridge.goLive(ws.tenant, slug, input)
+      setViewingBuild(null)
       refresh()
       return result
     } catch (cause) {
       fail(cause)
       return
+    }
+  }
+
+  const rollback = async (slug: string): Promise<{ liveUrl: string | null } | undefined> => {
+    const ws = current()
+    if (!ws) return
+    try {
+      const result = await bridge.rollback(ws.tenant, slug)
+      refresh()
+      return result
+    } catch (cause) {
+      fail(cause)
+      return
+    }
+  }
+
+  const siteHead = async (slug: string): Promise<string | null> => {
+    const ws = current()
+    if (!ws) return null
+    try {
+      return await bridge.siteHead(ws.tenant, slug)
+    } catch {
+      return null
+    }
+  }
+
+  const siteSubjects = async (slug: string, commits: readonly string[]): Promise<Record<string, string>> => {
+    const ws = current()
+    if (!ws || commits.length === 0) return {}
+    try {
+      const rows = await bridge.siteSubjects(ws.tenant, slug, commits)
+      return Object.fromEntries(rows.map((row) => [row.commit, row.subject]))
+    } catch {
+      return {}
     }
   }
 
@@ -344,6 +677,15 @@ function createOpenBuild(bridge: OpenBuildBridge) {
     manage,
     siteDetail,
     goLive,
+    rollback,
+    siteHead,
+    siteSubjects,
+    viewingBuild,
+    viewBuild,
+    sitePreviewOpen,
+    toggleSitePreview,
+    previewFailed,
+    reopenPreview,
     reveal,
     rename,
     remove,

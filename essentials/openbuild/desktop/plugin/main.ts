@@ -36,9 +36,13 @@ type Command =
       readonly op: "goLive"
       readonly tenant: string
       readonly slug: string
+      readonly deploymentId?: string
       readonly legalPagesConfirmed?: boolean
       readonly appContractsConfirmed?: boolean
     }
+  | { readonly op: "rollback"; readonly tenant: string; readonly slug: string }
+  | { readonly op: "siteHead"; readonly tenant: string; readonly slug: string }
+  | { readonly op: "siteSubjects"; readonly tenant: string; readonly slug: string; readonly commits: readonly string[] }
   | { readonly op: "reveal"; readonly tenant: string; readonly directory: string }
   | { readonly op: "rename"; readonly tenant: string; readonly slug: string; readonly name: string }
   | { readonly op: "remove"; readonly tenant: string; readonly directory?: string; readonly slug?: string }
@@ -108,9 +112,20 @@ const setup: Plugin.MainSetup = (ctx) => {
         op: "goLive",
         tenant: input.tenant,
         slug: input.slug,
+        deploymentId: input.deploymentId,
         legalPagesConfirmed: input.legalPagesConfirmed,
         appContractsConfirmed: input.appContractsConfirmed,
       }).then((value) => Schema.decodeUnknownSync(GoLiveResult)(value)),
+    rollback: (input) =>
+      call({ op: "rollback", tenant: input.tenant, slug: input.slug }).then((value) =>
+        Schema.decodeUnknownSync(Schema.Struct({ liveUrl: Schema.NullOr(Schema.String) }))(value),
+      ),
+    siteHead: (input) =>
+      call({ op: "siteHead", tenant: input.tenant, slug: input.slug }).then((value) => Schema.decodeUnknownSync(Schema.NullOr(Schema.String))(value)),
+    siteSubjects: (input) =>
+      call({ op: "siteSubjects", tenant: input.tenant, slug: input.slug, commits: input.commits }).then((value) =>
+        Schema.decodeUnknownSync(Schema.Array(Schema.Struct({ commit: Schema.String, subject: Schema.String })))(value),
+      ),
     reveal: (input) => call({ op: "reveal", tenant: input.tenant, directory: input.directory }).then(() => undefined),
     rename: (input) => call({ op: "rename", tenant: input.tenant, slug: input.slug, name: input.name }).then(() => undefined),
     remove: (input) =>

@@ -129,11 +129,7 @@ pub fn folder_of(dir: &Path) -> Folder {
 /// The app/website and workspace of a folder's openbase.json (`kind: "site"` marks a website).
 pub fn read_project(dir: &Path) -> Option<(String, String, bool)> {
     let value: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.join("openbase.json")).ok()?).ok()?;
-    Some((
-        value["app"].as_str()?.to_string(),
-        value["tenant"].as_str()?.to_string(),
-        value["kind"].as_str() == Some("site"),
-    ))
+    Some((value["app"].as_str()?.to_string(), value["tenant"].as_str()?.to_string(), value["kind"].as_str() == Some("site")))
 }
 
 pub fn read_marker(dir: &Path, marker: &str) -> Option<String> {
@@ -178,13 +174,8 @@ pub fn merge(root: &Path, build: RemoteBuild, remote: Vec<RemoteApp>, sites: Vec
             remote: app,
         })
         .collect();
-    let sites = sites
-        .into_iter()
-        .map(|site| Site {
-            directory: local.get(&site.slug).map(|d| d.to_string_lossy().into_owned()),
-            remote: site,
-        })
-        .collect();
+    let sites =
+        sites.into_iter().map(|site| Site { directory: local.get(&site.slug).map(|d| d.to_string_lossy().into_owned()), remote: site }).collect();
     Listing { build, apps, sites, drafts }
 }
 
@@ -212,7 +203,11 @@ fn blocked_reason(msg: &str) -> String {
         return "blocked".into();
     };
     let known = !rest.is_empty() && rest.split(',').all(|part| part == "retained" || part == "revision");
-    if known { rest.into() } else { "blocked".into() }
+    if known {
+        rest.into()
+    } else {
+        "blocked".into()
+    }
 }
 
 /// The folder `directory` names, when it is a folder directly inside `root` and not a link out of it.
@@ -278,6 +273,7 @@ pub fn go_live(
     desktop: &Desktop,
     tenant: &str,
     slug: &str,
+    deployment_id: Option<&str>,
     legal_pages_confirmed: Option<bool>,
     app_contracts_confirmed: Option<bool>,
 ) -> Result<serde_json::Value, openbase_desktop::ApiError> {
@@ -285,6 +281,9 @@ pub fn go_live(
         return Err(openbase_desktop::ApiError::Invalid("not a website".into()));
     }
     let mut body = serde_json::json!({});
+    if let Some(id) = deployment_id.filter(|id| !id.is_empty() && id.len() <= 64) {
+        body["deploymentId"] = serde_json::json!(id);
+    }
     if let Some(v) = legal_pages_confirmed {
         body["legalPagesConfirmed"] = serde_json::json!(v);
     }
@@ -292,6 +291,81 @@ pub fn go_live(
         body["appContractsConfirmed"] = serde_json::json!(v);
     }
     desktop.call(tenant, |api, token| api.call_json("POST", &format!("/api/openbuild/sites/{slug}/go-live"), token, &body))
+}
+
+/// Rolls a live website back through OpenWebsite.
+pub fn rollback(desktop: &Desktop, tenant: &str, slug: &str) -> Result<serde_json::Value, openbase_desktop::ApiError> {
+    if !is_slug(slug) {
+        return Err(openbase_desktop::ApiError::Invalid("not a website".into()));
+    }
+    desktop.call(tenant, |api, token| api.call_json("POST", &format!("/api/openbuild/sites/{slug}/rollback"), token, &serde_json::json!({})))
+}
+
+fn is_commit(value: &str) -> bool {
+    (7..=40).contains(&value.len()) && value.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+fn site_folder(root: &Path, slug: &str) -> Option<PathBuf> {
+    if !is_slug(slug) {
+        return None;
+    }
+    folders(root).into_iter().find(|dir| folder_of(dir).slug() == Some(slug))
+}
+
+fn git_program() -> PathBuf {
+    let bundled = crate::sidecar::git_dir(&crate::sidecar::resources()).join(if cfg!(windows) { "git.exe" } else { "git" });
+    if bundled.is_file() {
+        bundled
+    } else {
+        PathBuf::from("git")
+    }
+}
+
+/// The first line of each requested commit, for commits the local website folder already has.
+/// Unknown folders, bad hashes and commits git cannot read are left out.
+pub fn site_subjects(root: &Path, slug: &str, commits: &[String]) -> Vec<(String, String)> {
+    let Some(dir) = site_folder(root, slug) else { return Vec::new() };
+    if !dir.join(".git").exists() {
+        return Vec::new();
+    }
+    let git = git_program();
+    let mut out = Vec::new();
+    for commit in commits.iter().take(40) {
+        if !is_commit(commit) {
+            continue;
+        }
+        let output =
+            std::process::Command::new(&git).args(["-C", &dir.to_string_lossy(), "log", "-1", "--format=%s", "--end-of-options", commit]).output();
+        let Ok(output) = output else { continue };
+        if !output.status.success() {
+            continue;
+        }
+        let subject = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        if !subject.is_empty() {
+            out.push((commit.clone(), subject));
+        }
+    }
+    out
+}
+
+/// The checkout's HEAD, when this website already has a folder on this computer.
+pub fn site_head(root: &Path, slug: &str) -> Option<String> {
+    if !is_slug(slug) {
+        return None;
+    }
+    let dir = folders(root).into_iter().find(|d| folder_of(d).slug() == Some(slug))?;
+    let head = std::fs::read_to_string(dir.join(".git").join("HEAD")).ok()?;
+    let head = head.trim();
+    let commit = if let Some(reference) = head.strip_prefix("ref: ") {
+        if reference.contains("..") || reference.starts_with('/') {
+            return None;
+        }
+        let path = dir.join(".git").join(reference);
+        std::fs::read_to_string(path).ok()?.trim().to_string()
+    } else {
+        head.to_string()
+    };
+    (commit.len() >= 7 && commit.bytes().all(|b| b.is_ascii_hexdigit())).then_some(commit)
 }
 
 /// The folder of an app or website, made now (with the marker) when it has none on this computer yet.
@@ -485,6 +559,39 @@ mod tests {
         assert!(root.exists());
         std::fs::remove_dir_all(&root).unwrap();
         std::fs::remove_dir_all(&outside).unwrap();
+    }
+
+    #[test]
+    fn site_subjects_read_the_local_commit_line() {
+        let root = scratch("subjects");
+        let dir = root.join("site");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("openbase.json"), r#"{"app":"reabc","tenant":"acme","kind":"site"}"#).unwrap();
+        let git = |args: &[&str]| {
+            let status = std::process::Command::new("git")
+                .args(args)
+                .current_dir(&dir)
+                .env("GIT_AUTHOR_NAME", "Test")
+                .env("GIT_AUTHOR_EMAIL", "t@example.com")
+                .env("GIT_COMMITTER_NAME", "Test")
+                .env("GIT_COMMITTER_EMAIL", "t@example.com")
+                .status()
+                .unwrap();
+            assert!(status.success(), "{args:?}");
+        };
+        git(&["init"]);
+        git(&["config", "commit.gpgsign", "false"]);
+        std::fs::write(dir.join("index.html"), "hi").unwrap();
+        git(&["add", "index.html"]);
+        git(&["commit", "-m", "Titelbild weiter rechts"]);
+        let head = String::from_utf8(std::process::Command::new("git").args(["rev-parse", "HEAD"]).current_dir(&dir).output().unwrap().stdout)
+            .unwrap()
+            .trim()
+            .to_string();
+        let rows = site_subjects(&root, "reabc", &[head.clone(), "not-a-hash".into(), "deadbeef".into()]);
+        assert_eq!(rows, vec![(head, "Titelbild weiter rechts".into())]);
+        assert!(site_subjects(&root, "reabc", &["../etc".into()]).is_empty());
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
