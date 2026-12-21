@@ -685,7 +685,7 @@ export async function fillStep(ctx: Ctx, record: ImportRecord, plan: Plan, budge
   const batch = todo.slice(0, sized(ctx, FILL_BATCH, 2))
   const pages = await pagesByIds(ctx, batch.map((item) => claims.get(item.key)!.page!))
   // The bodies are worked out one after another, so no more than PARTS_OPEN parts are open at once; the pages are then
-  // saved together, each marked filled once it is saved.
+  // saved one after another, each marked filled once it is saved.
   // A page whose body fails stops the step after the pages before it are saved, as their bytes already count.
   const filled: { at: Claim; page: PageState | null; body: string }[] = []
   let stopped: { reason: unknown } | null = null
@@ -701,14 +701,17 @@ export async function fillStep(ctx: Ctx, record: ImportRecord, plan: Plan, budge
       break
     }
   }
-  const saved = await Promise.allSettled(
-    filled.map(async ({ at, page, body }) => {
+  let failed: { reason: unknown } | null = null
+  for (const { at, page, body } of filled) {
+    try {
       if (page && body.trim()) await editPage(ctx, page, { body })
       await ctx.db.collection('importItems').update(at.id, { filled: true })
       at.filled = true
-    }),
-  )
-  const failed = saved.find((r): r is PromiseRejectedResult => r.status === 'rejected')
+    } catch (reason) {
+      failed = { reason }
+      break
+    }
+  }
   if (stopped) throw stopped.reason
   if (failed) throw failed.reason
   return { filled: filledCount(), done: todo.length <= filled.length }
