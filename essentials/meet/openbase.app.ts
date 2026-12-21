@@ -115,6 +115,7 @@ export const requests = defineCollection({
     room: f.ref('rooms', { required: true, label: 'Meeting' }),
     person: f.person({ required: true, label: 'Person asking' }),
     code: f.string({ required: true, maxLength: 12, label: 'Meeting code they used' }),
+    link: f.string({ maxLength: 500, label: 'Guest link they used' }),
     status: f.enum(['pending', 'declined'] as const, { required: true, label: 'Status' }),
   },
 })

@@ -365,3 +365,13 @@ fn a_meeting_of_meet_is_known_by_the_code_in_its_colleague_link() {
         Occurrence { conferences: vec![Conference { url: "https://meet.example.com/xyz".into(), label: "Video".into() }], ..Default::default() };
     assert!(!pasted.has_video() && pasted.meet_link().is_none());
 }
+
+#[test]
+fn a_meeting_of_meet_with_only_its_guest_link_goes_to_meet_by_that_link() {
+    use crate::model::{Conference, MEET_LABEL, Occurrence};
+    let guest = "https://acme.openbase.one/meet/g/guest-token";
+    let older = Occurrence { conferences: vec![Conference { url: guest.into(), label: MEET_LABEL.into() }], ..Default::default() };
+    assert_eq!(older.meet_link().map(|(c, by)| (c.url.as_str(), by)), Some((guest, guest.to_string())));
+    let shared = Occurrence { conferences: vec![Conference { url: guest.into(), label: "Guest link".into() }], ..Default::default() };
+    assert!(shared.meet_link().is_none(), "a guest link someone pasted is opened as it is");
+}

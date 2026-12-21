@@ -4,6 +4,7 @@ import app from '../openbase.app'
 import {
   ADDRESS,
   codeFrom,
+  guestUrlFrom,
   type Attendee,
   GUEST_LINK_DAYS,
   MAX_ATTENDEES,
@@ -337,7 +338,8 @@ const home = defineAction(
             code: own ? own.code : meetCode,
             // A meeting of Meet joins here by its code; any other opens at its link, a room of Calendar through Calendar.
             url: own || meetCode ? null : (guestConference?.url ?? other?.url ?? null),
-            calendarCall: !own && !meetCode && guestConference ? { calendar: e.calendar, uid: e.uid } : null,
+            // A meeting of Meet known only by its guest link (planned before its colleague link went on events) is entered here by that link, not through Calendar.
+            calendarCall: !own && !meetCode && guestConference && guestConference.label !== MEET_LABEL ? { calendar: e.calendar, uid: e.uid } : null,
             label: guestConference?.label ?? other?.label ?? null,
             attendees: e.attendees.length,
           }
@@ -808,19 +810,23 @@ const restore = defineAction(
 const enter = defineAction(
   app,
   {
-    description: 'Opens a meeting by its code or link. Returns it when the person may join; otherwise asks the app to let them in (everyone in the workspace for open meetings) or to ask the hosts',
+    description: 'Opens a meeting by its code, colleague link or guest link. Returns it when the person may join; otherwise asks the app to let them in (everyone in the workspace for open meetings) or to ask the hosts',
     effect: 'write',
     input: { code: f.string({ required: true, maxLength: 500 }), ask: f.boolean() },
   },
   async (input, ctx): Promise<Enter> => {
     const code = codeFrom(input.code)
-    if (!code) throw new OpenBaseError(400, 'invalid', 'This is not a meeting code. It looks like abc-defg-hij.')
-    const found = (await ctx.db.collection('rooms').list({ where: { code }, limit: 1 }))[0]
+    const link = code ? null : guestUrlFrom(input.code)
+    const entry: { code: string } | { link: string } | null = code ? { code } : link ? { link } : null
+    if (!entry) throw new OpenBaseError(400, 'invalid', 'This is not a meeting code. It looks like abc-defg-hij.')
+    const room: Record<string, string> = 'code' in entry ? { code: entry.code } : { guestUrl: entry.link }
+    const found = (await ctx.db.collection('rooms').list({ where: room, limit: 1 }))[0]
     if (found) return { state: 'ready', id: found.id }
-    const mine = (await ctx.db.collection('requests').list({ where: { person: ctx.user.id, code }, limit: 1 }))[0]
+    const mine = (await ctx.db.collection('requests').list({ where: { person: ctx.user.id, ...entry }, limit: 1 }))[0]
     if (mine?.status === 'pending' && !input.ask) return { state: 'waiting' }
     if (mine?.status === 'declined' && !input.ask) return { state: 'declined' }
-    if (input.ask) await ctx.timers.set({ trigger: ENTER_TRIGGER, key: `enter:${code}:${ctx.user.id}`.slice(0, 200), at: new Date(), data: { code, person: ctx.user.id } })
+    const key = 'code' in entry ? entry.code : entry.link
+    if (input.ask) await ctx.timers.set({ trigger: ENTER_TRIGGER, key: `enter:${key}:${ctx.user.id}`.slice(0, 200), at: new Date(), data: { ...entry, person: ctx.user.id } })
     return { state: 'asking' }
   },
 )
@@ -846,14 +852,11 @@ const joinMeeting = defineAction(
 
 const enterTrigger = defineTrigger(app, { on: { timer: true }, as: 'app', description: 'Lets a colleague with the link into an open meeting, or puts their request to the hosts of a closed one' }, async (e, ctx) => {
   if (e.kind !== 'timer') return
-  const data = e.data as { code?: string; room?: string; person?: string } | undefined
+  const data = e.data as { code?: string; link?: string; room?: string; person?: string } | undefined
   if (!data?.person) return
+  const by: Record<string, string> | null = data.code ? { code: data.code } : data.link ? { guestUrl: data.link } : null
   const r = (
-    data.room
-      ? await ctx.db.collection('rooms').get(data.room).catch(() => null)
-      : data.code
-        ? (await ctx.db.collection('rooms').list({ where: { code: data.code }, limit: 1 }))[0]
-        : null
+    data.room ? await ctx.db.collection('rooms').get(data.room).catch(() => null) : by ? (await ctx.db.collection('rooms').list({ where: by, limit: 1 }))[0] : null
   ) as unknown as Room | null | undefined
   if (!r) return
   if (r.host === data.person || cohostsOf(r).includes(data.person)) return
@@ -864,7 +867,11 @@ const enterTrigger = defineTrigger(app, { on: { timer: true }, as: 'app', descri
     return
   }
   const asked = (await ctx.db.collection('requests').list({ where: { room: r.id, person: data.person }, limit: 1 }))[0]
-  const req = asked ? await ctx.db.collection('requests').update(asked.id, { status: 'pending' }) : await ctx.db.collection('requests').insert({ room: r.id, person: data.person, code: r.code, status: 'pending' })
+  // The link the person came with, so their next look by that link finds this request.
+  const link = data.link ? { link: data.link } : {}
+  const req = asked
+    ? await ctx.db.collection('requests').update(asked.id, { status: 'pending', ...link })
+    : await ctx.db.collection('requests').insert({ room: r.id, person: data.person, code: r.code, status: 'pending', ...link })
   const who = (await names(ctx, [data.person])).get(data.person)
   await ctx.notify({ to: moderatorsOf(r), record: { collection: 'rooms', id: r.id }, ...inEveryLanguage((l) => ({ title: TEXT[l].wantsIn(who || TEXT[l].someone, r.title), body: TEXT[l].wantsInBody })), path: `/r/${r.id}`, key: `request:${req.id}:${req.version}`, group: `room:${r.id}` })
 })

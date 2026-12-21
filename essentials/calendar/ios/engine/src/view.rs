@@ -332,7 +332,8 @@ pub struct MeetingHandoff {
     pub title: String,
     /// Where the browser joins it when Meet is not on the phone.
     pub fallback: Option<String>,
-    /// A meeting of Meet itself, which Meet joins by this code; app, collection and record are then empty.
+    /// A meeting of Meet itself, which Meet joins by this code, or by its guest link where the event
+    /// has no colleague link; app, collection and record are then empty.
     pub code: Option<String>,
 }
 

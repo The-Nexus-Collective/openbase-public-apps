@@ -206,6 +206,7 @@ struct EnteringSheet: View {
                     .buttonStyle(.borderedProminent)
             }
             Text(entering.code).font(.callout.monospaced()).foregroundStyle(.secondary)
+                .lineLimit(1).truncationMode(.middle)
             Button(L("Cancel")) { model.engine.cancelEnter() }
         }
         .padding(28)

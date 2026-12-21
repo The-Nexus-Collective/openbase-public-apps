@@ -107,10 +107,19 @@ impl Occurrence {
         self.own_video().is_some() || self.conferences.iter().any(|c| c.label == MEET_LABEL)
     }
 
-    /// The colleague link of a meeting of Meet on the event and its code; Meet joins it in the app.
+    /// The meeting of Meet on the event and what Meet joins it by in the app: the code in its
+    /// colleague link, or, on events planned before Meet put that link on them, its guest link.
     pub fn meet_link(&self) -> Option<(&Conference, String)> {
-        self.conferences.iter().find_map(|c| meet_code(&c.url).map(|code| (c, code)))
+        self.conferences
+            .iter()
+            .find_map(|c| meet_code(&c.url).map(|code| (c, code)))
+            .or_else(|| self.conferences.iter().find(|c| c.label == MEET_LABEL && is_guest_link(&c.url)).map(|c| (c, c.url.clone())))
     }
+}
+
+/// A guest link of a meeting, `https://…/meet/g/<token>`.
+fn is_guest_link(url: &str) -> bool {
+    url.strip_prefix("https://").and_then(|rest| rest.split_once("/meet/g/")).is_some_and(|(host, token)| !host.contains('/') && !token.is_empty())
 }
 
 /// The code in a colleague link of Meet, `https://…/apps/meet/j/abc-defg-hij`.

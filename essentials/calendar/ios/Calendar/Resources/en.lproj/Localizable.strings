@@ -24,6 +24,7 @@
 "Available" = "Available";
 "Awaiting" = "Awaiting";
 "Awaiting: %@" = "Awaiting: %@";
+"Browser" = "Browser";
 "Busy" = "Busy";
 "Busy at %@" = "Busy at %@";
 "Busy guests: %@" = "Busy guests: %@";
@@ -76,6 +77,7 @@
 "Guest link copied." = "Guest link copied.";
 "Guests" = "Guests";
 "Guests are told it is cancelled." = "Guests are told it is cancelled.";
+"If it can’t open there, the other one opens. Only on this device." = "If it can’t open there, the other one opens. Only on this device.";
 "Install Meet to join the video meeting." = "Install Meet to join the video meeting.";
 "Invitation" = "Invitation";
 "Join" = "Join";
@@ -87,6 +89,7 @@
 "Mark required" = "Mark required";
 "Maybe" = "Maybe";
 "Maybe: %@" = "Maybe: %@";
+"Meet app" = "Meet app";
 "Members join in the app, guests through the link." = "Members join in the app, guests through the link.";
 "Month" = "Month";
 "Monthly" = "Monthly";
@@ -117,6 +120,7 @@
 "Only the organizer can change this event. You can set your own reminders." = "Only the organizer can change this event. You can set your own reminders.";
 "Open in Maps" = "Open in Maps";
 "Calendar is not available in this workspace." = "Calendar is not available in this workspace.";
+"Open video meetings in" = "Open video meetings in";
 "Optional" = "Optional";
 "Organizer" = "Organizer";
 "Previous" = "Previous";

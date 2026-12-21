@@ -155,9 +155,11 @@ extension AppModel {
     }
 }
 
-/// The person's calendar settings, the same in every workspace and in the browser.
+/// The person’s calendar settings, the same in every workspace and in the browser, and where video
+/// meetings open first on this device.
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
+    @AppStorage(MeetingsOpenIn.key, store: Host.defaults) private var openIn = MeetingsOpenIn.meet
 
     private static let durations: [UInt32] = [15, 30, 45, 60, 90, 120]
     private static let reminders: [Int32] = [-1, 0, 5, 10, 15, 30, 60, 120, 1440]
@@ -202,6 +204,14 @@ struct SettingsView: View {
                 ))
             } footer: {
                 Text(L("Notifications arrive on your devices."))
+            }
+            Section {
+                Picker(L("Open video meetings in"), selection: $openIn) {
+                    Text(L("Meet app")).tag(MeetingsOpenIn.meet)
+                    Text(L("Browser")).tag(MeetingsOpenIn.browser)
+                }
+            } footer: {
+                Text(L("If it can’t open there, the other one opens. Only on this device."))
             }
             Section {
                 LabeledContent(L("Time zone"), value: TimeZone.current.localizedName(for: .generic, locale: .current) ?? TimeZone.current.identifier)

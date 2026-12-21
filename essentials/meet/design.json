@@ -705,6 +705,28 @@
       "given": "a person saved join preferences",
       "when": "a colleague has tried to change them and the person opens them",
       "then": "they see them as they saved them"
+    },
+    {
+      "id": "S21",
+      "rule": "R1",
+      "covers": [
+        "enter"
+      ],
+      "expect": "allowed",
+      "given": "a meeting open to the workspace",
+      "when": "a colleague who was not invited opens its guest link in Meet's app",
+      "then": "they are let in as with its code"
+    },
+    {
+      "id": "S22",
+      "rule": "R1",
+      "covers": [
+        "enter"
+      ],
+      "expect": "allowed",
+      "given": "a meeting only for invited people",
+      "when": "a colleague who was not invited opens its guest link in Meet's app",
+      "then": "they wait until the hosts decide"
     }
   ],
   "answers": {},

@@ -738,14 +738,17 @@ impl Core {
     }
 
     /// Joins a meeting of the person's calendar the Calendar app holds the way the Calendar app
-    /// does: its `join` lets an invited colleague in first, then the call runs here. Any other
-    /// meeting opens at its link.
+    /// does: its `join` lets an invited colleague in first, then the call runs here. A meeting of
+    /// Meet known only by its guest link is entered by that link; any other opens at its link.
     fn join_upcoming(&mut self, key: &str) {
         let Some((workspace, inner)) = split_key(key) else { return };
         let Some(space) = self.space(workspace) else { return };
         let Some(u) = space.home.upcoming.iter().find(|u| u.key == inner).cloned() else { return };
         let Some(call) = u.calendar_call else {
-            self.open_outside(u.url);
+            match u.url.as_deref().and_then(guest_link_from) {
+                Some(guest) => self.enter(workspace.to_string(), guest, false),
+                None => self.open_outside(u.url),
+            }
             return;
         };
         let backend = Arc::clone(&space.backend);
@@ -891,7 +894,7 @@ impl Core {
     /// Gets into a meeting by its code or link: the app lets the person in at once, or asks the
     /// hosts; the engine asks again until it knows.
     fn enter(&mut self, workspace: String, code: String, ask: bool) {
-        let Some(code) = code_from(&code) else {
+        let Some(code) = entry_from(&code) else {
             self.say(lang::t().bad_code);
             return;
         };
@@ -1365,6 +1368,25 @@ pub fn code_from(text: &str) -> Option<String> {
     Some(format!("{}-{}-{}", &letters[..3], &letters[3..7], &letters[7..]))
 }
 
+/// A meeting's public page, `https://…/meet/g/<token>`, as Meet keeps it: a colleague opens it in
+/// the app like a code, and Meet lets them in or asks its hosts.
+pub fn guest_link_from(text: &str) -> Option<String> {
+    let text = text.trim();
+    let scheme = ["https://", "http://"].into_iter().find(|s| text.get(..s.len()).is_some_and(|p| p.eq_ignore_ascii_case(s)))?;
+    let (host, path) = text[scheme.len()..].split_once('/')?;
+    let token = path.strip_prefix("meet/g/")?;
+    let token: String = token.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').take(100).collect();
+    if host.is_empty() || host.chars().any(char::is_whitespace) || token.len() < 20 {
+        return None;
+    }
+    Some(format!("{}{host}/meet/g/{token}", &text[..scheme.len()]))
+}
+
+/// What opens a meeting of Meet: its code, from a colleague link or typed, or its guest link.
+pub fn entry_from(text: &str) -> Option<String> {
+    code_from(text).or_else(|| guest_link_from(text))
+}
+
 /// A meeting another app holds, as an `openmeet://meeting?…` link names it: the workspace, the
 /// app's record of the meeting, and what to show until the person is in.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1384,10 +1406,12 @@ pub enum MeetLink {
 }
 
 /// A meeting of Meet by its code, as an `openmeet://join?…` link names it: another app (Calendar)
-/// shows the meeting's colleague link and hands its code here.
+/// shows the meeting's colleague link and hands its code here, or its guest link when the event
+/// has no colleague link.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CodeLink {
     pub workspace: String,
+    /// The code, or the guest link.
     pub code: String,
     /// Where the browser joins it when this workspace is not signed in here.
     pub link: Option<String>,
@@ -1414,7 +1438,7 @@ fn https_link(fields: &BTreeMap<String, String>) -> Option<String> {
 /// Reads `openmeet://join?workspace=…&code=…&link=…`.
 pub fn code_link(url: &str) -> Option<CodeLink> {
     let fields = link_fields(url, "openmeet://join?")?;
-    Some(CodeLink { workspace: link_name(&fields, "workspace")?, code: code_from(fields.get("code")?)?, link: https_link(&fields) })
+    Some(CodeLink { workspace: link_name(&fields, "workspace")?, code: entry_from(fields.get("code")?)?, link: https_link(&fields) })
 }
 
 /// Reads `openmeet://meeting?workspace=…&app=…&collection=…&record=…&title=…&link=…`; names

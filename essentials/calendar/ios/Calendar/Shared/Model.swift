@@ -245,7 +245,8 @@ final class AppModel {
         }
     }
 
-    /// Meet joins the meeting; without Meet on the device the browser does.
+    /// Meet joins the meeting and the browser is the fallback, or the other way round as the
+    /// person chose on this device; when neither opens it, Meet is missing.
     private func open(_ meeting: MeetingHandoff) {
         var link = URLComponents()
         link.scheme = "openmeet"
@@ -266,18 +267,18 @@ final class AppModel {
             ]
         }
         link.queryItems! += meeting.fallback.map { [URLQueryItem(name: "link", value: $0)] } ?? []
-        let fallback = meeting.fallback.flatMap(URL.init(string:))
-        guard let url = link.url else {
-            if let fallback { Platform.open(fallback) }
+        let browser = meeting.fallback.flatMap(URL.init(string:))
+        let order = MeetingsOpenIn.chosen == .browser ? [browser, link.url] : [link.url, browser]
+        openFirst(order.compactMap { $0 })
+    }
+
+    private func openFirst(_ urls: [URL]) {
+        guard let url = urls.first else {
+            say(L("Install Meet to join the video meeting."))
             return
         }
         Platform.open(url) { opened in
-            guard !opened else { return }
-            if let fallback {
-                Platform.open(fallback)
-            } else {
-                self.say(L("Install Meet to join the video meeting."))
-            }
+            if !opened { self.openFirst(Array(urls.dropFirst())) }
         }
     }
 
@@ -414,4 +415,16 @@ func timeText(_ row: EventRow) -> String {
         return start.formatted(date: .omitted, time: .shortened) + " – " + end.formatted(date: .omitted, time: .shortened)
     }
     return start.formatted(date: .abbreviated, time: .shortened) + " – " + end.formatted(date: .abbreviated, time: .shortened)
+}
+
+/// Where Join opens a video meeting first, on this device: a phone or a Mac may not have Meet.
+enum MeetingsOpenIn: String {
+    case meet
+    case browser
+
+    static let key = "meetingsOpenIn"
+
+    static var chosen: MeetingsOpenIn {
+        Host.defaults.string(forKey: key).flatMap(MeetingsOpenIn.init(rawValue:)) ?? .meet
+    }
 }

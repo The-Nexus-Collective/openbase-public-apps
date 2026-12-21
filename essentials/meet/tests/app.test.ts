@@ -70,6 +70,26 @@ describe('meet', () => {
     expect(seen).toMatchObject({ role: 'member', canEdit: false })
   })
 
+  it('[S21] a colleague with the guest link of an open meeting is let in as with its code', async () => {
+    const r = await newRoom('Gastlink')
+    const link = (await admin().action<RoomDetail>('room', { id: r.id })).guestUrl!
+    const c = colleague()
+    expect(['asking', 'ready']).toContain((await c.action<Enter>('enter', { code: link, ask: true })).state)
+    await letEnter(link, TEST_PEOPLE.colleague.id)
+    expect(await c.action<Enter>('enter', { code: link })).toEqual({ state: 'ready', id: r.id })
+  })
+
+  it('[S22] a colleague with the guest link of a meeting for invited people waits for the hosts', async () => {
+    const r = await newRoom('Nur Eingeladene')
+    const a = admin()
+    await a.action('update', { id: r.id, access: 'invited' })
+    const link = (await a.action<RoomDetail>('room', { id: r.id })).guestUrl!
+    const c = colleague()
+    await c.action('enter', { code: link, ask: true })
+    await letEnter(link, TEST_PEOPLE.colleague.id)
+    expect(await c.action<Enter>('enter', { code: link })).toEqual({ state: 'waiting' })
+  })
+
   it('[S3] a meeting of someone else stays hidden from colleagues without the link', async () => {
     const r = await newRoom('Geheim')
     const c = colleague()

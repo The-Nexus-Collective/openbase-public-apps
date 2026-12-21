@@ -24,6 +24,7 @@
 "Available" = "Dostępny";
 "Awaiting" = "Oczekuje";
 "Awaiting: %@" = "Oczekuje: %@";
+"Browser" = "Przeglądarka";
 "Busy" = "Zajęty";
 "Busy at %@" = "Zajęty o %@";
 "Busy guests: %@" = "Zajęci goście: %@";
@@ -76,6 +77,7 @@
 "Guest link copied." = "Skopiowano link dla gości.";
 "Guests" = "Goście";
 "Guests are told it is cancelled." = "Goście dowiedzą się, że zostało odwołane.";
+"If it can’t open there, the other one opens. Only on this device." = "Jeśli się nie uda, otworzy się drugie. Tylko na tym urządzeniu.";
 "Install Meet to join the video meeting." = "Zainstaluj Meet, aby dołączyć do spotkania wideo.";
 "Invitation" = "Zaproszenie";
 "Join" = "Dołącz";
@@ -87,6 +89,7 @@
 "Mark required" = "Oznacz jako wymaganego";
 "Maybe" = "Może";
 "Maybe: %@" = "Może: %@";
+"Meet app" = "Aplikacja Meet";
 "Members join in the app, guests through the link." = "Członkowie dołączają w aplikacji, goście przez link.";
 "Month" = "Miesiąc";
 "Monthly" = "Co miesiąc";
@@ -117,6 +120,7 @@
 "Only the organizer can change this event. You can set your own reminders." = "Tylko organizator może zmienić to wydarzenie. Możesz ustawić własne przypomnienia.";
 "Open in Maps" = "Otwórz w Mapach";
 "Calendar is not available in this workspace." = "Kalendarz nie jest dostępny w tym obszarze roboczym.";
+"Open video meetings in" = "Gdzie otwierać spotkania wideo";
 "Optional" = "Opcjonalny";
 "Organizer" = "Organizator";
 "Previous" = "Wstecz";

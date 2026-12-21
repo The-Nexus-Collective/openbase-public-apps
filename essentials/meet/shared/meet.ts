@@ -30,9 +30,9 @@ export type Upcoming = {
   /** Another video link of the event, opened outside. */
   url: string | null
   /**
-   * The event's link is a guest link of an OpenBase.one meeting: the Calendar app holds the
-   * meetings it adds to events, and the person joins through it as themselves, here, instead of
-   * as a guest through the link.
+   * The event's link is a guest link of a meeting the Calendar app added to it: Calendar holds
+   * it, and the person joins through it as themselves, here, instead of as a guest through the
+   * link. A meeting of Meet known only by its guest link has none; Meet's apps enter it by `url`.
    */
   calendarCall: { calendar: string; uid: string } | null
   label: string | null

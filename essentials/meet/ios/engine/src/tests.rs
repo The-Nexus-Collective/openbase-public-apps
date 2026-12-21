@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use crate::core::{code_from, code_link, percent_decode, room_link};
+use crate::core::{code_from, code_link, entry_from, percent_decode, room_link};
 use crate::meet::{JoinChoice, MeetingPhase};
 use crate::view::{EnterState, Phase, Role, RoomChange};
 use crate::{Config, Engine, Listener, Topic};
@@ -163,6 +163,19 @@ fn a_join_link_names_a_meeting_by_its_code() {
     assert!(code_link("openmeet://join?workspace=acme&code=nonsense").is_none(), "no code");
     assert!(code_link("openmeet://join?workspace=..%2F&code=xyz-abcd-efg").is_none(), "no paths");
     assert!(code_link("openmeet://meeting?workspace=acme&code=xyz-abcd-efg").is_none());
+}
+
+#[test]
+fn a_guest_link_opens_its_meeting_like_a_code() {
+    let id = "Ab_cd-EF0123456789xyzQ";
+    let guest = format!("https://app.openbase.one/meet/g/{id}");
+    assert_eq!(entry_from(&format!(" {guest}?lang=de ")).as_deref(), Some(guest.as_str()), "the token keeps its case");
+    assert_eq!(entry_from("abcdefghij").as_deref(), Some("abc-defg-hij"));
+    assert_eq!(entry_from("https://app.openbase.one/meet/g/short"), None, "too short a token");
+    assert_eq!(entry_from("https://app.openbase.one/apps/meet/r/Ab_cd-EF0123456789xyzQ"), None);
+    let encoded = guest.replace(':', "%3A").replace('/', "%2F");
+    let link = code_link(&format!("openmeet://join?workspace=acme&code={encoded}&link={encoded}")).unwrap();
+    assert_eq!((link.code.as_str(), link.link.as_deref()), (guest.as_str(), Some(guest.as_str())));
 }
 
 #[test]

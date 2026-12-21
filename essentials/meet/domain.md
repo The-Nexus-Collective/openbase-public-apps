@@ -175,3 +175,17 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - Given a person saved join preferences
 - When a colleague has tried to change them and the person opens them
 - Then they see them as they saved them
+
+### S21 (R1)
+
+- Given a meeting open to the workspace
+- When a colleague who was not invited opens its guest link in Meet's app
+- Then they are let in as with its code
+- Covers: enter
+
+### S22 (R1)
+
+- Given a meeting only for invited people
+- When a colleague who was not invited opens its guest link in Meet's app
+- Then they wait until the hosts decide
+- Covers: enter
