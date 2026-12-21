@@ -21,6 +21,7 @@ import {
   onSettingsCreated,
   onSettingsUpdated,
   poll,
+  startForParticipant,
 } from './triggers'
 
 export default createWorker(app, {
@@ -39,6 +40,7 @@ export default createWorker(app, {
   },
   triggers: {
     onMeetingStarted,
+    startForParticipant,
     onMeetingEnded,
     poll,
     generate,

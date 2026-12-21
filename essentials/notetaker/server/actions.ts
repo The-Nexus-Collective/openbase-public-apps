@@ -202,8 +202,8 @@ export const panel = defineAction(
     const live = item.state === 'live' || (item.state === null && Boolean(callState?.live))
     const isHost = Boolean(item.host && item.host === userId)
     const activeWaiting = notesList.some((n) => n.status === 'waiting' && !n.endedAt)
-    const capturing = live && (activeWaiting || Boolean(callState?.capturing))
-    const optedOut = live && !capturing && Boolean(callState?.optedOut)
+    const optedOut = live && Boolean(callState?.optedOut)
+    const capturing = live && !optedOut && (activeWaiting || Boolean(callState?.capturing))
 
     return {
       meeting: input.meeting,
@@ -217,10 +217,37 @@ export const panel = defineAction(
   },
 )
 
+// Meet defines this optional action in its own contract. Older holders cannot verify presence.
+type ParticipantSessions = {
+  call(format: 'meeting@1', action: 'participantSession', input: { meeting: string }): Promise<
+    { status: 'none' } | { status: 'ok'; result: { status: 'ready' | 'busy' | 'refused' | 'none'; session: string | null } }
+  >
+}
+
+async function requestParticipantStart(ctx: Ctx, meeting: string, userId: string): Promise<TakeNotesResult> {
+  const formats = ctx.formats as unknown as ParticipantSessions
+  const check = await formats.call('meeting@1', 'participantSession', { meeting }).catch((err: unknown) => {
+    if (err instanceof OpenBaseError && (err.code === 'not_found' || err.code === 'forbidden')) return null
+    throw err
+  })
+  if (check?.status !== 'ok') return { status: 'refused' }
+  const { status, session } = check.result
+  if (status !== 'ready') return { status }
+  if (!session) return { status: 'refused' }
+  // Recording requires moderator rights. Only the approved app can act for a participant.
+  await ctx.timers.set({
+    trigger: 'startForParticipant',
+    key: `start:${session}:${userId}`,
+    at: new Date(),
+    data: { meeting, session, participant: userId },
+  })
+  return { status: 'pending' }
+}
+
 export const takeNotes = defineAction(
   app,
   {
-    description: 'Starts or stops taking notes for the meeting’s running call (host or co-host)',
+    description: 'Starts notes according to workspace settings or stops them as a host',
     effect: 'write',
     input: {
       meeting: f.string({ required: true, maxLength: 300 }),
@@ -236,6 +263,10 @@ export const takeNotes = defineAction(
     }
 
     const item = await requireMeeting(ctx, input.meeting)
+    if (settings.mode === 'participants' && item.host !== userId) {
+      if (!input.on || !item.host) return { status: 'refused' }
+      return requestParticipantStart(ctx, input.meeting, userId)
+    }
     const called = await ctx.formats.call('meeting@1', 'capture', { meeting: input.meeting, on: input.on })
     if (called.status === 'none') return { status: 'none' }
     const res = called.result

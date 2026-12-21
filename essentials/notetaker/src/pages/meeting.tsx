@@ -1,6 +1,6 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useAction, useReadAction } from '@openbase/app-sdk/react'
-import { Banner, Button, EmptyState, List, ListItem, notify, Progress, Section, Stack, Text, useNavigate, type SurfaceObject } from '@openbase/app-sdk/ui'
+import { Banner, Button, EmptyState, List, ListItem, notify, Progress, Section, Stack, Text, useCall, useNavigate, type SurfaceObject } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import type { MeetingPanel, NoteView, TakeNotesResult } from '../../shared/notes'
 import { useT, type Key } from '../i18n'
@@ -17,12 +17,27 @@ function useRefreshWhile(active: boolean, refresh: () => unknown) {
   }, [active, refresh])
 }
 
-/** Start or stop notes of the running call; only the host sees it, and only when the workspace allows notes. */
 function CallControls({ panel, onChange }: { panel: MeetingPanel; onChange: () => void }) {
   const { t } = useT()
   const take = useAction<TakeNotesResult>(app, 'takeNotes')
+  const [pending, setPending] = useState(false)
+  const warning = t('startUnconfirmed')
+  useEffect(() => {
+    if (!pending) return
+    if (panel.capturing || panel.optedOut) {
+      setPending(false)
+      return
+    }
+    const timer = setTimeout(() => {
+      setPending(false)
+      void notify({ message: warning, tone: 'warning' })
+    }, 30_000)
+    return () => clearTimeout(timer)
+  }, [pending, panel.capturing, panel.optedOut, warning])
+
   async function set(on: boolean) {
     const res = await attempt(() => take.run({ meeting: panel.meeting, on }))
+    if (res?.status === 'pending') setPending(true)
     if (res && (res.status === 'busy' || res.status === 'refused' || res.status === 'none')) void notify({ message: t(`res_${res.status}` as Key), tone: 'warning' })
     onChange()
   }
@@ -43,13 +58,16 @@ function CallControls({ panel, onChange }: { panel: MeetingPanel; onChange: () =
     )
   }
   if (panel.mode === 'off') return panel.isHost ? <Text tone="muted" size="sm">{t('offHint')}</Text> : null
-  if (!panel.isHost) return <Text tone="muted" size="sm">{t('hostDecides')}</Text>
+  if (!panel.isHost && (panel.mode !== 'participants' || panel.optedOut)) {
+    return <Text tone="muted" size="sm">{t(panel.optedOut ? 'optedOut' : 'hostDecides')}</Text>
+  }
+  if (pending) return <Progress label={t('startRequested')} />
   return (
     <Banner tone="neutral" title={panel.optedOut ? t('optedOut') : undefined}>
       <Stack gap="sm">
-        <Text size="sm">{panel.optedOut ? t('optedOutHint') : t('optInHint')}</Text>
+        <Text size="sm">{t(panel.optedOut ? 'optedOutHint' : panel.isHost ? 'optInHint' : 'participantHint')}</Text>
         <Stack direction="horizontal">
-          <Button size="sm" variant="primary" icon="mic" onPress={() => void set(true)}>
+          <Button size="sm" variant="primary" icon="mic" disabled={take.loading} onPress={() => void set(true)}>
             {t('takeNotes')}
           </Button>
         </Stack>
@@ -83,17 +101,19 @@ function LatestNote({ id }: { id: string }) {
 export function MeetingNotes({ object }: { object: SurfaceObject }) {
   const { t, when } = useT()
   const navigate = useNavigate()
+  const inCall = useCall() !== null
   const meeting = object.ref ?? null
   const res = useReadAction<MeetingPanel>(app, 'panel', meeting ? { meeting } : null, { collections: ['notes', 'callStates', 'settings'] })
   const panel = res.data
   const pending = Boolean(panel?.notes.some((n) => n.status === 'waiting' || n.status === 'writing'))
-  useRefreshWhile(Boolean(panel && (panel.live || pending)), res.refresh)
+  useRefreshWhile(Boolean(panel && (inCall || panel.live || pending)), res.refresh)
   if (!panel) return res.loading ? <Progress label={t('loading')} /> : <EmptyState icon="note" title={t('noMeetingNotes')} />
   const [latest, ...older] = panel.notes
-  const showControls = panel.live && (panel.capturing || panel.isHost || panel.mode !== 'off')
+  const participantControls = panel.mode === 'participants' ? inCall : panel.mode !== 'off'
+  const showControls = panel.live && (panel.capturing || panel.isHost || participantControls)
   return (
     <Stack gap="md">
-      {showControls ? <CallControls panel={panel} onChange={() => void res.refresh()} /> : null}
+      {showControls ? <CallControls key={panel.meeting} panel={panel} onChange={() => void res.refresh()} /> : null}
       {latest ? (
         <LatestNote id={latest.id} />
       ) : !panel.live ? (

@@ -1,6 +1,6 @@
 {
   "name": "Notetaker",
   "subtitle": "Møtenotater og oppgaver fra samtalene dine",
-  "description": "Notetaker utvider OpenMeet og gjør det talermerkede transkriptet fra hvert opptak om til tydelige notater på språket som ble snakket i møtet: sammendrag, beslutninger, oppgaver med ansvarlige og frister samt åpne spørsmål. Administratorer velger om notater er av, slås på av verten eller alltid er på, og setter grensen for deling. Verter kan redigere, generere på nytt fra det lagrede transkriptet og dele notater med e-postsammendrag og varsler.",
-  "releaseNotes": "Notetaker som eksperimentell app: automatiske eller valgfrie notater for OpenMeet-møter, sammendrag, beslutninger, oppgaver med ansvarlige og frister, åpne spørsmål, redigering, regenerering og kontrollert deling."
+  "description": "Notetaker gjør transkripsjoner fra OpenMeet om til et sammendrag, beslutninger, oppgaver med ansvarlige og frister og åpne spørsmål på språket som ble brukt i møtet. Administratorer kan slå av notater, starte dem automatisk eller la verten eller alle medlemmer i møtet starte dem. Verten kan redigere notatene, lage dem på nytt og dele dem innenfor grensene administratoren har satt.",
+  "releaseNotes": "Administratorer kan la alle medlemmer i møtet starte notater. Verten bestemmer når notatene skal stoppes og hvem de deles med."
 }

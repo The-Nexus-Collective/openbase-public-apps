@@ -129,6 +129,56 @@ describe('Capture lifecycle: always-on, opt-out and opt-in', () => {
   })
 })
 
+describe('Participant starts', () => {
+  it('[S16] a participant starts notes for the host without gaining access', async () => {
+    await admin.action('saveSettings', { mode: 'participants', limit: 'host', instruction: '' })
+    const session = unique('sess')
+    const meet = await fakeMeet([{ title: 'Participant start', host: people.manager.id }], {
+      participantSession: { result: { status: 'ready', session } },
+      capture: { result: { status: 'started', session, capture: unique('cap') } },
+    })
+    const meeting = meet.refs[0]!
+    await meet.raise('started', meeting)
+    await settle()
+    expect((await meet.calls()).filter((c) => c.action === 'capture')).toEqual([])
+    expect(await participant.action('takeNotes', { meeting, on: true })).toEqual({ status: 'pending' })
+    await settle()
+    const calls = await meet.calls()
+    expect(calls.find((c) => c.action === 'capture')?.input).toMatchObject({ on: true, session, participant: people.employee.id })
+    const owner = await host.action<MeetingPanel>('panel', { meeting })
+    expect(owner.capturing).toBe(true)
+    expect(owner.notes).toMatchObject([{ isHost: true, status: 'waiting' }])
+    const viewer = await participant.action<MeetingPanel>('panel', { meeting })
+    expect(viewer.capturing).toBe(true)
+    expect(viewer.notes).toEqual([])
+  })
+
+  it('does not queue capture when Meet refuses participation', async () => {
+    await admin.action('saveSettings', { mode: 'participants', limit: 'host', instruction: '' })
+    const meet = await fakeMeet([{ title: 'Absent', host: people.manager.id }], {
+      participantSession: { result: { status: 'refused', session: null } },
+    })
+    expect(await participant.action('takeNotes', { meeting: meet.refs[0]!, on: true })).toEqual({ status: 'refused' })
+    await settle()
+    expect((await meet.calls()).map((c) => c.action)).toEqual(['participantSession'])
+  })
+
+  it('does not fall back to unguarded capture with an older meeting app', async () => {
+    await admin.action('saveSettings', { mode: 'participants', limit: 'host', instruction: '' })
+    const meet = await fakeMeet([{ title: 'No presence check', host: people.manager.id }])
+    expect(await participant.action('takeNotes', { meeting: meet.refs[0]!, on: true })).toEqual({ status: 'refused' })
+    await settle()
+    expect((await meet.calls()).filter((call) => call.action === 'capture')).toEqual([])
+  })
+
+  it('refuses participant stops without asking Meet to stop', async () => {
+    await admin.action('saveSettings', { mode: 'participants', limit: 'host', instruction: '' })
+    const meet = await fakeMeet([{ title: 'Host control', host: people.manager.id }])
+    expect(await participant.action('takeNotes', { meeting: meet.refs[0]!, on: false })).toEqual({ status: 'refused' })
+    expect(await meet.calls()).toEqual([])
+  })
+})
+
 describe('Polling, generation, access isolation, editing, regeneration and sharing', () => {
   let sharedNoteId = ''
   let sharedMeetingRef = ''

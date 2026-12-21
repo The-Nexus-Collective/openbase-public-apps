@@ -78,7 +78,7 @@ export const onMeetingStarted = defineTrigger(
     }
 
     if (settings.mode !== 'always') {
-      await upsertCallState(ctx, event.ref, { live: true, capturing: false, optedOut: false })
+      await upsertCallState(ctx, event.ref, { live: true, optedOut: false })
       return
     }
 
@@ -139,6 +139,49 @@ export const onMeetingStarted = defineTrigger(
       capturing: false,
       ...(res.status === 'refused' ? { optedOut: true } : {}),
     })
+  },
+)
+
+export const startForParticipant = defineTrigger(
+  app,
+  {
+    on: { timer: true },
+    as: 'app',
+    description: 'Starts notes for a member still in the same live call, with the host as owner',
+  },
+  async (event, ctx) => {
+    if (event.kind !== 'timer' || !event.data || typeof event.data !== 'object') return
+    // A delayed job must not unexpectedly start recording long after the click.
+    if (Date.now() - Date.parse(event.at) > 30_000) return
+    const { meeting, session, participant } = event.data as Record<string, unknown>
+    if (typeof meeting !== 'string' || typeof session !== 'string' || typeof participant !== 'string') return
+    const [{ settings }, state, item] = await Promise.all([readSettings(ctx), getCallState(ctx, meeting), ctx.formats.get(meeting)])
+    if (settings.mode !== 'participants' || state?.optOutSession === session || state?.optedOut) return
+    if (!item || item.format !== 'meeting@1' || !('host' in item) || !item.host || item.state === 'idle') return
+
+    const request = { meeting, on: true, session, participant }
+    const called = await ctx.formats.call('meeting@1', 'capture', request)
+    if (called.status !== 'ok') return
+    const result = called.result
+    if (result.session !== session || !result.capture || (result.status !== 'started' && result.status !== 'running')) return
+
+    await findOrCreateWaitingNote(ctx, {
+      meeting,
+      meetingTitle: item.title,
+      host: item.host,
+      session,
+      capture: result.capture,
+      startedAt: event.at,
+    })
+    const active = { live: true, capturing: true, captureSession: session }
+    if (!state) {
+      await upsertCallState(ctx, meeting, active)
+    } else {
+      // A host stop or call end that landed during capture takes precedence.
+      await ctx.db.collection('callStates').update(state.id, active, { expectedVersion: state.version }).catch((err: unknown) => {
+        if (!(err instanceof OpenBaseError && err.code === 'conflict')) throw err
+      })
+    }
   },
 )
 

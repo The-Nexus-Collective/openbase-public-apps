@@ -1,6 +1,6 @@
 /** What the Notetaker's actions answer; the UI and the server both import these. */
 
-export type Mode = 'off' | 'optIn' | 'always'
+export type Mode = 'off' | 'optIn' | 'participants' | 'always'
 /** Who a note may be shared with at most: only its host, the people who were in the call, or anyone in the workspace. */
 export type ShareLimit = 'host' | 'participants' | 'workspace'
 export type NoteStatus = 'waiting' | 'writing' | 'ready' | 'skipped' | 'failed'
@@ -66,7 +66,7 @@ export type MeetingPanel = {
   notes: NoteSummary[]
 }
 
-export type TakeNotesResult = { status: 'started' | 'stopped' | 'running' | 'busy' | 'refused' | 'none' }
+export type TakeNotesResult = { status: 'pending' | 'started' | 'stopped' | 'running' | 'busy' | 'refused' | 'none' }
 
 export type Settings = {
   mode: Mode

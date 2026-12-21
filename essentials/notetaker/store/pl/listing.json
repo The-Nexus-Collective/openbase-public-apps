@@ -1,6 +1,6 @@
 {
   "name": "Notetaker",
   "subtitle": "Notatki i zadania ze spotkań w OpenMeet",
-  "description": "Notetaker rozszerza OpenMeet i zamienia transkrypcję z podziałem na mówców w przejrzyste notatki w języku spotkania: podsumowanie, decyzje, zadania z odpowiedzialnymi osobami i terminami oraz otwarte pytania. Administratorzy decydują, czy notatki są wyłączone, uruchamiane przez prowadzącego czy zawsze włączone, oraz określają limit udostępniania. Prowadzący mogą edytować, regenerować z zapisanej transkrypcji i udostępniać notatki wraz z podsumowaniem e-mail.",
-  "releaseNotes": "Notetaker jako aplikacja eksperymentalna: automatyczne lub opcjonalne notatki ze spotkań OpenMeet, podsumowania, decyzje, zadania z właścicielami i terminami, otwarte pytania, edycja, ponowne generowanie i kontrolowane udostępnianie."
+  "description": "Notetaker tworzy z transkrypcji OpenMeet podsumowanie, listę decyzji, zadania z terminami i osobami odpowiedzialnymi oraz otwarte pytania w języku spotkania. Administratorzy mogą wyłączyć notatki, włączyć je automatycznie lub pozwolić na ich uruchomienie prowadzącemu albo każdemu członkowi przestrzeni roboczej na spotkaniu. Prowadzący może edytować i ponownie generować notatki oraz udostępniać je w ustalonych granicach.",
+  "releaseNotes": "Administratorzy mogą pozwolić każdemu członkowi przestrzeni roboczej obecnemu na spotkaniu na włączenie notatek. Prowadzący decyduje o ich wyłączeniu i udostępnianiu."
 }

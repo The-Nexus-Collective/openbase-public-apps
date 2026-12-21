@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react'
 import { useAction, useReadAction } from '@openbase/app-sdk/react'
 import { Banner, Button, notify, Page, Progress, Section, Select, Stack, TextField } from '@openbase/app-sdk/ui'
-import app from '../../openbase.app'
+import app, { MODES } from '../../openbase.app'
 import type { Mode, Settings, ShareLimit } from '../../shared/notes'
 import { useT } from '../i18n'
 import { attempt } from '../notes'
 
-const MODES: Mode[] = ['off', 'optIn', 'always']
 const LIMITS: ShareLimit[] = ['host', 'participants', 'workspace']
 
 /** The workspace's Notetaker settings; members read them, workspace admins change them. */

@@ -3,7 +3,7 @@ import { SURFACE_TITLES } from './shared/surfaces'
 
 export const NOTES_MODEL = 'openbase:standard'
 
-export const MODES = ['off', 'optIn', 'always'] as const
+export const MODES = ['off', 'optIn', 'participants', 'always'] as const
 export const SHARE_LIMITS = ['host', 'participants', 'workspace'] as const
 export const NOTE_STATUSES = ['waiting', 'writing', 'ready', 'skipped', 'failed'] as const
 export const NOTE_REASONS = ['budget', 'residency', 'not_allowed', 'error'] as const
