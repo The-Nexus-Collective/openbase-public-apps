@@ -135,6 +135,15 @@ export const prefs = defineCollection({
   },
 })
 
+const meetingActions = {
+  schedule: 'scheduleMeeting',
+  reschedule: 'rescheduleMeeting',
+  cancel: 'cancelMeeting',
+  join: 'joinMeeting',
+  participantSession: 'participantSession',
+  capture: 'captureMeeting',
+  occurrence: 'meetingOccurrence',
+}
 
 export default defineApp({
   name: 'Meet',
@@ -151,14 +160,7 @@ export default defineApp({
       'meeting@1': {
         collection: 'rooms',
         fields: { title: 'title', host: 'host', start: 'start', end: 'end', joinUrl: 'link', guestUrl: 'guestUrl', calendar: 'calendar', event: 'uid' },
-        actions: {
-          schedule: 'scheduleMeeting',
-          reschedule: 'rescheduleMeeting',
-          cancel: 'cancelMeeting',
-          join: 'joinMeeting',
-          capture: 'captureMeeting',
-          occurrence: 'meetingOccurrence',
-        },
+        actions: meetingActions,
         states: { idle: ['idle'], live: ['live'] },
         callers: 'transcribers.apps',
       },

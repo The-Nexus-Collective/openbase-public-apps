@@ -17,6 +17,11 @@ join requests, recordings) reach each recipient in their own language; an
 untitled meeting's name, the guest invitation mail and the calendar link
 labels are in the language of the person who makes them.
 
+An approved app can start an audio-only transcript for a participant. Meet checks
+the signed-in member is in the live call, then checks the session and membership
+again when the app starts. A host can stop transcription for the rest of the call.
+This gives the member no recording or moderation rights.
+
 Its tests need the platform's calendars, contacts or meeting rooms, so
 `scripts/essentials/test.ts` skips them and they run on the platform when
 the app is published (see the essentials README).

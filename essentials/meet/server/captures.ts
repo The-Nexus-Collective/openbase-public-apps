@@ -360,7 +360,7 @@ async function readRoom(ctx: Ctx, id: string): Promise<RoomLike> {
 async function activeSessionOf(ctx: Ctx, roomId: string, recordingSession: string | null | undefined): Promise<string | null> {
   if (recordingSession) return recordingSession
   const sessions = await ctx.meetings.sessions(roomTarget(roomId), { limit: 1 }).catch(() => [])
-  return sessions.find((s) => !s.endedAt)?.id ?? sessions[0]?.id ?? null
+  return sessions.find((s) => !s.endedAt)?.id ?? null
 }
 
 async function findLiveCapture(ctx: Ctx, roomId: string, captureId?: string | null): Promise<CaptureRecord | null> {
@@ -375,6 +375,32 @@ async function findLiveCapture(ctx: Ctx, roomId: string, captureId?: string | nu
 
 /* ---------- meeting@1 plugin actions ---------- */
 
+function inCall(participants: readonly Pick<CaptureParticipant, 'kind' | 'id'>[], userId: string): boolean {
+  return participants.some((person) => person.kind === 'member' && person.id === userId)
+}
+
+export const participantSession = defineAction(
+  app,
+  {
+    description: 'Checks whether the caller is in the current call and can request transcription',
+    effect: 'read',
+    input: { meeting: f.string({ required: true, maxLength: 64 }) },
+  },
+  async (input, ctx): Promise<{ status: 'ready' | 'none' | 'refused' | 'busy'; session: string | null }> => {
+    const refused = { status: 'refused', session: null } as const
+    const me = await ctx.access.me()
+    if (!me.userId || me.isGuest || ctx.user.app) return refused
+    const room = await readRoom(ctx, input.meeting)
+    const status = await ctx.meetings.status(roomTarget(room.id))
+    if (!status.live) return { status: 'none', session: null }
+    if (!inCall(status.participants, me.userId)) return refused
+    const session = await activeSessionOf(ctx, room.id, null)
+    if (!session || room.optOutSession === session) return refused
+    if (status.recording?.video && !status.recording.transcript) return { status: 'busy', session: null }
+    return { status: 'ready', session }
+  },
+)
+
 export const captureMeeting = defineAction(
   app,
   {
@@ -383,6 +409,8 @@ export const captureMeeting = defineAction(
     input: {
       meeting: f.string({ required: true, maxLength: 64 }),
       on: f.boolean({ required: true }),
+      participant: f.string({ maxLength: 64 }),
+      session: f.string({ maxLength: 64 }),
     },
   },
   async (input, ctx): Promise<{ status: 'started' | 'stopped' | 'running' | 'busy' | 'refused' | 'none'; session: string | null; capture: string | null }> => {
@@ -407,7 +435,14 @@ export const captureMeeting = defineAction(
 
     const status = await ctx.meetings.status(roomTarget(r.id)).catch(() => null)
     const activeRec = status?.recording && (status.recording.status === 'starting' || status.recording.status === 'recording') ? status.recording : null
-    const activeSession = await activeSessionOf(ctx, r.id, activeRec?.session)
+    const guarded = input.participant != null || input.session != null
+    const activeSession = await activeSessionOf(ctx, r.id, guarded ? null : activeRec?.session)
+    // An app may act on a member's press later. Never carry it into another call or past their departure.
+    if (guarded) {
+      const present = status?.live && input.participant && inCall(status.participants, input.participant)
+      const sameCall = activeSession && input.session === activeSession && (!activeRec || activeRec.session === activeSession)
+      if (!isApp || !input.on || !present || !sameCall) return { status: 'refused', session: null, capture: null }
+    }
 
     if (input.on) {
       if (!status?.live) return { status: 'none', session: null, capture: null }
@@ -438,6 +473,12 @@ export const captureMeeting = defineAction(
           }
         }
         throw err
+      }
+      if (guarded && (started.session !== activeSession || (await readRoom(ctx, r.id)).optOutSession === activeSession)) {
+        // The room can turn over or a host can stop while the media server is starting.
+        const current = await ctx.meetings.status(roomTarget(r.id))
+        if (current.recording?.id === started.id) await ctx.meetings.stopRecording(roomTarget(r.id))
+        return { status: 'refused', session: null, capture: null }
       }
       const session = started.session ?? activeSession ?? started.id
       const { apps: readers } = await transcriberSettings(ctx)

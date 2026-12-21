@@ -190,9 +190,27 @@ export const meetingContract: ContractDefinition = {
       target: 'meeting',
       optional: true,
     },
+    participantSession: {
+      description: 'Returns the current session only for a workspace member in the live call who may request a transcript from an allowed app.',
+      input: {
+        type: 'object',
+        properties: { meeting: { type: 'string', ref: 'meeting@1' } },
+        required: ['meeting'],
+      },
+      output: {
+        type: 'object',
+        properties: {
+          status: { type: 'string', enum: ['ready', 'busy', 'refused', 'none'] },
+          session: { type: ['string', 'null'], maxLength: 64 },
+        },
+        required: ['status', 'session'],
+      },
+      target: 'meeting',
+      optional: true,
+    },
     capture: {
       description:
-        'Starts or stops an audio-only transcript capture of the meeting’s current call without starting video. Callable by a host or co-host, or by an app the workspace admin allowed. An app may stop only a capture it started; a host stopping records an opt-out for the session so later app capture requests for that session are refused.',
+        'Starts or stops an audio-only transcript capture of the meeting’s current call without starting video. Callable by a host or co-host, or by an app the workspace admin allowed. An app can bind a start to a participant and session, both of which must still be live. An app may stop only a capture it started; a host stopping records an opt-out for the session so later app capture requests for that session are refused.',
       input: {
         type: 'object',
         properties: {
@@ -203,6 +221,8 @@ export const meetingContract: ContractDefinition = {
           on: {
             type: 'boolean',
           },
+          participant: { type: 'string', format: 'uuid' },
+          session: { type: 'string', maxLength: 64 },
         },
         required: ['meeting', 'on'],
       },

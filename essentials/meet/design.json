@@ -343,6 +343,14 @@
       "effect": "write",
       "description": "Opens a meeting by its code or link; lets the person in when it is open to the workspace, otherwise asks the hosts"
     },
+    "captureMeeting": {
+      "effect": "write",
+      "description": "Starts or stops transcription for a host, co-host or approved app"
+    },
+    "participantSession": {
+      "effect": "read",
+      "description": "Checks the signed-in member is in the live call and can request transcription"
+    },
     "history": {
       "effect": "read",
       "description": "The past meetings in a room with who took part and when"
@@ -473,6 +481,11 @@
         "sendInvites",
         "plan"
       ]
+    },
+    {
+      "id": "R15",
+      "text": "An approved app can start a transcript for a participant only while that member is still in the same live call and a host has not stopped transcription.",
+      "enforcedBy": ["participantSession", "captureMeeting"]
     }
   ],
   "scenarios": [
@@ -727,6 +740,24 @@
       "given": "a meeting only for invited people",
       "when": "a colleague who was not invited opens its guest link in Meet's app",
       "then": "they wait until the hosts decide"
+    },
+    {
+      "id": "S23",
+      "rule": "R15",
+      "covers": ["participantSession"],
+      "expect": "refused",
+      "given": "A member invited to a room without a live call",
+      "when": "They check whether they can request transcription",
+      "then": "Meet returns no session"
+    },
+    {
+      "id": "S24",
+      "rule": "R15",
+      "covers": ["participantSession", "captureMeeting"],
+      "expect": "allowed",
+      "given": "A member of the workspace is in a call and an app is approved for transcription",
+      "when": "The app starts a transcript on behalf of that member in that session",
+      "then": "The app captures audio only and the member gains no recording rights"
     }
   ],
   "answers": {},

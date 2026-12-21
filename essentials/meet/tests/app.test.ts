@@ -40,6 +40,12 @@ async function askToJoinInvited(title: string) {
 }
 
 describe('meet', () => {
+  it('[S23] a room invitation alone never qualifies for a participant start', async () => {
+    const { id } = await newRoom()
+    await admin().action('invite', { id, people: [TEST_PEOPLE.colleague.id] })
+    expect(await colleague().action('participantSession', { meeting: id })).toEqual({ status: 'none', session: null })
+  })
+
   it('[S1] every meeting gets its own code and a guest link', async () => {
     const a = await newRoom('Erste')
     const b = await newRoom('Zweite')

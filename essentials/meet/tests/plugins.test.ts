@@ -89,7 +89,7 @@ function byteLength(text: string): number {
   return ENCODER.encode(text).byteLength
 }
 
-function createHarness() {
+function createHarness(onRecord?: (room: Row) => void) {
   const tables = new Map<string, Map<string, Row>>()
   const files = new Map<string, { file: FileRef; text: string }>()
   const purgedIds: Array<{ collection: string; id: string }> = []
@@ -355,6 +355,7 @@ function createHarness() {
               : null,
           }
           m.recording = rec
+          if (onRecord) onRecord(tableOf('rooms').get(String(args.record))!)
           m.recordings.unshift({ ...rec, transcript: null })
           return { ok: true, result: rec }
         }
@@ -504,6 +505,69 @@ describe('meeting@1 phase lifecycle and events', () => {
     expect(h.tableOf('rooms').get(room.id)?.phase).toBe('live')
     expect(h.contractEvents.map((e) => e.event)).toEqual(['started', 'ended', 'started'])
     expect(h.transitions).toEqual(['goLive', 'goIdle', 'goLive'])
+  })
+})
+
+describe('participant requests for audio-only capture', () => {
+  function liveRoom(onRecord?: (room: Row) => void) {
+    const h = createHarness(onRecord)
+    const { id: meeting } = h.seedRoom()
+    const call = h.meetingOf(meeting)
+    const session = h.nextUuid()
+    const joinedAt = '2026-12-10T10:00:00.000Z'
+    call.live = true
+    call.sessions = [{ id: session, startedAt: joinedAt, endedAt: null, peak: 2 }]
+    call.participants = [{
+      identity: `member:${MEMBER_ID}`, kind: 'member', id: MEMBER_ID, name: 'Member', role: 'participant',
+      joinedAt, microphone: true, camera: false, screen: false, hand: false,
+    }]
+    const request = { meeting, on: true, participant: MEMBER_ID, session }
+    return { h, call, meeting, request }
+  }
+
+  it('[S24] lets an approved app act for a live member without granting that member recording rights', async () => {
+    const { h, meeting, request } = liveRoom()
+    const check = await h.runAction('participantSession', { meeting }, memberCaller)
+    expect(check.body.result).toEqual({ status: 'ready', session: request.session })
+    expect((await h.runAction('captureMeeting', request, memberCaller)).status).toBe(403)
+    expect((await h.runAction('captureMeeting', request, appACaller)).status).toBe(403)
+    await h.runAction('allowTranscriber', { app: APP_A.id, allowed: true }, hostCaller)
+    const started = await h.runAction('captureMeeting', request, appACaller)
+    expect(started.body.result).toMatchObject({ status: 'started', session: request.session })
+    expect(h.recordCalls).toEqual([expect.objectContaining({ video: false })])
+  })
+
+  it('denies a room member who is not in the live call', async () => {
+    const { h, meeting, call } = liveRoom()
+    call.participants[0]!.id = HOST_ID
+    expect((await h.runAction('participantSession', { meeting }, memberCaller)).body.result).toEqual({ status: 'refused', session: null })
+  })
+
+  it('denies guests a session even when they can see the room', async () => {
+    const { h, meeting } = liveRoom()
+    expect((await h.runAction('participantSession', { meeting }, guestCaller)).body.result).toEqual({ status: 'refused', session: null })
+  })
+
+  it('stops its own capture if the host opted out while recording started', async () => {
+    const { h, request } = liveRoom((room) => { room.optOutSession = request.session })
+    await h.runAction('allowTranscriber', { app: APP_A.id, allowed: true }, hostCaller)
+    const result = await h.runAction('captureMeeting', request, appACaller)
+    expect(result.body.result).toMatchObject({ status: 'refused' })
+    expect(h.stopCalls).toHaveLength(1)
+    expect(h.tableOf('captures').size).toBe(0)
+  })
+
+  it.each(['left', 'next call', 'ended', 'host stopped'] as const)('rejects a stale start request after %s', async (change) => {
+    const { h, meeting, request, call } = liveRoom()
+    await h.runAction('allowTranscriber', { app: APP_A.id, allowed: true }, hostCaller)
+    if (change === 'left') call.participants[0]!.id = HOST_ID
+    if (change === 'next call') call.sessions[0]!.id = h.nextUuid()
+    if (change === 'ended') call.sessions[0]!.endedAt = '2026-12-10T10:20:00.000Z'
+    if (change === 'host stopped') await h.runAction('captureMeeting', { meeting, on: false }, hostCaller)
+    const attempt = await h.runAction('captureMeeting', request, appACaller)
+    expect(attempt.body.result).toMatchObject({ status: 'refused' })
+    expect(h.recordCalls).toHaveLength(0)
+    expect(h.configureCalls).toHaveLength(0)
   })
 })
 
