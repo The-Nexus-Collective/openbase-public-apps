@@ -90,6 +90,22 @@ describe.runIf(hasPlatform)('booking app (platform)', () => {
     expect(noCal.status).toBe(503)
   })
 
+  it('refuses a booking@1 request when the host has no target calendar', async () => {
+    const failure = await expectFailure(
+      as('visitor').action('contractBook', {
+        handle: 'ada-lovelace',
+        slug: 'intro',
+        start: new Date(Date.now() + 3 * 86_400_000).toISOString(),
+        name: 'Contract Guest',
+        email: 'contract-guest@example.test',
+        timeZone: 'Europe/Berlin',
+        requestId: 'contract-no-calendar-0001',
+      }),
+    )
+    expect(failure.status).toBe(503)
+    expect(await as('admin').collection('bookings').list({ where: { requestId: 'contract-no-calendar-0001' } })).toEqual([])
+  })
+
   it('[S7][S8] keeps bookings private to the host owner and admin, and masks manageToken from all people', async () => {
     const admin = as('admin')
     const employee = as('employee')
