@@ -1,6 +1,0 @@
-{
-  "name": "Accounting",
-  "subtitle": "Rechnungen und Zahlungen in PLN im Blick behalten",
-  "description": "Führe für jedes Unternehmen eigene Bücher. Buche Einkäufe und Verkäufe, erfasse Teilzahlungen und sieh nach, welche Beträge noch offen sind. Prüfe vor dem Monatsabschluss das Journal und die Summen- und Saldenliste. Diese Pilotversion führt keine Überweisungen aus und versendet weder Rechnungen an KSeF noch Steuererklärungen.",
-  "releaseNotes": "In der ersten experimentellen Version kannst du den Zugriff je Unternehmen regeln, Kontenpläne einrichten und Buchungen stornieren."
-}

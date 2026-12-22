@@ -1,6 +1,0 @@
-{
-  "name": "Accounting",
-  "subtitle": "Hold oversikt over fakturaer og innbetalinger i PLN",
-  "description": "Før eget regnskap for hvert selskap. Bokfør kjøp og salg, registrer delbetalinger og se hva kundene fortsatt skylder. Sjekk journalen og saldobalansen før du avslutter måneden. Pilotversjonen sender verken bankoverføringer, fakturaer til KSeF eller skattemeldinger.",
-  "releaseNotes": "I den første eksperimentelle versjonen kan du styre tilgang per selskap, sette opp kontoplaner og reversere posteringer."
-}

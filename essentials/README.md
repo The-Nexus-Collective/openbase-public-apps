@@ -7,7 +7,6 @@ them against the SDK of the same commit.
 
 | App | What it is |
 |---|---|
-| [`accounting`](accounting/README.md) | Accounting for Polish companies in PLN, including purchases, sales, receipts, journal entries, trial balances and month-end closing. Experimental. |
 | [`brain`](brain/README.md) | Brain: the memory of the company and its agents, sorted onto pages per subject with their sources; defines and holds `knowledge@1` |
 | [`openpages`](openpages/README.md) | OpenPages: pages in spaces, written together in a block editor, linked, commented, shared with people, teams or a link; works without Brain; experimental |
 | [`pdf`](pdf/README.md) | OpenPDF: PDFs of the workspace on the web, the phone and the computer (a native program); fork of PdfCraft |
