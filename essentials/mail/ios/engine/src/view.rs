@@ -546,3 +546,20 @@ pub struct DriveView {
     pub loading: bool,
     pub error: Option<String>,
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct SearchFolder {
+    pub workspace: String,
+    pub id: String,
+}
+
+/// Narrow a server search before grouping it into conversations. Dates are the bounds
+/// of a day in the person's calendar, which need not be 24 hours apart.
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct SearchRefinement {
+    pub sender: String,
+    pub recipient: String,
+    pub folder: Option<SearchFolder>,
+    pub start: Option<i64>,
+    pub end: Option<i64>,
+}

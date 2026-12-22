@@ -185,15 +185,11 @@ final class AppModel {
     }
 
     func trash(_ references: [MessageRef]) {
-        #if os(iOS)
         if engine.needsConfirmation(references: references) {
             pendingDeletion = references
         } else {
             engine.moveToTrash(references: references)
         }
-        #else
-        engine.trash(references: references)
-        #endif
     }
 
     func act(_ action: MailAction) {
@@ -229,6 +225,11 @@ final class AppModel {
     }
 
     func origin(of row: MailRow) -> MailOrigin? { origin(of: row.reference, text: row.origin) }
+
+    func folder(of reference: MessageRef) -> FolderView? {
+        mailboxes.sections.first { $0.workspace == reference.workspace }?.accounts
+            .lazy.compactMap { account in account.folders.first { $0.id == reference.mailbox } }.first
+    }
 
     /// The folders of the mail's account the person can move it to.
     func folders(of reference: MessageRef) -> [FolderView] {

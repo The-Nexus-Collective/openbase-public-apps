@@ -10,8 +10,15 @@ struct Reader: View {
     var body: some View {
         Group {
             if desk.picked.count > 1 {
-                ContentUnavailableView(L("%@ selected", "\(desk.picked.count)"), systemImage: "tray.full")
-            } else if let message = model.message, model.selected != nil {
+                ContentUnavailableView {
+                    Label(L("%@ selected", desk.picked.count.formatted()), systemImage: "tray.full")
+                } description: {
+                    Text(L("%@ messages", desk.targets(model).count.formatted()))
+                    if desk.folders(model).isEmpty {
+                        Text(L("To move mail, select messages in one account."))
+                    }
+                }
+            } else if let message = model.message, message.reference == model.selected {
                 page(message)
             } else if model.selected != nil {
                 ProgressView()
@@ -65,8 +72,13 @@ struct Reader: View {
 
     @ToolbarContentBuilder
     private var tools: some ToolbarContent {
-        let open = model.message != nil && model.selected != nil
-        let some = !desk.targets(model).isEmpty
+        let open = model.message?.loading == false && model.selected == model.message?.reference && desk.picked.count <= 1
+        let targets = desk.targets(model)
+        let some = !targets.isEmpty
+        let trash = desk.trashTitle(model, targets)
+        let role = desk.role(model)
+        let canFile = desk.canFile(model)
+        let folders = desk.folders(model)
         ToolbarItemGroup(placement: .primaryAction) {
             Button { model.act(.reply) } label: { Label(L("Reply"), systemImage: "arrowshape.turn.up.left") }
                 .help(L("Reply")).disabled(!open)
@@ -77,16 +89,16 @@ struct Reader: View {
         }
         ToolbarSpacing()
         ToolbarItemGroup(placement: .primaryAction) {
-            if model.list.role != .archive {
+            if role != .archive {
                 Button { desk.act(.archive, model) } label: { Label(L("Archive"), systemImage: "archivebox") }
-                    .help(L("Archive")).disabled(!some)
+                    .help(L("Archive")).disabled(!canFile)
             }
-            Button { desk.act(.trash, model) } label: { Label(trashLabel(model.list.role), systemImage: "trash") }
-                .help(trashLabel(model.list.role)).disabled(!some)
+            Button { desk.act(.trash, model) } label: { Label(trash, systemImage: "trash") }
+                .help(trash).disabled(!some)
             Button { desk.act(.spam, model) } label: {
-                Label(desk.junk(model) ? L("Not spam") : L("Report spam"), systemImage: desk.junk(model) ? "tray.and.arrow.down" : "xmark.bin")
+                Label(role == .junk ? L("Not spam") : L("Report spam"), systemImage: role == .junk ? "tray.and.arrow.down" : "xmark.bin")
             }
-            .help(desk.junk(model) ? L("Not spam") : L("Report spam")).disabled(!some)
+            .help(role == .junk ? L("Not spam") : L("Report spam")).disabled(!canFile)
         }
         ToolbarSpacing()
         ToolbarItemGroup(placement: .primaryAction) {
@@ -95,8 +107,8 @@ struct Reader: View {
             }
             .help(desk.flagged(model) ? L("Remove star") : L("Star")).disabled(!some)
             Menu {
-                ForEach(desk.folders(model), id: \.id) { folder in
-                    Button { model.engine.moveTo(references: desk.targets(model), folder: folder.id) } label: {
+                ForEach(folders, id: \.id) { folder in
+                    Button { desk.move(targets, to: folder, model) } label: {
                         Label(folder.name, systemImage: folder.role.symbol)
                     }
                 }
@@ -104,7 +116,7 @@ struct Reader: View {
                 Label(L("Move"), systemImage: "folder")
             }
             .help(L("Move"))
-            .disabled(desk.folders(model).isEmpty)
+            .disabled(folders.isEmpty)
             MoreMenu().disabled(!open)
         }
     }
@@ -142,13 +154,21 @@ private struct ReaderHeader: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
                 if details {
-                    if !message.cc.isEmpty {
-                        Text(L("Cc: %@", message.cc.map(\.label).joined(separator: ", "))).foregroundStyle(.secondary)
+                    Group {
+                        Text(message.from.map(\.address).joined(separator: ", "))
+                        Text(L("To: %@", message.to.map(\.address).joined(separator: ", ")))
+                        if !message.cc.isEmpty { Text(L("Cc: %@", message.cc.map(\.address).joined(separator: ", "))) }
                     }
-                    ForEach(message.from, id: \.address) { Text($0.address).foregroundStyle(.secondary).textSelection(.enabled) }
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
                 }
                 if let origin = model.origin(of: message.reference, text: message.origin) {
-                    OriginLine(origin: origin)
+                    HStack {
+                        OriginLine(origin: origin)
+                        if let folder = model.folder(of: message.reference) {
+                            Label(folder.name, systemImage: folder.role.symbol).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
                 }
             }
         }
@@ -159,6 +179,10 @@ private struct ReaderHeader: View {
 private struct Attachments: View {
     @Environment(AppModel.self) private var model
     let attachments: [AttachmentView]
+
+    private func save(_ attachment: AttachmentView) {
+        model.engine.exportAttachment(index: attachment.index, recipient: AttachmentExport())
+    }
 
     var body: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), alignment: .leading)], alignment: .leading, spacing: 8) {
@@ -173,6 +197,7 @@ private struct Attachments: View {
                         }
                         Spacer(minLength: 0)
                     }
+                    .padding(.trailing, 28)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 8)
                     .background(Platform.card, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -180,7 +205,12 @@ private struct Attachments: View {
                 }
                 .buttonStyle(.plain)
                 .help(attachment.name)
+                .overlay(alignment: .trailing) {
+                    Button { save(attachment) } label: { Label(L("Save As…"), systemImage: "arrow.down.circle") }
+                        .buttonStyle(.plain).labelStyle(.iconOnly).help(L("Save As…")).padding(.trailing, 10)
+                }
                 .contextMenu {
+                    Button { save(attachment) } label: { Label(L("Save As…"), systemImage: "arrow.down.circle") }
                     Button { model.saveToDrive(.attachment(index: attachment.index)) } label: {
                         Label(L("Save to Drive"), systemImage: "externaldrive")
                     }
@@ -218,6 +248,7 @@ private struct MoreMenu: View {
                     Label(L("Save to Drive"), systemImage: "externaldrive")
                 }
                 Divider()
+                Button { printMail(message) } label: { Label(L("Print…"), systemImage: "printer") }
                 Button { model.engine.showOriginal() } label: {
                     Label(L("Show original"), systemImage: "chevron.left.forwardslash.chevron.right")
                 }

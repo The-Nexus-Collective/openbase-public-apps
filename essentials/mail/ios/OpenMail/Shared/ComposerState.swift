@@ -36,26 +36,26 @@ final class ComposerState {
         self.draft = draft
         self.model = model
         sendError = draft.sendError
-        #if os(iOS)
         sender = draft.sender
-        #else
-        sender = draft.sender ?? model.senders.first
-        #endif
         to = draft.to.joined(separator: ", ")
         cc = draft.cc.joined(separator: ", ")
         bcc = draft.bcc.joined(separator: ", ")
         showCopies = !draft.cc.isEmpty || !draft.bcc.isEmpty
         subject = draft.subject
         text = draft.body
-        #if !os(iOS)
-        // A folder the person can only read names no sender: the first one's signature goes along.
-        if draft.sender == nil, draft.draft == nil, text.isEmpty { text = model.signatureBlock(sender?.workspace) }
-        #endif
         files = draft.attachments
         forwardAttachments = draft.forwardAttachments
         initial = fingerprint
         // A draft opened again or a mail taken back holds writing: closing asks what becomes of it.
-        touched = !text.isEmpty && text != model.signatureBlock(sender?.workspace)
+        // A refused mail has left the outbox, so the composer holds the only copy even without text.
+        touched = draft.sendError != nil || !text.isEmpty && text != model.signatureBlock(sender?.workspace)
+    }
+
+    /// Closing would lose what was written: a draft lies in its sender's mailbox, and no sender is
+    /// chosen. A draft only opened and left as it was is still in its folder.
+    var unsaveable: Bool {
+        guard sender == nil, touched, !finished else { return false }
+        return draft.draft == nil || draft.sendError != nil || fingerprint != initial
     }
 
     var title: String {
@@ -86,7 +86,7 @@ final class ComposerState {
 
     /// Everything a draft keeps, to tell whether it changed.
     var fingerprint: String {
-        [sender?.address ?? "", to, cc, bcc, subject, text, files.map(\.path).joined(separator: "|")].joined(separator: "\u{1}")
+        [sender?.address ?? "", to, cc, bcc, subject, text, files.map(\.path).joined(separator: "|"), String(forwardAttachments)].joined(separator: "\u{1}")
     }
 
     /// Called when the fingerprint changed: the draft is saved a moment after writing stops.
@@ -133,23 +133,17 @@ final class ComposerState {
     }
 
     func recipients(_ value: String) -> [String] {
-        value.split(whereSeparator: { $0 == "," || $0 == ";" }).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        RecipientList(value).addresses
     }
 
-    /// Asks for addresses that start like the last one typed into a field.
     func suggest(_ value: String) {
         guard let sender else { return }
-        let last = value.split(omittingEmptySubsequences: false, whereSeparator: { $0 == "," || $0 == ";" }).last.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
         model?.suggestions = []
-        model?.engine.suggest(workspace: sender.workspace, query: last)
+        model?.engine.suggest(workspace: sender.workspace, query: RecipientList(value).query)
     }
 
-    /// The field with its last address replaced by the suggestion picked.
     func picking(_ suggestion: SuggestionView, in value: String) -> String {
-        var parts = value.split(omittingEmptySubsequences: false, whereSeparator: { $0 == "," || $0 == ";" }).map { $0.trimmingCharacters(in: .whitespaces) }
-        if !parts.isEmpty { parts.removeLast() }
-        parts.append(suggestion.address)
-        return parts.filter { !$0.isEmpty }.joined(separator: ", ") + ", "
+        RecipientList(value).picking(suggestion.address)
     }
 
     func attach(_ urls: [URL]) {
@@ -180,5 +174,36 @@ final class ComposerState {
             forwardAttachments: draft.mode == .forward && draft.hasOriginalAttachments && forwardAttachments,
             draft: draft.draft
         )
+    }
+}
+
+/// Preserve the unfinished last field, including an empty field after a separator.
+/// A display name such as "Berg, Anna" can itself contain a comma.
+struct RecipientList {
+    private let parts: [String]
+    var addresses: [String] { parts.filter { !$0.isEmpty } }
+    var query: String { parts.last ?? "" }
+
+    init(_ value: String) {
+        var fields: [String] = []
+        var token = ""
+        var quoted = false
+        var escaped = false
+        for character in value {
+            if !quoted && (character == "," || character == ";" || character.isNewline) {
+                fields.append(token.trimmingCharacters(in: .whitespacesAndNewlines))
+                token = ""
+            } else {
+                if character == "\"" && !escaped { quoted.toggle() }
+                escaped = quoted && !escaped && character == "\\"
+                token.append(character)
+            }
+        }
+        fields.append(token.trimmingCharacters(in: .whitespacesAndNewlines))
+        parts = fields
+    }
+
+    func picking(_ address: String) -> String {
+        (parts.dropLast().filter { !$0.isEmpty } + [address]).joined(separator: ", ") + ", "
     }
 }

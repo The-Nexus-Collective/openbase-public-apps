@@ -20,20 +20,32 @@ final class Desk {
         model.list.items.filter { picked.contains($0.id) }
     }
 
-    /// What the commands act on: every mail of the picked conversations, or the open mail.
+    /// The reader owns single-message commands, including a thread member from another folder.
+    /// Only explicit multi-selection or a list-row action targets entire conversations.
     func targets(_ model: AppModel) -> [MessageRef] {
-        let members = rows(model).flatMap(\.members)
-        if !members.isEmpty { return members }
-        return model.message.map { [$0.reference] } ?? []
+        if picked.count > 1 { return rows(model).flatMap(\.members) }
+        if let reference = model.selected {
+            return model.message?.reference == reference ? [reference] : []
+        }
+        return rows(model).filter(\.draft).map(\.reference)
     }
 
     func flagged(_ model: AppModel) -> Bool {
-        let rows = rows(model)
-        return rows.isEmpty ? model.message?.flagged == true : rows.allSatisfy(\.flagged)
+        if picked.count <= 1, let message = model.message { return message.flagged }
+        return rows(model).allSatisfy(\.flagged) && !picked.isEmpty
     }
 
-    func junk(_ model: AppModel) -> Bool {
-        model.list.role == .junk || (rows(model).isEmpty && model.message?.role == .junk)
+    func role(_ model: AppModel) -> FolderRole? {
+        if picked.count <= 1, let message = model.message { return message.role }
+        return model.list.role
+    }
+
+    func canFile(_ model: AppModel) -> Bool {
+        !targets(model).isEmpty && !rows(model).contains(where: \.draft)
+    }
+
+    func trashTitle(_ model: AppModel, _ references: [MessageRef]) -> String {
+        !references.isEmpty && model.engine.needsConfirmation(references: references) ? L("Delete forever") : L("Trash")
     }
 
     func act(_ action: MailAction, _ model: AppModel) {
@@ -41,20 +53,72 @@ final class Desk {
         guard !references.isEmpty else { return }
         switch action {
         case .reply, .replyAll, .forward: model.act(action)
-        case .archive: model.engine.archive(references: references)
-        case .trash: model.engine.trash(references: references)
+        case .archive, .trash, .spam:
+            file(action, references, role: role(model), model)
         case .unread: model.engine.setSeen(references: references, seen: false)
         case .flag: model.engine.setFlagged(references: references, flagged: !flagged(model))
-        case .spam: junk(model) ? model.engine.moveToInbox(references: references) : model.engine.reportSpam(references: references)
         }
     }
 
-    /// The folders the picked mail can move to: those of its one mail account.
-    func folders(_ model: AppModel) -> [FolderView] {
-        let references = targets(model)
-        let accounts = Set(references.map { "\($0.workspace)/\($0.mailbox.split(separator: ":").first ?? "")" })
-        guard accounts.count == 1, let first = references.first else { return [] }
-        return model.folders(of: first)
+    func file(_ action: MailAction, _ refs: [MessageRef], role: FolderRole?, _ model: AppModel) {
+        if action == .trash, model.engine.needsConfirmation(references: refs) {
+            model.pendingDeletion = refs
+            return
+        }
+        switch action {
+        case .archive: model.engine.archive(references: refs)
+        case .trash: model.engine.moveToTrash(references: refs)
+        case .spam:
+            if role == .junk { model.engine.moveToInbox(references: refs) }
+            else { model.engine.reportSpam(references: refs) }
+        default: return
+        }
+        advance(after: refs, model)
+    }
+
+    func move(_ references: [MessageRef], to folder: FolderView, _ model: AppModel) {
+        model.engine.moveTo(references: references, folder: folder.id)
+        advance(after: references.filter { $0.mailbox != folder.id }, model)
+    }
+
+    /// Keep a surviving member of the same conversation, then prefer the next older row.
+    func advance(after refs: [MessageRef], _ model: AppModel) {
+        guard picked.count == 1, let current = model.selected, refs.contains(current),
+              let index = model.list.items.firstIndex(where: { picked.contains($0.id) }) else { return }
+        let items = model.list.items
+        let next = Self.neighbor(in: items, index: index, removing: refs)
+        pendingAdvance = (model.list.place, current, next)
+    }
+
+    private var pendingAdvance: (place: Place, removed: MessageRef, next: MessageRef?)?
+
+    func didClose(_ old: MessageRef?, _ model: AppModel) {
+        guard let pending = pendingAdvance else { return }
+        pendingAdvance = nil
+        guard pending.removed == old, model.selected == nil, model.list.place == pending.place,
+              model.place == pending.place, picked.count <= 1 else { return }
+        guard let next = pending.next, let row = model.list.items.first(where: { $0.members.contains(next) }) else {
+            picked = []
+            return
+        }
+        picked = [row.id]
+        model.selected = next
+    }
+
+    nonisolated static func neighbor(in rows: [MailRow], index: Int, removing refs: [MessageRef]) -> MessageRef? {
+        let candidates = Array(rows[index...]) + rows[..<index].reversed()
+        return candidates.lazy.filter { !$0.draft }.flatMap(\.members).first { !refs.contains($0) }
+    }
+
+    func folders(_ model: AppModel, for selection: [MessageRef]? = nil) -> [FolderView] {
+        let references = selection ?? targets(model)
+        guard let first = references.first else { return [] }
+        let folders = model.folders(of: first)
+        return folders.filter { folder in
+            references.dropFirst().allSatisfy { reference in
+                reference.workspace == first.workspace && model.folders(of: reference).contains { $0.id == folder.id }
+            }
+        }
     }
 
     /// Keeps a composer's state for the window that opens with its key.

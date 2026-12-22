@@ -12,7 +12,7 @@ struct MessageList: View {
         let list = model.list
         List(selection: $desk.picked) {
             ForEach(list.items, id: \.id) { row in
-                MailRowView(row: row, origin: list.role == nil ? model.origin(of: row) : nil, compact: model.settings.density == .compact)
+                MailRowView(row: row, origin: origin(row), compact: model.settings.density == .compact)
                     .tag(row.id)
                     .swipeActions(edge: .leading) {
                         Button {
@@ -25,17 +25,19 @@ struct MessageList: View {
                     .swipeActions(edge: .trailing) {
                         if list.role != .archive && !row.draft {
                             Button {
-                                model.engine.archive(references: row.members)
+                                desk.file(.archive, row.members, role: list.role, model)
                             } label: {
                                 Label(L("Archive"), systemImage: "archivebox")
                             }
                             .tint(.purple)
                         }
-                        Button(role: .destructive) {
-                            model.engine.trash(references: row.members)
+                        // The destructive role takes the row out at once, also while the question is open.
+                        Button(role: model.engine.needsConfirmation(references: row.members) ? nil : .destructive) {
+                            desk.file(.trash, row.members, role: list.role, model)
                         } label: {
-                            Label(trashLabel(list.role), systemImage: "trash")
+                            Label(desk.trashTitle(model, row.members), systemImage: "trash")
                         }
+                        .tint(.red)
                     }
                     .onAppear {
                         if row.id == list.items.last?.id && list.more { model.engine.loadMore() }
@@ -65,6 +67,22 @@ struct MessageList: View {
                 }
             }
         }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if case .search(let query) = list.place {
+                RefineSearch().id(query)
+            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if !model.demo {
+                switch list.place {
+                case .search:
+                    limitNote(L("Up to 50 matches per folder and 150 per workspace."))
+                case .allFlagged:
+                    limitNote(L("Starred mail from the latest 400 messages per folder."))
+                default: EmptyView()
+                }
+            }
+        }
         .navigationTitle(list.title)
         .navigationSubtitle(subtitle(list))
         .toolbar {
@@ -77,9 +95,25 @@ struct MessageList: View {
         }
     }
 
+    private func limitNote(_ text: String) -> some View {
+        Text(text).font(.caption).foregroundStyle(.secondary)
+            .padding(8).frame(maxWidth: .infinity).background(.bar)
+    }
+
+    private func origin(_ row: MailRow) -> MailOrigin? {
+        guard model.list.role == nil else { return nil }
+        var result = model.origin(of: row)
+        if case .search = model.list.place {
+            let folders = row.members.compactMap { model.folder(of: $0)?.name }
+            let names = folders.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+            if !names.isEmpty { result?.text += " · " + names.joined(separator: ", ") }
+        }
+        return result
+    }
+
     /// How many conversations are picked, or how many are unread, under the list's title.
     private func subtitle(_ list: ListView) -> String {
-        if desk.picked.count > 1 { return L("%@ selected", "\(desk.picked.count)") }
+        if desk.picked.count > 1 { return L("%@ messages", desk.targets(model).count.formatted()) }
         if model.engine.unsent() > 0 { return L("Waiting to send") }
         let unread = list.items.filter { !$0.seen }.count
         return unread > 0 ? L("%@ unread", "\(unread)") : ""
@@ -89,6 +123,7 @@ struct MessageList: View {
 /// What a right click on the picked conversations offers.
 struct SelectionMenu: View {
     @Environment(AppModel.self) private var model
+    @Environment(Desk.self) private var desk
     let rows: [MailRow]
     let role: FolderRole?
 
@@ -97,6 +132,10 @@ struct SelectionMenu: View {
         let unread = rows.contains { !$0.seen }
         let flagged = !rows.isEmpty && rows.allSatisfy(\.flagged)
         if !references.isEmpty {
+            if references.count > 1 {
+                Text(L("%@ messages", references.count.formatted()))
+                Divider()
+            }
             Button { model.engine.setSeen(references: references, seen: unread) } label: {
                 Label(unread ? L("Mark as read") : L("Mark as unread"), systemImage: unread ? "envelope.open" : "envelope.badge")
             }
@@ -105,13 +144,13 @@ struct SelectionMenu: View {
             }
             Divider()
             if role != .archive && !rows.contains(where: \.draft) {
-                Button { model.engine.archive(references: references) } label: { Label(L("Archive"), systemImage: "archivebox") }
+                Button { desk.file(.archive, references, role: role, model) } label: { Label(L("Archive"), systemImage: "archivebox") }
             }
-            let folders = folders(references)
+            let folders = desk.folders(model, for: references)
             if !folders.isEmpty {
                 Menu {
                     ForEach(folders, id: \.id) { folder in
-                        Button { model.engine.moveTo(references: references, folder: folder.id) } label: {
+                        Button { desk.move(references, to: folder, model) } label: {
                             Label(folder.name, systemImage: folder.role.symbol)
                         }
                     }
@@ -121,20 +160,14 @@ struct SelectionMenu: View {
             }
             if !rows.contains(where: \.draft) {
                 if role == .junk {
-                    Button { model.engine.moveToInbox(references: references) } label: { Label(L("Not spam"), systemImage: "tray.and.arrow.down") }
+                    Button { desk.file(.spam, references, role: role, model) } label: { Label(L("Not spam"), systemImage: "tray.and.arrow.down") }
                 } else {
-                    Button { model.engine.reportSpam(references: references) } label: { Label(L("Report spam"), systemImage: "xmark.bin") }
+                    Button { desk.file(.spam, references, role: role, model) } label: { Label(L("Report spam"), systemImage: "xmark.bin") }
                 }
             }
             Divider()
-            Button(role: .destructive) { model.engine.trash(references: references) } label: { Label(trashLabel(role), systemImage: "trash") }
+            Button(role: .destructive) { desk.file(.trash, references, role: role, model) } label: { Label(desk.trashTitle(model, references), systemImage: "trash") }
         }
     }
 
-    /// Moving works within one mail account: the folders all picked mail shares.
-    private func folders(_ references: [MessageRef]) -> [FolderView] {
-        let accounts = Set(references.map { "\($0.workspace)/\($0.mailbox.split(separator: ":").first ?? "")" })
-        guard accounts.count == 1, let first = references.first else { return [] }
-        return model.folders(of: first)
-    }
 }

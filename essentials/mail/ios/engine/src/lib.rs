@@ -332,9 +332,24 @@ impl Engine {
         self.send(Command::Filters(filters));
     }
 
+    pub fn refine_search(&self, refinement: view::SearchRefinement) {
+        self.send(Command::Refine(Box::new(refinement)));
+    }
+
     /// Saves an attachment of the open mail on the phone and hands it to the app to show.
     pub fn open_attachment(&self, index: u32) {
-        self.send(Command::Attachment(index));
+        self.send(Command::Attachment(index, None));
+    }
+
+    /// Save As has its own destination, independent of concurrent Quick Look requests.
+    pub fn export_attachment(&self, index: u32, recipient: Box<dyn Listener>) {
+        self.send(Command::Attachment(index, Some(recipient)));
+    }
+
+    /// A delayed reply for a different composer or workspace must not be offered here.
+    pub fn suggestions_for(&self, workspace: String, query: String) -> Vec<view::SuggestionView> {
+        let views = self.shared.views();
+        if views.suggestion_query.as_ref() == Some(&(workspace, query)) { views.suggestions.clone() } else { Vec::new() }
     }
 
     /// Loads the open mail as it came, every header and part, into `MessageView.original`.

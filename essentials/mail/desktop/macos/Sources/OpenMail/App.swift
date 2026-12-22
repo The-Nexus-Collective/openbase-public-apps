@@ -65,12 +65,18 @@ struct MailMenus: Commands {
 
     var body: some Commands {
         let ready = model.account.phase == .ready
-        let open = model.message != nil
+        let open = model.message != nil && model.message?.loading == false && model.selected == model.message?.reference && desk.picked.count <= 1
         let targets = !desk.targets(model).isEmpty
         CommandGroup(replacing: .newItem) {
             Button(L("New mail")) { model.compose(.new) }
                 .keyboardShortcut("n")
                 .disabled(!ready || model.senders.isEmpty)
+        }
+        CommandGroup(replacing: .printItem) {
+            Button(L("Print…")) {
+                if let message = model.message { printMail(message) }
+            }
+            .keyboardShortcut("p").disabled(!open)
         }
         CommandGroup(after: .textEditing) {
             Button(L("Search")) { desk.searching = true }
@@ -84,10 +90,12 @@ struct MailMenus: Commands {
             Divider()
             Group {
                 Button(L("Archive")) { desk.act(.archive, model) }.keyboardShortcut("a", modifiers: [.command, .control])
-                Button(trashLabel(model.list.role)) { desk.act(.trash, model) }.keyboardShortcut(.delete)
+                    .disabled(!desk.canFile(model) || desk.role(model) == .archive)
+                Button(desk.trashTitle(model, desk.targets(model))) { desk.act(.trash, model) }.keyboardShortcut(.delete)
                 Button(L("Mark as unread")) { desk.act(.unread, model) }.keyboardShortcut("u", modifiers: [.command, .shift])
                 Button(desk.flagged(model) ? L("Remove star") : L("Star")) { desk.act(.flag, model) }.keyboardShortcut("l", modifiers: [.command, .shift])
-                Button(desk.junk(model) ? L("Not spam") : L("Report spam")) { desk.act(.spam, model) }.keyboardShortcut("j", modifiers: [.command, .shift])
+                Button(desk.role(model) == .junk ? L("Not spam") : L("Report spam")) { desk.act(.spam, model) }.keyboardShortcut("j", modifiers: [.command, .shift])
+                    .disabled(!desk.canFile(model))
             }
             .disabled(!targets)
             Divider()

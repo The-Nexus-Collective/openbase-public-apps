@@ -388,16 +388,20 @@ impl State {
     fn store_mail(&mut self, input: &Value, draft: bool) -> Value {
         let people = |field| strings(input, field).into_iter().map(|address| Person { name: String::new(), address }).collect::<Vec<_>>();
         let mut attachments = input["attachments"].as_array().cloned().unwrap_or_default();
-        if input["forwardAttachments"] == true
+        let mut body = text(input, "body");
+        if input["mode"] == "forward"
             && let Some(original) = self.mail.iter().find(|m| m.summary.mailbox == input["replyMailbox"] && input["replyUid"] == m.summary.uid)
         {
-            attachments.extend(original.attachments.clone());
+            let sender = original.summary.from.first().map(|p| p.address.as_str()).unwrap_or_default();
+            body.push_str(&format!("\n\n{} · {} · {}\n\n{}", sender, original.summary.date, original.summary.subject, original.text));
+            if input["forwardAttachments"] == true {
+                attachments.extend(original.attachments.clone());
+            }
         }
         let account = text(input, "account");
         let old = (text(input, "draftMailbox"), input.get("draftUid").and_then(Value::as_u64).unwrap_or_default() as u32);
         self.mail.retain(|m| !(m.summary.mailbox == old.0 && m.summary.uid == old.1));
         self.next_uid += 1;
-        let body = text(input, "body");
         let subject = text(input, "subject");
         self.mail.push(Mail {
             summary: Summary {
@@ -436,10 +440,7 @@ impl State {
         if !m.summary.subject.starts_with("Your trip") {
             return Ok(json!({ "items": [], "source": "none", "calendar": null, "hidden": false, "ask": false }));
         }
-        match self.prefs.as_ref().and_then(|p| p.get("aiBookings")).and_then(Value::as_bool) {
-            Some(true) => {}
-            allowed => return Ok(json!({ "items": [], "source": "none", "calendar": null, "hidden": false, "ask": allowed.is_none() })),
-        }
+        // The itinerary is structured sample data. Reading it never needs AI consent.
         let place = |code: &str, name: &str, city: &str| json!({ "code": code, "name": name, "city": city, "address": null });
         let leg = |key: &str, provider: &str, number: &str, from: Value, to: Value, start: &str, end: &str, local: (&str, &str), seat: &str| {
             json!({
@@ -461,7 +462,7 @@ impl State {
                 leg("k2", "TAP Air Portugal", "TP 579", fra(), lis(), &format!("{out}T09:05:00Z"), &format!("{out}T12:00:00Z"), (&format!("{out}T10:05"), &format!("{out}T12:00")), "8C"),
                 leg("k3", "TAP Air Portugal", "TP 560", lis(), ham(), &format!("{back}T13:00:00Z"), &format!("{back}T17:40:00Z"), (&format!("{back}T13:00"), &format!("{back}T18:40")), "9A"),
             ],
-            "source": "ai",
+            "source": "sample", "ask": false,
             "calendar": "cal-anna",
             "hidden": self.bookings_hidden,
         }))
@@ -514,10 +515,16 @@ impl State {
         let items: Vec<Value> = self
             .mail
             .iter()
+            .filter(|m| !m.summary.mailbox.ends_with(":trash") && !m.summary.mailbox.ends_with(":junk"))
             .filter(|m| {
                 m.summary.subject.to_lowercase().contains(&q)
                     || m.text.to_lowercase().contains(&q)
-                    || m.summary.from.iter().any(|p| p.name.to_lowercase().contains(&q) || p.address.contains(&q))
+                    || m.summary
+                        .from
+                        .iter()
+                        .chain(&m.summary.to)
+                        .chain(&m.summary.cc)
+                        .any(|p| p.name.to_lowercase().contains(&q) || p.address.to_lowercase().contains(&q))
             })
             .filter_map(|m| {
                 let mut v = serde_json::to_value(&m.summary).ok()?;
@@ -531,7 +538,12 @@ impl State {
     fn starred(&self, input: &Value) -> Value {
         let account = text(input, "account");
         let prefix = format!("{account}:");
-        let items: Vec<&Summary> = self.mail.iter().map(|m| &m.summary).filter(|s| s.flagged && s.mailbox.starts_with(&prefix)).collect();
+        let items: Vec<&Summary> = self
+            .mail
+            .iter()
+            .map(|m| &m.summary)
+            .filter(|s| s.flagged && s.mailbox.starts_with(&prefix) && !s.draft && !s.mailbox.ends_with(":trash") && !s.mailbox.ends_with(":junk"))
+            .collect();
         json!({ "items": items })
     }
 }

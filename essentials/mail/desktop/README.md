@@ -17,12 +17,22 @@ opens Mail in its own window. The programs register no push device.
   the settings and signing out (`Sidebar.swift`), the list (`MessageList.swift`), the reader with
   its toolbar (`Reader.swift`) and the composer, a window of its own per mail
   (`ComposeWindow.swift`). What the window has picked and searched is in `Desk.swift`.
-- **Mouse and keys.** ⌘ or ⇧ with a click picks several mails; the toolbar, the Message menu and the
-  right click act on all of them. Swipe a row to the right to mark it read or unread, to the
-  left to archive or delete it. ⌘N writes a new mail, ⌘R replies, ⇧⌘R replies to all, ⇧⌘F
-  forwards, ⌃⌘A archives, Delete moves to the trash (and from the trash deletes for good), ⇧⌘U marks unread, ⇧⌘L stars, ⇧⌘J marks as spam, ⌥⌘↑ and ⌥⌘↓ go to the newer and the older mail, ⇧⌘N
-  refreshes and ⌥⌘F searches. In the composer ⇧⌘↩ sends; files dropped on it are attached, and
-  closing it keeps what was written as a draft. A click on an attachment shows it in Quick Look.
+- **Selecting and filing.** With one message open, the toolbar, Message menu and keys act on that
+  message, including a reply from another folder. A right click or swipe on a row acts on the
+  conversation in the list. ⌘ or ⇧ with a click selects several rows for bulk actions. Swipe right
+  to mark read or unread, left to archive or trash. ⌃⌘A archives, Delete moves to Trash, ⇧⌘U
+  marks unread, ⇧⌘L stars and ⇧⌘J marks as spam. Permanent deletion asks for confirmation.
+  Undo reverses moves when the server returns the new message numbers. Filing continues with
+  another message in the same row, then the next older row or the previous one.
+- **Reading and searching.** ⌥⌘↑ and ⌥⌘↓ go to the newer and older conversations. ⇧⌘N refreshes.
+  ⌥⌘F opens search. Refine results by sender, recipient, folder or local calendar date within
+  the returned matches. Selecting a folder clears the search. Click To to see copyable addresses.
+  Click an attachment for Quick Look or its download button for Save As. ⌘P prints the message text.
+- **Writing.** ⌘N starts with the selected mailbox's sender and signature. For a read-only mailbox
+  choose a sender first. ⌘R replies, ⇧⌘R replies to all and ⇧⌘F forwards. Separate addresses with
+  commas or semicolons. Use the arrow keys and Return to pick a suggestion. The composer checks
+  addresses, offers inline Markdown formatting and a preview, and accepts dropped files. ⇧⌘↩
+  sends. Closing the window keeps the draft.
 - **Words.** The iPhone app's `Localizable.strings` in English, German, Polish and Norwegian, copied
   into the program by `build.sh`. `scripts/ios/check-words.py essentials/mail/ios/OpenMail` checks
   the keys of both apps.
@@ -39,11 +49,14 @@ cd ../ios/engine && cargo build --lib && mkdir -p target/dev-arm64 && cp target/
 cargo run --features bindgen --bin uniffi-bindgen -- generate --library target/debug/libopenmail_engine.dylib --language swift --out-dir /tmp/openmail-bindings
 cp /tmp/openmail-bindings/openmail_engineFFI.h ../../desktop/macos/Sources/openmail_engineFFI/
 mkdir -p ../../desktop/macos/Sources/OpenMail/Engine && cp /tmp/openmail-bindings/openmail_engine.swift ../../desktop/macos/Sources/OpenMail/Engine/
-cd ../../desktop && OPENMAIL_ENGINE_LIB=$PWD/../ios/engine/target/dev-arm64 swift run --package-path macos OpenMail --demo
+cd ../../desktop && export OPENMAIL_ENGINE_LIB=$PWD/../ios/engine/target/dev-arm64
+swift test --package-path macos
+swift run --package-path macos OpenMail --demo
 ```
 
-`--demo` (or `OPENBASE_DEMO=1`) opens sample mail of two workspaces without an account; what the
-person changes stays until the program quits. `OPENMAIL_TOUR=<dir>` with `--demo` walks through all
+`--demo` (or `OPENBASE_DEMO=1`) opens sample mail of two workspaces without an account. Changes
+last until the program quits. The sample itinerary needs no AI access. Search excludes Spam and Trash.
+`OPENMAIL_TOUR=<dir>` with `--demo` walks through all
 inboxes, an open mail, a booking, an invitation, several picked mails, a shared mailbox and a reply
 in its window, keeps a picture of each in `<dir>`, lists them in `tour.txt` and quits.
 `OPENBASE_ORIGIN=http://localhost:3000` signs in at a local platform instead of openbase.one.

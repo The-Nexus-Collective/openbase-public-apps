@@ -314,19 +314,16 @@ fn bookings_of_a_mail_go_into_the_calendar_and_can_be_hidden() {
     let engine = demo();
     until("the inboxes", || engine.list().items.len() == 8);
     let trip = engine.list().items.into_iter().find(|r| r.subject.starts_with("Your trip")).unwrap();
-    let workspace = trip.reference.workspace.clone();
     engine.open(trip.reference);
-    until("the question", || engine.message().is_some_and(|m| m.ask_ai_bookings));
-    assert!(engine.message().unwrap().bookings.is_none(), "nothing is recognised before the person said yes");
-    engine.set_ai_bookings(workspace.clone(), true);
-    until("the bookings", || engine.message().is_some_and(|m| m.bookings.is_some()));
-    assert!(engine.settings().workspaces.iter().any(|w| w.workspace == workspace && w.ai_bookings));
+    until("the sample bookings", || engine.message().is_some_and(|m| m.bookings.is_some()));
+    assert!(!engine.message().unwrap().ask_ai_bookings);
+    assert!(engine.settings().workspaces.iter().all(|w| !w.ai_bookings));
     let b = engine.message().unwrap().bookings.unwrap();
     assert_eq!(b.groups.iter().map(|g| g.legs.len()).collect::<Vec<_>>(), [2, 1], "outbound with a change, then the return");
     assert!(b.groups.iter().flat_map(|group| &group.legs).all(|leg| leg.start > crate::time::now() as i64));
     assert_eq!(b.groups[0].title, "Hamburg – Lisbon");
     assert_eq!(b.groups[0].legs[0].kind, BookingKind::Flight);
-    assert!(b.ai && b.calendar);
+    assert!(!b.ai && b.calendar);
     engine.add_bookings(vec!["k1".into(), "k2".into()]);
     until("in the calendar", || engine.message().and_then(|m| m.bookings).is_some_and(|b| b.groups[0].legs.iter().all(|l| l.in_calendar)));
     engine.hide_bookings(true);
@@ -334,21 +331,20 @@ fn bookings_of_a_mail_go_into_the_calendar_and_can_be_hidden() {
 }
 
 #[test]
-fn after_a_no_nobody_asks_again_and_nothing_is_recognised() {
+fn opting_out_of_ai_leaves_the_sample_itinerary_available() {
     let engine = demo();
     until("the inboxes", || engine.list().items.len() == 8);
     let trip = engine.list().items.into_iter().find(|r| r.subject.starts_with("Your trip")).unwrap();
     let workspace = trip.reference.workspace.clone();
-    engine.open(trip.reference.clone());
-    until("the question", || engine.message().is_some_and(|m| m.ask_ai_bookings));
+    let enabled = || engine.settings().workspaces.iter().any(|w| w.workspace == workspace && w.ai_bookings);
+    engine.set_ai_bookings(workspace.clone(), true);
+    until("enabled", enabled);
     engine.set_ai_bookings(workspace.clone(), false);
-    until("saved", || engine.settings().workspaces.iter().any(|w| w.workspace == workspace) && !engine.message().unwrap().ask_ai_bookings);
-    engine.close_message();
+    until("disabled", || !enabled());
     engine.open(trip.reference);
-    until("the mail", || engine.message().is_some_and(|m| !m.loading));
-    std::thread::sleep(std::time::Duration::from_millis(300));
+    until("sample", || engine.message().is_some_and(|m| m.bookings.is_some()));
     let m = engine.message().unwrap();
-    assert!(!m.ask_ai_bookings && m.bookings.is_none());
+    assert!(!m.ask_ai_bookings && !m.bookings.unwrap().ai);
 }
 
 #[test]
@@ -614,6 +610,9 @@ fn suggestions_match_the_query_and_clear_when_it_is_erased() {
     engine.suggest("acme".into(), "mia".into());
     until("Mia", || !engine.suggestions().is_empty());
     assert_eq!(engine.suggestions()[0].address, "mia@acme.example");
+    assert!(engine.suggestions_for("nordlicht".into(), "mia".into()).is_empty());
+    assert!(engine.suggestions_for("acme".into(), "jonas".into()).is_empty());
+    assert_eq!(engine.suggestions_for("acme".into(), "mia".into()), engine.suggestions());
     engine.suggest("acme".into(), String::new());
     until("cleared", || engine.suggestions().is_empty());
 }
@@ -650,4 +649,58 @@ fn a_copy_only_draft_shows_its_recipient_without_changing_the_to_field() {
     let draft = opened.unwrap();
     assert!(draft.to.is_empty());
     assert_eq!(draft.cc, ["mia@acme.example"]);
+}
+
+#[test]
+fn a_saved_forward_keeps_the_original_body_and_file() {
+    use crate::backend::Backend;
+    use serde_json::json;
+    let backend = crate::demo::Demo::new("acme");
+    let input = json!({"account":"support", "mode":"forward", "replyMailbox":"support:inbox", "replyUid":105,
+                       "forwardAttachments":true, "body":"See below"});
+    let saved = backend.action("saveDraft", &input, None).unwrap();
+    let draft = backend.read("draft", &saved).unwrap();
+    let body = draft["body"].as_str().unwrap();
+    assert!(body.starts_with("See below") && body.contains("Please find the invoice attached."));
+    assert_eq!(draft["attachments"][0]["name"], "Invoice.pdf");
+}
+
+#[test]
+fn search_excludes_deleted_and_unwanted_mail_even_by_recipient() {
+    use crate::backend::Backend;
+    use serde_json::json;
+    let backend = crate::demo::Demo::new("acme");
+    let search = || backend.read("search", &json!({"query":"support@acme.example"})).unwrap()["items"].as_array().unwrap().len();
+    assert_eq!(search(), 2);
+    backend.action("move", &json!({"mailbox":"support:inbox","uids":[101],"to":"support:trash"}), None).unwrap();
+    backend.action("move", &json!({"mailbox":"support:inbox","uids":[105],"to":"support:junk"}), None).unwrap();
+    assert_eq!(search(), 0);
+}
+
+#[test]
+fn an_explicit_folder_move_can_be_undone() {
+    let engine = demo();
+    until("ready", || engine.list().items.len() == 8 && !engine.list().loading);
+    let row = engine.list().items.into_iter().find(|r| r.subject.starts_with("Invoice")).unwrap();
+    engine.move_to(row.members, "support:archive".into());
+    let mut key = None;
+    until("undo offered", || {
+        key = engine.take_feedback().and_then(|f| f.undo_move);
+        key.is_some()
+    });
+    engine.undo_move(key.unwrap());
+    until("restored", || engine.list().items.iter().any(|r| r.subject == row.subject));
+}
+
+#[test]
+fn refining_search_scopes_actions_to_the_matching_message() {
+    let engine = demo();
+    until("ready", || engine.list().items.len() == 8);
+    engine.show(Place::Search { query: "Budget".into() });
+    until("thread", || engine.list().items.len() == 1 && engine.list().items[0].members.len() == 3);
+    engine.refine_search(crate::view::SearchRefinement { sender: "mia".into(), recipient: "anna".into(), ..Default::default() });
+    until("only Mia", || engine.list().items.first().is_some_and(|row| row.members.len() == 1));
+    assert_eq!(engine.list().items[0].reference.uid, 102);
+    engine.show(Place::AllInboxes);
+    until("filters cleared", || engine.list().items.len() == 8);
 }

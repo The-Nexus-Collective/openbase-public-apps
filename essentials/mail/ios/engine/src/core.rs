@@ -75,6 +75,7 @@ pub enum Command {
     /// Into the folder of a role of each mail's account: spam, or back to the inbox.
     MoveRole(Vec<MessageRef>, FolderRole),
     Filters(ListFilters),
+    Refine(Box<crate::view::SearchRefinement>),
     /// The mail, its outbox key and the composer it came from.
     Send(Box<OutgoingMail>, String, String),
     Unsend(String),
@@ -93,12 +94,17 @@ pub enum Command {
     Browse(Option<String>),
     CloseDrive,
     SaveToDrive(DriveItem, Option<String>),
-    Attachment(u32),
+    Attachment(u32, Option<Box<dyn Listener>>),
     Original,
     CloseOriginal,
     Respond(String),
     Suggest(String, String),
     OpenPush(String, String),
+}
+
+enum Destination<'a> {
+    Role(&'a str),
+    Folder(&'a str),
 }
 
 pub struct MoveResult {
@@ -118,7 +124,7 @@ pub enum Done {
     Message { reference: MessageRef, result: Box<Result<Message, ApiError>> },
     Acted { tenant: String, result: Result<Value, ApiError>, said: Option<&'static str> },
     Sent { key: String, tenant: String, result: Result<(), ApiError>, kept: Option<Result<Saved, ApiError>> },
-    File(Result<String, ApiError>),
+    File(Result<String, ApiError>, Option<Box<dyn Listener>>),
     Original { reference: MessageRef, result: Result<(Option<String>, Original), ApiError> },
     Suggested(u64, Vec<SuggestionView>),
     Moved { id: u64, results: Vec<MoveResult>, said: String },
@@ -147,6 +153,7 @@ pub struct Views {
     pub message: Option<MessageView>,
     pub notice: Option<crate::view::Feedback>,
     pub suggestions: Vec<SuggestionView>,
+    pub suggestion_query: Option<(String, String)>,
     pub senders: Vec<SenderView>,
     /// A composer to open (a draft, or a mail taken back); taken by reading it.
     pub composing: Option<ComposeDraft>,
@@ -281,6 +288,7 @@ pub struct Core {
     held: Vec<Held>,
     drafts: Vec<Drafting>,
     filters: ListFilters,
+    refinement: Option<Box<crate::view::SearchRefinement>>,
     composing: Option<ComposeDraft>,
     drive: Option<DriveView>,
     dirty: u32,
@@ -340,6 +348,7 @@ impl Core {
             held: Vec::new(),
             drafts: Vec::new(),
             filters: ListFilters::default(),
+            refinement: None,
             composing: None,
             drive: None,
             dirty: ACCOUNT | MAILBOXES | LIST | MESSAGE | SETTINGS,
@@ -439,6 +448,8 @@ impl Core {
         self.move_error = None;
         self.suggestion_id += 1;
         self.suggestions.clear();
+        self.refinement = None;
+        self.shared.views().suggestion_query = None;
         self.notice = None;
         self.dirty |= SUGGESTIONS | NOTICE;
         self.spaces.clear();
@@ -625,12 +636,18 @@ impl Core {
                     self.signed_in();
                 }
             }
-            Command::Move(refs, folder) => self.move_to(refs, &folder, None),
+            Command::Move(refs, folder) => self.move_messages(refs, Destination::Folder(&folder), lang::t().moved, lang::t().not_found),
             Command::MoveRole(refs, role) => match role {
                 FolderRole::Junk => self.move_role(refs, "junk", lang::t().marked_spam, lang::t().no_junk),
                 FolderRole::Archive => self.archive(refs),
                 _ => self.move_role(refs, "inbox", lang::t().moved_to_inbox, lang::t().no_inbox),
             },
+            Command::Refine(refinement) => {
+                if matches!(self.place, Place::Search { .. }) {
+                    self.refinement = Some(refinement);
+                    self.dirty |= LIST;
+                }
+            }
             Command::Filters(filters) => {
                 self.filters = filters;
                 self.dirty |= LIST;
@@ -656,7 +673,7 @@ impl Core {
                 self.dirty |= DRIVE;
             }
             Command::SaveToDrive(item, folder) => self.save_to_drive(item, folder),
-            Command::Attachment(index) => self.attachment(index),
+            Command::Attachment(index, recipient) => self.attachment(index, recipient),
             Command::Original => self.original(),
             Command::CloseOriginal => {
                 if let Some(open) = &mut self.open {
@@ -833,6 +850,7 @@ impl Core {
     fn show(&mut self, place: Place) {
         if place != self.place {
             self.filters = ListFilters::default();
+            self.refinement = None;
             // A search's folders hold the answer to one query; another query asks again.
             if matches!(place, Place::Search { .. }) {
                 self.sources.clear();
@@ -1030,12 +1048,12 @@ impl Core {
                 }
             },
             Done::Sent { key, tenant, result, kept } => self.sent(&key, &tenant, result, kept),
-            Done::File(Ok(path)) => {
-                if let Some(l) = &self.listener {
+            Done::File(Ok(path), recipient) => {
+                if let Some(l) = recipient.as_ref().or(self.listener.as_ref()) {
                     l.open_file(path);
                 }
             }
-            Done::File(Err(e)) => self.say(lang::error(&e)),
+            Done::File(Err(e), _) => self.say(lang::error(&e)),
             Done::Original { reference, result } => self.original_done(reference, result),
             Done::Moved { id, results, said } => self.moved(id, results, said),
             Done::Suggested(id, items) => {
@@ -1429,12 +1447,22 @@ impl Core {
     }
 
     fn move_role(&mut self, refs: Vec<MessageRef>, role: &str, said: &'static str, missing: &'static str) {
+        self.move_messages(refs, Destination::Role(role), said, missing);
+    }
+
+    fn move_messages(&mut self, refs: Vec<MessageRef>, destination: Destination<'_>, said: &'static str, missing: &'static str) {
         let mut jobs = Vec::new();
         let mut moved = Vec::new();
         let mut said = said.to_string();
         let mut lacking = false;
         for ((tenant, source), uids) in Self::grouped(&refs) {
-            let Some(target) = self.folder_of_role(&tenant, &source, role) else {
+            let target = match destination {
+                Destination::Folder(id) => {
+                    self.space(&tenant).and_then(|s| s.account_of(&source)).and_then(|a| a.folders.iter().find(|f| f.id == id)).map(|f| f.id.clone())
+                }
+                Destination::Role(role) => self.folder_of_role(&tenant, &source, role),
+            };
+            let Some(target) = target else {
                 lacking = true;
                 continue;
             };
@@ -1536,7 +1564,7 @@ impl Core {
         self.take_out(&moved);
     }
 
-    fn attachment(&mut self, index: u32) {
+    fn attachment(&mut self, index: u32, recipient: Option<Box<dyn Listener>>) {
         let Some(open) = &self.open else { return };
         let Some(name) = open.message.as_ref().and_then(|m| m.attachments.iter().find(|a| a.index == index)).map(|a| a.name.clone()) else {
             return;
@@ -1544,8 +1572,10 @@ impl Core {
         let reference = open.reference.clone();
         let Some(space) = self.space(&reference.workspace) else { return };
         let backend = Arc::clone(&space.backend);
-        let dir = self.data_dir.join("files").join(format!("{}-{index}", reference.uid));
-        self.job("attachment", move || Done::File(fetch_attachment(backend.as_ref(), &reference, index, &name, &dir)));
+        // UIDs repeat in other mailboxes. A Save As sheet may outlive the current selection.
+        let key = if recipient.is_some() { signin::random_hex(16) } else { format!("{}-{index}", reference.uid) };
+        let dir = self.data_dir.join("files").join(key);
+        self.job("attachment", move || Done::File(fetch_attachment(backend.as_ref(), &reference, index, &name, &dir), recipient));
     }
 
     fn original(&mut self) {
@@ -1602,6 +1632,11 @@ impl Core {
         self.suggestions.clear();
         self.dirty |= SUGGESTIONS;
         let q = query.trim().to_string();
+        {
+            let mut views = self.shared.views();
+            views.suggestions.clear();
+            views.suggestion_query = Some((workspace.clone(), q.clone()));
+        }
         if q.chars().count() < 2 {
             return;
         }
@@ -2526,8 +2561,11 @@ impl Core {
             }
             Place::Search { query } => (query.clone(), None),
         };
-        let merged: Vec<(&str, &Summary, i64)> =
-            list::merged(&self.sources).into_iter().map(|(i, m, d)| (self.sources[i].workspace.as_str(), m, d)).collect();
+        let merged: Vec<(&str, &Summary, i64)> = list::merged(&self.sources)
+            .into_iter()
+            .map(|(i, m, d)| (self.sources[i].workspace.as_str(), m, d))
+            .filter(|(workspace, message, date)| self.refinement.as_ref().is_none_or(|r| r.matches(workspace, message, *date)))
+            .collect();
         let own: Vec<String> = self.spaces.iter().flat_map(|s| s.accounts.iter().flat_map(|a| a.addresses.iter().cloned())).collect();
         let items = group::conversations(&merged)
             .into_iter()
@@ -2932,6 +2970,17 @@ fn percent_decode(s: &str) -> String {
         }
     }
     String::from_utf8_lossy(&out).into_owned()
+}
+
+impl crate::view::SearchRefinement {
+    fn matches(&self, workspace: &str, m: &Summary, date: i64) -> bool {
+        let contains = |p: &crate::model::Person, query: &str| p.name.to_lowercase().contains(query) || p.address.to_lowercase().contains(query);
+        self.start.is_none_or(|start| date >= start)
+            && self.end.is_none_or(|end| date < end)
+            && self.folder.as_ref().is_none_or(|f| f.workspace == workspace && f.id == m.mailbox)
+            && (self.sender.is_empty() || m.from.iter().any(|p| contains(p, &self.sender)))
+            && (self.recipient.is_empty() || m.to.iter().chain(&m.cc).any(|p| contains(p, &self.recipient)))
+    }
 }
 
 #[cfg(test)]
