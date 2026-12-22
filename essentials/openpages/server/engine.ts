@@ -232,19 +232,40 @@ export async function snapshot(ctx: Ctx, page: PageState, number: number, args: 
 }
 
 /** The links collection mirrors the [[slug]] links of active pages. */
-async function syncLinks(ctx: Ctx, pageId: string, body: string, active: boolean): Promise<void> {
-  const col = ctx.db.collection('links')
-  const want = new Set(active ? [...parseWikiLinks(body).map((l) => l.slug), ...syncedTargets(body)] : [])
-  const have = await col.list({ where: { page: pageId }, limit: 500 })
-  const gone = have.filter((link) => !want.delete(link.target))
-  await Promise.all([
-    ...gone.map((link) => col.delete(link.id)),
-    ...[...want].map((target) =>
-      col.insert({ page: pageId, target }).catch((err: unknown) => {
-        if (!isConflict(err)) throw err
-      }),
-    ),
-  ])
+const linkTargets = (body: string, active: boolean) => new Set(active ? [...parseWikiLinks(body).map((l) => l.slug), ...syncedTargets(body)] : [])
+
+const asStored = (page: PageState) => !page.bodyTruncated && (!page.content || page.content.id === page.extractedFrom)
+
+export function linksChanged(before: PageState, after: PageState): boolean {
+  if (!asStored(before) || !asStored(after)) return true
+  const was = linkTargets(before.body, before.status === 'active')
+  const now = linkTargets(after.body, after.status === 'active')
+  return was.size !== now.size || [...now].some((t) => !was.has(t))
+}
+
+const ATOMIC_MAX = 100
+
+async function syncLinks(ctx: Ctx, pageId: string, body: string, active: boolean, again = true): Promise<void> {
+  const want = linkTargets(body, active)
+  const have = await ctx.db.collection('links').list({ where: { page: pageId }, limit: 500 })
+  const operations = [
+    ...have.filter((link) => !want.delete(link.target)).map((link) => ({ op: 'delete' as const, collection: 'links' as const, id: link.id, expectedVersion: link.version })),
+    ...[...want].map((target) => ({ op: 'insert' as const, collection: 'links' as const, data: { page: pageId, target } })),
+  ]
+  try {
+    for (let at = 0; at < operations.length; at += ATOMIC_MAX) await ctx.db.atomic({ operations: operations.slice(at, at + ATOMIC_MAX) })
+  } catch (err) {
+    if (!again || !isConflict(err)) throw err
+    await syncLinks(ctx, pageId, body, active, false)
+  }
+}
+
+const WRITES_AT_ONCE = 5
+
+export async function fewAtOnce<T, R>(items: readonly T[], write: (item: T, index: number) => Promise<R>): Promise<R[]> {
+  const out: R[] = []
+  for (let at = 0; at < items.length; at += WRITES_AT_ONCE) out.push(...(await Promise.all(items.slice(at, at + WRITES_AT_ONCE).map((item, i) => write(item, at + i)))))
+  return out
 }
 
 type PagePatch = Partial<Pick<PageState, 'title' | 'summary' | 'body' | 'aliases' | 'status' | 'summaryBodyLength' | 'trashRoot' | 'parent'>> & { trashedAt?: string | null; trashedBy?: string | null; position?: number; envelope?: Envelope }
@@ -262,7 +283,7 @@ async function writePage(ctx: Ctx, page: PageState, patch: PagePatch): Promise<P
   const stored = said ? await storeContent(ctx.files, fields.title ?? page.title, await readEnvelope(ctx.files, page.content?.id), said) : {}
   const record = await ctx.db.collection('pages').update(page.id, { ...fields, ...stored }, { expectedVersion: page.version })
   const updated = pageState(record)
-  await Promise.all([syncRow(ctx, record), said || patch.status !== undefined ? syncLinks(ctx, updated.id, updated.body, updated.status === 'active') : null])
+  await Promise.all([syncRow(ctx, record), (said || patch.status !== undefined) && linksChanged(page, updated) ? syncLinks(ctx, updated.id, updated.body, updated.status === 'active') : null])
   return updated
 }
 

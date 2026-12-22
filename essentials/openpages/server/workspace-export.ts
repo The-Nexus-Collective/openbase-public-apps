@@ -100,7 +100,7 @@ export async function workspaceExportOf(ctx: Ctx): Promise<WorkspaceExport | nul
 async function allPages(ctx: Ctx): Promise<PlanRow[]> {
   const rows: PlanRow[] = []
   for (let offset = 0; ; offset += LIST_AT_ONCE) {
-    const got = await ctx.db.collection('pages').list({ where: { status: 'active' }, orderBy: { field: 'position', direction: 'asc' }, limit: LIST_AT_ONCE, offset })
+    const got = await ctx.db.collection('pages').select(['slug', 'title', 'parent', 'kind', 'template', 'noExport']).list({ where: { status: 'active' }, orderBy: { field: 'position', direction: 'asc' }, limit: LIST_AT_ONCE, offset })
     rows.push(...got.map((r) => ({ id: r.id, slug: r.slug, title: r.title, parent: r.parent ?? null, kind: r.kind ?? null, template: r.template ?? null, noExport: r.noExport ?? null })))
     if (got.length < LIST_AT_ONCE || rows.length > WORKSPACE_EXPORT_MAX * 2) return rows
   }

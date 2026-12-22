@@ -1,6 +1,6 @@
 import { fromMarkdown } from '../shared/blocks/markdown'
 import type { Block, Inline } from '../shared/blocks/types'
-import { isConflict, notFound, pageById, pagesByIds, type Ctx, type PageState } from './engine'
+import { fewAtOnce, isConflict, notFound, pageById, pagesByIds, type Ctx, type PageState } from './engine'
 import { mutedIn } from './comments'
 import { readEnvelope } from './content'
 
@@ -358,15 +358,13 @@ export async function tellMentioned(ctx: Ctx, page: PageState, by: string | null
   const told = new Set(listed.flat().map((row) => row.person as string))
   const fresh = named.filter((p) => !told.has(p))
   const members = (await Promise.all(fresh.map(async (p) => ((await isPerson(ctx, p)) ? p : null)))).filter((p): p is string => p !== null).slice(0, MENTIONS_TOLD)
-  const made = await Promise.all(
-    members.map((person) =>
-      col.insert({ page: page.id, person }).then(
-        () => person,
-        (err: unknown) => {
-          if (isConflict(err)) return null
-          throw err
-        },
-      ),
+  const made = await fewAtOnce(members, (person) =>
+    col.insert({ page: page.id, person }).then(
+      () => person,
+      (err: unknown) => {
+        if (isConflict(err)) return null
+        throw err
+      },
     ),
   )
   const to = made.filter((p): p is string => p !== null)

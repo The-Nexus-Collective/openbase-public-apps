@@ -77,7 +77,7 @@ import { checkSiteDomain, searchSite, setSite, setSiteDomain, setSiteIcon, siteO
 import { continueExport, startWorkspaceExport, workspaceExportOf, type Exporting } from './workspace-export'
 import { fillAuto, fillLater, fillWithAi } from './autofill'
 import { pages } from './pages'
-import { enter, importFile, movePage, newPage, requireShare, restoreInto, INVITE_LEVELS, inviteToPage, setInherit, sharePage, sharing, sidebar, tree, writableParent, findPages, FIND_KINDS, type FindKind } from './tree'
+import { enter, importFile, movePage, newPage, requireShare, restoreInto, INVITE_LEVELS, inviteToPage, setInherit, sharePage, sharing, sidebar, tree, writableParent, findPages, FIND_KINDS, type FindKind, renumberRows, type Renumbering } from './tree'
 import { CONFLUENCE_MEDIA, confluenceConnections, confluenceSpace, confluenceSpaces, confluenceSiteOf, type ConfluenceSource } from './confluence'
 import { createSpace, mayCreateSpaces, setSpaceAccess, syncCard } from './spaces'
 import { spaceActions } from './space-actions'
@@ -2877,7 +2877,7 @@ const continueWork = defineTrigger(
   { on: { timer: true }, as: 'actor', description: 'Goes on in steps, as whoever started it, with work too large for one action: deleting or restoring pages below one, emptying deleted properties, converting values, copying databases and properties, sharing rows by rules, reminders of dated rows, linking rows back, unpublishing for members, exports' },
   async (event, ctx) => {
     if (event.kind !== 'timer') return
-    const data = event.data as { exporting?: Exporting; cascade?: Cascade; clearing?: Clearing; converting?: Conversion; dropping?: Dropping; duplicating?: Duplicating; copying?: Copying; rowAccess?: RowAccessWork; reminding?: Reminding; keepingRules?: KeepingRules; pairing?: Pairing; takingDown?: TakingDown; importing?: Importing } | null
+    const data = event.data as { exporting?: Exporting; cascade?: Cascade; clearing?: Clearing; converting?: Conversion; dropping?: Dropping; duplicating?: Duplicating; copying?: Copying; rowAccess?: RowAccessWork; reminding?: Reminding; keepingRules?: KeepingRules; pairing?: Pairing; takingDown?: TakingDown; importing?: Importing; renumbering?: Renumbering } | null
     if (data?.exporting) await continueExport(ctx, data.exporting)
     else if (data?.cascade) await cascade(ctx, data.cascade)
     else if (data?.clearing) await continueClearing(ctx, data.clearing)
@@ -2891,6 +2891,7 @@ const continueWork = defineTrigger(
     else if (data?.pairing) await continuePairing(ctx, data.pairing)
     else if (data?.takingDown) await takeDownMembers(ctx, data.takingDown)
     else if (data?.importing) await continueImport(ctx, data.importing)
+    else if (data?.renumbering) await renumberRows(ctx, data.renumbering)
   },
 )
 

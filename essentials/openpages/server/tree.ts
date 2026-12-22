@@ -26,6 +26,10 @@ import {
   type PageState,
   pathOf,
   inOrder,
+  fewAtOnce,
+  continueLater,
+  stepBudget,
+  type Step,
 } from './engine'
 import { keepRulesBelow, requireArrange, requireSpaceAllows, spaceForbids } from './space-rules'
 import { bodyFits, slugify } from './wiki'
@@ -312,30 +316,19 @@ export async function siblingsIn(ctx: Ctx, parentId: string): Promise<PageRecord
   return [...rows, ...legacy].sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
 }
 
-const RENUMBER_AT_ONCE = 20
-
 async function renumber(ctx: Ctx, rows: PageRecord[]): Promise<PageRecord[]> {
   const col = ctx.db.collection('pages')
-  const out: PageRecord[] = []
   try {
-    for (let at = 0; at < rows.length; at += RENUMBER_AT_ONCE) {
-      const part = rows.slice(at, at + RENUMBER_AT_ONCE)
-      out.push(
-        ...(await Promise.all(
-          part.map(async (r, i) => {
-            const position = (at + i + 1) * STEP
-            if ((r.position ?? null) === position) return r
-            const moved = await col.update(r.id, { position })
-            await syncRow(ctx, moved)
-            return moved
-          }),
-        )),
-      )
-    }
+    return await fewAtOnce(rows, async (r, i) => {
+      const position = (i + 1) * STEP
+      if ((r.position ?? null) === position) return r
+      const moved = await col.update(r.id, { position })
+      await syncRow(ctx, moved)
+      return moved
+    })
   } catch {
     return rows
   }
-  return out
 }
 
 /** The position of a page put before `before` among `siblings` (in order, without the page itself), or after the last one. */
@@ -399,23 +392,39 @@ export async function restoreInto(ctx: Ctx, page: PageState, parentId: string): 
   return restorePage(ctx, page, { kind: 'manual_edit', actorKind: 'user', actor: ctx.user.id, changeSummary: 'Restored into another place' }, { parent: parent.id, position })
 }
 
-const ROWS_RENUMBERED = 20_000
+export type Renumbering = { database: string; floor?: number; top?: number; done?: number }
 
-async function renumberRows(ctx: Ctx, database: string): Promise<void> {
+export async function renumberRows(ctx: Ctx, work: Renumbering, step: Step = stepBudget(ctx)): Promise<boolean> {
   const col = ctx.db.collection('pages')
-  const ids: string[] = []
-  for (let offset = 0; offset < ROWS_RENUMBERED; offset += 500) {
-    const batch = await col.list({ where: { parent: database, kind: 'row', status: 'active' }, orderBy: { field: 'position', direction: 'asc' }, limit: 500, offset })
-    ids.push(...batch.map((r) => r.id))
-    if (batch.length < 500) break
+  const rows = { parent: work.database, kind: 'row' as const, status: 'active' as const }
+  const span = work.floor !== undefined && work.top !== undefined ? { floor: work.floor, top: work.top } : await spanOf(ctx, rows)
+  if (!span) return true
+  const { floor, top } = span
+  const slots = Math.floor((top - floor) / STEP) - 1
+  let done = work.done ?? 0
+  while (done < slots && step.left > 0 && Date.now() < step.until) {
+    const batch = await col.list({ where: { ...rows, position: { lte: floor } }, orderBy: { field: 'position', direction: 'desc' }, limit: Math.min(step.left, slots - done) })
+    if (!batch.length) return true
+    const at = done
+    await fewAtOnce(batch, async (r, i) => syncRow(ctx, await col.update(r.id, { position: top - (at + i) * STEP })))
+    done += batch.length
+    step.left -= batch.length
   }
-  for (let at = 0; at < ids.length; at += RENUMBER_AT_ONCE) {
-    await Promise.all(ids.slice(at, at + RENUMBER_AT_ONCE).map(async (id, i) => syncRow(ctx, await col.update(id, { position: (at + i + 1) * STEP }))))
-  }
+  if (done >= slots) return true
+  await continueLater(ctx, `renumberRows:${work.database}`, { renumbering: { database: work.database, floor, top, done } })
+  return false
+}
+
+async function spanOf(ctx: Ctx, rows: { parent: string; kind: 'row'; status: 'active' }): Promise<{ floor: number; top: number } | null> {
+  const col = ctx.db.collection('pages')
+  const [[last], count] = await Promise.all([col.list({ where: rows, orderBy: { field: 'position', direction: 'desc' }, limit: 1 }), col.count(rows)])
+  if (!last) return null
+  const floor = last.position ?? 0
+  return { floor, top: floor + (count + 1) * STEP }
 }
 
 /** The position of a row put before the row `before` of its database, or after the last row. */
-export async function rowPosition(ctx: Ctx, database: string, before: string | null, renumbered = false): Promise<number> {
+export async function rowPosition(ctx: Ctx, database: string, before: string | null): Promise<number> {
   const col = ctx.db.collection('pages')
   const rows = { parent: database, kind: 'row' as const, status: 'active' as const }
   if (!before) {
@@ -427,9 +436,8 @@ export async function rowPosition(ctx: Ctx, database: string, before: string | n
   const next = target.position ?? 0
   const [prev] = await col.list({ where: { ...rows, position: { lt: next } }, orderBy: { field: 'position', direction: 'desc' }, limit: 1 })
   if (!prev) return next - STEP
-  if (next - (prev.position ?? 0) >= MIN_GAP * 2 || renumbered) return ((prev.position ?? 0) + next) / 2
-  await renumberRows(ctx, database)
-  return rowPosition(ctx, database, before, true)
+  if (next - (prev.position ?? 0) < MIN_GAP * 2) await continueLater(ctx, `renumberRows:${database}`, { renumbering: { database } })
+  return ((prev.position ?? 0) + next) / 2
 }
 
 export const INVITE_LEVELS = ['full', 'edit', 'content', 'create', 'comment', 'view'] as const

@@ -18,9 +18,12 @@ const PAGE_READ = 500
 const PEOPLE_READ = 200
 const GUEST_SHARES_MAX = 50
 
+const BELOW_FIELDS = ['kind', 'status', 'title', 'restricted', 'membersView', 'membersComment', 'membersContribute', 'membersEdit', 'membersAdd', 'adminManaged', ...SHARED_WITH, ...MIRRORED] as const
+type Below = Pick<PageRecord, (typeof BELOW_FIELDS)[number] | 'id'>
+
 const sharedSpace = (r: PageRecord | null | undefined): r is PageRecord => !!r && r.kind === 'space' && (r.privateOf ?? []).length === 0
 
-const ownAccess = (r: PageRecord) =>
+const ownAccess = (r: Below) =>
   r.kind !== 'space' && (r.restricted === true || r.membersView === true || r.membersComment === true || r.membersContribute === true || r.membersEdit === true || r.membersAdd === true || r.adminManaged === true || SHARED_WITH.some((k) => (r[k] ?? []).length > 0))
 
 export async function spaceAbove(ctx: Ctx, pageId: string): Promise<PageRecord | null> {
@@ -31,9 +34,9 @@ export async function spaceAbove(ctx: Ctx, pageId: string): Promise<PageRecord |
   return top.parent ? top : null
 }
 
-async function pagesBelow(ctx: Ctx, root: string): Promise<PageRecord[]> {
-  const col = ctx.db.collection('pages')
-  const out: PageRecord[] = []
+async function pagesBelow(ctx: Ctx, root: string): Promise<Below[]> {
+  const col = ctx.db.collection('pages').select(BELOW_FIELDS)
+  const out: Below[] = []
   let level = [root]
   while (level.length && out.length < WALK_MAX) {
     const next: string[] = []
@@ -50,7 +53,7 @@ async function pagesBelow(ctx: Ctx, root: string): Promise<PageRecord[]> {
   return out
 }
 
-function rulesFrom(r: PageRecord, space: PageRecord | null): Partial<Record<(typeof MIRRORED)[number], boolean>> {
+function rulesFrom(r: Below, space: PageRecord | null): Partial<Record<(typeof MIRRORED)[number], boolean>> {
   const patch: Partial<Record<(typeof MIRRORED)[number], boolean>> = {}
   for (const key of MIRRORED) if ((r[key] === true) !== (space?.[key] === true)) patch[key] = space?.[key] === true
   return patch
@@ -59,22 +62,14 @@ function rulesFrom(r: PageRecord, space: PageRecord | null): Partial<Record<(typ
 export const rulesKey = (r: PageRecord): string => MIRRORED.filter((key) => r[key] === true).join(',')
 
 export async function keepSpaceRules(ctx: Ctx, r: PageRecord): Promise<void> {
-  const col = ctx.db.collection('pages')
   if (r.kind === 'space') {
-    if (!sharedSpace(r) || (r.keptRules ?? '') === rulesKey(r)) return
-    for (const below of await pagesBelow(ctx, r.id)) {
-      const patch = ownAccess(below) ? rulesFrom(below, r) : {}
-      if (Object.keys(patch).length) await col.update(below.id, patch)
-    }
-    await col.update(r.id, { keptRules: rulesKey(r) }, { expectedVersion: r.version }).catch((err: unknown) => {
-      if (!isConflict(err)) throw err
-    })
+    if (sharedSpace(r) && (r.keptRules ?? '') !== rulesKey(r)) await keepRulesBelow(ctx, { root: r.id })
     return
   }
   if (!ownAccess(r) && !MIRRORED.some((key) => r[key] === true)) return
   const [top] = await pathOf(ctx, r.id)
   const patch = rulesFrom(r, ownAccess(r) && sharedSpace(top) ? top : null)
-  if (Object.keys(patch).length) await col.update(r.id, patch)
+  if (Object.keys(patch).length) await ctx.db.collection('pages').update(r.id, patch)
 }
 
 export type KeepingRules = { root: string }
@@ -82,9 +77,11 @@ export type KeepingRules = { root: string }
 export async function keepRulesBelow(ctx: Ctx, work: KeepingRules, step: Step = stepBudget(ctx)): Promise<boolean> {
   const col = ctx.db.collection('pages')
   const root = await col.get(work.root)
-  if (!root || root.kind === 'space') return true
-  const holder = root.parent ? await spaceAbove(ctx, root.parent) : null
-  for (const r of [root, ...(await pagesBelow(ctx, root.id))]) {
+  if (!root) return true
+  const space = root.kind === 'space'
+  if (space && !sharedSpace(root)) return true
+  const holder = space ? root : root.parent ? await spaceAbove(ctx, root.parent) : null
+  for (const r of [...(space ? [] : [root]), ...(await pagesBelow(ctx, root.id))]) {
     const patch = ownAccess(r) ? rulesFrom(r, holder) : {}
     if (!Object.keys(patch).length) continue
     await col.update(r.id, patch).catch(() => null)
@@ -92,6 +89,11 @@ export async function keepRulesBelow(ctx: Ctx, work: KeepingRules, step: Step = 
       await continueLater(ctx, `keepRules:${root.id}`, { keepingRules: work })
       return false
     }
+  }
+  if (space && (root.keptRules ?? '') !== rulesKey(root)) {
+    await col.update(root.id, { keptRules: rulesKey(root) }, { expectedVersion: root.version }).catch((err: unknown) => {
+      if (!isConflict(err)) throw err
+    })
   }
   return true
 }
