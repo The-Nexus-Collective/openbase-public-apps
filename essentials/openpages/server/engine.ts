@@ -359,7 +359,6 @@ export async function privateSpace(ctx: Ctx): Promise<PageState> {
   }
 }
 
-const TRASH_MAX = 300
 export const TRASH_DAYS = 30
 const DAY_MS = 86_400_000
 const MOVE_MAX = 500
@@ -372,12 +371,14 @@ export type Step = { left: number; until: number }
 
 export const stepBudget = (ctx: Ctx): Step => ({ left: sized(ctx, STEP_WRITES, 12), until: Date.now() + STEP_MS })
 
+const cascadeStep = (ctx: Ctx): Step => ({ left: sized(ctx, STEP_WRITES, 4), until: Date.now() + STEP_MS })
+
 export function spend(step: Step): boolean {
   step.left -= 1
   return step.left > 0 && Date.now() < step.until
 }
 
-export type Cascade = { op: 'trash' | 'restore'; root: string; page: string; revision: RevisionArgs }
+export type Cascade = { op: 'trash' | 'restore'; root: string; page: string; revision: RevisionArgs; at?: string | null; skip?: number }
 
 export async function continueLater(ctx: Ctx, key: string, data: Record<string, unknown>): Promise<void> {
   await ctx.timers.set({ trigger: 'continueWork', key, at: new Date(), data })
@@ -409,47 +410,52 @@ export async function levelsBelow(ctx: Ctx, id: string, status: 'active' | 'arch
   return (await below(ctx, id, MOVE_MAX, status)).levels
 }
 
-async function trashBelow(ctx: Ctx, root: string, revision: RevisionArgs, step: Step): Promise<boolean> {
-  const lead = await pageById(ctx, root)
-  if (!lead || lead.status !== 'archived' || lead.trashRoot !== root) return true
-  const patch = { status: 'archived' as const, trashRoot: root }
-  const databases: string[] = lead.kind === 'database' ? [root] : []
-  let level = [root]
-  while (level.length) {
-    const next: string[] = []
-    for (const id of level) {
-      for (const r of await ctx.db.collection('pages').list({ where: { parent: id, kind: { in: ['page', 'space', 'database', null] } }, limit: 500 })) {
-        const p = pageState(r)
-        if (p.status === 'active') {
-          await commit(ctx, p, patch, revision)
-          if (!spend(step)) return false
-        } else if (p.trashRoot !== root) continue
-        next.push(p.id)
-        if (p.kind === 'database') databases.push(p.id)
-      }
-    }
-    level = next
-  }
-  for (const db of databases) {
-    for (;;) {
-      const rows = await ctx.db.collection('pages').list({ where: { parent: db, kind: 'row', status: 'active' }, limit: 500 })
-      for (const r of rows) {
-        await commit(ctx, pageState(r), patch, revision)
-        if (!spend(step)) return false
-      }
-      if (rows.length < 500) break
-    }
-  }
-  return true
+const WALK_IN = 50
+const CHILDREN_READ = 500
+const WATCH_MS = 150_000
+
+const open = (step: Step): boolean => step.left > 0 && Date.now() < step.until
+
+async function watchWork(ctx: Ctx, key: string, data: Record<string, unknown>): Promise<void> {
+  await ctx.timers.set({ trigger: 'continueWork', key, at: new Date(Date.now() + WATCH_MS), data })
 }
 
-async function restoreBelow(ctx: Ctx, root: string, page: string, revision: RevisionArgs, step: Step): Promise<boolean> {
+async function trashBelow(ctx: Ctx, work: Cascade, step: Step, watch: () => Promise<void>): Promise<Cascade | null> {
+  const { root, revision } = work
+  const col = ctx.db.collection('pages')
+  const lead = await col.get(root)
+  if (!lead || lead.status !== 'archived' || lead.trashRoot !== root) return null
+  const patch = { status: 'archived' as const, trashRoot: root }
+  let at = work.at ?? null
+  let skip = work.skip ?? 0
+  while (open(step)) {
+    const parents = at === null ? [lead] : await col.select(['status']).list({ where: { trashRoot: root, status: 'archived', updatedAt: { gte: at } }, orderBy: { field: 'updatedAt', direction: 'asc' }, limit: sized(ctx, WALK_IN, 2), offset: skip })
+    if (!parents.length) return null
+    for (;;) {
+      if (!open(step)) return { ...work, at, skip }
+      const children = await col.list({ where: { parent: { in: parents.map((p) => p.id) }, status: 'active' }, limit: CHILDREN_READ })
+      for (const r of children) {
+        await watch()
+        await commit(ctx, pageState(r), patch, revision)
+        if (!spend(step)) return { ...work, at, skip }
+      }
+      if (children.length < CHILDREN_READ) break
+    }
+    const last = parents[parents.length - 1]!.updatedAt
+    skip = last === at ? skip + parents.length : parents.filter((p) => p.updatedAt === last).length
+    at = last
+  }
+  return { ...work, at, skip }
+}
+
+async function restoreBelow(ctx: Ctx, root: string, page: string, revision: RevisionArgs, step: Step, watch: () => Promise<void>): Promise<boolean> {
   const lead = await pageById(ctx, root)
   if (!lead || lead.status !== 'active') return true
   const patch = { status: 'active' as const, trashRoot: null, trashedAt: null }
   for (;;) {
     const batch = (await ctx.db.collection('pages').list({ where: { trashRoot: root, status: 'archived' }, limit: 500 })).filter((r) => r.id !== page)
     for (const r of batch) {
+      await watch()
       await commit(ctx, pageState(r), patch, revision)
       if (!spend(step)) return false
     }
@@ -457,23 +463,52 @@ async function restoreBelow(ctx: Ctx, root: string, page: string, revision: Revi
   }
 }
 
-export async function cascade(ctx: Ctx, work: Cascade, step: Step = stepBudget(ctx)): Promise<boolean> {
-  const done = work.op === 'trash' ? await trashBelow(ctx, work.root, work.revision, step) : await restoreBelow(ctx, work.root, work.page, work.revision, step)
-  if (!done) await continueLater(ctx, `cascade:${work.root}`, { cascade: work })
+export async function cascade(ctx: Ctx, work: Cascade, step: Step = cascadeStep(ctx)): Promise<boolean> {
+  const key = `cascade:${work.root}`
+  let watched = false
+  const watch = async () => {
+    if (watched) return
+    watched = true
+    await watchWork(ctx, key, { cascade: work })
+  }
+  const left = work.op === 'trash' ? await trashBelow(ctx, work, step, watch) : (await restoreBelow(ctx, work.root, work.page, work.revision, step, watch)) ? null : work
+  if (left) await continueLater(ctx, key, { cascade: left })
+  else if (watched) await ctx.timers.cancel({ trigger: 'continueWork', key })
+  return !left
+}
+
+export async function trashPage(ctx: Ctx, page: PageState, revision: RevisionArgs, step?: Step): Promise<{ page: PageState; revision: number }> {
+  if (page.status !== 'active') throw refused('already_archived', 'The page is already archived')
+  if (page.kind === 'space' && (page.defaultSpace || page.privateOf.length > 0)) throw refused('space_kept', 'This space cannot be deleted')
+  await requireChange(ctx, page)
+  const trashedAt = new Date().toISOString()
+  const done = await commit(ctx, page, { status: 'archived', trashRoot: page.id, trashedAt, trashedBy: editorOf(ctx) }, revision)
+  const [, days] = await Promise.all([cascade(ctx, { op: 'trash', root: page.id, page: page.id, revision: { ...revision, changeSummary: `Deleted with "${page.title}"`.slice(0, 500) } }, step), trashDays(ctx)])
+  await ctx.timers.set({ trigger: 'dropPublished', key: `emptyTrash:${page.id}`, at: new Date(Date.parse(trashedAt) + days * DAY_MS), data: { trash: { page: page.id, trashedAt } } })
   return done
 }
 
-export async function trashPage(ctx: Ctx, page: PageState, revision: RevisionArgs): Promise<{ page: PageState; revision: number }> {
-  if (page.status !== 'active') throw refused('already_archived', 'The page is already archived')
-  if (page.kind === 'space' && (page.defaultSpace || page.privateOf.length > 0)) throw refused('space_kept', 'This space cannot be deleted')
-  const [change, inside] = await Promise.allSettled([requireChange(ctx, page), below(ctx, page.id, TRASH_MAX)])
-  if (change.status === 'rejected') throw change.reason
-  if (inside.status === 'rejected') throw inside.reason
-  const trashedAt = new Date().toISOString()
-  const done = await commit(ctx, page, { status: 'archived', trashRoot: page.id, trashedAt, trashedBy: editorOf(ctx) }, revision)
-  const [, days] = await Promise.all([cascade(ctx, { op: 'trash', root: page.id, page: page.id, revision: { ...revision, changeSummary: `Deleted with "${page.title}"`.slice(0, 500) } }), trashDays(ctx)])
-  await ctx.timers.set({ trigger: 'dropPublished', key: `emptyTrash:${page.id}`, at: new Date(Date.parse(trashedAt) + days * DAY_MS), data: { trash: { page: page.id, trashedAt } } })
-  return done
+export type Emptying = { space: string }
+
+export async function emptySpace(ctx: Ctx, space: PageState, step: Step = cascadeStep(ctx)): Promise<number> {
+  if (space.kind !== 'space') throw refused('not_a_space', 'Only a space is emptied')
+  if (!(await ctx.access.me()).isAdmin) throw forbidden('Only workspace admins empty a space')
+  const top = await ctx.db.collection('pages').list({ where: { parent: space.id, status: 'active' }, limit: sized(ctx, WALK_IN, 2) })
+  const revision: RevisionArgs = { kind: 'retract', actorKind: 'user', actor: ctx.user.id, changeSummary: `Deleted when "${space.title}" was emptied`.slice(0, 500) }
+  let trashed = 0
+  for (const r of top) {
+    if (!open(step)) break
+    await trashPage(ctx, pageState(r), revision, step)
+    trashed += 1
+    spend(step)
+  }
+  if (top.length) await continueLater(ctx, `emptySpace:${space.id}`, { emptying: { space: space.id } })
+  return trashed
+}
+
+export async function continueEmptying(ctx: Ctx, work: Emptying): Promise<void> {
+  const space = await pageById(ctx, work.space)
+  if (space && space.status === 'active') await emptySpace(ctx, space)
 }
 
 export async function trashDays(ctx: Ctx): Promise<number> {

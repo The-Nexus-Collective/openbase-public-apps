@@ -5,6 +5,8 @@ import {
   archivePage,
   assetRecords,
   cascade,
+  continueEmptying,
+  emptySpace,
   attachmentsOf,
   backlinks,
   editPage,
@@ -27,6 +29,7 @@ import {
   revertPage,
   rootOf,
   type Cascade,
+  type Emptying,
   type Ctx,
   type PageState,
   pathOf,
@@ -409,11 +412,16 @@ const previewLinkAction = defineAction(
 const archivePageAction = defineAction(
   app,
   {
-    description: 'Deletes a page together with every page inside it: they go to the trash and stop counting as link targets. Restoring the page brings all of them back.',
+    description: 'Deletes a page together with every page inside it: they go to the trash and stop counting as link targets. Restoring the page brings all of them back. `onlyInside` keeps a space and deletes every page in it, in steps, the Company space and Private spaces included; workspace admins only.',
     effect: 'write',
-    input: { id: f.ref('pages', { required: true }) },
+    input: { id: f.ref('pages', { required: true }), onlyInside: f.boolean() },
   },
-  async (input, ctx) => archivePage(ctx, await requirePage(ctx, input.id)),
+  async (input, ctx) => {
+    const page = await requirePage(ctx, input.id)
+    if (input.onlyInside !== true) return archivePage(ctx, page)
+    await emptySpace(ctx, page)
+    return page
+  },
 )
 
 const restorePageAction = defineAction(
@@ -2877,9 +2885,10 @@ const continueWork = defineTrigger(
   { on: { timer: true }, as: 'actor', description: 'Goes on in steps, as whoever started it, with work too large for one action: deleting or restoring pages below one, emptying deleted properties, converting values, copying databases and properties, sharing rows by rules, reminders of dated rows, linking rows back, unpublishing for members, exports' },
   async (event, ctx) => {
     if (event.kind !== 'timer') return
-    const data = event.data as { exporting?: Exporting; cascade?: Cascade; clearing?: Clearing; converting?: Conversion; dropping?: Dropping; duplicating?: Duplicating; copying?: Copying; rowAccess?: RowAccessWork; reminding?: Reminding; keepingRules?: KeepingRules; pairing?: Pairing; takingDown?: TakingDown; importing?: Importing; renumbering?: Renumbering } | null
+    const data = event.data as { exporting?: Exporting; cascade?: Cascade; emptying?: Emptying; clearing?: Clearing; converting?: Conversion; dropping?: Dropping; duplicating?: Duplicating; copying?: Copying; rowAccess?: RowAccessWork; reminding?: Reminding; keepingRules?: KeepingRules; pairing?: Pairing; takingDown?: TakingDown; importing?: Importing; renumbering?: Renumbering } | null
     if (data?.exporting) await continueExport(ctx, data.exporting)
     else if (data?.cascade) await cascade(ctx, data.cascade)
+    else if (data?.emptying) await continueEmptying(ctx, data.emptying)
     else if (data?.clearing) await continueClearing(ctx, data.clearing)
     else if (data?.converting) await continueConversion(ctx, data.converting)
     else if (data?.dropping) await continueDropping(ctx, data.dropping)
