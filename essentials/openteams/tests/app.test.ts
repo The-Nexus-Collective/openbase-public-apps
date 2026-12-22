@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { strToU8, zipSync } from 'fflate'
+import { OpenBaseError } from '@openbase/app-sdk/server'
 import { createApiTestClient, createTestClient, TEST_PAGE_SIZE, TEST_PEOPLE } from '@openbase/app-sdk/testing'
 import app from '../openbase.app'
 import { earlierPeople, importAll, peopleRows, removeAll } from '../server/slack'
-import { countUnread } from '../server/threads'
+import { readPatch, unreadOf } from '../server/index'
+import { countUnread, onNewest } from '../server/threads'
 import { channelName, directKey, draftKeyOf, emojify, type HookRow, mentionsIn, mrkdwn, peopleOf, plainText, quote, reactionOf, ringOf, slackReach, urlsIn, webhookText, type BrowseRow, type ChannelDetail, type Extras, type MessageRecord, type Posted, type SavedMessages, type Sidebar, type Thread, type ThreadRow, type Threads, type ImportView, type Webhooks } from '../shared/teams'
 
 type Failure = { status?: number; code?: string; message?: string }
@@ -106,6 +108,37 @@ describe('teams', () => {
     await colleague().action('read', { channel: c.id, message: sent.id })
     expect(rowOf(await colleague().action<Sidebar>('sidebar', {}), c.id)).toMatchObject({ unread: 0, mentions: 0 })
     expect((await colleague().action<ChannelDetail>('channel', { id: c.id })).lastRead).toBe(sent.id)
+  })
+
+  it('[S4] two devices reading a conversation at once lose no later message', async () => {
+    const c = await newChannel({ members: [COLLEAGUE] })
+    const first = await admin().action<Posted>('post', { channel: c.id, text: 'Bitte @channel lesen' })
+    await admin().triggers.settle()
+    await Promise.all([1, 2, 3].map(() => colleague().action('read', { channel: c.id, message: first.id })))
+    expect(rowOf(await colleague().action<Sidebar>('sidebar', {}), c.id)).toMatchObject({ unread: 0, mentions: 0 })
+    await admin().action('post', { channel: c.id, text: 'Noch mal @channel' })
+    await admin().triggers.settle()
+    expect(rowOf(await colleague().action<Sidebar>('sidebar', {}), c.id)).toMatchObject({ unread: 1, mentions: 1 })
+    expect(await colleague().action<ChannelDetail>('channel', { id: c.id })).toMatchObject({ unread: 1, mentions: 1 })
+  })
+
+  it('[S4] reading sets a count right that an earlier version took off twice', () => {
+    const counted = { count: -1, mentions: -1, replies: 0 }
+    const state = readPatch({ lastRead: 'm1' }, counted, 'm1', '2026-12-22T10:00:00.000Z')
+    expect(state).toMatchObject({ readCount: -1, readMentions: -1 })
+    expect(unreadOf(state, { count: 0, mentions: 0, replies: 0 })).toEqual({ unread: 1, mentions: 1 })
+    expect(readPatch({ lastRead: 'm1', readCount: -1, readMentions: -1 }, counted, 'm1', '2026-12-22T10:00:00.000Z')).toBeNull()
+  })
+
+  it('a change that keeps meeting newer versions is tried five times and told which is the last', async () => {
+    const tries: boolean[] = []
+    const conflict = () => new OpenBaseError(409, 'conflict', 'A newer version exists')
+    await onNewest(async (last) => {
+      tries.push(last)
+      if (!last) throw conflict()
+    })
+    expect(tries).toEqual([false, false, false, false, true])
+    expect((await failure(onNewest(() => Promise.reject(conflict())))).code).toBe('conflict')
   })
 
   it('[S5] a mention counts for the person mentioned', async () => {

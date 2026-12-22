@@ -110,6 +110,8 @@ export const states = defineCollection({
     channel: f.ref('channels', { required: true, label: 'Channel' }),
     lastRead: f.string({ maxLength: 64, label: 'Newest message the person has seen' }),
     lastReadAt: f.datetime({ label: 'When that message was written' }),
+    readCount: f.number({ integer: true, label: 'How many of the messages counted for the person they have read' }),
+    readMentions: f.number({ integer: true, label: 'How many of the mentions counted for the person they have read' }),
     muted: f.boolean({ label: 'Muted: no notifications, shown quietly' }),
     starred: f.boolean({ label: 'Starred: shown first' }),
     notify: f.enum(['all', 'mentions', 'nothing'] as const, { label: 'Notify about every message, mentions only, or nothing' }),
@@ -125,7 +127,7 @@ export const unread = defineCollection({
   fields: {
     person: f.person({ required: true, label: 'Person' }),
     channel: f.ref('channels', { required: true, onDelete: 'restrict', label: 'Channel' }),
-    count: f.number({ required: true, integer: true, label: 'Messages: +1 when one arrives, minus the balance when the person reads' }),
+    count: f.number({ required: true, integer: true, label: 'Messages: +1 when one arrives; older entries also take off what was read' }),
     mentions: f.number({ required: true, integer: true, label: 'Of these, mentions of the person' }),
     thread: f.string({ maxLength: 64, label: 'The thread the replies are in' }),
     replies: f.number({ integer: true, label: 'Replies in a followed thread: +1 when one arrives' }),

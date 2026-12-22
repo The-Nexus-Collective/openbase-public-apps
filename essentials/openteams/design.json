@@ -414,6 +414,16 @@
           "type": "datetime",
           "label": "When that message was written"
         },
+        "readCount": {
+          "type": "number",
+          "integer": true,
+          "label": "How many of the messages counted for the person they have read"
+        },
+        "readMentions": {
+          "type": "number",
+          "integer": true,
+          "label": "How many of the mentions counted for the person they have read"
+        },
         "muted": {
           "type": "boolean",
           "label": "Muted: no notifications, shown quietly"
@@ -477,7 +487,7 @@
           "type": "number",
           "required": true,
           "integer": true,
-          "label": "Messages: +1 when one arrives, minus the balance when the person reads"
+          "label": "Messages: +1 when one arrives; older entries also take off what was read"
         },
         "mentions": {
           "type": "number",

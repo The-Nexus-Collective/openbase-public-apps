@@ -871,7 +871,7 @@ impl World {
                     c.unread = 0;
                     c.mentions = 0;
                 }
-                self.changed("unread", &channel, Some(json!({ "channel": channel })));
+                self.changed("states", &channel, Some(json!({ "channel": channel })));
                 Ok(json!({}))
             }
             "dismissHuddle" => {

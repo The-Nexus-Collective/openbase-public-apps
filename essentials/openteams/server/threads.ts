@@ -25,20 +25,25 @@ const FOLLOWERS = 200
 
 const conflicts = (err: unknown) => err instanceof OpenBaseError && err.code === 'conflict'
 
-/** Changes a message several people change at the same time, retrying on a newer version. */
-export async function bumpMessage(ctx: Ctx, id: string, patch: (m: MessageRecord) => Record<string, unknown> | null): Promise<void> {
-  const col = ctx.db.collection('messages')
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const m = (await col.get(id)) as unknown as MessageRecord | null
-    const p = m && patch(m)
-    if (!p) return
+/** Runs a change that expects a record's version, again from the start when the record changed meanwhile; `last` on the last try. */
+export async function onNewest<T>(change: (last: boolean) => Promise<T>): Promise<T> {
+  for (let left = 4; ; left--) {
     try {
-      await col.update(id, p, { expectedVersion: m.version })
-      return
+      return await change(left === 0)
     } catch (err) {
-      if (!conflicts(err) || attempt === 4) throw err
+      if (!conflicts(err) || left === 0) throw err
     }
   }
+}
+
+/** Changes a message several people change at the same time. */
+export async function bumpMessage(ctx: Ctx, id: string, patch: (m: MessageRecord) => Record<string, unknown> | null): Promise<void> {
+  const col = ctx.db.collection('messages')
+  await onNewest(async () => {
+    const m = (await col.get(id)) as unknown as MessageRecord | null
+    const p = m && patch(m)
+    if (p) await col.update(id, p, { expectedVersion: m.version })
+  })
 }
 
 /**
@@ -197,16 +202,11 @@ async function keepRead(ctx: Ctx, open: OpenThread[]): Promise<void> {
 
 /** Marks threads as read, all of the person's open ones or those `only` picks, again when another device did so meanwhile. */
 async function readOpen(ctx: Ctx, thread: string | null, only: (open: OpenThread[]) => Promise<OpenThread[]> = async (open) => open): Promise<number> {
-  for (let attempt = 0; ; attempt++) {
+  return onNewest(async () => {
     const open = await only(await openThreads(ctx, thread ?? { empty: false }))
-    if (!open.length) return 0
-    try {
-      await keepRead(ctx, open)
-      return open.length
-    } catch (err) {
-      if (!conflicts(err) || attempt === 4) throw err
-    }
-  }
+    if (open.length) await keepRead(ctx, open)
+    return open.length
+  })
 }
 
 /** Marks the threads read that a block takes from the person's list: those `blocked` started or answered alone. */

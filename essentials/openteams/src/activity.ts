@@ -23,7 +23,7 @@ export function useActivity(opts: { unread?: boolean; limit?: number } = {}): Ac
   useEffect(() => {
     load()
     const off = client.live.subscribe((signal) => {
-      if (signal.type === 'change' && signal.collection !== 'messages' && signal.collection !== 'unread') return
+      if (signal.type === 'change' && signal.collection !== 'messages' && signal.collection !== 'unread' && signal.collection !== 'states') return
       if (timer.current) clearTimeout(timer.current)
       timer.current = setTimeout(load, RELOAD_MS)
     })

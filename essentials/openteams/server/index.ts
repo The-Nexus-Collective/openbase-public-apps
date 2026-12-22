@@ -7,7 +7,7 @@ import { slackAppActions } from './slack-apps'
 import { slackApi } from './slack-api'
 import { reactionEvent, slackEventTriggers } from './slack-events'
 import { slackInteractiveActions, slackInteractiveTriggers } from './slack-interactive'
-import { bumpMessage, byIds, countUnread, followersOf, readHidden, replied, repliesRead, threadActions, type UnreadEntry, unreadIn } from './threads'
+import { bumpMessage, byIds, countUnread, followersOf, onNewest, readHidden, replied, repliesRead, threadActions, type UnreadEntry, unreadIn } from './threads'
 import {
   type BrowseRow,
   calleeOf,
@@ -82,6 +82,8 @@ type State = {
   channel: string
   lastRead?: string | null
   lastReadAt?: string | null
+  readCount?: number | null
+  readMentions?: number | null
   muted?: boolean | null
   starred?: boolean | null
   notify?: Notify | null
@@ -235,11 +237,30 @@ async function systemLine(ctx: Ctx, c: Channel, event: SystemEvent): Promise<voi
   await ctx.db.collection('messages').insert({ channel: c.id, author: ctx.user.id, kind: 'system', event, text: systemText(event, 'en') })
 }
 
-type Counts = { unread: number; mentions: number; replies: number }
+/** What was counted for a person in a conversation, read or not. */
+export type Counted = { count: number; mentions: number; replies: number }
+type ReadState = Pick<State, 'lastRead' | 'readCount' | 'readMentions'>
 
-async function countsOf(ctx: Ctx, where: Record<string, string>): Promise<Map<string, Counts>> {
+/** What was counted for the person less what they read. */
+export function unreadOf(s: ReadState | null, counted: Counted | undefined): { unread: number; mentions: number } {
+  return { unread: Math.max(0, (counted?.count ?? 0) - (s?.readCount ?? 0)), mentions: Math.max(0, (counted?.mentions ?? 0) - (s?.readMentions ?? 0)) }
+}
+
+/**
+ * What reading up to a message changes in the person's state, null when nothing. It keeps how many
+ * were counted, also below zero: when reading still took entries off the journal, two devices at
+ * once could take them off twice.
+ */
+export function readPatch(s: ReadState, counted: Counted | undefined, message: string, at: string): Record<string, unknown> | null {
+  const readCount = counted?.count ?? 0
+  const readMentions = counted?.mentions ?? 0
+  if (s.lastRead === message && (s.readCount ?? 0) === readCount && (s.readMentions ?? 0) === readMentions) return null
+  return { lastRead: message, lastReadAt: at, readCount, readMentions }
+}
+
+async function countsOf(ctx: Ctx, where: Record<string, string>): Promise<Map<string, Counted>> {
   const rows = await ctx.db.collection('unread').balance({ sum: ['count', 'mentions', 'replies'], groupBy: ['channel'], where })
-  return new Map(rows.map((r) => [String(r.group.channel), { unread: Math.max(0, r.sums.count ?? 0), mentions: Math.max(0, r.sums.mentions ?? 0), replies: Math.max(0, r.sums.replies ?? 0) }]))
+  return new Map(rows.map((r) => [String(r.group.channel), { count: r.sums.count ?? 0, mentions: r.sums.mentions ?? 0, replies: r.sums.replies ?? 0 }]))
 }
 
 /** How much of the newest message a row carries: a line in a list, never the whole message. */
@@ -254,7 +275,7 @@ async function lastOf(ctx: Ctx, channel: string): Promise<LastMessage | null> {
   return m ? { author: m.author, text: (m.text ?? '').slice(0, PREVIEW), files: Boolean(m.hasFiles) } : null
 }
 
-function row(c: Channel, s: State | null, me: string, people: string[], counts: Counts | undefined, last: LastMessage | null = null): ChannelRow {
+function row(c: Channel, s: State | null, me: string, people: string[], counted: Counted | undefined, last: LastMessage | null = null): ChannelRow {
   return {
     id: c.id,
     kind: c.kind,
@@ -264,8 +285,7 @@ function row(c: Channel, s: State | null, me: string, people: string[], counts: 
     archived: Boolean(c.archived),
     people: people.length === 1 && people[0] === me ? people : people.filter((p) => p !== me),
     lastMessageAt: c.lastMessageAt ?? null,
-    unread: counts?.unread ?? 0,
-    mentions: counts?.mentions ?? 0,
+    ...unreadOf(s, counted),
     muted: Boolean(s?.muted),
     starred: Boolean(s?.starred),
     notify: s?.notify ?? defaultNotify(c.kind),
@@ -351,7 +371,7 @@ const channel = defineAction(
     ])
     const own = members.find((m) => m.person === me)
     const s = own ? state : null
-    const counts = own ? ownCounts : new Map<string, Counts>()
+    const counts = own ? ownCounts : new Map<string, Counted>()
     return {
       ...row(c, s, me, members.map((m) => m.person), counts.get(c.id)),
       purpose: c.purpose ?? '',
@@ -974,11 +994,13 @@ const block = defineAction(
 
 async function markRead(ctx: Ctx, channel: string, message: string, at: string): Promise<void> {
   const me = ctx.user.id
-  const s = await ensureState(ctx, channel, me)
-  if (s.lastReadAt && s.lastReadAt > at) return
-  if (s.lastRead !== message) await ctx.db.collection('states').update(s.id, { lastRead: message, lastReadAt: at })
-  const open = (await countsOf(ctx, { person: me, channel })).get(channel)
-  if (open && (open.unread || open.mentions)) await ctx.db.collection('unread').post([{ person: me, channel, count: -open.unread, mentions: -open.mentions }])
+  await onNewest(async (last) => {
+    const s = await ensureState(ctx, channel, me)
+    if (s.lastReadAt && s.lastReadAt > at) return
+    const patch = readPatch(s, (await countsOf(ctx, { person: me, channel })).get(channel), message, at)
+    // Someone sending many messages at once is never refused for it: the last try writes over the others.
+    if (patch) await ctx.db.collection('states').update(s.id, patch, last ? undefined : { expectedVersion: s.version })
+  })
 }
 
 const read = defineAction(
