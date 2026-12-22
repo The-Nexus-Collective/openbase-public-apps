@@ -566,7 +566,7 @@ export function resolve(from: string, href: string): string | null {
   return parts.join('/')
 }
 
-const LINK = /(!?)\[([^\]\n]*)\]\(([^)\s]+)(?:\s+"[^"\n]*")?\)/g
+const LINK = /(!?)\[([^\]\n]*)\]\(((?:[^()\s]|\([^()\s]*\))+)(?:\s+"[^"\n]*")?\)/g
 
 type Located = { archive: Opened; entry: Entry; limits: Limits }
 
@@ -615,7 +615,7 @@ async function filledBody(ctx: Ctx, page: PageState, item: Planned, plan: Plan, 
 async function confluenceFile(ctx: Ctx, source: ConfluenceSource, path: string, name: string) {
   const answer = await confluenceRequest(ctx, source, path)
   const location = answer.headers.location ?? answer.headers.Location
-  return answer.status >= 300 && answer.status < 400 && location ? await ctx.http.download({ url: location, collection: 'assets', field: 'file', name }) : null
+  return answer.status >= 300 && answer.status < 400 && location ? await ctx.http.download({ url: new globalThis.URL(location, source.site).href, collection: 'assets', field: 'file', name }) : null
 }
 
 const escapeHtml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')

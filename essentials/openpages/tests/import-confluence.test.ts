@@ -32,6 +32,25 @@ describe('importing from Confluence', () => {
     expect(String(space!.body)).toMatch(/!\[d\]\(file:[^)]+\)/)
   })
 
+  it('[S917] brings in a Confluence file with brackets in its name and a space in its file server address', async () => {
+    await client.action('confluenceSpaces', { site: SITE })
+    await Promise.all([client.http.decide(SITE, 'approved'), client.http.decide(MEDIA, 'approved')])
+    await client.http.script([
+      answer(`${SITE}/wiki/api/v2/spaces?keys=POST`, { results: [{ id: '3', name: 'Posts', homepageId: '30' }] }),
+      answer(`${SITE}/wiki/api/v2/spaces/3/pages?limit=250&status=current`, { results: [{ id: '30', title: 'Posts Home', parentId: null, position: 0 }] }),
+      answer(`${SITE}/wiki/rest/api/content/30?expand=body.export_view`, { title: 'Posts Home', body: { export_view: { value: '<p><img src="/wiki/download/attachments/30/Post%20(1).png?version=1" alt="post"></p>' } } }),
+      answer(`${SITE}/wiki/download/attachments/30/Post%20(1).png?version=1`, '', 302, { location: `${MEDIA}/file/p1/binary?name=Post (1).png` }),
+      answer(`${MEDIA}/file/p1/binary?name=Post%20(1).png`, 'png', 200, { 'content-type': 'image/png' }),
+    ], { reset: true })
+    const account = (await client.action<Spaces>('confluenceSpaces', {})).connections.find((c) => c.site === SITE)!.id
+    const started = await client.action<{ id: string }>('startImport', { asSpace: true, confluence: { account, space: 'POST' } })
+    await settleImport(client, started.id)
+    const record = await client.collection('imports').get(started.id)
+    const space = await client.collection('pages').get(record!.parent!)
+    expect([record?.phase, record?.skipped]).toEqual(['done', []])
+    expect(String(space!.body)).toMatch(/!\[post\]\(file:[^)]+\)/)
+  })
+
   it('[S917] leaves out a Confluence file it cannot fetch and goes on with the space', async () => {
     await client.action('confluenceSpaces', { site: SITE })
     await Promise.all([client.http.decide(SITE, 'approved'), client.http.decide(MEDIA, 'approved')])
