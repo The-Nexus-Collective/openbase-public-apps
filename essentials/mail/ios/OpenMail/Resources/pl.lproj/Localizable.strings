@@ -172,6 +172,7 @@
 "This action cannot be undone." = "Tej operacji nie można cofnąć.";
 "No recipients" = "Brak odbiorców";
 "Choose sender" = "Wybierz nadawcę";
+"To save the draft, choose a sender first." = "Aby zapisać wersję roboczą, najpierw wybierz nadawcę.";
 "Check the email address %@" = "Sprawdź adres e-mail %@";
 "Reset demo" = "Zresetuj demo";
 "Reset sample mail and settings?" = "Zresetować przykładowe wiadomości i ustawienia?";

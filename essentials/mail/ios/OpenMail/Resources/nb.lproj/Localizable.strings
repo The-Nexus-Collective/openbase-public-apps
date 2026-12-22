@@ -172,6 +172,7 @@
 "This action cannot be undone." = "Denne handlingen kan ikke angres.";
 "No recipients" = "Ingen mottakere";
 "Choose sender" = "Velg avsender";
+"To save the draft, choose a sender first." = "Velg en avsender først for å lagre utkastet.";
 "Check the email address %@" = "Sjekk e-postadressen %@";
 "Reset demo" = "Tilbakestill demoen";
 "Reset sample mail and settings?" = "Tilbakestille eksempelmeldinger og innstillinger?";

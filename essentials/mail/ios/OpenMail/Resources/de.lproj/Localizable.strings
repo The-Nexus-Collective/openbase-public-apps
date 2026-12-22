@@ -172,6 +172,7 @@
 "This action cannot be undone." = "Diese Aktion kann nicht rückgängig gemacht werden.";
 "No recipients" = "Keine Empfänger";
 "Choose sender" = "Absender wählen";
+"To save the draft, choose a sender first." = "Um den Entwurf zu speichern, zuerst einen Absender wählen.";
 "Check the email address %@" = "E-Mail-Adresse %@ prüfen";
 "Reset demo" = "Demo zurücksetzen";
 "Reset sample mail and settings?" = "Beispielnachrichten und Einstellungen zurücksetzen?";

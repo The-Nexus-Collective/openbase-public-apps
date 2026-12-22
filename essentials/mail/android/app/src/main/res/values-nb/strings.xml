@@ -176,6 +176,7 @@
     <string name="irreversible">Denne handlingen kan ikke angres.</string>
     <string name="no_recipients">Ingen mottakere</string>
     <string name="choose_sender">Velg avsender</string>
+    <string name="choose_sender_to_save">Velg en avsender først for å lagre utkastet.</string>
     <string name="bad_address">Sjekk e-postadressen %1$s</string>
     <string name="reset_demo">Tilbakestill demoen</string>
     <string name="reset_demo_question">Tilbakestille eksempelmeldinger og innstillinger?</string>

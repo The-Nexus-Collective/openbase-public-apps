@@ -188,6 +188,7 @@
     <string name="irreversible">Tej operacji nie można cofnąć.</string>
     <string name="no_recipients">Brak odbiorców</string>
     <string name="choose_sender">Wybierz nadawcę</string>
+    <string name="choose_sender_to_save">Aby zapisać wersję roboczą, najpierw wybierz nadawcę.</string>
     <string name="bad_address">Sprawdź adres e-mail %1$s</string>
     <string name="reset_demo">Zresetuj demo</string>
     <string name="reset_demo_question">Zresetować przykładowe wiadomości i ustawienia?</string>

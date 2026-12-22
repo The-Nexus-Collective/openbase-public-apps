@@ -176,6 +176,7 @@
     <string name="irreversible">Diese Aktion kann nicht rückgängig gemacht werden.</string>
     <string name="no_recipients">Keine Empfänger</string>
     <string name="choose_sender">Absender wählen</string>
+    <string name="choose_sender_to_save">Um den Entwurf zu speichern, zuerst einen Absender wählen.</string>
     <string name="bad_address">E-Mail-Adresse %1$s prüfen</string>
     <string name="reset_demo">Demo zurücksetzen</string>
     <string name="reset_demo_question">Beispielnachrichten und Einstellungen zurücksetzen?</string>

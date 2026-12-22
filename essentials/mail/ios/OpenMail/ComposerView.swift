@@ -35,9 +35,7 @@ struct ComposerView: View {
                         LabeledContent(L("From"), value: sender.address)
                     }
                 }
-                if state.sender != nil {
-                    fields
-                }
+                fields
             }
             .safeAreaInset(edge: .top) {
                 if let error = state.sendError {
@@ -71,8 +69,11 @@ struct ComposerView: View {
                 }
             }
             .confirmationDialog(L("Keep this mail as a draft?"), isPresented: $closing, titleVisibility: .visible) {
-                Button(L("Save draft")) { close(keeping: true) }
+                // A draft lies in its sender's mailbox: without one there is nowhere to save it.
+                if state.sender != nil { Button(L("Save draft")) { close(keeping: true) } }
                 Button(L("Delete draft"), role: .destructive) { close(keeping: false) }
+            } message: {
+                if state.sender == nil { Text(L("To save the draft, choose a sender first.")) }
             }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
                 if case .success(let urls) = result { state.attach(urls) }

@@ -74,7 +74,9 @@ private enum class Field { TO, CC, BCC, SUBJECT, BODY }
 @Composable
 fun Composer(model: AppModel, draft: ComposeDraft) {
     val state = remember(draft) { ComposerState(draft, model) }
-    val senders = remember(draft) { model.senders }
+    val senders = remember(draft, model.mailboxes) { model.senders }
+    // A mailto link can open the composer before the mailboxes are there.
+    val early = remember(draft) { senders.isEmpty() }
     var focus by remember { mutableStateOf<Field?>(null) }
     var closing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -116,7 +118,6 @@ fun Composer(model: AppModel, draft: ComposeDraft) {
                 state.sendError?.let {
                     Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp))
                 }
-                if (state.sender == null) return@Column
                 HorizontalDivider()
                 Address(state, stringResource(R.string.to), state.to, Modifier.then(if (draft.to.isEmpty()) Modifier.focusRequester(first) else Modifier).onFocusChanged { if (it.isFocused) focus = Field.TO }) {
                     state.to = it; state.suggest(it); state.changed()
@@ -174,13 +175,18 @@ fun Composer(model: AppModel, draft: ComposeDraft) {
                 }
             }
         }
+        LaunchedEffect(senders) { if (early) senders.firstOrNull()?.let(state::adopt) }
         LaunchedEffect(focus, state.sender) { state.suggest("") }
         LaunchedEffect(state.sender != null) { if (state.sender != null) first.requestFocus() }
         if (closing) {
             AlertDialog(
                 onDismissRequest = { closing = false },
                 title = { Text(stringResource(R.string.keep_draft_question)) },
-                confirmButton = { TextButton(onClick = { state.close(true); dismiss() }) { Text(stringResource(R.string.save_draft)) } },
+                // A draft lies in its sender's mailbox: without one there is nowhere to save it.
+                text = if (state.sender == null) ({ Text(stringResource(R.string.choose_sender_to_save)) }) else null,
+                confirmButton = {
+                    if (state.sender != null) TextButton(onClick = { state.close(true); dismiss() }) { Text(stringResource(R.string.save_draft)) }
+                },
                 dismissButton = {
                     Row {
                         TextButton(onClick = { closing = false }) { Text(stringResource(R.string.keep_writing)) }

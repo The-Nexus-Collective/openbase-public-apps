@@ -51,7 +51,7 @@ class ComposerState(val draft: ComposeDraft, private val model: AppModel) {
     /** Everything a draft keeps, to tell whether it changed. */
     private val fingerprint: String
         get() = listOf(sender?.address.orEmpty(), to, cc, bcc, subject, text.text, files.joinToString("|") { it.path }).joinToString("\u0001")
-    private val initial = fingerprint
+    private var initial = fingerprint
 
     val title: Int
         get() = when (draft.mode) {
@@ -90,6 +90,18 @@ class ComposerState(val draft: ComposeDraft, private val model: AppModel) {
             text = TextFieldValue(after, TextRange(0))
         }
         changed()
+    }
+
+    /**
+     * The mailboxes were still loading when the composer opened: it takes the first sender once
+     * there is one. What was written meanwhile is saved now that it has somewhere to go.
+     */
+    fun adopt(first: SenderView) {
+        if (finished || sender != null) return
+        val written = touched
+        sender = first
+        if (text.text.isBlank()) text = TextFieldValue(model.signatureBlock(first.workspace), TextRange(0))
+        if (written) changed() else initial = fingerprint
     }
 
     fun close(keeping: Boolean) {

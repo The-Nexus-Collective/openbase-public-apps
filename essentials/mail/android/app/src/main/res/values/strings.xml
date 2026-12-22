@@ -176,6 +176,7 @@
     <string name="irreversible">This action cannot be undone.</string>
     <string name="no_recipients">No recipients</string>
     <string name="choose_sender">Choose sender</string>
+    <string name="choose_sender_to_save">To save the draft, choose a sender first.</string>
     <string name="bad_address">Check the email address %1$s</string>
     <string name="reset_demo">Reset demo</string>
     <string name="reset_demo_question">Reset sample mail and settings?</string>
