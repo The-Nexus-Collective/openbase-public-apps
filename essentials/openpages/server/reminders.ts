@@ -86,7 +86,7 @@ async function drop(ctx: Ctx, row: Row): Promise<void> {
   await ctx.db.collection('reminders').delete(row.id)
 }
 
-async function onPage(ctx: Ctx, page: string): Promise<Row[]> {
+async function onPage(ctx: Ctx, page: string | { in: string[] }): Promise<Row[]> {
   const out: Row[] = []
   for (let offset = 0; ; offset += BATCH) {
     const rows = await ctx.db.collection('reminders').list({ where: { page }, orderBy: { field: 'createdAt', direction: 'asc' }, limit: BATCH, offset })
@@ -95,7 +95,7 @@ async function onPage(ctx: Ctx, page: string): Promise<Row[]> {
   }
 }
 
-export async function dropReminders(ctx: Ctx, pageId: string): Promise<void> {
+export async function dropReminders(ctx: Ctx, pageId: string | { in: string[] }): Promise<void> {
   for (const row of await onPage(ctx, pageId)) await drop(ctx, row)
 }
 

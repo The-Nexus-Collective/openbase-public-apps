@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { as, client, people, prepared, settle } from './helpers'
+import { strToU8, zipSync } from 'fflate'
+import { as, client, people, prepared, settle, settleImport } from './helpers'
 
 type Entered = { own: string; company: string | null }
 type Made = { id: string }
@@ -112,6 +113,28 @@ describe('deleting pages forever', () => {
     expect(byOwner).toEqual({ deleted: [draft] })
     await settle()
     await Promise.all([shared, draft, inner].map(gone))
+  })
+
+  const handbook = prepared(async () => {
+    const zip = zipSync({
+      'Space/Home_1.html': strToU8('<html><head><title>Team : Home</title></head><body><p>See <a href="Guide_2.html">the guide</a>.</p></body></html>'),
+      'Space/Guide_2.html': strToU8('<html><head><title>Team : Guide</title></head><body><p>Do it.</p></body></html>'),
+    })
+    const [parent, archive] = await Promise.all([create(own, 'Imported Handbook'), employee.files.upload(new Blob([zip as Uint8Array<ArrayBuffer>], { type: 'application/zip' }), { collection: 'imports', field: 'archive', name: 'export.zip' })])
+    const started = await employee.action<Made>('startImport', { parent, archive: archive.id })
+    await settleImport(employee, started.id)
+    const inside = await employee.collection('pages').list({ where: { parent } })
+    return { parent, imported: started.id, inside: inside.map((p) => p.id) }
+  })
+
+  it('deletes an imported page for good with the pages its import brought in and the import itself', async () => {
+    const { parent, imported, inside } = handbook
+    expect(inside).toHaveLength(2)
+    await employee.action('archivePage', { id: parent })
+    expect(await employee.action('deleteForever', { ids: [parent] })).toEqual({ deleted: [parent] })
+    await settle()
+    const [record] = await Promise.all([employee.collection('imports').get(imported), ...[parent, ...inside].map(gone)])
+    expect(record).toBeNull()
   })
 
   const agendas = prepared(async () => {

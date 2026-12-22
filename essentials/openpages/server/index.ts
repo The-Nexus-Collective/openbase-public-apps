@@ -96,7 +96,7 @@ import { continuePairing, twoWayActions, type Pairing } from './two-way'
 import { keepRulesBelow, keepSpaceRules, requireSpaceAllows, type KeepingRules } from './space-rules'
 import { describeSpace, noteRevoked, noteShareLink, publicOverview, spacesOf } from './library'
 import { BY_ADMIN, BY_APP, takeDownLater, takeDownMembers, type TakingDown } from './publish-off'
-import { deleteForever, deletedPages, emptyTrash, erasing, setTrashDays } from './trash'
+import { deleteForever, deletedPages, emptyTrash, setTrashDays } from './trash'
 import { editorActions } from './editor-actions'
 
 const invalid = (message: string, issues: string[] = []) => new OpenBaseError(422, 'invalid', message, issues)
@@ -2695,7 +2695,7 @@ const sealPublishedTrigger = defineTrigger(
 
 const dropPublishedTrigger = defineTrigger(
   app,
-  { on: { timer: true }, as: 'app', description: 'Deletes the pages taken off the web and closes forms members opened to anyone once they may not publish; and deletes a page for good once it has been in the trash for the days the workspace keeps deleted pages, or tries again an erase that stopped' },
+  { on: { timer: true }, as: 'app', description: 'Deletes the pages taken off the web and closes forms members opened to anyone once they may not publish; and deletes a page for good once it has been in the trash for the days the workspace keeps deleted pages, then erases it with the pages inside it, a part at a time' },
   async (event, ctx) => {
     if (event.kind !== 'timer') return
     const data = (event.data ?? {}) as { group?: unknown; trash?: unknown; takingDown?: TakingDown }
@@ -2791,14 +2791,6 @@ const extractContent = defineTrigger(
     if ((await extract(ctx, data.page, typeof data.by === 'string' ? data.by : null)) !== 'done' || typeof data.by !== 'string') return
     const page = await pageById(ctx, data.page)
     if (page) await tellMentioned(ctx, page, data.by)
-  },
-)
-
-const pageDeleted = defineTrigger(
-  app,
-  { on: { collection: 'pages', event: 'deleted' }, as: 'app', description: 'Erases a page deleted for good with the pages inside it: their reminders, favourites, visits, follows and exports, then the pages with their versions, comments and files' },
-  async (event, ctx) => {
-    if (event.kind === 'record') await erasing(ctx, event.recordId)
   },
 )
 
@@ -3109,6 +3101,6 @@ export default createWorker(app, {
     importCsv: importCsvAction,
     mergeCsv: mergeCsvAction,
   },
-  triggers: { pageChanged, pageCreated, pageDeleted, commentAdded, tellFollowers: tellFollowersTrigger, extract: extractContent, remind: remindTrigger, continueWork, republish, sealPublished: sealPublishedTrigger, dropPublished: dropPublishedTrigger, extendPublished: extendPublishedTrigger, rewritePublished: rewritePublishedTrigger, automate: automateTrigger, automationDue, expireVerification: expireVerificationTrigger, cellsAdded, cellsChanged, aiFill: aiFillTrigger, pdfRendered: pdfRenderedTrigger },
+  triggers: { pageChanged, pageCreated, commentAdded, tellFollowers: tellFollowersTrigger, extract: extractContent, remind: remindTrigger, continueWork, republish, sealPublished: sealPublishedTrigger, dropPublished: dropPublishedTrigger, extendPublished: extendPublishedTrigger, rewritePublished: rewritePublishedTrigger, automate: automateTrigger, automationDue, expireVerification: expireVerificationTrigger, cellsAdded, cellsChanged, aiFill: aiFillTrigger, pdfRendered: pdfRenderedTrigger },
   pages,
 })
