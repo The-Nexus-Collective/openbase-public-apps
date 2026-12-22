@@ -61,6 +61,16 @@ use crate::view::{
 
 uniffi::setup_scaffolding!();
 
+#[derive(Debug, Clone, Default, PartialEq, uniffi::Record)]
+pub struct MessageFilter {
+    pub channel: Option<String>,
+    pub author: Option<String>,
+    pub since: Option<String>,
+    pub files: bool,
+    pub pinned: bool,
+    pub before: Option<String>,
+}
+
 /// The slug of the web app the programs are the native variant of: `openteams`, though the app is
 /// called Teams and the desktop program's machine name is `teams`.
 pub const APP: &str = "openteams";
@@ -607,22 +617,19 @@ impl Engine {
 
     /// Searches the messages the person may read; `here` keeps it to the open conversation.
     pub fn search(&self, query: String, here: bool) {
-        self.send(Command::Search(query, here, json!({}), None));
+        self.send(Command::Search(query, here, MessageFilter::default()));
+    }
+
+    pub fn filtered_search(&self, query: String, filter: MessageFilter) {
+        self.send(Command::Search(query, false, filter));
     }
 
     /// The phone filters the index before it takes the first page.
     pub fn search_messages(&self, query: String, channel: Option<String>, author: Option<String>, files: bool, since: Option<String>) {
-        let mut filter = json!({});
-        if let Some(id) = channel {
-            filter["channel"] = json!(id);
-        }
-        if let Some(id) = author {
-            filter["author"] = json!(id);
-        }
-        if files {
-            filter["hasFiles"] = json!(true);
-        }
-        self.send(Command::Search(query, false, filter, since));
+        // Without words the phone shows no messages, whatever the filter.
+        let filter =
+            if query.trim().is_empty() { MessageFilter::default() } else { MessageFilter { channel, author, files, since, ..Default::default() } };
+        self.filtered_search(query, filter);
     }
 
     /// Opens a search hit in its conversation (or its thread), scrolled to it.
@@ -659,6 +666,27 @@ impl Engine {
     /// Blocks a person, hiding their messages, or unblocks them.
     pub fn block(&self, person: String, blocked: bool) {
         self.send(Command::Block(person, blocked));
+    }
+
+    pub fn update_channel(&self, channel: String, name: Option<String>, topic: Option<String>, purpose: Option<String>, public: Option<bool>) {
+        let mut input = json!({ "id": channel });
+        if let Some(name) = name {
+            input["name"] = json!(model::channel_name(&name));
+        }
+        if let Some(topic) = topic {
+            input["topic"] = json!(topic.trim());
+        }
+        if let Some(purpose) = purpose {
+            input["purpose"] = json!(purpose.trim());
+        }
+        if let Some(public) = public {
+            input["public"] = json!(public);
+        }
+        self.send(Command::Act("updateChannel", input));
+    }
+
+    pub fn archive_channel(&self, channel: String, archived: bool) {
+        self.send(Command::Act("archiveChannel", json!({ "id": channel, "archived": archived })));
     }
 
     pub fn create_channel(&self, name: String, topic: String, public: bool) {

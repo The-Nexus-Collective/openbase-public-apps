@@ -112,7 +112,8 @@ struct Switcher: View {
             return rows.filter(\.isNew) + rows.filter { !$0.isNew }
         }
         func score(_ row: RowView) -> Int? {
-            let name = row.title.lowercased()
+            let own = row.kind == .direct && (row.person == nil || row.person?.id == model.account.person?.id)
+            let name = (own ? row.title + " " + (model.account.person?.name ?? "") : row.title).lowercased()
             if name.hasPrefix(q) { return 0 }
             if name.split(whereSeparator: { " -_".contains($0) }).contains(where: { $0.hasPrefix(q) }) { return 1 }
             if name.contains(q) { return 2 }

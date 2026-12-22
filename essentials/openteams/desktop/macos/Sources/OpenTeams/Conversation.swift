@@ -12,8 +12,10 @@ struct ConversationPane: View {
                     // other, each at its own place, read as the messages jumping.
                     MessageList(conv: conv, thread: false)
                         .id(conv.channel)
-                    if conv.member {
-                        Composer(thread: false, placeholder: conv.placeholder, channel: conv.channel, kind: conv.kind, typing: conv.typing, lastMine: conv.lastMine, attachments: conv.attachments, commands: conv.commands)
+                    if conv.archived {
+                        Text(L("This channel is archived")).foregroundStyle(.secondary).padding()
+                    } else if conv.member {
+                        Composer(thread: false, placeholder: conv.placeholder, destination: model.destination(conv.channel), kind: conv.kind, typing: conv.typing, lastMine: conv.lastMine, attachments: conv.attachments, commands: conv.commands)
                     } else {
                         JoinBar(channel: conv.channel, title: conv.title)
                     }
@@ -46,6 +48,7 @@ struct MembersButton: View {
     let conv: ConversationView
     @State private var peopleShown = false
     @State private var addingPeople = false
+    @State private var details = false
 
     var body: some View {
         if conv.members > 0 {
@@ -60,6 +63,14 @@ struct MembersButton: View {
             .help(L("Show %@ members", String(conv.members)))
             .accessibilityLabel(L("Show %@ members", String(conv.members)))
             .popover(isPresented: $peopleShown, arrowEdge: .bottom) {
+                HStack {
+                    if conv.kind == .channel || conv.kind == .private {
+                        Button(L("About")) { peopleShown = false; details = true }
+                    }
+                    Button(L("Pins")) { showMessages(files: false) }
+                    Button(L("Files")) { showMessages(files: true) }
+                }
+                .padding(.top, 12)
                 MemberList(
                     people: conv.people,
                     me: model.account.person?.id,
@@ -76,10 +87,18 @@ struct MembersButton: View {
                     model.engine.openDirect(people: [person.id])
                 }
             }
+            .sheet(isPresented: $details) { ChannelDetails(conv: conv) }
             .sheet(isPresented: $addingPeople) { AddPeopleSheet(conv: conv) }
             .onReceive(NotificationCenter.default.publisher(for: .tourAddPeople)) { _ in addingPeople.toggle() }
             .onReceive(NotificationCenter.default.publisher(for: .tourPeople)) { _ in peopleShown.toggle() }
         }
+    }
+
+    private func showMessages(files: Bool) {
+        peopleShown = false
+        model.searchQuery = ""
+        model.filters = SearchFilters(channel: conv.channel, files: files, pinned: !files)
+        model.searchOpen = true
     }
 }
 
@@ -534,7 +553,10 @@ struct ThreadPane: View {
                         .padding(.horizontal, 16)
                         .padding(.vertical, 10)
                     })
-                Composer(thread: true, placeholder: thread.placeholder, channel: thread.channel, kind: thread.kind, typing: thread.typing, lastMine: thread.lastMine, attachments: thread.attachments, commands: thread.commands)
+                if !thread.archived {
+                    Composer(thread: true, placeholder: thread.placeholder, destination: model.destination(thread.channel, parent: thread.thread), target: thread.topic, kind: thread.kind, typing: thread.typing, lastMine: thread.lastMine, attachments: thread.attachments, commands: thread.commands)
+                        .id(model.destination(thread.channel, parent: thread.thread))
+                }
             }
             .background(.page)
         } else {
@@ -896,7 +918,7 @@ struct MessageRow: View, Equatable {
             // The emoji picker hangs from the toolbar: it stays while the picker is open, else the
             // way of the pointer into the picker leaves the row and takes the picker with it.
             if (hover || picking) && !editing && !message.deleted && !message.pending && !message.onlyMe {
-                Toolbar(message: message, thread: thread, isRoot: isRoot, edit: { model.editing = message.id }, picking: $picking)
+                Toolbar(message: message, thread: thread, isRoot: isRoot, edit: { model.editingThread = thread; model.editing = message.id }, picking: $picking)
                     .offset(x: -16, y: -14)
                     .transition(Motion.pop(0.96, anchor: .topTrailing))
             }

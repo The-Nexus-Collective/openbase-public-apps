@@ -49,12 +49,11 @@ pub fn join(meeting: &str) -> Result<Admission> {
     })))
 }
 
-/// The room of a conversation's huddle in the sample workspace: a quick call with Ben, none of
-/// the meeting's lobby, raised hands or callers by phone, no dial-in.
-pub fn room(target: &MeetTarget) -> MeetTicket {
+/// Carry the preview's participant IDs into the simulated huddle without a second roster.
+pub fn room(target: &MeetTarget, participants: &Value) -> MeetTicket {
     MeetTicket {
         url: HUDDLE.into(),
-        token: "demo".into(),
+        token: participants.to_string(),
         expires_at: 0,
         identity: OWN.into(),
         role: "moderator".into(),
@@ -81,7 +80,9 @@ pub fn control(action: &Value) -> Result<Value> {
             return Ok(json!({ "ok": true }));
         }
         "lobby" => {
-            return Ok(json!({ "waiting": lock(&room.lobby).clone().into_iter().map(|g| json!({ "id": g.id, "name": g.name })).collect::<Vec<_>>() }));
+            return Ok(
+                json!({ "waiting": lock(&room.lobby).clone().into_iter().map(|g| json!({ "id": g.id, "name": g.name })).collect::<Vec<_>>() }),
+            );
         }
         "admit" | "deny" => {
             let guest = action["guest"].as_str().unwrap_or_default();
@@ -120,7 +121,7 @@ fn person(identity: &str, name: &str, camera: Option<&str>, microphone: bool) ->
 struct DemoConnector;
 
 impl Connector for DemoConnector {
-    fn connect(&self, url: &str, _token: &str, media: JoinMedia, on: OnEvent) -> std::result::Result<Arc<dyn Room>, String> {
+    fn connect(&self, url: &str, token: &str, media: JoinMedia, on: OnEvent) -> std::result::Result<Arc<dyn Room>, String> {
         let mut own = person(OWN, "Anna Becker", None, media.microphone);
         own.own = true;
         own.attributes.insert(ROLE.into(), "moderator".into());
@@ -130,7 +131,14 @@ impl Connector for DemoConnector {
         let mut emil = person("u:p-emil~demo0005", "Emil Šimić", Some("demo:emil"), true);
         emil.quality = "good";
         let people = if huddle {
-            vec![own, person("u:p-ben~demo0002", "Ben Okafor", None, true)]
+            let ids: Vec<String> = serde_json::from_str(token).unwrap_or_default();
+            let mut people = vec![own];
+            for (index, (id, name, ..)) in crate::demo::people_list().iter().enumerate() {
+                if *id != crate::demo::ME && ids.iter().any(|p| p == id) {
+                    people.push(person(&format!("u:{id}~demo{:04}", index + 1), name, None, true));
+                }
+            }
+            people
         } else {
             vec![
                 own,

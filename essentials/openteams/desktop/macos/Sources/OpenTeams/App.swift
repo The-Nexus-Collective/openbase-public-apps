@@ -6,6 +6,8 @@ struct OpenTeamsApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var model = AppModel()
 
+    @State private var resetDemo = false
+
     var body: some Scene {
         Window("Teams", id: "main") {
             // A floor beside the content, not a frame around it: a frame keeps the window at
@@ -14,6 +16,16 @@ struct OpenTeamsApp: App {
                 Color.clear.frame(width: 820, height: 520)
                 RootView()
                     .environment(model)
+                    .id(ObjectIdentifier(model))
+                    .alert(L("Reset the demo?"), isPresented: $resetDemo) {
+                        Button(L("Cancel"), role: .cancel) {}
+                        Button(L("Reset demo"), role: .destructive) {
+                            if model.demo { model = AppModel() }
+                        }
+                    } message: { Text(L("This clears all changes and drafts in the sample workspace.")) }
+                    .onChange(of: model.requestReset) { _, requested in
+                        if requested { model.requestReset = false; resetDemo = true }
+                    }
             }
         }
         .windowToolbarStyle(.unified(showsTitle: true))
@@ -30,7 +42,10 @@ struct OpenTeamsApp: App {
                 Divider()
                 Button(L("Switch to …")) { withAnimation(.snappy(duration: 0.18)) { model.switcher.toggle() } }
                     .keyboardShortcut("k", modifiers: .command)
-                Button(L("Search")) { SearchField.focus() }
+                Button(L("Search")) {
+                    model.searchOpen = true
+                    SearchField.focus()
+                }
                     .keyboardShortcut("f", modifiers: .command)
                 if model.account.workspaces.count > 1 {
                     Divider()

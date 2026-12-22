@@ -889,6 +889,9 @@ fn a_huddles_chat_is_the_thread_of_its_line_and_stays_after_the_call() {
 
     engine.open_huddle("c-vertrieb".into(), Some("mic-headset".into()), None);
     let live = until(&engine, &rx, "the huddle", |e| e.meeting().filter(|m| m.phase == meet::MeetingPhase::Live));
+    let mut guests: Vec<_> = live.people.iter().filter(|p| !p.own).map(|p| p.name.as_str()).collect();
+    guests.sort_unstable();
+    assert_eq!(guests, ["Ben Okafor", "Chris Lindqvist"]);
     assert_eq!(live.channel.as_deref(), Some("c-vertrieb"), "a running huddle is joined in one click");
     assert_eq!(engine.conversation().map(|c| c.channel), Some(first.channel), "going in leaves the person where they read");
 
@@ -1010,6 +1013,70 @@ fn an_android_device_registers_for_firebase_and_an_iphone_for_apple() {
     assert!(android.get("callToken").is_none());
     let iphone = crate::push_body(device(Some("c")), "apns", "ios");
     assert_eq!((iphone["kind"].as_str(), iphone["callToken"].as_str(), iphone["app"].as_str()), (Some("apns"), Some("c"), Some(crate::APP)));
+}
+
+#[test]
+fn the_file_filter_includes_names_and_opens_the_post() {
+    let (engine, rx) = demo();
+    until(&engine, &rx, "the sidebar", |e| e.sidebar().loaded.then_some(()));
+    let filter = MessageFilter { channel: Some(demo::BUSY.into()), files: true, ..Default::default() };
+    engine.filtered_search(String::new(), filter);
+    let results = until(&engine, &rx, "the shared files", |e| Some(e.search_results()).filter(|r| !r.busy && !r.hits.is_empty()));
+    let file = results.hits.iter().find(|h| h.spans.iter().any(|s| s.text.contains(".png"))).unwrap();
+    engine.reveal(file.id.clone());
+    until(&engine, &rx, "the file in its conversation", |e| e.conversation().filter(|c| c.messages.iter().any(|m| m.id == file.id)));
+}
+
+#[test]
+fn the_pins_filter_pages_back_in_the_selected_channel() {
+    let (engine, rx) = demo();
+    until(&engine, &rx, "the sidebar", |e| e.sidebar().loaded.then_some(()));
+    let pins = |before| MessageFilter { channel: Some(demo::BUSY.into()), pinned: true, before, ..Default::default() };
+    engine.filtered_search(String::new(), pins(None));
+    let first = until(&engine, &rx, "pins", |e| Some(e.search_results()).filter(|r| !r.busy && r.older.is_some()));
+    engine.filtered_search(String::new(), pins(first.older));
+    let second = until(&engine, &rx, "older pins", |e| Some(e.search_results()).filter(|r| !r.busy && !r.hits.is_empty() && r.hits != first.hits));
+    assert!(second.hits.iter().all(|h| h.channel == demo::BUSY && !first.hits.iter().any(|f| f.id == h.id)));
+}
+
+#[test]
+fn the_oldest_page_of_a_filter_offers_no_older_one() {
+    let (engine, rx) = demo();
+    until(&engine, &rx, "the sidebar", |e| e.sidebar().loaded.then_some(()));
+    engine.filtered_search(String::new(), MessageFilter { channel: Some("d-anna".into()), ..Default::default() });
+    let notes = until(&engine, &rx, "the only note", |e| Some(e.search_results()).filter(|r| !r.busy && !r.hits.is_empty()));
+    assert_eq!((notes.hits.len(), notes.older), (1, None));
+}
+
+#[test]
+fn a_filter_hides_the_messages_of_a_blocked_person() {
+    let (engine, rx) = demo();
+    until(&engine, &rx, "the sidebar", |e| e.sidebar().loaded.then_some(()));
+    engine.filtered_search(String::new(), MessageFilter { channel: Some("d-chris".into()), ..Default::default() });
+    let theirs = |e: &Engine| e.search_results().hits.iter().any(|h| h.author.id == "p-chris");
+    until(&engine, &rx, "their messages", |e| theirs(e).then_some(()));
+    engine.block("p-chris".into(), true);
+    let results = until(&engine, &rx, "them hidden", |e| (!theirs(e)).then(|| e.search_results()));
+    assert!(!results.hits.is_empty(), "the person's own messages stay");
+    assert_eq!(results.total as usize, results.hits.len());
+}
+
+#[test]
+fn search_shows_a_cross_post_once_with_its_thread() {
+    let (engine, rx) = demo();
+    until(&engine, &rx, "the sidebar", |e| e.sidebar().loaded.then_some(()));
+    engine.open(demo::BUSY.into());
+    let root = until(&engine, &rx, "a thread", |e| {
+        e.conversation().filter(|c| c.channel == demo::BUSY && c.fresh).and_then(|c| c.messages.into_iter().find(|m| m.replies > 0))
+    });
+    engine.open_thread(root.id.clone());
+    until(&engine, &rx, "the replies", |e| e.thread().filter(|t| t.fresh && t.root.is_some()));
+    engine.send_message(true, "Maplewalk6723".into(), true);
+    until(&engine, &rx, "the copy", |e| e.conversation()?.messages.into_iter().find(|m| m.echo_of.is_some() && m.mine));
+    engine.search("Maplewalk6723".into(), false);
+    let result = until(&engine, &rx, "the search", |e| Some(e.search_results()).filter(|r| !r.busy && !r.hits.is_empty()));
+    assert_eq!((result.total, result.hits.len()), (1, 1));
+    assert_eq!(result.hits[0].thread.as_deref(), Some(root.id.as_str()));
 }
 
 #[test]

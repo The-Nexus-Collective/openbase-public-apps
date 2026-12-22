@@ -109,9 +109,9 @@ pub enum Command {
     Retry(String),
     Discard(String),
     React(String, String),
-    PauseDemo(bool),
     Act(&'static str, Value),
-    Search(String, bool, Value, Option<String>),
+    PauseDemo(bool),
+    Search(String, bool, crate::MessageFilter),
     /// Opens what a notification of the activity points to.
     OpenNotice(String),
     /// Marks all the person's notifications here read.
@@ -1294,9 +1294,9 @@ fn on_space(space: &mut Space, command: Command, now: f64) {
         Command::Retry(key) => space.retry(&key, now),
         Command::Discard(key) => space.discard(&key),
         Command::React(id, emoji) => space.react(&id, &emoji),
-        Command::PauseDemo(paused) => space.backend().pause_demo(paused),
         Command::Act(name, input) => space.act(name, input),
-        Command::Search(query, here, filter, since) => space.run_search(&query, here, filter, since),
+        Command::PauseDemo(paused) => space.backend().pause_demo(paused),
+        Command::Search(query, here, filter) => space.run_search(&query, here, filter),
         Command::OpenNotice(id) => {
             space.open_notice(&id);
             space.assistant_make_room(false);
@@ -1370,14 +1370,15 @@ fn fill(v: &mut Views, space: &Space, dirty: u16) -> u16 {
     }
     if dirty & SEARCH != 0 {
         let s = &space.search;
+        let found: Vec<_> = s.found.iter().flat_map(|f| &f.items).collect();
+        let shown: Vec<_> = found.iter().filter(|h| !space.hides(&h.record)).collect();
         let search = SearchView {
+            older: s.found.as_ref().filter(|_| s.query.trim().is_empty()).and_then(|f| f.next.clone()),
             query: s.query.clone(),
             busy: s.busy,
-            total: s.found.as_ref().map_or(0, |f| f.total),
-            hits: s
-                .found
+            total: s.found.as_ref().map_or(0, |f| f.total.saturating_sub((found.len() - shown.len()) as u32)),
+            hits: shown
                 .iter()
-                .flat_map(|f| &f.items)
                 .map(|h| HitView {
                     id: h.record.id.clone(),
                     channel: h.record.channel.clone(),

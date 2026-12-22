@@ -27,6 +27,20 @@ struct WorkspacePane: View {
                 if model.notificationsBlocked && !model.notificationsHintClosed {
                     NotificationsHint()
                 }
+                if model.demo {
+                    Menu {
+                        Text(L("Sample data resets when you restart Teams."))
+                        Button(model.paused ? L("Resume sample activity") : L("Pause sample activity")) {
+                            model.paused.toggle()
+                            model.engine.pauseDemo(paused: model.paused)
+                        }
+                        Button(L("Reset demo…")) { model.requestReset = true }
+                            .disabled(model.meeting.view != nil)
+                    } label: {
+                        Label(model.paused ? L("Demo paused") : L("Demo workspace"), systemImage: model.paused ? "pause.circle" : "play.circle")
+                    }
+                    .padding(.horizontal, 14)
+                }
                 AccountButton()
             }
             .navigationSplitViewColumnWidth(min: 260, ideal: 300, max: 420)
@@ -799,9 +813,17 @@ struct DirectRow: View {
                     .fontWeight(row.isNew ? .semibold : .regular)
                     .foregroundStyle(row.muted ? .secondary : .primary)
                     .lineLimit(1)
-                if !row.when.isEmpty {
-                    Text(row.when).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                HStack(spacing: 5) {
+                    if let draft = model.drafts[model.destination(row.id)] {
+                        Text(L("Draft")).foregroundStyle(.orange).fixedSize()
+                        Text(draft.text)
+                    } else if !row.preview.isEmpty {
+                        Text(row.preview)
+                    }
+                    Spacer(minLength: 0)
+                    if !row.when.isEmpty { Text(row.when).fixedSize() }
                 }
+                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 4)
             if row.huddle {
@@ -983,6 +1005,9 @@ struct SidebarRow: View {
                 .foregroundStyle(tone)
                 .lineLimit(1)
             if let person = row.person { StatusEmoji(person: person, size: 12) }
+            if model.drafts[model.destination(row.id)] != nil {
+                Image(systemName: "pencil").foregroundStyle(.orange).help(L("Draft")).accessibilityLabel(L("Draft"))
+            }
             Spacer(minLength: 4)
             if row.huddle {
                 Image(systemName: "headphones")
@@ -1028,152 +1053,6 @@ struct SidebarRow: View {
                 Image(systemName: "person").foregroundStyle(tone)
             }
         }
-    }
-}
-
-// What is typed and whether results are open live on the model, read only here and in the
-// dropdown: when the workspace or this toolbar item redraws its structure (a view coming or going,
-// a popover attached), AppKit gets a new text field and the typing stops after the first letter.
-struct SearchField: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        @Bindable var model = model
-        HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            // The field sits on the page now, not on a grey bar, where the field's own prompt is too faint.
-            TextField(L("Search (⌘F)"), text: $model.searchQuery, prompt: Text(""))
-                .textFieldStyle(.plain)
-                .background(alignment: .leading) {
-                    Text(L("Search (⌘F)")).foregroundStyle(.secondary).allowsHitTesting(false)
-                        .opacity(model.searchQuery.isEmpty ? 1 : 0)
-                }
-                .onSubmit { run() }
-                .onExitCommand { model.searchOpen = false }
-            Button { model.searchQuery = "" } label: { Image(systemName: "xmark.circle.fill") }
-                .buttonStyle(.borderless)
-                .foregroundStyle(.secondary)
-                .opacity(model.searchQuery.isEmpty ? 0 : 1)
-                .disabled(model.searchQuery.isEmpty)
-                .accessibilityHidden(model.searchQuery.isEmpty)
-        }
-        .padding(.horizontal, 8)
-        .frame(minWidth: 180, idealWidth: 240, maxWidth: 300)
-        .frame(height: 26)
-        .onChange(of: model.searchQuery) { _, asked in
-            Task {
-                try? await Task.sleep(for: .milliseconds(220))
-                if asked == model.searchQuery { run() }
-            }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .tourSearch)) { note in
-            model.searchQuery = note.object as? String ?? ""
-            if model.searchQuery.isEmpty { model.searchOpen = false }
-        }
-        .onChange(of: model.searchHere) { _, _ in run() }
-    }
-
-    private func run() {
-        model.engine.search(query: model.searchQuery, here: model.searchHere)
-        model.searchOpen = !model.searchQuery.trimmingCharacters(in: .whitespaces).isEmpty
-    }
-
-    /// ⌘F hands first responder to the field itself, from the menu rather than through the view:
-    /// SwiftUI focus does not reach a field in the title bar, the composer's text view keeps first
-    /// responder until AppKit is told otherwise, and a toolbar item may not be listening yet.
-    static func focus() {
-        guard let window = NSApp.keyWindow ?? NSApp.mainWindow else { return }
-        let field = window.toolbar?.items.lazy.compactMap { $0.view }.compactMap { editableField(in: $0) }.first
-        if let field { window.makeFirstResponder(field) }
-    }
-
-    private static func editableField(in view: NSView) -> NSTextField? {
-        if let field = view as? NSTextField, field.isEditable { return field }
-        return view.subviews.lazy.compactMap { editableField(in: $0) }.first
-    }
-}
-
-/// The search results, dropped down in the window under the title bar; a click beside them closes them.
-struct SearchDropdown: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        @Bindable var model = model
-        if model.searchOpen {
-            ZStack(alignment: .topTrailing) {
-                Color.clear
-                    .contentShape(Rectangle())
-                    .onTapGesture { model.searchOpen = false }
-                SearchResults(here: $model.searchHere, close: { model.searchOpen = false; model.searchQuery = "" })
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
-                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))
-                    .shadow(color: .black.opacity(0.2), radius: 16, y: 6)
-                    .padding(.top, 6)
-                    .padding(.trailing, 12)
-            }
-        }
-    }
-}
-
-struct SearchResults: View {
-    @Environment(AppModel.self) private var model
-    @Binding var here: Bool
-    let close: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Toggle(L("Only in this conversation"), isOn: $here).toggleStyle(.checkbox)
-                Spacer()
-                if model.search.busy { ProgressView().controlSize(.small) }
-                else { Text(L(count: Int(model.search.total), "%@ results")).foregroundStyle(.secondary).font(.caption) }
-            }
-            .padding(12)
-            Divider()
-            if let error = model.search.error {
-                Text(error).foregroundStyle(.secondary).padding()
-            }
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(model.search.hits, id: \.id) { hit in
-                        Button {
-                            model.engine.reveal(message: hit.id)
-                            close()
-                        } label: {
-                            HitRow(hit: hit)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-        }
-        .frame(width: 520, height: 460)
-    }
-}
-
-struct HitRow: View {
-    let hit: HitView
-    @State private var hover = false
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Avatar(person: hit.author, size: 28)
-            VStack(alignment: .leading, spacing: 3) {
-                HStack {
-                    Text(hit.author.name).fontWeight(.semibold)
-                    Text(hit.channelTitle).foregroundStyle(.secondary)
-                    if hit.thread != nil { Text(L("in the thread")).foregroundStyle(.secondary) }
-                    Spacer()
-                    Text(hit.when).foregroundStyle(.tertiary).font(.caption)
-                }
-                RichText(spans: hit.spans).lineLimit(3)
-            }
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(hover ? Color.accentColor.opacity(0.12) : .clear)
-        .contentShape(Rectangle())
-        .onHover { hover = $0 }
     }
 }
 
@@ -1267,35 +1146,95 @@ struct PeoplePicker: View {
     var excluded: Set<String> = []
     @State private var query = ""
 
+    @State private var choice: String?
+    @FocusState private var focused: Bool
+
+    private var offered: [PersonView] {
+        // The server can still be returning matches for the previous keystroke.
+        let typed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        var people = model.found.filter { person in
+            (typed.isEmpty || person.name.localizedStandardContains(typed))
+                && !excluded.contains(person.id) && !chosen.contains { $0.id == person.id }
+        }
+        if excluded.isEmpty, let me = model.account.person {
+            if chosen.contains(where: { $0.id == me.id }) { return [] }
+            if chosen.isEmpty, !typed.isEmpty, me.name.localizedStandardContains(typed) || L("You").localizedStandardContains(typed) {
+                people.insert(me, at: 0)
+            }
+        }
+        return people
+    }
+
+    private func pick(_ person: PersonView) {
+        chosen.append(person)
+        choice = nil
+        query = ""
+        focused = true
+    }
+
+    private func move(_ step: Int) -> KeyPress.Result {
+        let people = offered
+        guard !people.isEmpty else { return .handled }
+        let current = people.firstIndex { $0.id == choice } ?? (step > 0 ? -1 : people.count)
+        choice = people[min(max(current + step, 0), people.count - 1)].id
+        return .handled
+    }
+
+    private var emptyText: String {
+        if query.isEmpty && !chosen.isEmpty { return L("No more people to select") }
+        if model.found.contains(where: { excluded.contains($0.id) && (query.isEmpty || $0.name.localizedStandardContains(query)) }) {
+            return query.isEmpty ? L("Everyone listed is already in this channel") : L("Already in this channel")
+        }
+        return L("Nobody found")
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if !chosen.isEmpty {
-                HStack {
-                    ForEach(chosen, id: \.id) { p in
-                        Button { chosen.removeAll { $0.id == p.id } } label: {
-                            Label(p.name, systemImage: "xmark")
+                Text(L("Selected (%@)", chosen.count.formatted())).font(.caption).foregroundStyle(.secondary)
+                ScrollView {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 165))], alignment: .leading) {
+                        ForEach(chosen, id: \.id) { p in
+                            Button { chosen.removeAll { $0.id == p.id } } label: {
+                                Label(p.name, systemImage: "xmark").fixedSize(horizontal: false, vertical: true)
+                            }
+                            .buttonStyle(.bordered)
                         }
-                        .buttonStyle(.bordered)
                     }
                 }
+                .frame(height: min(112, CGFloat((chosen.count + 1) / 2) * 34))
             }
             TextField(L("Search names"), text: $query)
                 .textFieldStyle(.roundedBorder)
-                .onChange(of: query) { _, q in model.engine.findPeople(query: q) }
-            let offered = model.found.filter { p in !excluded.contains(p.id) && !chosen.contains { $0.id == p.id } }
-            List(offered, id: \.id) { p in
-                Button {
-                    chosen.append(p)
-                    query = ""
-                } label: {
-                    HStack { Avatar(person: p, size: 24); Text(p.name) }
+                .focused($focused)
+                .onChange(of: query) { _, q in choice = nil; model.engine.findPeople(query: q) }
+                .onKeyPress(.downArrow) { move(1) }
+                .onKeyPress(.upArrow) { move(-1) }
+                .onSubmit {
+                    if let person = offered.first(where: { $0.id == choice }) ?? (offered.count == 1 ? offered.first : nil) {
+                        pick(person)
+                    }
                 }
-                .buttonStyle(.plain)
+            ScrollViewReader { proxy in
+                List(offered, id: \.id) { p in
+                    Button { pick(p) } label: {
+                        HStack {
+                            Avatar(person: p, size: 24)
+                            Text(p.name)
+                            if p.id == model.account.person?.id { Text(L("you")).foregroundStyle(.secondary) }
+                            Spacer()
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
+                        .contentShape(Rectangle())
+                        .background(choice == p.id ? Color.accentColor.opacity(0.18) : .clear)
+                    }
+                    .buttonStyle(.plain)
+                    .id(p.id)
+                }
+                .overlay { if offered.isEmpty { Text(emptyText).foregroundStyle(.secondary) } }
+                .frame(height: 220)
+                .onChange(of: choice) { _, id in if let id { proxy.scrollTo(id) } }
             }
-            .overlay {
-                if offered.isEmpty { Text(L("Nobody found")).foregroundStyle(.secondary) }
-            }
-            .frame(height: 220)
         }
         .onAppear { model.engine.findPeople(query: "") }
     }

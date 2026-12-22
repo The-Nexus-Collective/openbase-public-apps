@@ -115,10 +115,16 @@ again and redraws the rows whose content changed.
 - **Outbox**: messages appear at once and are sent with an idempotency key, so a retry never posts
   twice. Until the server has them they are kept in the store and sent again when the connection is
   back, also after a restart. What the server refuses waits with *Erneut senden* and *Verwerfen*.
-- **Threads** beside the conversation, with their own composer and typing line; *Auch an den Kanal
-  senden* also puts the reply into the conversation.
-- **Search** (⌘K / Strg+K) over the messages the person may read; a hit opens its conversation or
-  thread at that message.
+- **Threads** open beside the conversation with their own composer and typing line. On the Mac,
+  *Also send to …* names the conversation that will receive a copy. It starts off each time a
+  thread opens. Unsent text and mentions stay in memory separately for each account, workspace,
+  conversation and thread. The sidebar marks conversation drafts and DMs show a preview.
+- **Search** (⌘F on Mac, Ctrl+K on Windows) opens a message in its conversation or thread. On
+  the Mac, filter by conversation, author, date, files or pins. Use ↑ and ↓ to select a result
+  and Return to open it. ⌘K switches between conversations and assistant chats.
+- **Channel details on Mac** open from the member count. *Pins* and *Files* show messages in
+  that channel. *About* shows the topic and purpose. Members can edit the topic and admins can
+  also change the name, purpose and privacy or archive and restore eligible channels.
 - **Live**: the app's `_live` stream (resumed by cursor after a drop), presence and typing, read
   marks while the window is in front, *Jetzt besprechen* through the workspace's meeting provider.
 - **Online, away, offline**: while the program runs, the engine tells every workspace once a
@@ -360,6 +366,10 @@ cd engine && cargo test
 The apps, from a build (`build.sh macos-universal out` or `build.sh windows-x64 out`, which also
 generates the bindings): `--demo` (or `OPENTEAMS_DEMO=1`) opens a sample workspace without an
 account, with a busy channel of 10,000 messages and a colleague who keeps writing.
+On the Mac, use *Demo workspace* in the sidebar to pause incoming sample messages or reset the
+workspace. Restarting also clears changes. The people and assistant are simulated, and the demo
+does not request notification permission. Sample messages use the app language. Channel names
+stay the same across languages.
 `OPENBASE_ORIGIN=http://localhost:3000` signs in at a local platform instead of openbase.one.
 
 ```sh

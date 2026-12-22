@@ -380,13 +380,13 @@ struct ConsentCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label(consent.title, systemImage: "sparkle")
+            Label(model.demo ? L("Try the sample assistant") : consent.title, systemImage: "sparkle")
                 .font(.callout.weight(.semibold))
-            Text(consent.text).fixedSize(horizontal: false, vertical: true)
+            Text(model.demo ? L("This demo uses sample replies. Your messages stay on this Mac.") : consent.text).fixedSize(horizontal: false, vertical: true)
             HStack {
                 Spacer()
                 Button(consent.no) { model.engine.answerAssistantConsent(yes: false) }
-                Button(consent.yes) { model.engine.answerAssistantConsent(yes: true) }
+                Button(model.demo ? L("Try it") : consent.yes) { model.engine.answerAssistantConsent(yes: true) }
                     .buttonStyle(.borderedProminent)
             }
         }

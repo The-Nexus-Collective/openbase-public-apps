@@ -9,7 +9,8 @@ struct Composer: View {
     @Environment(AppModel.self) private var model
     let thread: Bool
     let placeholder: String
-    let channel: String
+    let destination: DraftKey
+    var target = ""
     /// Whether it is a channel, where `@channel` and `@here` are offered, or a direct message.
     let kind: RowKind
     let typing: String?
@@ -18,9 +19,11 @@ struct Composer: View {
     let attachments: [AttachmentView]
     /// The Slack apps' slash commands, suggested after `/`.
     var commands: [CommandView] = []
-    @State private var text = ""
-    @State private var alsoInChannel = false
-    @State private var mentions: [String: PersonView] = [:]
+    @State private var draft = ComposerDraft()
+    private var text: String {
+        get { draft.text }
+        nonmutating set { draft.text = newValue }
+    }
     @State private var candidates: [PersonView] = []
     @State private var everyone: [EveryoneMention] = []
     /// How many of `candidates` have a name with a word that starts as typed: they come before
@@ -71,7 +74,7 @@ struct Composer: View {
                     .transition(.opacity)
                 }
                 ComposerEditor(
-                    text: $text, height: $height, focused: $focused, placeholder: placeholder, handle: editor,
+                    text: $draft.text, height: $height, focused: $focused, placeholder: placeholder, handle: editor,
                     key: key, upload: chooseFiles, files: attach
                 )
                 .frame(height: height)
@@ -79,6 +82,14 @@ struct Composer: View {
                 .padding(.top, 10)
                 .opacity(shown)
                 .onChange(of: text) { _, new in changed(new) }
+                if thread {
+                    Toggle(L("Also send to %@", target), isOn: $draft.alsoInChannel)
+                        .toggleStyle(.checkbox)
+                        .font(.caption)
+                        .lineLimit(1)
+                        .help(target)
+                        .padding(.horizontal, 10)
+                }
                 HStack(spacing: 2) {
                     AddMenu(upload: chooseFiles, snippet: { editor.apply(.codeBlock) })
                     ComposerButton(symbol: "textformat", help: formatting ? L("Hide formatting") : L("Show formatting"), active: formatting) {
@@ -98,14 +109,6 @@ struct Composer: View {
                     }
                     Divider().frame(height: 16).padding(.horizontal, 4)
                     ComposerButton(symbol: "video", help: L("Start meeting")) { model.engine.startMeeting() }
-                    if thread {
-                        Toggle(L("Also in the channel"), isOn: $alsoInChannel)
-                            .toggleStyle(.checkbox)
-                            .font(.caption)
-                            .fixedSize()
-                            .help(L("The reply also shows in the channel"))
-                            .padding(.leading, 6)
-                    }
                     Spacer()
                     Button(action: send) {
                         Image(systemName: "paperplane.fill")
@@ -146,7 +149,7 @@ struct Composer: View {
         .animation(.snappy(duration: 0.15), value: offered)
         .animation(.snappy(duration: 0.15), value: emoji == nil)
         .onAppear {
-            restore(channel)
+            restore(destination)
             editor.focus()
         }
         .onReceive(NotificationCenter.default.publisher(for: .tourCompose)) { note in
@@ -164,7 +167,7 @@ struct Composer: View {
             guard !thread else { return }
             formatting = note.object as? Bool ?? false
         }
-        .onChange(of: channel) { old, new in
+        .onChange(of: destination) { old, new in
             keep(old)
             restore(new)
             editor.focus()
@@ -173,7 +176,10 @@ struct Composer: View {
                 withAnimation(.easeOut(duration: 0.25)) { shown = 1 }
             }
         }
-        .onDisappear { keep(channel) }
+        .onChange(of: model.editing) { previous, current in
+            if previous != nil && current == nil && model.editingThread == thread { editor.focus() }
+        }
+        .onDisappear { keep(destination) }
     }
 
     /// The people and then the mentions of the whole channel offered after `@`.
@@ -214,6 +220,7 @@ struct Composer: View {
             return true
         case .up:
             if candidates.isEmpty, text.isEmpty, let lastMine {
+                model.editingThread = thread
                 model.editing = lastMine
                 return true
             }
@@ -276,7 +283,7 @@ struct Composer: View {
 
     private func pick(_ person: PersonView) {
         replaceQuery(with: "@\(person.name) ")
-        mentions[person.name] = person
+        draft.mentions[person.name] = person
     }
 
     private func pick(_ choice: EmojiChoice) {
@@ -329,13 +336,11 @@ struct Composer: View {
     private func send() {
         guard canSend else { return }
         var out = trimmed
-        for (name, person) in mentions.sorted(by: { $0.key.count > $1.key.count }) {
+        for (name, person) in draft.mentions.sorted(by: { $0.key.count > $1.key.count }) {
             out = out.replacingOccurrences(of: "@\(name)", with: mentionText(person: person).trimmingCharacters(in: .whitespaces))
         }
-        model.engine.sendMessage(thread: thread, text: out, alsoInChannel: alsoInChannel)
-        text = ""
-        mentions = [:]
-        alsoInChannel = false
+        model.engine.sendMessage(thread: thread, text: out, alsoInChannel: draft.alsoInChannel)
+        draft = ComposerDraft()
     }
 }
 
@@ -491,17 +496,12 @@ enum Thumbnails {
 }
 
 extension Composer {
-    private func key(_ channel: String) -> String { (thread ? "thread:" : "") + channel }
-
-    func keep(_ channel: String) {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        model.drafts[key(channel)] = trimmed.isEmpty ? nil : (text, mentions)
+    func keep(_ key: DraftKey) {
+        model.drafts.keep(draft, for: key)
     }
 
-    func restore(_ channel: String) {
-        let draft = model.drafts[key(channel)]
-        text = draft?.text ?? ""
-        mentions = draft?.mentions ?? [:]
+    func restore(_ key: DraftKey) {
+        draft = model.drafts.take(key)
     }
 }
 

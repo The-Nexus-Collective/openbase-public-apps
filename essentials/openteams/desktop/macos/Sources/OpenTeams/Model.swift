@@ -3,6 +3,35 @@ import Observation
 import SwiftUI
 import UserNotifications
 
+struct DraftKey: Hashable {
+    let workspace: String?
+    let person: String?
+    let channel: String
+    let parent: String?
+}
+
+struct ComposerDraft {
+    var text = ""
+    var mentions: [String: PersonView] = [:]
+    var alsoInChannel = false
+}
+
+struct Drafts {
+    private var saved: [DraftKey: ComposerDraft] = [:]
+
+    subscript(key: DraftKey) -> ComposerDraft? { saved[key] }
+
+    mutating func keep(_ draft: ComposerDraft, for key: DraftKey) {
+        // Copying a reply to the timeline needs a fresh choice on every visit.
+        saved[key] = draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? nil : ComposerDraft(text: draft.text, mentions: draft.mentions)
+    }
+
+    mutating func take(_ key: DraftKey) -> ComposerDraft {
+        saved.removeValue(forKey: key) ?? ComposerDraft()
+    }
+}
+
 /// What the sidebar column lists, as the rail's Home, DMs and Activity choose it.
 enum Place: Hashable {
     case home, direct, activity
@@ -15,6 +44,8 @@ enum Place: Hashable {
 final class AppModel {
     let engine: Engine
     let demo: Bool
+    var requestReset = false
+    var paused = false
     let meeting: MeetingModel
     private let bridge = Bridge()
 
@@ -42,16 +73,21 @@ final class AppModel {
     var noticeSerial = 0
     /// The message whose text is being edited in place.
     var editing: String?
+    var editingThread = false
     /// The image shown over the window, until closed.
     var viewing: ImageViewing?
     var shortcuts = false
     /// Unsent text per conversation, so switching away keeps what the person had begun.
-    @ObservationIgnored var drafts: [String: (text: String, mentions: [String: PersonView])] = [:]
+    var drafts = Drafts()
+    func destination(_ channel: String, parent: String? = nil) -> DraftKey {
+        DraftKey(workspace: account.current, person: account.person?.id, channel: channel, parent: parent)
+    }
+
     var switcher = false
-    /// The search in the title bar: what is typed, whether only in the open conversation, and
-    /// whether its results are open.
+    /// The title bar and the results panel share the same search.
     var searchQuery = ""
-    var searchHere = false
+    var filters = SearchFilters()
+    var searchChoice: String?
     var searchOpen = false
     /// macOS keeps Teams from alerting or from badging its Dock icon (System Settings,
     /// Notifications), so new messages go unnoticed while the window is away.
@@ -82,7 +118,7 @@ final class AppModel {
         engine.listen(listener: bridge)
         observeFocus()
         observeIdle()
-        Notifier.shared.start(self)
+        if !demo { Notifier.shared.start(self) }
     }
 
     func refresh(_ topics: [Topic]) {
@@ -113,7 +149,7 @@ final class AppModel {
             case .notice:
                 if let text = engine.takeNotice() { say(text) }
             case .alert:
-                for alert in engine.takeAlerts() { Notifier.shared.post(alert) }
+                for alert in engine.takeAlerts() where !demo { Notifier.shared.post(alert) }
             case .assistant:
                 let next = engine.assistant()
                 if next.place == .beside && assistant.place != .beside { profileOpen = false }
@@ -170,14 +206,22 @@ final class AppModel {
         }
     }
 
+    @ObservationIgnored private var focusObservers: [NSObjectProtocol] = []
+    @ObservationIgnored private var idleTimer: Timer?
+
+    deinit {
+        idleTimer?.invalidate()
+        for token in focusObservers { NotificationCenter.default.removeObserver(token) }
+    }
+
     private func observeFocus() {
         let center = NotificationCenter.default
-        center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+        focusObservers.append(center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.engine.setFocused(focused: true) }
-        }
-        center.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+        })
+        focusObservers.append(center.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.engine.setFocused(focused: false) }
-        }
+        })
     }
 
     /// Tells the engine how long the computer has not been touched, so the person shows as away
@@ -189,6 +233,7 @@ final class AppModel {
         }
         say()
         let timer = Timer(timeInterval: 30, repeats: true) { _ in say() }
+        idleTimer = timer
         timer.tolerance = 5
         RunLoop.main.add(timer, forMode: .common)
     }

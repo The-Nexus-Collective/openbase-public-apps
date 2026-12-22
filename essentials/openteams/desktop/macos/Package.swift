@@ -51,5 +51,10 @@ let package = Package(
                 "VideoToolbox", "Vision", "Speech",
             ].map { LinkerSetting.linkedFramework($0) } + [LinkerSetting.linkedLibrary("c++")]
         ),
+        .testTarget(
+            name: "OpenTeamsTests",
+            dependencies: ["OpenTeams"],
+            linkerSettings: [.unsafeFlags(["-L", engineLib])]
+        ),
     ]
 )

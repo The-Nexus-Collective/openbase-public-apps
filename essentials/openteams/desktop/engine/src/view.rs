@@ -437,6 +437,9 @@ pub struct ScrollTarget {
 pub struct ConversationView {
     pub channel: String,
     pub thread: Option<String>,
+    pub purpose: String,
+    pub archived: bool,
+    pub mandatory: bool,
     pub title: String,
     pub topic: String,
     pub kind: RowKind,
@@ -527,6 +530,7 @@ pub struct HitView {
 
 #[derive(Debug, Clone, Default, PartialEq, uniffi::Record)]
 pub struct SearchView {
+    pub older: Option<String>,
     pub query: String,
     pub busy: bool,
     pub total: u32,

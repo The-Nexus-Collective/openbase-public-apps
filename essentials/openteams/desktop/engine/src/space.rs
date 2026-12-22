@@ -211,12 +211,14 @@ fn parse<T: serde::de::DeserializeOwned>(v: Value) -> Result<T, ApiError> {
 #[derive(Debug, Default)]
 pub struct Search {
     pub query: String,
-    pub filter: Value,
-    pub since: Option<String>,
+    /// What is asked for, with the open conversation filled in, so it can be asked again.
+    filter: crate::MessageFilter,
     generation: u64,
     pub asked: String,
     pub busy: bool,
     pub found: Option<Found>,
+    /// The question `found` answers; while the next one is asked, its results stay.
+    answered: String,
     pub error: Option<String>,
 }
 
@@ -1289,6 +1291,11 @@ impl Space {
         self.sidebar.as_ref().is_some_and(|s| s.blocked.iter().any(|p| p == person))
     }
 
+    /// Messages of people the person blocked are not shown; apps' messages always are.
+    pub fn hides(&self, m: &Message) -> bool {
+        m.bot.is_none() && self.is_blocked(&m.author)
+    }
+
     /// Blocks a person or unblocks them: at once here, then on the server.
     pub fn block(&mut self, person: &str, blocked: bool) {
         if let Some(s) = self.sidebar.as_mut() {
@@ -1297,7 +1304,7 @@ impl Space {
                 s.blocked.push(person.to_string());
             }
         }
-        self.dirty |= MAIN | THREAD | PEOPLE;
+        self.dirty |= MAIN | THREAD | PEOPLE | SEARCH;
         self.act("block", json!({ "person": person, "blocked": blocked }));
     }
 
@@ -1320,32 +1327,37 @@ impl Space {
         self.act("react", json!({ "id": id, "emoji": emoji }));
     }
 
-    pub fn run_search(&mut self, query: &str, here: bool, mut filter: Value, since: Option<String>) {
-        let open = self.open.clone();
+    pub fn run_search(&mut self, query: &str, here: bool, mut filter: crate::MessageFilter) {
+        if here && filter.channel.is_none() {
+            filter.channel = self.open.clone();
+        }
         let s = &mut self.search;
         s.query = query.to_string();
-        s.error = None;
         let query = query.trim().to_string();
         self.dirty |= SEARCH;
-        if query.is_empty() {
-            s.found = None;
-            s.busy = false;
-            s.asked.clear();
+        if query.is_empty() && filter == crate::MessageFilter::default() {
+            // An answer from before a change stays unwanted when the same is asked again.
+            *s = Search { generation: s.generation, ..Search::default() };
             return;
         }
-        if here && let Some(channel) = open {
-            filter["channel"] = json!(channel);
-        }
-        let asked = format!("{}\u{1}{query}\u{1}{filter}\u{1}{since:?}", s.generation);
-        if asked == s.asked && (s.busy || s.found.is_some()) {
+        let asked = format!("{}\u{1}{query}\u{1}{filter:?}", s.generation);
+        if asked == s.asked && s.busy {
             return;
         }
         s.asked = asked.clone();
         s.busy = true;
-        s.found = None;
+        s.error = None;
+        // While the words change the last results stay; what another filter let through does not.
+        let scope = |f: &crate::MessageFilter| crate::MessageFilter { before: None, ..f.clone() };
+        if scope(&s.filter) != scope(&filter) {
+            s.found = None;
+        }
         s.filter = filter.clone();
-        s.since = since.clone();
-        self.run(move |b| Reply::Searched(asked, answer(b.search(&query, &filter, since.as_deref(), 40))));
+        self.run(move |b| {
+            let result =
+                if query.is_empty() { filtered_messages(b, filter) } else { b.search(&query, &fields(&filter), filter.since.as_deref(), 40) };
+            Reply::Searched(asked, answer(result))
+        });
     }
 
     pub fn browse(&self, query: &str) {
@@ -1732,7 +1744,7 @@ impl Space {
                     .map(|r| (r.id.clone(), r.unread))
                     .collect();
                 if self.sidebar.as_ref().map(|old| &old.blocked) != Some(&s.blocked) {
-                    self.dirty |= MAIN | THREAD | PEOPLE;
+                    self.dirty |= MAIN | THREAD | PEOPLE | SEARCH;
                 }
                 self.sidebar = Some(s);
                 self.error = None;
@@ -1770,7 +1782,7 @@ impl Space {
                     main.unread_after = Some(d.last_read.clone());
                 }
                 self.detail = Some(d);
-                self.dirty |= MAIN;
+                self.dirty |= MAIN | THREAD;
             }
             Err(e) => log::info!("channel detail not loaded: {e}"),
         }
@@ -1849,12 +1861,24 @@ impl Space {
         }
         s.busy = false;
         match result {
-            Ok(found) => {
+            Ok(mut found) => {
+                // Both the thread reply and its timeline copy can match. Keep the reply
+                // when both are present, so opening the result also shows its context.
+                let ids: HashSet<_> = found.items.iter().map(|h| h.record.id.clone()).collect();
+                let before = found.items.len();
+                found.items.retain(|h| !h.record.echo.as_ref().is_some_and(|id| ids.contains(id)));
+                found.total = found.total.saturating_sub((before - found.items.len()) as u32);
                 self.people_wanted.extend(found.items.iter().map(|h| h.record.author.clone()));
                 s.found = Some(found);
+                s.answered = asked.to_string();
                 s.error = None;
             }
-            Err(e) => s.error = Some(e),
+            Err(e) => {
+                if s.answered != asked {
+                    s.found = None;
+                }
+                s.error = Some(e);
+            }
         }
         self.dirty |= SEARCH;
     }
@@ -1862,12 +1886,17 @@ impl Space {
     /// A returned page and an in-flight search can both contain the previous text.
     fn refresh_search(&mut self, id: &str) {
         let s = &mut self.search;
-        if !s.busy && !s.found.as_ref().is_some_and(|f| f.items.iter().any(|h| h.record.id == id)) {
+        let shown = s.found.as_ref().map_or(0, |f| f.items.len());
+        if let Some(f) = s.found.as_mut() {
+            f.items.retain(|h| h.record.id != id);
+            f.total = f.total.saturating_sub((shown - f.items.len()) as u32);
+        }
+        if !s.busy && s.found.as_ref().map_or(0, |f| f.items.len()) == shown {
             return;
         }
         s.generation += 1;
-        let (query, filter, since) = (s.query.clone(), s.filter.clone(), s.since.clone());
-        self.run_search(&query, false, filter, since);
+        let (query, filter) = (s.query.clone(), s.filter.clone());
+        self.run_search(&query, false, filter);
     }
 
     fn live(&mut self, event: LiveEvent, now: f64) {
@@ -2469,14 +2498,12 @@ impl Space {
             merged = all;
             &merged
         };
-        // Messages of people the person blocked are not shown; apps' messages always are.
         let unblocked: Vec<Message>;
-        let messages: &[Message] = match self.sidebar.as_ref().filter(|s| !s.blocked.is_empty()) {
-            None => messages,
-            Some(s) => {
-                unblocked = messages.iter().filter(|m| m.bot.is_some() || !s.blocked.contains(&m.author)).cloned().collect();
-                &unblocked
-            }
+        let messages: &[Message] = if messages.iter().any(|m| self.hides(m)) {
+            unblocked = messages.iter().filter(|m| !self.hides(m)).cloned().collect();
+            &unblocked
+        } else {
+            messages
         };
         let parts = ConvParts {
             key: &c.key,
@@ -2501,6 +2528,9 @@ impl Space {
         Some(ConversationView {
             channel: c.key.channel.clone(),
             thread: c.key.thread.clone(),
+            purpose: detail.map(|d| d.purpose.clone()).unwrap_or_default(),
+            archived: huddle_row.is_some_and(|r| r.archived),
+            mandatory: detail.is_some_and(|d| d.mandatory),
             title,
             topic,
             kind,
@@ -2534,6 +2564,55 @@ impl Space {
             can_remove_members: manage && detail.is_some_and(|d| !d.mandatory),
         })
     }
+}
+
+/// Filters without words also find posts consisting only of attachments.
+/// The fields a message must have for a filter; the start in time is asked for on its own.
+fn fields(f: &crate::MessageFilter) -> Value {
+    let mut filter = json!({});
+    if let Some(channel) = &f.channel {
+        filter["channel"] = json!(channel);
+    }
+    if let Some(author) = &f.author {
+        filter["author"] = json!(author);
+    }
+    if f.files {
+        filter["hasFiles"] = json!(true);
+    }
+    if f.pinned {
+        filter["pinned"] = json!(true);
+    }
+    filter
+}
+
+fn filtered_messages(backend: &dyn Backend, f: crate::MessageFilter) -> Result<Found, ApiError> {
+    let mut filter = fields(&f);
+    if let Some(since) = &f.since {
+        filter["createdAt"] = json!({ "gte": since });
+    }
+    let query = WindowQuery { filter, limit: Some(40), from_end: f.before.is_none(), before: f.before, ..Default::default() };
+    let page = backend.window("messages", &query)?;
+    let mut items: Vec<_> = page
+        .items
+        .iter()
+        .rev()
+        .filter_map(Message::from_value)
+        .filter(|m| !m.deleted())
+        .map(|record| model::Hit { record, snippets: vec![] })
+        .collect();
+    let ids: Vec<_> = items.iter().filter(|h| h.record.has_files == Some(true)).map(|h| &h.record.id).collect();
+    if !ids.is_empty() {
+        let extras: Extras = parse(backend.read("extras", &json!({ "files": ids }))?)?;
+        for hit in &mut items {
+            if let Some(files) = extras.files.get(&hit.record.id) {
+                let names = files.iter().map(|f| f.name.as_str()).collect::<Vec<_>>().join(", ");
+                hit.record.text = Some(format!("{} {}", names, hit.record.text()).trim().to_string());
+            }
+        }
+    }
+    // The server names a position before every page, also before the oldest one.
+    let next = page.before.filter(|_| page.has_before);
+    Ok(Found { total: items.len() as u32, items, next })
 }
 
 /// A file's transfer failed: a refusal stops the message until Retry; otherwise it waits and
@@ -2644,6 +2723,40 @@ mod tests {
         assert!(matches!(Posted::of::<()>(Err(ApiError::Forbidden)), Posted::Refused(_)));
         assert_eq!(Posted::of::<()>(Err(ApiError::Status(429, String::new()))), Posted::Later);
         assert_eq!(Posted::of::<()>(Err(ApiError::Network("offline".into()))), Posted::Later);
+    }
+
+    #[test]
+    fn a_search_keeps_its_results_until_the_next_answer() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut space, _rx) = sample(Store::memory(), dir.path().into());
+        let message = json!({ "id": "m", "createdAt": "2026-01-01T00:00:00Z", "channel": "c", "author": "p", "kind": "message", "text": "plan" });
+        let hit = model::Hit { record: Message::from_value(&message).unwrap(), snippets: Vec::new() };
+        space.run_search("plan", false, crate::MessageFilter::default());
+        let plan = space.search.asked.clone();
+        space.searched(&plan, Ok(Found { total: 1, items: vec![hit], next: None }));
+
+        space.run_search("plan", false, crate::MessageFilter::default());
+        assert!(space.search.busy && space.search.found.is_some(), "asked again, the results stay");
+        space.searched(&plan, Err("offline".into()));
+        assert!(space.search.found.is_some(), "and without an answer too");
+
+        space.run_search("other", false, crate::MessageFilter::default());
+        let other = space.search.asked.clone();
+        space.searched(&other, Err("offline".into()));
+        assert!(space.search.found.is_none(), "they are no answer to another question");
+    }
+
+    #[test]
+    fn another_filter_takes_the_old_results_away_at_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut space, _rx) = sample(Store::memory(), dir.path().into());
+        space.run_search("plan", false, crate::MessageFilter::default());
+        let asked = space.search.asked.clone();
+        space.searched(&asked, Ok(Found::default()));
+        space.run_search("plans", false, crate::MessageFilter::default());
+        assert!(space.search.found.is_some());
+        space.run_search("plans", false, crate::MessageFilter { files: true, ..Default::default() });
+        assert!(space.search.found.is_none());
     }
 
     #[test]
