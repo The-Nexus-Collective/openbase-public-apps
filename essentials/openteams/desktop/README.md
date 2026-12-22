@@ -36,7 +36,9 @@ again and redraws the rows whose content changed.
   picture and presence, the open workspace) whose system menu holds your status, the workspaces
   with their counts, *Add workspace* and signing out, and the Go menu switches with ⌘1 to ⌘9.
   Every workspace keeps its own connection, so switching is instant and badges stay current in the
-  background. On the Mac only the other workspaces show their count, summed on the account button:
+  background. Teams checks the workspace list every five minutes and when the window returns to
+  the front after a break. A refresh keeps workspaces added during the check, including those
+  added in another desktop program. On the Mac only the other workspaces show their count, summed on the account button:
   the open one's is in Home, DMs and Activity. The Mac's Dock icon counts mentions and direct messages of all workspaces and
   shows a dot for any other unread, as Slack does. macOS draws it only while Teams may alert and
   badge its icon, so while either is off in System Settings a card under the sidebar says so and
