@@ -15,6 +15,7 @@ final class ComposerState {
     /// What the composer started with; a change from it is worth a draft.
     @ObservationIgnored private var initial: String?
 
+    var sendError: String?
     var sender: SenderView? {
         didSet { if oldValue != sender { swapSignature(from: oldValue, to: sender) } }
     }
@@ -34,13 +35,22 @@ final class ComposerState {
     init(draft: ComposeDraft, model: AppModel) {
         self.draft = draft
         self.model = model
+        sendError = draft.sendError
+        #if os(iOS)
+        sender = draft.sender
+        #else
         sender = draft.sender ?? model.senders.first
+        #endif
         to = draft.to.joined(separator: ", ")
         cc = draft.cc.joined(separator: ", ")
         bcc = draft.bcc.joined(separator: ", ")
         showCopies = !draft.cc.isEmpty || !draft.bcc.isEmpty
         subject = draft.subject
         text = draft.body
+        #if !os(iOS)
+        // A folder the person can only read names no sender: the first one's signature goes along.
+        if draft.sender == nil, draft.draft == nil, text.isEmpty { text = model.signatureBlock(sender?.workspace) }
+        #endif
         files = draft.attachments
         forwardAttachments = draft.forwardAttachments
         initial = fingerprint
@@ -57,7 +67,12 @@ final class ComposerState {
     }
 
     var canSend: Bool {
-        sender != nil && !(recipients(to).isEmpty && recipients(cc).isEmpty && recipients(bcc).isEmpty)
+        let addresses = recipients(to) + recipients(cc) + recipients(bcc)
+        return sender != nil && !addresses.isEmpty && addresses.allSatisfy { model?.engine.validRecipient(value: $0) == true }
+    }
+
+    func invalid(_ value: String) -> String? {
+        recipients(value).first { model?.engine.validRecipient(value: $0) == false }
     }
 
     /// The mail answered or forwarded, when it is the one open in the reader.
@@ -76,6 +91,7 @@ final class ComposerState {
 
     /// Called when the fingerprint changed: the draft is saved a moment after writing stops.
     func changed() {
+        sendError = nil
         guard let initial, fingerprint != initial, !finished else { return }
         touched = true
         saving?.cancel()
@@ -88,8 +104,8 @@ final class ComposerState {
 
     /// The signature follows the sender to another workspace, unless the person changed it.
     private func swapSignature(from old: SenderView?, to new: SenderView?) {
-        guard let model, let old, old.workspace != new?.workspace else { return }
-        let before = model.signatureBlock(old.workspace)
+        guard let model, old?.workspace != new?.workspace else { return }
+        let before = model.signatureBlock(old?.workspace)
         let after = model.signatureBlock(new?.workspace)
         if !before.isEmpty, text.hasSuffix(before) {
             text = String(text.dropLast(before.count)) + after
@@ -110,7 +126,7 @@ final class ComposerState {
     }
 
     func send() {
-        guard !finished, let mail = outgoing() else { return }
+        guard canSend, !finished, let mail = outgoing() else { return }
         saving?.cancel()
         finished = true
         model?.send(session: session, mail: mail)
@@ -123,13 +139,14 @@ final class ComposerState {
     /// Asks for addresses that start like the last one typed into a field.
     func suggest(_ value: String) {
         guard let sender else { return }
-        let last = value.split(separator: ",", omittingEmptySubsequences: false).last.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
-        if last.count >= 2 { model?.engine.suggest(workspace: sender.workspace, query: last) }
+        let last = value.split(omittingEmptySubsequences: false, whereSeparator: { $0 == "," || $0 == ";" }).last.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
+        model?.suggestions = []
+        model?.engine.suggest(workspace: sender.workspace, query: last)
     }
 
     /// The field with its last address replaced by the suggestion picked.
     func picking(_ suggestion: SuggestionView, in value: String) -> String {
-        var parts = value.split(separator: ",", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+        var parts = value.split(omittingEmptySubsequences: false, whereSeparator: { $0 == "," || $0 == ";" }).map { $0.trimmingCharacters(in: .whitespaces) }
         if !parts.isEmpty { parts.removeLast() }
         parts.append(suggestion.address)
         return parts.filter { !$0.isEmpty }.joined(separator: ", ") + ", "

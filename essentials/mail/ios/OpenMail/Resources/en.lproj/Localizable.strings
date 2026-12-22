@@ -169,3 +169,11 @@
 "No results" = "No results";
 "%@ h" = "%@ h";
 "%@ min" = "%@ min";
+"This action cannot be undone." = "This action cannot be undone.";
+"No recipients" = "No recipients";
+"Choose sender" = "Choose sender";
+"Check the email address %@" = "Check the email address %@";
+"Reset demo" = "Reset demo";
+"Reset sample mail and settings?" = "Reset sample mail and settings?";
+"This demo uses sample bookings. No mail is sent to AI or added to your real calendar." = "This demo uses sample bookings. No mail is sent to AI or added to your real calendar.";
+"Sample booking" = "Sample booking";

@@ -125,6 +125,12 @@ extension View {
                     if let key = notice.unsend {
                         Button(L("Undo")) { model.unsend(key) }
                             .font(.callout.weight(.semibold))
+                    } else if let key = notice.undoMove {
+                        Button(L("Undo")) {
+                            model.notice = nil
+                            model.engine.undoMove(key: key)
+                        }
+                        .font(.callout.weight(.semibold))
                     }
                 }
                 .padding(.horizontal, 16)

@@ -31,7 +31,8 @@ class ComposerState(val draft: ComposeDraft, private val model: AppModel) {
     private val main = Handler(Looper.getMainLooper())
     private val saving = Runnable { outgoing()?.let { model.engine.saveDraft(session, it, false) } }
 
-    var sender by mutableStateOf(draft.sender ?: model.senders.firstOrNull()); private set
+    var sendError by mutableStateOf(draft.sendError); private set
+    var sender by mutableStateOf(draft.sender); private set
     var to by mutableStateOf(draft.to.joinToString(", "))
     var cc by mutableStateOf(draft.cc.joinToString(", "))
     var bcc by mutableStateOf(draft.bcc.joinToString(", "))
@@ -59,10 +60,16 @@ class ComposerState(val draft: ComposeDraft, private val model: AppModel) {
             ComposeMode.FORWARD -> R.string.forward
         }
 
-    val canSend by derivedStateOf { !importing && sender != null && (recipients(to) + recipients(cc) + recipients(bcc)).isNotEmpty() }
+    val canSend by derivedStateOf {
+        val addresses = recipients(to) + recipients(cc) + recipients(bcc)
+        !importing && sender != null && addresses.isNotEmpty() && addresses.all(model.engine::validRecipient)
+    }
+
+    fun invalid(value: String) = recipients(value).firstOrNull { !model.engine.validRecipient(it) }
 
     /** Called after every change: the draft is saved a moment after writing stops. */
     fun changed() {
+        sendError = null
         if (finished || fingerprint == initial) return
         touched = true
         main.removeCallbacks(saving)
@@ -73,8 +80,8 @@ class ComposerState(val draft: ComposeDraft, private val model: AppModel) {
     fun choose(next: SenderView) {
         val old = sender
         sender = next
-        if (old == null || old.workspace == next.workspace) return changed()
-        val before = model.signatureBlock(old.workspace)
+        if (old?.workspace == next.workspace) return changed()
+        val before = model.signatureBlock(old?.workspace)
         val after = model.signatureBlock(next.workspace)
         val body = text.text
         if (before.isNotEmpty() && body.endsWith(before)) {
@@ -93,7 +100,7 @@ class ComposerState(val draft: ComposeDraft, private val model: AppModel) {
     }
 
     fun send() {
-        if (finished) return
+        if (finished || !canSend) return
         val mail = outgoing() ?: return
         main.removeCallbacks(saving)
         finished = true
@@ -105,13 +112,13 @@ class ComposerState(val draft: ComposeDraft, private val model: AppModel) {
     /** Asks for addresses that start like the last one typed into a field. */
     fun suggest(value: String) {
         val sender = sender ?: return
-        val last = value.split(',').last().trim()
-        if (last.length >= 2) model.engine.suggest(sender.workspace, last)
+        val last = value.split(',', ';').last().trim()
+        model.suggest(sender.workspace, last)
     }
 
     /** The field with its last address replaced by the suggestion picked. */
     fun picking(suggestion: SuggestionView, value: String): String {
-        val parts = value.split(',').map { it.trim() }.dropLast(1) + suggestion.address
+        val parts = value.split(',', ';').map { it.trim() }.dropLast(1) + suggestion.address
         return parts.filter { it.isNotEmpty() }.joinToString(", ") + ", "
     }
 

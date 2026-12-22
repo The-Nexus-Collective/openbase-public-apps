@@ -74,6 +74,7 @@ pub struct Texts {
     pub sent: &'static str,
     pub queued: &'static str,
     pub not_sent: &'static str,
+    pub refused: &'static str,
     pub not_sent_kept: &'static str,
     pub no_archive: &'static str,
     pub archived: &'static str,
@@ -115,6 +116,7 @@ const EN: Texts = Texts {
     sent: "Sent.",
     queued: "The mail will be sent as soon as you are online.",
     not_sent: "The mail could not be sent: {}",
+    refused: "{} refused the message.",
     not_sent_kept: "Not sent, saved in Drafts: {}",
     no_archive: "This account has no archive folder.",
     archived: "Archived.",
@@ -156,6 +158,7 @@ const DE: Texts = Texts {
     sent: "Gesendet.",
     queued: "Die Mail wird gesendet, sobald du online bist.",
     not_sent: "Die Mail konnte nicht gesendet werden: {}",
+    refused: "{} hat die Nachricht abgelehnt.",
     not_sent_kept: "Nicht gesendet, unter Entwürfe gespeichert: {}",
     no_archive: "Dieses Konto hat keinen Archivordner.",
     archived: "Archiviert.",
@@ -197,6 +200,7 @@ const PL: Texts = Texts {
     sent: "Wysłano.",
     queued: "Wiadomość zostanie wysłana, gdy będziesz online.",
     not_sent: "Nie udało się wysłać wiadomości: {}",
+    refused: "Adres {} odrzucił wiadomość.",
     not_sent_kept: "Nie wysłano, zapisano w wersjach roboczych: {}",
     no_archive: "To konto nie ma folderu archiwum.",
     archived: "Zarchiwizowano.",
@@ -238,6 +242,7 @@ const NB: Texts = Texts {
     sent: "Sendt.",
     queued: "E-posten sendes så snart du er på nett.",
     not_sent: "E-posten kunne ikke sendes: {}",
+    refused: "{} avviste meldingen.",
     not_sent_kept: "Ikke sendt, lagret i Utkast: {}",
     no_archive: "Denne kontoen har ingen arkivmappe.",
     archived: "Arkivert.",
@@ -336,7 +341,7 @@ mod tests {
     #[test]
     fn every_text_keeps_its_place() {
         for texts in [&EN, &DE, &PL, &NB] {
-            for text in [texts.server_says, texts.sign_in_failed, texts.not_sent, texts.not_sent_kept] {
+            for text in [texts.server_says, texts.sign_in_failed, texts.not_sent, texts.not_sent_kept, texts.refused] {
                 assert_eq!(text.matches("{}").count(), 1, "{text}");
             }
         }

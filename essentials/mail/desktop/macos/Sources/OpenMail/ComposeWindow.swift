@@ -81,6 +81,16 @@ private struct ComposeForm: View {
                         Spacer()
                     }
                 }
+                // Below the lines, whose height the suggestions count on.
+                if let invalid = invalid(except: focus) {
+                    Text(L("Check the email address %@", invalid))
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                        .lineLimit(2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.leading, 72)
+                        .padding(.top, 6)
+                }
             }
             .padding(.horizontal, 20)
             .overlay(alignment: .topLeading) { suggestions }
@@ -136,7 +146,7 @@ private struct ComposeForm: View {
                     Label(L("Send"), systemImage: "paperplane.fill")
                 }
                 .buttonStyle(.borderedProminent)
-                .help(L("Send"))
+                .help(invalid(except: nil).map { L("Check the email address %@", $0) } ?? L("Send"))
                 .keyboardShortcut(.return, modifiers: [.command, .shift])
                 .disabled(!state.canSend)
             }
@@ -170,6 +180,11 @@ private struct ComposeForm: View {
         .onChange(of: state.fingerprint) { state.changed() }
         .onAppear { focus = state.draft.to.isEmpty ? .to : .body }
         .frame(minWidth: 520, minHeight: 420)
+    }
+
+    /// The first address that cannot be right, leaving out the field still being written.
+    private func invalid(except writing: Field?) -> String? {
+        [(Field.to, state.to), (.cc, state.cc), (.bcc, state.bcc)].lazy.filter { $0.0 != writing }.compactMap { state.invalid($0.1) }.first
     }
 
     private func line<Content: View>(_ label: String, @ViewBuilder content: () -> Content) -> some View {

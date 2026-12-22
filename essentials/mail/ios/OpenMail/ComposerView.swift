@@ -24,8 +24,9 @@ struct ComposerView: View {
         NavigationStack {
             Form {
                 Section {
-                    if model.senders.count > 1 {
+                    if model.senders.count > 1 || state.sender == nil {
                         Picker(L("From"), selection: $state.sender) {
+                            if state.sender == nil { Text(L("Choose sender")).tag(nil as SenderView?) }
                             ForEach(model.senders, id: \.self) { s in
                                 Text(s.label).tag(Optional(s))
                             }
@@ -33,58 +34,15 @@ struct ComposerView: View {
                     } else if let sender = state.sender {
                         LabeledContent(L("From"), value: sender.address)
                     }
-                    address(L("To"), $state.to, .to)
-                    if state.showCopies || !state.cc.isEmpty || !state.bcc.isEmpty {
-                        address(L("Cc"), $state.cc, .cc)
-                        address(L("Bcc"), $state.bcc, .bcc)
-                    } else {
-                        Button(L("Cc, Bcc")) { state.showCopies = true; focus = .cc }
-                            .foregroundStyle(.secondary)
-                    }
-                    TextField(L("Subject"), text: $state.subject).focused($focus, equals: .subject)
                 }
-                if let field = focus, [Field.to, .cc, .bcc].contains(field), !model.suggestions.isEmpty {
-                    Section {
-                        ForEach(model.suggestions, id: \.address) { s in
-                            Button { pick(s, into: field) } label: {
-                                VStack(alignment: .leading) {
-                                    Text(s.name.isEmpty ? s.address : s.name)
-                                    if !s.name.isEmpty { Text(s.address).font(.caption).foregroundStyle(.secondary) }
-                                }
-                            }
-                        }
-                    }
+                if state.sender != nil {
+                    fields
                 }
-                Section {
-                    TextEditor(text: $state.text, selection: $selection)
-                        .focused($focus, equals: .body)
-                        .frame(minHeight: 220)
-                }
-                if let quoted = state.quoted {
-                    Section {
-                        // The server quotes the original below what is written; this shows what goes along.
-                        DisclosureGroup {
-                            Text(quoted.text)
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(12)
-                        } label: {
-                            Text(quoted.header).font(.footnote).foregroundStyle(.secondary)
-                        }
-                    }
-                }
-                Section {
-                    if state.draft.hasOriginalAttachments && state.draft.mode == .forward {
-                        Toggle(L("Include the original attachments"), isOn: $state.forwardAttachments)
-                    }
-                    ForEach(state.files, id: \.path) { file in
-                        Label(file.name, systemImage: "doc")
-                    }
-                    .onDelete { state.files.remove(atOffsets: $0) }
-                    Button { importing = true } label: { Label(L("Attach file"), systemImage: "paperclip") }
-                    PhotosPicker(selection: $photos, matching: .any(of: [.images, .videos])) {
-                        Label(L("Attach photo"), systemImage: "photo")
-                    }
+            }
+            .safeAreaInset(edge: .top) {
+                if let error = state.sendError {
+                    Text(error).font(.callout).foregroundStyle(.red)
+                        .padding().frame(maxWidth: .infinity).background(.bar)
                 }
             }
             .toolbar {
@@ -123,6 +81,8 @@ struct ComposerView: View {
                 photos = []
                 for item in items { adopt(item) }
             }
+            .onChange(of: focus, initial: true) { _, _ in state.suggest("") }
+            .onChange(of: state.sender) { _, _ in state.suggest("") }
             .onChange(of: state.to) { _, value in state.suggest(value) }
             .onChange(of: state.cc) { _, value in state.suggest(value) }
             .onChange(of: state.bcc) { _, value in state.suggest(value) }
@@ -136,11 +96,72 @@ struct ComposerView: View {
         .interactiveDismissDisabled(state.touched)
     }
 
-    private func address(_ label: String, _ value: Binding<String>, _ field: Field) -> some View {
+    @ViewBuilder private var fields: some View {
+        @Bindable var state = state
+        Section {
+            address(L("To"), $state.to, .to)
+            if state.showCopies || !state.cc.isEmpty || !state.bcc.isEmpty {
+                address(L("Cc"), $state.cc, .cc)
+                address(L("Bcc"), $state.bcc, .bcc)
+            } else {
+                Button(L("Cc, Bcc")) { state.showCopies = true; focus = .cc }
+                    .foregroundStyle(.secondary)
+            }
+            TextField(L("Subject"), text: $state.subject).focused($focus, equals: .subject)
+        }
+        if let field = focus, [Field.to, .cc, .bcc].contains(field), !model.suggestions.isEmpty {
+            Section {
+                ForEach(model.suggestions, id: \.address) { s in
+                    Button { pick(s, into: field) } label: {
+                        VStack(alignment: .leading) {
+                            Text(s.name.isEmpty ? s.address : s.name)
+                            if !s.name.isEmpty { Text(s.address).font(.caption).foregroundStyle(.secondary) }
+                        }
+                    }
+                }
+            }
+        }
+        Section {
+            TextEditor(text: $state.text, selection: $selection)
+                .focused($focus, equals: .body)
+                .frame(minHeight: 220)
+        }
+        if let quoted = state.quoted {
+            Section {
+                // The server quotes the original below what is written; this shows what goes along.
+                DisclosureGroup {
+                    Text(quoted.text)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(12)
+                } label: {
+                    Text(quoted.header).font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+        }
+        Section {
+            if state.draft.hasOriginalAttachments && state.draft.mode == .forward {
+                Toggle(L("Include the original attachments"), isOn: $state.forwardAttachments)
+            }
+            ForEach(state.files, id: \.path) { file in
+                Label(file.name, systemImage: "doc")
+            }
+            .onDelete { state.files.remove(atOffsets: $0) }
+            Button { importing = true } label: { Label(L("Attach file"), systemImage: "paperclip") }
+            PhotosPicker(selection: $photos, matching: .any(of: [.images, .videos])) {
+                Label(L("Attach photo"), systemImage: "photo")
+            }
+        }
+    }
+
+    @ViewBuilder private func address(_ label: String, _ value: Binding<String>, _ field: Field) -> some View {
         LabeledContent(label) {
             TextField("", text: value)
                 .addressField()
                 .focused($focus, equals: field)
+        }
+        if let invalid = state.invalid(value.wrappedValue) {
+            Text(L("Check the email address %@", invalid)).foregroundStyle(.red).font(.caption)
         }
     }
 

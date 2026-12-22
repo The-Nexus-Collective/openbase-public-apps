@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.Archive
@@ -104,14 +105,14 @@ fun Mailboxes(model: AppModel, onPicked: () -> Unit) {
                 Text(model.account.email, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             IconButton(onClick = { model.settingsOpen = true; onPicked() }) { Icon(Icons.Outlined.Settings, stringResource(R.string.settings)) }
-            IconButton(onClick = { signingOut = true }) { Icon(Icons.AutoMirrored.Outlined.Logout, stringResource(R.string.sign_out)) }
+            IconButton(onClick = { signingOut = true }) { Icon(if (model.demo) Icons.Filled.Refresh else Icons.AutoMirrored.Outlined.Logout, stringResource(if (model.demo) R.string.reset_demo else R.string.sign_out)) }
         }
     }
     if (signingOut) {
         AlertDialog(
             onDismissRequest = { signingOut = false },
-            text = { Text(stringResource(R.string.sign_out_question)) },
-            confirmButton = { TextButton(onClick = { signingOut = false; model.signOut() }) { Text(stringResource(R.string.sign_out), color = MaterialTheme.colorScheme.error) } },
+            text = { Text(stringResource(if (model.demo) R.string.reset_demo_question else R.string.sign_out_question)) },
+            confirmButton = { TextButton(onClick = { signingOut = false; model.signOut(); onPicked() }) { Text(stringResource(if (model.demo) R.string.reset_demo else R.string.sign_out), color = MaterialTheme.colorScheme.error) } },
             dismissButton = { TextButton(onClick = { signingOut = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }

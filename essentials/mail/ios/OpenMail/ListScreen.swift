@@ -38,6 +38,7 @@ struct ListScreen: View {
             }
         }
         .navigationTitle(editing && !picked.isEmpty ? L("%@ selected", "\(picked.count)") : list.title)
+        .navigationBarTitleDisplayMode(.inline)
         // Always shown: the hidden drawer kept the title and search out of sight on launch and
         // after coming back from a mail.
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: L("Search"))
@@ -48,12 +49,26 @@ struct ListScreen: View {
             model.show(.search(query: text))
         }
         .onChange(of: query) { _, text in
-            if text.isEmpty, case .search = model.list.place { model.show(before) }
+            if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, case .search = model.list.place { model.show(before) }
         }
         .onChange(of: list.place) { _, _ in stopEditing() }
         .onChange(of: list.items.map(\.id)) { _, ids in picked.formIntersection(ids) }
         .refreshable { model.engine.refresh() }
         .toolbar {
+            if !editing, case let .folder(workspace, folder) = list.place,
+               let section = model.mailboxes.sections.first(where: { $0.workspace == workspace }),
+               let owner = section.accounts.first(where: { $0.folders.contains { $0.id == folder } }),
+               let current = owner.folders.first(where: { $0.id == folder }) {
+                ToolbarItem(placement: .principal) {
+                    VStack(spacing: 0) {
+                        Text(current.name).font(.headline)
+                        Text(model.mailboxes.sections.count > 1 ? "\(owner.name) · \(section.name)" : owner.name)
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    .lineLimit(1).minimumScaleFactor(0.8)
+                    .accessibilityElement(children: .combine)
+                }
+            }
             ToolbarItemGroup(placement: .topBarTrailing) {
                 if !editing { FilterMenu(filters: list.filters) }
                 Button(editing ? L("Done") : L("Select")) {
@@ -88,6 +103,11 @@ struct ListScreen: View {
 
     @ViewBuilder
     private func rows(_ list: ListView) -> some View {
+        if list.filters != ListFilters(unread: false, flagged: false, attachments: false) {
+            ActiveFilters(list: list)
+                .listRowInsets(EdgeInsets())
+                .selectionDisabled()
+        }
         ForEach(list.items, id: \.id) { row in
             if editing {
                 cell(row, list).tag(row.id)
@@ -134,11 +154,13 @@ struct ListScreen: View {
                         Label(row.flagged ? L("Remove star") : L("Star"), systemImage: "star")
                     }
                     .tint(.orange)
-                    Button(role: .destructive) {
-                        model.engine.trash(references: row.members)
+                    // The destructive role takes the row out at once, also while the question is open.
+                    Button(role: model.engine.needsConfirmation(references: row.members) ? nil : .destructive) {
+                        model.trash(row.members)
                     } label: {
                         Label(trashLabel(list.role), systemImage: "trash")
                     }
+                    .tint(.red)
                 }
                 .contextMenu { RowMenu(row: row, role: list.role) }
                 .onAppear {
@@ -193,7 +215,7 @@ private struct BulkActions: View {
                 .accessibilityLabel(L("Archive"))
                 .disabled(none)
         }
-        Button(role: .destructive) { done { model.engine.trash(references: references) } } label: { Image(systemName: "trash") }
+        Button(role: .destructive) { done { model.trash(references) } } label: { Image(systemName: "trash") }
             .accessibilityLabel(trashLabel(role))
             .disabled(none)
     }
@@ -208,5 +230,37 @@ private struct BulkActions: View {
     private func done(_ action: () -> Void) {
         action()
         picked = []
+    }
+}
+
+
+private struct ActiveFilters: View {
+    @Environment(AppModel.self) private var model
+    let list: ListView
+
+    var body: some View {
+        let filters = list.filters
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack {
+                Text(list.items.count.formatted()).monospacedDigit()
+                if filters.unread { chip(L("Unread"), \.unread) }
+                if filters.flagged { chip(L("Starred"), \.flagged) }
+                if filters.attachments { chip(L("Has attachment"), \.attachments) }
+            }
+            .font(.subheadline)
+            .padding(.horizontal)
+            .padding(.vertical, 4)
+        }
+    }
+
+    private func chip(_ title: String, _ key: WritableKeyPath<ListFilters, Bool>) -> some View {
+        Button {
+            var next = list.filters
+            next[keyPath: key] = false
+            model.engine.setFilters(filters: next)
+        } label: {
+            HStack { Text(title); Image(systemName: "xmark.circle.fill") }
+        }
+        .buttonStyle(.bordered)
     }
 }

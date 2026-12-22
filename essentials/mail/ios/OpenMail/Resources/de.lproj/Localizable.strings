@@ -169,3 +169,11 @@
 "No results" = "Keine Ergebnisse";
 "%@ h" = "%@ Std.";
 "%@ min" = "%@ Min.";
+"This action cannot be undone." = "Diese Aktion kann nicht rückgängig gemacht werden.";
+"No recipients" = "Keine Empfänger";
+"Choose sender" = "Absender wählen";
+"Check the email address %@" = "E-Mail-Adresse %@ prüfen";
+"Reset demo" = "Demo zurücksetzen";
+"Reset sample mail and settings?" = "Beispielnachrichten und Einstellungen zurücksetzen?";
+"This demo uses sample bookings. No mail is sent to AI or added to your real calendar." = "Diese Demo verwendet Beispielbuchungen. Es werden keine E-Mails an KI gesendet und keine Einträge in deinem echten Kalender angelegt.";
+"Sample booking" = "Beispielbuchung";

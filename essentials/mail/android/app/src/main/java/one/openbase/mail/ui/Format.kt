@@ -71,7 +71,10 @@ class Dates(val locale: Locale) {
 
     fun clock(local: String?, instant: Long): String = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale).format(wall(local, instant))
 
-    fun day(local: String?, instant: Long): String = skeleton("EEEdMMM").format(wall(local, instant))
+    fun day(local: String?, instant: Long): String {
+        val day = wall(local, instant)
+        return skeleton(if (day.year == LocalDate.now(zone).year) "EEEdMMM" else "EEEdMMMy").format(day)
+    }
 
     /** Whole nights between two days, by the days written for the place. */
     fun nights(startLocal: String?, start: Long, endLocal: String?, end: Long): Long =

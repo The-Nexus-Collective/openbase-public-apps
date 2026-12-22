@@ -169,3 +169,11 @@
 "No results" = "Ingen resultater";
 "%@ h" = "%@ t";
 "%@ min" = "%@ min";
+"This action cannot be undone." = "Denne handlingen kan ikke angres.";
+"No recipients" = "Ingen mottakere";
+"Choose sender" = "Velg avsender";
+"Check the email address %@" = "Sjekk e-postadressen %@";
+"Reset demo" = "Tilbakestill demoen";
+"Reset sample mail and settings?" = "Tilbakestille eksempelmeldinger og innstillinger?";
+"This demo uses sample bookings. No mail is sent to AI or added to your real calendar." = "Demoen bruker eksempelbestillinger. Ingen e-post sendes til KI, og ingenting legges til i den virkelige kalenderen din.";
+"Sample booking" = "Eksempelbestilling";

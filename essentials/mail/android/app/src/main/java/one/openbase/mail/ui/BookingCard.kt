@@ -101,7 +101,7 @@ fun BookingCard(model: AppModel, bookings: BookingsView) {
         HorizontalDivider()
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                stringResource(if (bookings.ai) R.string.recognised_with_ai_from_this_email else R.string.based_on_this_email),
+                stringResource(if (model.demo) R.string.sample_booking else if (bookings.ai) R.string.recognised_with_ai_from_this_email else R.string.based_on_this_email),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
@@ -382,7 +382,7 @@ fun AskAiBookings(model: AppModel, workspace: String) {
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(stringResource(R.string.ai_bookings_question), style = MaterialTheme.typography.titleMedium)
-        Text(stringResource(R.string.ai_bookings_detail), style = MaterialTheme.typography.bodyMedium)
+        Text(stringResource(if (model.demo) R.string.demo_bookings else R.string.ai_bookings_detail), style = MaterialTheme.typography.bodyMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Button(onClick = { model.engine.setAiBookings(workspace, true) }) { Text(stringResource(R.string.turn_on)) }
             OutlinedButton(onClick = { model.engine.setAiBookings(workspace, false) }) { Text(stringResource(R.string.not_now)) }

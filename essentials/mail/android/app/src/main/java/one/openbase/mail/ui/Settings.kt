@@ -209,7 +209,7 @@ private fun WorkspaceSettings(model: AppModel, workspace: WorkspaceSettingsView,
             )
         }
         Text(
-            stringResource(R.string.signature_detail),
+            stringResource(if (model.demo) R.string.demo_bookings else R.string.signature_detail),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 16.dp),

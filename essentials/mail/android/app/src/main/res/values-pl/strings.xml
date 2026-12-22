@@ -185,4 +185,13 @@
     <string name="ai_bookings_detail">Mail może znajdować w Twojej poczcie loty, pociągi, hotele i inne rezerwacje i dodawać je do kalendarza. W tym celu temat, nadawca i treść każdej otwieranej wiadomości są wysyłane przez OpenRouter do AI Claude firmy Anthropic. Możesz to zmienić w dowolnej chwili w Ustawieniach.</string>
     <string name="turn_on">Włącz</string>
     <string name="not_now">Nie teraz</string>
+    <string name="irreversible">Tej operacji nie można cofnąć.</string>
+    <string name="no_recipients">Brak odbiorców</string>
+    <string name="choose_sender">Wybierz nadawcę</string>
+    <string name="bad_address">Sprawdź adres e-mail %1$s</string>
+    <string name="reset_demo">Zresetuj demo</string>
+    <string name="reset_demo_question">Zresetować przykładowe wiadomości i ustawienia?</string>
+    <string name="demo_bookings">Demo używa przykładowych rezerwacji. Wiadomości nie są wysyłane do AI, a rezerwacje nie trafiają do Twojego kalendarza.</string>
+    <string name="sample_booking">Przykładowa rezerwacja</string>
+    <string name="clear_search">Wyczyść wyszukiwanie</string>
 </resources>

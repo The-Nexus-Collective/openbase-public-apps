@@ -49,7 +49,7 @@ struct MailRowView: View {
                     if row.draft {
                         Text(L("Draft")).font(.headline).foregroundStyle(.red)
                     }
-                    Text(row.correspondent.isEmpty ? L("(no sender)") : row.correspondent)
+                    Text(row.correspondent.isEmpty ? (row.draft ? L("No recipients") : L("(no sender)")) : row.correspondent)
                         .font(.headline.weight(row.seen ? .regular : .semibold))
                         .lineLimit(1)
                     if row.members.count > 1 {
@@ -107,7 +107,7 @@ struct RowMenu: View {
                 Button { model.engine.archive(references: row.members) } label: { Label(L("Archive"), systemImage: "archivebox") }
             }
         }
-        Button(role: .destructive) { model.engine.trash(references: row.members) } label: { Label(trashLabel(role), systemImage: "trash") }
+        Button(role: .destructive) { model.trash(row.members) } label: { Label(trashLabel(role), systemImage: "trash") }
     }
 }
 

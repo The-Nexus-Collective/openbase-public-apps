@@ -31,3 +31,21 @@ Its tests need the platform's calendars, contacts or meeting rooms, so
 the app is published (see the essentials README).
 
 Android Mail uses the saved account language for text and dates. The phone's language is the fallback before sign-in or while no preference is set.
+
+## Mobile demo
+
+Launch the iOS app with `--demo` or the Android activity with `--ez demo true`.
+Both use sample mailboxes. Sending, responding to invitations and recognising
+bookings are simulated. Reset demo in Mailboxes restores the sample mail and
+settings. A restart also starts a fresh session.
+
+To check the mobile flows, compose from Support and verify the From address.
+Save a draft with only Cc, then reopen it. A recipient at `@refused.example`
+simulates a delivery failure after the Undo window. The draft should reopen
+with the reason visible. Try Undo after an archive or a move to Trash, then
+cancel a permanent deletion in Trash. Open Invoice.pdf and check that its
+page is readable. After accepting the sample invitation, reopen it to check
+the time and the selected answer.
+
+Run `cargo test --locked` in `ios/engine` for the shared engine checks after
+the native build has prepared the desktop SDK.

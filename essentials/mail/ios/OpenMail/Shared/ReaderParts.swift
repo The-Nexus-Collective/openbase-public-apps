@@ -223,7 +223,12 @@ struct InvitationCard: View {
 
     private func answer(_ title: String, _ value: String) -> some View {
         let chosen = invitation.response == value
-        return Button(title) { model.engine.respond(answer: value) }
+        return Button {
+            model.engine.respond(answer: value)
+        } label: {
+            if chosen { Image(systemName: "checkmark") }
+            Text(title)
+        }
             .buttonStyle(.bordered)
             .tint(chosen ? .accentColor : .secondary)
             .fontWeight(chosen ? .semibold : .regular)

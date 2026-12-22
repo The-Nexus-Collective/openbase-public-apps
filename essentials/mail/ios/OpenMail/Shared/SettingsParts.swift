@@ -91,7 +91,7 @@ struct WorkspaceSettings: View {
         } header: {
             Text(workspace.name)
         } footer: {
-            Text(L("The signature is added below every new mail you write. Flights, trains, hotels, rental cars, tables and tickets from confirmations show as a card above the mail. With “Recognise bookings with AI” on, the subject, sender and text of other mail you open are sent to Anthropic’s Claude AI through OpenRouter."))
+            Text(model.demo ? L("This demo uses sample bookings. No mail is sent to AI or added to your real calendar.") : L("The signature is added below every new mail you write. Flights, trains, hotels, rental cars, tables and tickets from confirmations show as a card above the mail. With “Recognise bookings with AI” on, the subject, sender and text of other mail you open are sent to Anthropic’s Claude AI through OpenRouter."))
         }
         .onAppear {
             signature = workspace.signature

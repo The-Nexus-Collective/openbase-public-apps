@@ -234,7 +234,39 @@ impl Engine {
 
     /// The notice to show once (sent, archived, a failed action); taken by reading it.
     pub fn take_notice(&self) -> Option<String> {
+        self.take_feedback().map(|notice| notice.text)
+    }
+
+    pub fn take_feedback(&self) -> Option<view::Feedback> {
         self.shared.views().notice.take()
+    }
+
+    pub fn undo_move(&self, key: u64) {
+        self.send(Command::UndoMove(key));
+    }
+
+    pub fn restart_demo(&self) {
+        self.send(Command::RestartDemo);
+    }
+
+    /// The folder shown on screen can be a search spanning several accounts.
+    pub fn needs_confirmation(&self, references: Vec<MessageRef>) -> bool {
+        let views = self.shared.views();
+        references.iter().any(|r| {
+            views
+                .account_for(&r.workspace, &r.mailbox)
+                .and_then(|a| a.folders.iter().find(|f| f.role == FolderRole::Trash))
+                .is_none_or(|trash| trash.id == r.mailbox)
+        })
+    }
+
+    pub fn move_to_trash(&self, references: Vec<MessageRef>) {
+        self.send(Command::Trash(references, false));
+    }
+
+    /// Match the web app, including pasted display names with an angle-bracket address.
+    pub fn valid_recipient(&self, value: String) -> bool {
+        valid_address(&value)
     }
 
     /// Shows a list: all inboxes, flagged or unread mail of every workspace, one folder, or
@@ -277,7 +309,7 @@ impl Engine {
 
     /// Into the trash of each mail's account; from the trash, deleted for good.
     pub fn trash(&self, references: Vec<MessageRef>) {
-        self.send(Command::Trash(references));
+        self.send(Command::Trash(references, true));
     }
 
     /// Into a folder of the same account.
@@ -490,3 +522,14 @@ pub fn set_language(tag: String) {
 
 #[cfg(test)]
 mod tests;
+
+fn valid_address(value: &str) -> bool {
+    let raw = value.trim();
+    let address = raw.strip_suffix('>').and_then(|s| s.rsplit_once('<')).map_or(raw, |(_, a)| a.trim());
+    let Some((user, domain)) = address.split_once('@') else { return false };
+    !user.is_empty()
+        && domain.split('.').count() >= 2
+        && domain.split('.').all(|label| !label.is_empty())
+        && !address.chars().any(|c| c.is_whitespace() || c.is_control() || "<>(),;:\"".contains(c))
+        && !domain.contains('@')
+}

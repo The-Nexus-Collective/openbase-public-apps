@@ -30,12 +30,14 @@ internal sealed class ComposerState
     {
         Draft = draft;
         this.model = model;
-        sender = draft.Sender ?? Senders.FirstOrDefault();
+        sender = draft.Sender;
         To = string.Join(", ", draft.To);
         Cc = string.Join(", ", draft.Cc);
         Bcc = string.Join(", ", draft.Bcc);
         Subject = draft.Subject;
         Text = draft.Body;
+        // A folder the person can only read names no sender: the first one brings its signature.
+        if (sender == null && Senders.FirstOrDefault() is SenderView first) Sender = first;
         Files = [.. draft.Attachments];
         ForwardAttachments = draft.ForwardAttachments;
         initial = Fingerprint;

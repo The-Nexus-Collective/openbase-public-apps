@@ -99,13 +99,19 @@ fun MailRowView(row: MailRow, origin: MailOrigin?, compact: Boolean, picked: Boo
         modifier.semantics { if (unread) stateDescription = unreadLabel }.padding(horizontal = 16.dp, vertical = gap),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Avatar(row.correspondent, if (compact) 32.dp else 40.dp, picked)
+        Box {
+            Avatar(row.correspondent, if (compact) 32.dp else 40.dp, picked)
+            if (unread && !picked) {
+                Box(Modifier.align(Alignment.TopEnd).background(MaterialTheme.colorScheme.surface, CircleShape)
+                    .padding(2.dp).size(9.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
+            }
+        }
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (row.draft) Text(stringResource(R.string.draft), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.error)
                     Text(
-                        row.correspondent.ifEmpty { stringResource(R.string.no_sender) },
+                        row.correspondent.ifEmpty { stringResource(if (row.draft) R.string.no_recipients else R.string.no_sender) },
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = weight,
                         maxLines = 1,

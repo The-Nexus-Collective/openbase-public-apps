@@ -17,6 +17,15 @@ struct RootView: View {
             }
         }
         .notice(model, bottom: 72)
+        .alert(L("Delete forever"), isPresented: Binding(
+            get: { !model.pendingDeletion.isEmpty },
+            set: { if !$0 { model.pendingDeletion = [] } }
+        ), presenting: model.pendingDeletion) { references in
+            Button(L("Delete forever"), role: .destructive) { model.engine.trash(references: references) }
+            Button(L("Cancel"), role: .cancel) {}
+        } message: { references in
+            Text(L("%@ selected", references.count.formatted()) + "\n" + L("This action cannot be undone."))
+        }
         .animation(.snappy(duration: 0.25), value: model.account.phase)
         .quickLookPreview($model.preview)
         .sheet(item: $model.composing) { ComposerView(draft: $0, model: model).environment(model) }

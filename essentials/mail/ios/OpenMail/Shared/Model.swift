@@ -30,6 +30,7 @@ final class AppModel {
     /// What the Drive folder picker saves.
     var driveItem: DriveItem?
     var notice: Notice?
+    var pendingDeletion: [MessageRef] = []
     @ObservationIgnored private var noticeSerial = 0
 
     /// The list in the sidebar's selection; it follows what the engine shows.
@@ -78,7 +79,7 @@ final class AppModel {
                 assign(\.message, now)
                 if selected != now?.reference { selected = now?.reference }
             case .notice:
-                if let text = engine.takeNotice() { say(text) }
+                if let feedback = engine.takeFeedback() { say(feedback.text, undoMove: feedback.undoMove) }
             case .suggestions:
                 assign(\.suggestions, engine.suggestions())
             case .compose:
@@ -105,10 +106,10 @@ final class AppModel {
         #endif
     }
 
-    func say(_ text: String, unsend: String? = nil, seconds: Double = 4) {
+    func say(_ text: String, unsend: String? = nil, seconds: Double = 4, undoMove: UInt64? = nil) {
         noticeSerial += 1
         let serial = noticeSerial
-        withAnimation(.snappy) { notice = Notice(text: text, unsend: unsend) }
+        withAnimation(.snappy) { notice = Notice(text: text, unsend: unsend, undoMove: undoMove) }
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(seconds))
             if self.noticeSerial == serial { withAnimation(.snappy) { self.notice = nil } }
@@ -183,6 +184,18 @@ final class AppModel {
         engine.browseDrive(folder: nil)
     }
 
+    func trash(_ references: [MessageRef]) {
+        #if os(iOS)
+        if engine.needsConfirmation(references: references) {
+            pendingDeletion = references
+        } else {
+            engine.moveToTrash(references: references)
+        }
+        #else
+        engine.trash(references: references)
+        #endif
+    }
+
     func act(_ action: MailAction) {
         guard let message else { return }
         let references = [message.reference]
@@ -191,7 +204,7 @@ final class AppModel {
         case .replyAll: compose(.replyAll)
         case .forward: compose(.forward)
         case .archive: engine.archive(references: references)
-        case .trash: engine.trash(references: references)
+        case .trash: trash(references)
         case .unread: engine.setSeen(references: references, seen: false)
         case .flag: engine.setFlagged(references: references, flagged: !message.flagged)
         case .spam: message.role == .junk ? engine.moveToInbox(references: references) : engine.reportSpam(references: references)
@@ -308,6 +321,7 @@ struct Notice: Equatable {
     let text: String
     /// The key of a sent mail the notice can still take back.
     var unsend: String?
+    var undoMove: UInt64?
 }
 
 enum MailAction {

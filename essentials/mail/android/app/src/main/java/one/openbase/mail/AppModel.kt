@@ -33,7 +33,7 @@ import uniffi.openmail_engine.SenderView
 import uniffi.openmail_engine.Topic
 
 /** The notice of the last change at the bottom; `unsend` is the key of a sent mail it can still take back. */
-data class Notice(val text: String, val unsend: String? = null)
+data class Notice(val text: String, val unsend: String? = null, val undoMove: ULong? = null)
 
 enum class MailAction { REPLY, REPLY_ALL, FORWARD, ARCHIVE, TRASH, UNREAD, FLAG, SPAM }
 
@@ -60,6 +60,7 @@ class AppModel(context: Context, val demo: Boolean) {
     var drive by mutableStateOf(engine.drive()); private set
     /** What the Drive folder picker saves. */
     var driveItem by mutableStateOf<DriveItem?>(null); private set
+    var pendingDeletion by mutableStateOf(emptyList<MessageRef>())
     var notice by mutableStateOf<Notice?>(null); private set
     /** The mail open in the reader. */
     var selected by mutableStateOf<MessageRef?>(null); private set
@@ -104,6 +105,7 @@ class AppModel(context: Context, val demo: Boolean) {
                         settingsOpen = false
                         pendingTo = null
                         notice = null
+                        pendingDeletion = emptyList()
                     }
                     if (account.phase == Phase.READY && !wasReady) {
                         if (!demo) Push.start(this)
@@ -116,7 +118,7 @@ class AppModel(context: Context, val demo: Boolean) {
                     message = engine.message()
                     if (selected != message?.reference) selected = message?.reference
                 }
-                Topic.NOTICE -> engine.takeNotice()?.let { say(it) }
+                Topic.NOTICE -> engine.takeFeedback()?.let { say(it.text, undoMove = it.undoMove) }
                 Topic.SUGGESTIONS -> suggestions = engine.suggestions()
                 Topic.COMPOSE -> engine.takeCompose()?.let { composing = it }
                 Topic.SETTINGS -> settings = engine.settings()
@@ -125,9 +127,9 @@ class AppModel(context: Context, val demo: Boolean) {
         }
     }
 
-    fun say(text: String, unsend: String? = null, seconds: Long = 4) {
+    fun say(text: String, unsend: String? = null, seconds: Long = 4, undoMove: ULong? = null) {
         val serial = ++noticeSerial
-        notice = Notice(text, unsend)
+        notice = Notice(text, unsend, undoMove)
         main.postDelayed({ if (noticeSerial == serial) notice = null }, seconds * 1000)
     }
 
@@ -138,6 +140,20 @@ class AppModel(context: Context, val demo: Boolean) {
         val key = engine.sendMail(session, mail)
         val wait = settings.undoSeconds.toLong()
         if (wait > 0) say(app.getString(R.string.sending), unsend = key, seconds = wait)
+    }
+
+    fun undoMove(key: ULong) {
+        notice = null
+        engine.undoMove(key)
+    }
+
+    fun trash(references: List<MessageRef>) {
+        if (engine.needsConfirmation(references)) pendingDeletion = references else engine.moveToTrash(references)
+    }
+
+    fun suggest(workspace: String, query: String) {
+        suggestions = emptyList()
+        engine.suggest(workspace, query)
     }
 
     fun unsend(key: String) {
@@ -211,7 +227,7 @@ class AppModel(context: Context, val demo: Boolean) {
             MailAction.REPLY_ALL -> compose(ComposeMode.REPLY_ALL)
             MailAction.FORWARD -> compose(ComposeMode.FORWARD)
             MailAction.ARCHIVE -> engine.archive(references)
-            MailAction.TRASH -> engine.trash(references)
+            MailAction.TRASH -> trash(references)
             MailAction.UNREAD -> engine.setSeen(references, false)
             MailAction.FLAG -> engine.setFlagged(references, !message.flagged)
             MailAction.SPAM -> if (message.role == FolderRole.JUNK) engine.moveToInbox(references) else engine.reportSpam(references)
@@ -302,7 +318,10 @@ class AppModel(context: Context, val demo: Boolean) {
     }
 
     fun signOut() {
-        if (demo) engine.signOut() else engine.signOutAndroid(Push.stop(app))
+        if (demo) {
+            notice = null
+            engine.restartDemo()
+        } else engine.signOutAndroid(Push.stop(app))
     }
 
     // Outside the app

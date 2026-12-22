@@ -46,15 +46,22 @@ struct MailboxesScreen: View {
                 Menu {
                     Text(model.account.email)
                     Button { settings = true } label: { Label(L("Settings"), systemImage: "gearshape") }
-                    Button(L("Sign out"), role: .destructive) { signingOut = true }
+                    Button(model.demo ? L("Reset demo") : L("Sign out"), role: .destructive) { signingOut = true }
                 } label: {
                     Image(systemName: "person.crop.circle")
                 }
                 .accessibilityLabel(L("Account"))
             }
         }
-        .confirmationDialog(L("Sign out of OpenBase.one on this device?"), isPresented: $signingOut, titleVisibility: .visible) {
-            Button(L("Sign out"), role: .destructive) { model.engine.signOut() }
+        .confirmationDialog(model.demo ? L("Reset sample mail and settings?") : L("Sign out of OpenBase.one on this device?"), isPresented: $signingOut, titleVisibility: .visible) {
+            Button(model.demo ? L("Reset demo") : L("Sign out"), role: .destructive) {
+                if model.demo {
+                    model.notice = nil
+                    model.engine.restartDemo()
+                } else {
+                    model.engine.signOut()
+                }
+            }
         }
         .sheet(isPresented: $settings) { SettingsScreen().environment(model) }
     }

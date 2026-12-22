@@ -46,7 +46,7 @@ struct BookingCard: View {
                 }
                 Divider()
                 HStack {
-                    Text(bookings.ai ? L("Recognised with AI from this email") : L("Based on this email"))
+                    Text(model.demo ? L("Sample booking") : bookings.ai ? L("Recognised with AI from this email") : L("Based on this email"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Spacer()
@@ -329,6 +329,9 @@ private func clock(_ local: String?, _ instant: Int64) -> String {
 private func day(_ local: String?, _ instant: Int64) -> String {
     let (date, zone) = wall(local, instant)
     var style = Date.FormatStyle().weekday(.abbreviated).day().month(.abbreviated)
+    var calendar = Calendar.current
+    calendar.timeZone = zone
+    if calendar.component(.year, from: date) != calendar.component(.year, from: Date()) { style = style.year() }
     style.timeZone = zone
     return date.formatted(style)
 }
@@ -372,7 +375,7 @@ struct AskAiBookings: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(L("Recognise bookings with AI?")).font(.headline)
-            Text(L("Mail can find flights, trains, hotels and other bookings in your mail and put them in your calendar. For this, the subject, sender and text of each mail you open are sent to Anthropic’s Claude AI through OpenRouter. You can change this in Settings at any time."))
+            Text(model.demo ? L("This demo uses sample bookings. No mail is sent to AI or added to your real calendar.") : L("Mail can find flights, trains, hotels and other bookings in your mail and put them in your calendar. For this, the subject, sender and text of each mail you open are sent to Anthropic’s Claude AI through OpenRouter. You can change this in Settings at any time."))
                 .font(.subheadline)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 10) {

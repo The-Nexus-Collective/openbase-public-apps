@@ -33,7 +33,7 @@ android {
         minSdk = 29
         targetSdk = 36
         versionCode = env("MAIL_ANDROID_BUILD")?.toInt() ?: 1
-        versionName = "1.0"
+        versionName = "1.0.1"
         buildConfigField("String", "OPENBASE_ORIGIN", "\"${env("OPENBASE_ORIGIN") ?: ""}\"")
         for (field in listOf("APP_ID", "API_KEY", "PROJECT_ID", "SENDER_ID")) {
             buildConfigField("String", "FIREBASE_$field", "\"${env("MAIL_ANDROID_FIREBASE_$field") ?: ""}\"")

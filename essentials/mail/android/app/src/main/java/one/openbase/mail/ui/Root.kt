@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -37,6 +38,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -88,6 +90,26 @@ private fun MailContent(model: AppModel) {
                 model.composing?.let { draft -> key(draft) { Composer(model, draft) } }
                 if (model.settingsOpen) SettingsScreen(model)
                 if (model.drive != null) DrivePicker(model)
+                val pending = model.pendingDeletion
+                if (pending.isNotEmpty()) {
+                    val close = { model.pendingDeletion = emptyList() }
+                    AlertDialog(
+                        onDismissRequest = close,
+                        title = { Text(stringResource(R.string.delete_forever)) },
+                        text = {
+                            Column {
+                                Text(pluralStringResource(R.plurals.selected, pending.size, pending.size))
+                                Text(stringResource(R.string.irreversible))
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(onClick = { close(); model.engine.trash(pending) }) {
+                                Text(stringResource(R.string.delete_forever), color = MaterialTheme.colorScheme.error)
+                            }
+                        },
+                        dismissButton = { TextButton(onClick = close) { Text(stringResource(R.string.cancel)) } },
+                    )
+                }
             }
         }
     }
@@ -97,8 +119,11 @@ private fun MailContent(model: AppModel) {
 @Composable
 private fun Toast(model: AppModel, notice: Notice) {
     Surface(shape = RoundedCornerShape(50), tonalElevation = 6.dp, shadowElevation = 8.dp, modifier = Modifier.padding(horizontal = 24.dp)) {
-        Row(Modifier.padding(start = 16.dp, end = if (notice.unsend != null) 4.dp else 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(start = 16.dp, end = if (notice.unsend != null || notice.undoMove != null) 4.dp else 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(notice.text, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 10.dp))
+            notice.undoMove?.let { key ->
+                TextButton(onClick = { model.undoMove(key) }) { Text(stringResource(R.string.undo), fontWeight = FontWeight.SemiBold) }
+            }
             notice.unsend?.let { key ->
                 TextButton(onClick = { model.unsend(key) }) { Text(stringResource(R.string.undo), fontWeight = FontWeight.SemiBold) }
             }

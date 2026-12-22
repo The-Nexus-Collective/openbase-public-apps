@@ -321,9 +321,17 @@ impl ComposeMode {
     }
 }
 
-/// How the composer starts.
+/// A notice and the move it can reverse, taken together.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Feedback {
+    pub text: String,
+    pub undo_move: Option<u64>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ComposeDraft {
+    /// Kept with the reopened message so a modal composer cannot obscure its failure.
+    pub send_error: Option<String>,
     pub sender: Option<SenderView>,
     pub to: Vec<String>,
     pub cc: Vec<String>,

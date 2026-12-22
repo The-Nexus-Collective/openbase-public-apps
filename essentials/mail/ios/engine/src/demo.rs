@@ -1,6 +1,7 @@
 //! Sample mailboxes of two workspaces, answered like Mail's actions, for previews,
 //! screenshots and tests without a server.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -15,13 +16,17 @@ struct Mail {
     summary: Summary,
     text: String,
     html: Option<String>,
-    attachments: Vec<(String, String, u64)>,
+    attachments: Vec<Value>,
+    invitation: Option<Value>,
     /// Blind copies, which only a draft keeps.
     bcc: Vec<String>,
 }
 
 struct State {
     accounts: Vec<Account>,
+    files: BTreeMap<String, Vec<u8>>,
+    outbound: String,
+    returning: String,
     mail: Vec<Mail>,
     next_uid: u32,
     prefs: Option<Value>,
@@ -115,7 +120,7 @@ impl Demo {
                         "TAP Air Portugal",
                         "booking@flytap.example",
                         "Your trip to Lisbon",
-                        "Booking ABC123: Hamburg – Frankfurt – Lisbon on 10 December, back on 17 December.",
+                        "Booking ABC123: Hamburg – Frankfurt – Lisbon, returning to Hamburg one week later.",
                         3.0,
                         false,
                     ),
@@ -129,7 +134,15 @@ impl Demo {
                         true,
                     ),
                     ("support", "Paul Richter", "paul@partner.example", "Invoice for October", "Please find the invoice attached.", 26.0, true),
-                    ("anna", "Calendar", "calendar@acme.example", "Invitation: Quarterly review", "Thursday 10:00 – 11:30, room Elbe.", 50.0, true),
+                    (
+                        "anna",
+                        "Calendar",
+                        "calendar@acme.example",
+                        "Invitation: Quarterly review",
+                        "Please join the quarterly review in room Elbe.",
+                        50.0,
+                        true,
+                    ),
                 ],
             )
         } else {
@@ -157,10 +170,17 @@ impl Demo {
                 ],
             )
         };
+        let mut files = BTreeMap::new();
         let mut mail = Vec::new();
         for (uid, (acc, name, address, subject, text, hours, seen)) in letters.into_iter().enumerate() {
             let attachments = if subject.starts_with("Invoice") || subject.starts_with("Minutes") {
-                vec![(format!("{}.pdf", subject.split_whitespace().next().unwrap_or("file")), "application/pdf".to_string(), 48_213)]
+                let (name, bytes): (&str, &[u8]) = if subject.starts_with("Invoice") {
+                    ("Invoice.pdf", include_bytes!("../samples/invoice.pdf"))
+                } else {
+                    ("Minutes.pdf", include_bytes!("../samples/minutes.pdf"))
+                };
+                files.insert(name.to_string(), bytes.to_vec());
+                vec![json!({"id":name, "name":name, "contentType":"application/pdf", "size":bytes.len()})]
             } else {
                 Vec::new()
             };
@@ -173,7 +193,7 @@ impl Demo {
                     subject: subject.into(),
                     from: vec![Person { name: name.into(), address: address.into() }],
                     to: vec![Person {
-                        name: "Anna Berg".into(),
+                        name: accounts.iter().find(|a| a.id == acc).map(|a| a.name.clone()).unwrap_or_default(),
                         address: accounts.iter().find(|a| a.id == acc).map(Account::address).unwrap_or_default(),
                     }],
                     date: ago(hours),
@@ -185,6 +205,12 @@ impl Demo {
                 },
                 text: text.into(),
                 attachments,
+                invitation: subject.starts_with("Invitation").then(|| {
+                    json!({
+                        "summary":"Quarterly review", "method":"REQUEST", "start":ago(-40.0), "end":ago(-41.5),
+                        "allDay":false, "location":"Elbe", "organizer":"calendar@acme.example", "partstat":"NEEDS-ACTION", "cancelled":false
+                    })
+                }),
                 bcc: Vec::new(),
             });
         }
@@ -208,12 +234,24 @@ impl Demo {
                 text: text.into(),
                 html: None,
                 attachments: Vec::new(),
+                invitation: None,
                 bcc: Vec::new(),
             };
             mail.push(note("anna:sent", 90, "Re: Budget 2027", "Thanks Mia, I will look at it on Thursday.", 8.0, false));
             mail.push(note("anna:drafts", 91, "Offsite agenda", "Day one: strategy. Day two: ", 2.0, true));
         }
-        let state = State { accounts, mail, next_uid: 1000, prefs: None, in_calendar: Vec::new(), bookings_hidden: false };
+        let day = |days| ago(-24.0 * days).chars().take(10).collect();
+        let state = State {
+            accounts,
+            files,
+            outbound: day(14.0),
+            returning: day(21.0),
+            mail,
+            next_uid: 1000,
+            prefs: None,
+            in_calendar: Vec::new(),
+            bookings_hidden: false,
+        };
         Demo { state: Mutex::new(state) }
     }
 
@@ -277,17 +315,16 @@ impl State {
         let mut out = serde_json::to_value(&m.summary).map_err(|e| ApiError::Invalid(e.to_string()))?;
         out["text"] = json!(m.text);
         out["html"] = json!(m.html);
-        out["cc"] = json!([]);
         out["replyTo"] = json!([]);
         out["account"] = json!(mailbox.split(':').next().unwrap_or_default());
         out["attachments"] = json!(
-            m.attachments.iter().enumerate().map(|(i, (n, t, s))| json!({ "index": i, "name": n, "mediaType": t, "size": s })).collect::<Vec<_>>()
+            m.attachments
+                .iter()
+                .enumerate()
+                .map(|(i, f)| json!({ "index": i, "name": f["name"], "mediaType": f["contentType"], "size": f["size"] }))
+                .collect::<Vec<_>>()
         );
-        out["invitation"] = if m.summary.subject.starts_with("Invitation") {
-            json!({ "summary": "Quarterly review", "method": "REQUEST", "start": ago(-40.0), "end": ago(-41.5), "allDay": false, "location": "Elbe", "organizer": "calendar@acme.example", "partstat": "NEEDS-ACTION", "cancelled": false })
-        } else {
-            Value::Null
-        };
+        out["invitation"] = json!(m.invitation);
         Ok(out)
     }
 
@@ -340,15 +377,22 @@ impl State {
             "account": m.summary.mailbox.split(':').next().unwrap_or_default(),
             "from": m.summary.from.first().map(|p| p.address.clone()),
             "to": m.summary.to,
-            "cc": [],
+            "cc": m.summary.cc,
             "bcc": m.bcc.iter().map(|a| json!({ "name": "", "address": a })).collect::<Vec<_>>(),
             "subject": m.summary.subject,
             "body": m.text,
-            "attachments": m.attachments.iter().enumerate().map(|(i, (n, _, s))| json!({ "index": i, "name": n, "size": s })).collect::<Vec<_>>(),
+            "attachments": m.attachments.iter().enumerate().map(|(i, f)| json!({ "index": i, "name": f["name"], "size": f["size"] })).collect::<Vec<_>>(),
         }))
     }
 
-    fn save_draft(&mut self, input: &Value) -> Value {
+    fn store_mail(&mut self, input: &Value, draft: bool) -> Value {
+        let people = |field| strings(input, field).into_iter().map(|address| Person { name: String::new(), address }).collect::<Vec<_>>();
+        let mut attachments = input["attachments"].as_array().cloned().unwrap_or_default();
+        if input["forwardAttachments"] == true
+            && let Some(original) = self.mail.iter().find(|m| m.summary.mailbox == input["replyMailbox"] && input["replyUid"] == m.summary.uid)
+        {
+            attachments.extend(original.attachments.clone());
+        }
         let account = text(input, "account");
         let old = (text(input, "draftMailbox"), input.get("draftUid").and_then(Value::as_u64).unwrap_or_default() as u32);
         self.mail.retain(|m| !(m.summary.mailbox == old.0 && m.summary.uid == old.1));
@@ -357,30 +401,34 @@ impl State {
         let subject = text(input, "subject");
         self.mail.push(Mail {
             summary: Summary {
-                mailbox: format!("{account}:drafts"),
+                mailbox: format!("{account}:{}", if draft { "drafts" } else { "sent" }),
                 uid: self.next_uid,
                 thread_id: thread_of(&subject),
                 subject,
-                from: vec![Person { name: "Anna Berg".into(), address: text(input, "from") }],
-                to: strings(input, "to").into_iter().map(|a| Person { name: String::new(), address: a }).collect(),
+                from: vec![Person {
+                    name: self.accounts.iter().find(|a| a.id == account).map(|a| a.name.clone()).unwrap_or_default(),
+                    address: text(input, "from"),
+                }],
+                to: people("to"),
+                cc: people("cc"),
                 date: ago(0.0),
                 seen: true,
-                draft: true,
+                draft,
+                has_attachments: !attachments.is_empty(),
                 preview: body.chars().take(120).collect(),
                 ..Default::default()
             },
             text: body,
             html: None,
-            attachments: input
-                .get("attachments")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .map(|f| (text(f, "name"), text(f, "contentType"), f.get("size").and_then(Value::as_u64).unwrap_or_default()))
-                .collect(),
-            bcc: strings(input, "bcc"),
+            attachments,
+            invitation: None,
+            bcc: if draft { strings(input, "bcc") } else { Vec::new() },
         });
-        json!({ "mailbox": format!("{account}:drafts"), "uid": self.next_uid })
+        if draft {
+            json!({ "mailbox": format!("{account}:drafts"), "uid": self.next_uid })
+        } else {
+            json!({ "messageId": format!("<{}@demo>", self.next_uid), "recipients": input["to"], "suppressed": [] })
+        }
     }
 
     fn bookings(&self, input: &Value) -> Result<Value> {
@@ -399,18 +447,19 @@ impl State {
                 "startLocal": local.0, "endLocal": local.1, "allDay": false,
                 "from": from, "to": to, "place": null, "provider": provider, "number": number,
                 "confirmation": "ABC123", "seat": seat, "travellers": ["Anna Berg"],
-                "manageUrl": "https://www.flytap.example/manage", "cancelled": false,
+                "manageUrl": null, "cancelled": false,
                 "inCalendar": self.in_calendar.iter().any(|k| k == key),
             })
         };
+        let (out, back) = (&self.outbound, &self.returning);
         let ham = || place("HAM", "Hamburg Airport", "Hamburg");
         let fra = || place("FRA", "Frankfurt Airport", "Frankfurt");
         let lis = || place("LIS", "Humberto Delgado Airport", "Lisbon");
         Ok(json!({
             "items": [
-                leg("k1", "Lufthansa", "LH 2", ham(), fra(), "2026-12-10T06:00:00Z", "2026-12-10T07:10:00Z", ("2026-12-10T07:00", "2026-12-10T08:10"), "12A"),
-                leg("k2", "TAP Air Portugal", "TP 579", fra(), lis(), "2026-12-10T09:05:00Z", "2026-12-10T12:00:00Z", ("2026-12-10T10:05", "2026-12-10T12:00"), "8C"),
-                leg("k3", "TAP Air Portugal", "TP 560", lis(), ham(), "2026-12-17T13:00:00Z", "2026-12-17T17:40:00Z", ("2026-12-17T13:00", "2026-12-17T18:40"), "9A"),
+                leg("k1", "Lufthansa", "LH 2", ham(), fra(), &format!("{out}T06:00:00Z"), &format!("{out}T07:10:00Z"), (&format!("{out}T07:00"), &format!("{out}T08:10")), "12A"),
+                leg("k2", "TAP Air Portugal", "TP 579", fra(), lis(), &format!("{out}T09:05:00Z"), &format!("{out}T12:00:00Z"), (&format!("{out}T10:05"), &format!("{out}T12:00")), "8C"),
+                leg("k3", "TAP Air Portugal", "TP 560", lis(), ham(), &format!("{back}T13:00:00Z"), &format!("{back}T17:40:00Z"), (&format!("{back}T13:00"), &format!("{back}T18:40")), "9A"),
             ],
             "source": "ai",
             "calendar": "cal-anna",
@@ -460,34 +509,6 @@ impl State {
         json!({ "removed": before - self.mail.len() })
     }
 
-    fn send(&mut self, input: &Value) -> Value {
-        let account = text(input, "account");
-        self.next_uid += 1;
-        let to: Vec<Person> = strings(input, "to").into_iter().map(|a| Person { name: String::new(), address: a }).collect();
-        let body = text(input, "body");
-        let old = (text(input, "draftMailbox"), input.get("draftUid").and_then(Value::as_u64).unwrap_or_default() as u32);
-        self.mail.retain(|m| !(m.summary.mailbox == old.0 && m.summary.uid == old.1));
-        self.mail.push(Mail {
-            html: None,
-            summary: Summary {
-                mailbox: format!("{account}:sent"),
-                uid: self.next_uid,
-                thread_id: thread_of(&text(input, "subject")),
-                subject: text(input, "subject"),
-                from: vec![Person { name: "Anna Berg".into(), address: text(input, "from") }],
-                to: to.clone(),
-                date: ago(0.0),
-                seen: true,
-                preview: body.chars().take(120).collect(),
-                ..Default::default()
-            },
-            text: body,
-            attachments: Vec::new(),
-            bcc: Vec::new(),
-        });
-        json!({ "messageId": format!("<{}@demo>", self.next_uid), "recipients": to.iter().map(|p| p.address.clone()).collect::<Vec<_>>(), "suppressed": [] })
-    }
-
     fn search(&self, input: &Value) -> Value {
         let q = text(input, "query").to_lowercase();
         let items: Vec<Value> = self
@@ -528,7 +549,18 @@ impl Backend for Demo {
             "thread" => state.thread(input),
             "draft" => state.draft(input),
             "bookings" => state.bookings(input),
-            "suggest" => Ok(json!({ "items": [{ "name": "Jonas Weber", "address": "jonas@acme.example", "org": "" }] })),
+            "suggest" => {
+                let query = text(input, "query").to_lowercase();
+                let mut people = BTreeMap::new();
+                for person in state.mail.iter().flat_map(|m| m.summary.from.iter().chain(&m.summary.to)) {
+                    if !state.accounts.iter().any(|a| a.addresses.contains(&person.address))
+                        && (person.name.to_lowercase().contains(&query) || person.address.to_lowercase().contains(&query))
+                    {
+                        people.entry(&person.address).or_insert(person);
+                    }
+                }
+                Ok(json!({"items": people.values().collect::<Vec<_>>() }))
+            }
             _ => Err(ApiError::NotFound),
         }
     }
@@ -539,15 +571,33 @@ impl Backend for Demo {
             "flag" => Ok(state.flag(input)),
             "move" => Ok(state.move_to(input)),
             "remove" => Ok(state.remove(input)),
-            "send" if strings(input, "to").iter().any(|a| a.ends_with("@refused.example")) => {
-                Err(ApiError::Status(422, "The recipient refuses mail.".into()))
+            "send" => {
+                let refused = ["to", "cc", "bcc"]
+                    .into_iter()
+                    .flat_map(|field| strings(input, field))
+                    .find(|a| a.trim_end_matches('>').to_ascii_lowercase().ends_with("@refused.example"));
+                if let Some(address) = refused {
+                    return Err(ApiError::Status(422, crate::lang::fill(crate::lang::t().refused, &address)));
+                }
+                Ok(state.store_mail(input, false))
             }
-            "send" => Ok(state.send(input)),
             "openAttachment" => {
-                Ok(json!({ "file": { "id": "demo-file", "name": "document.pdf", "size": 3, "contentType": "application/pdf" }, "record": "r" }))
+                let index = input["index"].as_u64().ok_or(ApiError::NotFound)? as usize;
+                let file = state.find(input)?.attachments.get(index).ok_or(ApiError::NotFound)?;
+                Ok(json!({ "file": file, "record": "r" }))
             }
-            "respond" => Ok(json!({ "partstat": text(input, "answer"), "calendar": "c" })),
-            "saveDraft" => Ok(state.save_draft(input)),
+            "respond" => {
+                let mailbox = text(input, "mailbox");
+                let invitation = state
+                    .mail
+                    .iter_mut()
+                    .find(|m| m.summary.mailbox == mailbox && input["uid"] == m.summary.uid)
+                    .and_then(|m| m.invitation.as_mut())
+                    .ok_or(ApiError::NotFound)?;
+                invitation["partstat"] = input["answer"].clone();
+                Ok(json!({ "partstat": input["answer"], "calendar": "c" }))
+            }
+            "saveDraft" => Ok(state.store_mail(input, true)),
             "discardDraft" => {
                 let (mailbox, uid) = (text(input, "mailbox"), input.get("uid").and_then(Value::as_u64).unwrap_or_default() as u32);
                 state.mail.retain(|m| !(m.summary.mailbox == mailbox && m.summary.uid == uid));
@@ -571,11 +621,14 @@ impl Backend for Demo {
     }
 
     fn upload(&self, name: &str, content_type: &str, bytes: &[u8]) -> Result<Value> {
-        Ok(json!({ "id": format!("upload-{name}"), "name": name, "size": bytes.len(), "contentType": content_type }))
+        let mut state = self.lock();
+        let id = format!("upload-{}", state.files.len());
+        state.files.insert(id.clone(), bytes.to_vec());
+        Ok(json!({ "id": id, "name": name, "size": bytes.len(), "contentType": content_type }))
     }
 
-    fn file(&self, _id: &str) -> Result<Vec<u8>> {
-        Ok(b"%PDF".to_vec())
+    fn file(&self, id: &str) -> Result<Vec<u8>> {
+        self.lock().files.get(id).cloned().ok_or(ApiError::NotFound)
     }
 
     fn live(&self, _cursor: Option<u64>, _on: &mut dyn FnMut(LiveEvent) -> bool) -> Result<()> {

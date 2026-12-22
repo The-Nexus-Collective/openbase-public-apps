@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.CalendarMonth
@@ -143,6 +144,7 @@ fun InvitationCard(model: AppModel, invitation: InvitationView) {
                         onClick = { model.engine.respond(value) },
                         colors = if (chosen) ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.secondaryContainer) else ButtonDefaults.outlinedButtonColors(),
                     ) {
+                        if (chosen) Icon(Icons.Filled.Check, null, Modifier.size(16.dp))
                         Text(stringResource(label), fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal)
                     }
                 }

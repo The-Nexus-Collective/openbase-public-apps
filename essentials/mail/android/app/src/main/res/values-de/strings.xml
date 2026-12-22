@@ -173,4 +173,13 @@
     <string name="ai_bookings_detail">Mail kann Flüge, Züge, Hotels und andere Buchungen in deinen Mails finden und in deinen Kalender eintragen. Dafür gehen Betreff, Absender und Text jeder Mail, die du öffnest, über OpenRouter an die KI Claude von Anthropic. Du kannst das jederzeit in den Einstellungen ändern.</string>
     <string name="turn_on">Einschalten</string>
     <string name="not_now">Nicht jetzt</string>
+    <string name="irreversible">Diese Aktion kann nicht rückgängig gemacht werden.</string>
+    <string name="no_recipients">Keine Empfänger</string>
+    <string name="choose_sender">Absender wählen</string>
+    <string name="bad_address">E-Mail-Adresse %1$s prüfen</string>
+    <string name="reset_demo">Demo zurücksetzen</string>
+    <string name="reset_demo_question">Beispielnachrichten und Einstellungen zurücksetzen?</string>
+    <string name="demo_bookings">Diese Demo verwendet Beispielbuchungen. Es werden keine E-Mails an KI gesendet und keine Einträge in deinem echten Kalender angelegt.</string>
+    <string name="sample_booking">Beispielbuchung</string>
+    <string name="clear_search">Suche löschen</string>
 </resources>

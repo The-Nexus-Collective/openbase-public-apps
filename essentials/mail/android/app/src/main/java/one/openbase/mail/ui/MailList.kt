@@ -3,6 +3,10 @@ package one.openbase.mail.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -110,6 +115,7 @@ fun MailList(model: AppModel, menu: (() -> Unit)?) {
     var before by remember { mutableStateOf<Place>(Place.AllInboxes) }
     var pulled by remember { mutableStateOf(false) }
     val selecting = picked.isNotEmpty()
+    val focusManager = LocalFocusManager.current
 
     LaunchedEffect(list.place) { picked = emptySet() }
     LaunchedEffect(list.items) {
@@ -129,15 +135,19 @@ fun MailList(model: AppModel, menu: (() -> Unit)?) {
         topBar = {
             when {
                 selecting -> SelectingBar(model, list, picked) { picked = it }
-                searching -> SearchBar(query, { query = it }, onClose = closeSearch) {
+                searching -> SearchBar(query, {
+                    query = it
+                    if (it.isBlank() && list.place is Place.Search) model.show(before)
+                }, onClose = closeSearch) {
                     val text = query.trim()
                     if (text.isNotEmpty()) {
                         if (list.place !is Place.Search) before = list.place
                         model.show(Place.Search(text))
+                        focusManager.clearFocus()
                     }
                 }
                 else -> TopAppBar(
-                    title = { Text(list.title, maxLines = 1) },
+                    title = { Text(list.title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium) },
                     navigationIcon = { if (menu != null) IconButton(onClick = menu) { Icon(Icons.Outlined.Menu, stringResource(R.string.mailboxes)) } },
                     actions = {
                         IconButton(onClick = { searching = true }) { Icon(Icons.Outlined.Search, stringResource(R.string.search)) }
@@ -146,32 +156,55 @@ fun MailList(model: AppModel, menu: (() -> Unit)?) {
                 )
             }
         },
-        floatingActionButton = {
-            if (!selecting && model.senders.isNotEmpty()) {
-                ExtendedFloatingActionButton(
-                    onClick = { model.compose(ComposeMode.NEW) },
-                    icon = { Icon(Icons.Outlined.Edit, null) },
-                    text = { Text(stringResource(R.string.new_mail)) },
-                )
+        bottomBar = {
+            if (!selecting && !searching && model.senders.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.End) {
+                    ExtendedFloatingActionButton(
+                        onClick = { model.compose(ComposeMode.NEW) },
+                        icon = { Icon(Icons.Outlined.Edit, null) },
+                        text = { Text(stringResource(R.string.new_mail)) },
+                    )
+                }
             }
         },
     ) { padding ->
-        PullToRefreshBox(
-            isRefreshing = pulled && list.loading,
-            onRefresh = { pulled = true; model.engine.refresh() },
-            modifier = Modifier.padding(padding).fillMaxSize(),
-        ) {
-            Rows(model, list, picked, selecting) { picked = it }
-            if (list.items.isEmpty()) Empty(list)
-            if (model.engine.unsent() > 0u) {
-                Text(
-                    stringResource(R.string.waiting_to_send),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.align(Alignment.BottomStart).padding(16.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.small).padding(horizontal = 10.dp, vertical = 6.dp),
-                )
+        Column(Modifier.padding(padding)) {
+            ActiveFilters(model, list)
+            PullToRefreshBox(
+                isRefreshing = pulled && list.loading,
+                onRefresh = { pulled = true; model.engine.refresh() },
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                Rows(model, list, picked, selecting) { picked = it }
+                if (list.items.isEmpty()) Empty(list)
+                if (model.engine.unsent() > 0u) {
+                    Text(
+                        stringResource(R.string.waiting_to_send),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.align(Alignment.BottomStart).padding(16.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.small).padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun ActiveFilters(model: AppModel, list: ListView) {
+    val f = list.filters
+    if (!f.unread && !f.flagged && !f.attachments) return
+    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(java.text.NumberFormat.getInstance(dates.locale).format(list.items.size))
+        val chip = @Composable { label: Int, next: ListFilters ->
+            TextButton(onClick = { model.engine.setFilters(next) }) {
+                Text(stringResource(label))
+                Icon(Icons.Outlined.Close, null, Modifier.size(16.dp))
+            }
+        }
+        if (f.unread) chip(R.string.unread, f.copy(unread = false))
+        if (f.flagged) chip(R.string.starred, f.copy(flagged = false))
+        if (f.attachments) chip(R.string.has_attachment, f.copy(attachments = false))
     }
 }
 
@@ -215,8 +248,6 @@ private fun Rows(model: AppModel, list: ListView, picked: Set<String>, selecting
         if (list.loading && list.items.isNotEmpty()) {
             item { Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp) } }
         }
-        // Room below the last row, so the button does not cover it.
-        item { Spacer(Modifier.height(88.dp)) }
     }
 }
 
@@ -246,7 +277,7 @@ private fun Swipeable(model: AppModel, row: MailRow, role: FolderRole?, enabled:
         onDismiss = { value ->
             when (value) {
                 SwipeToDismissBoxValue.StartToEnd -> model.engine.setSeen(row.members, !row.seen)
-                SwipeToDismissBoxValue.EndToStart -> if (archives) model.engine.archive(row.members) else model.engine.trash(row.members)
+                SwipeToDismissBoxValue.EndToStart -> if (archives) model.engine.archive(row.members) else model.trash(row.members)
                 SwipeToDismissBoxValue.Settled -> Unit
             }
             // The row stays until the engine takes it out of the list, so it never stands empty.
@@ -266,6 +297,11 @@ private fun SearchBar(query: String, change: (String) -> Unit, onClose: () -> Un
             TextField(
                 value = query,
                 onValueChange = change,
+                trailingIcon = {
+                    if (query.isNotEmpty()) IconButton(onClick = { change(""); focus.requestFocus() }) {
+                        Icon(Icons.Outlined.Close, stringResource(R.string.clear_search))
+                    }
+                },
                 placeholder = { Text(stringResource(R.string.search)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -305,7 +341,7 @@ private fun SelectingBar(model: AppModel, list: ListView, picked: Set<String>, p
                 Icon(if (all) Icons.Outlined.Deselect else Icons.Outlined.SelectAll, stringResource(if (all) R.string.deselect_all else R.string.select_all))
             }
             if (list.role != FolderRole.ARCHIVE) IconButton(onClick = { done { model.engine.archive(references) } }) { Icon(Icons.Outlined.Archive, stringResource(R.string.archive)) }
-            IconButton(onClick = { done { model.engine.trash(references) } }) { Icon(Icons.Outlined.Delete, stringResource(list.role.trashLabel)) }
+            IconButton(onClick = { done { model.trash(references) } }) { Icon(Icons.Outlined.Delete, stringResource(list.role.trashLabel)) }
             Box {
                 IconButton(onClick = { marking = true }) { Icon(Icons.Outlined.MoreVert, stringResource(R.string.more)) }
                 DropdownMenu(marking, onDismissRequest = { marking = false }) {
@@ -343,7 +379,7 @@ private fun FilterMenu(model: AppModel, filters: ListFilters) {
                     text = { Text(stringResource(label)) },
                     leadingIcon = { Icon(icon, null) },
                     trailingIcon = { if (on) Icon(Icons.Filled.Check, null) },
-                    onClick = { model.engine.setFilters(next) },
+                    onClick = { model.engine.setFilters(next); open = false },
                 )
             }
             toggle(R.string.unread, Icons.Outlined.MarkEmailUnread, filters.unread, filters.copy(unread = !filters.unread))

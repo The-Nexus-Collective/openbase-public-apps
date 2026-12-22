@@ -68,7 +68,9 @@ pub enum Command {
     Seen(Vec<MessageRef>, bool),
     Flag(Vec<MessageRef>, bool),
     Archive(Vec<MessageRef>),
-    Trash(Vec<MessageRef>),
+    Trash(Vec<MessageRef>, bool),
+    UndoMove(u64),
+    RestartDemo,
     Move(Vec<MessageRef>, String),
     /// Into the folder of a role of each mail's account: spam, or back to the inbox.
     MoveRole(Vec<MessageRef>, FolderRole),
@@ -99,6 +101,13 @@ pub enum Command {
     OpenPush(String, String),
 }
 
+pub struct MoveResult {
+    tenant: String,
+    source: String,
+    target: String,
+    result: Result<Value, ApiError>,
+}
+
 pub enum Done {
     SignedIn(Result<(), String>),
     AccountLanguage(u64, Option<String>),
@@ -111,7 +120,8 @@ pub enum Done {
     Sent { key: String, tenant: String, result: Result<(), ApiError>, kept: Option<Result<Saved, ApiError>> },
     File(Result<String, ApiError>),
     Original { reference: MessageRef, result: Result<(Option<String>, Original), ApiError> },
-    Suggested(String, Vec<SuggestionView>),
+    Suggested(u64, Vec<SuggestionView>),
+    Moved { id: u64, results: Vec<MoveResult>, said: String },
     Arrived(String),
     Thread { reference: MessageRef, result: Result<Thread, ApiError> },
     Bookings { reference: MessageRef, result: Result<Bookings, ApiError>, said: Option<&'static str> },
@@ -135,13 +145,26 @@ pub struct Views {
     pub mailboxes: Option<MailboxesView>,
     pub list: Option<ListView>,
     pub message: Option<MessageView>,
-    pub notice: Option<String>,
+    pub notice: Option<crate::view::Feedback>,
     pub suggestions: Vec<SuggestionView>,
     pub senders: Vec<SenderView>,
     /// A composer to open (a draft, or a mail taken back); taken by reading it.
     pub composing: Option<ComposeDraft>,
     pub settings: Option<SettingsView>,
     pub drive: Option<DriveView>,
+}
+
+impl Views {
+    pub fn account_for(&self, workspace: &str, folder: &str) -> Option<&MailAccountView> {
+        self.mailboxes
+            .as_ref()?
+            .sections
+            .iter()
+            .find(|s| s.workspace == workspace)?
+            .accounts
+            .iter()
+            .find(|a| a.folders.iter().any(|f| f.id == folder))
+    }
 }
 
 pub struct Shared {
@@ -238,7 +261,15 @@ pub struct Core {
     generation: u64,
     list_error: Option<String>,
     open: Option<Opening>,
-    notice: Option<String>,
+    notice: Option<crate::view::Feedback>,
+    /// The newest move started.
+    move_id: u64,
+    /// The newest move answered, and what takes it back.
+    undo_id: u64,
+    undo: Vec<(Vec<MessageRef>, String)>,
+    /// A move failed while a newer one runs: the newer one's notice says so.
+    move_error: Option<String>,
+    suggestion_id: u64,
     suggestions: Vec<SuggestionView>,
     push: Option<Value>,
     account_epoch: Arc<AtomicU64>,
@@ -293,6 +324,11 @@ impl Core {
             list_error: None,
             open: None,
             notice: None,
+            move_id: 0,
+            undo_id: 0,
+            undo: Vec::new(),
+            move_error: None,
+            suggestion_id: 0,
             suggestions: Vec::new(),
             push: None,
             account_epoch: Arc::new(AtomicU64::new(0)),
@@ -340,8 +376,13 @@ impl Core {
 
     fn job(&self, name: &str, work: impl FnOnce() -> Done + Send + 'static) {
         let inbox = self.inbox.clone();
+        let epoch = Arc::clone(&self.account_epoch);
+        let current = epoch.load(Ordering::Relaxed);
         let _ = std::thread::Builder::new().name(format!("openmail-{name}")).spawn(move || {
-            let _ = inbox.send(Input::Done(work()));
+            let done = work();
+            if epoch.load(Ordering::Relaxed) == current {
+                let _ = inbox.send(Input::Done(done));
+            }
         });
     }
 
@@ -350,7 +391,7 @@ impl Core {
     }
 
     fn say(&mut self, text: impl Into<String>) {
-        self.notice = Some(text.into());
+        self.notice = Some(crate::view::Feedback { text: text.into(), undo_move: None });
         self.dirty |= NOTICE;
     }
 
@@ -393,6 +434,13 @@ impl Core {
         self.push = None;
         self.language = None;
         lang::select(self.device_language);
+        self.move_id += 1;
+        self.undo.clear();
+        self.move_error = None;
+        self.suggestion_id += 1;
+        self.suggestions.clear();
+        self.notice = None;
+        self.dirty |= SUGGESTIONS | NOTICE;
         self.spaces.clear();
         self.sources.clear();
         self.open = None;
@@ -401,6 +449,8 @@ impl Core {
         self.composing = None;
         self.drive = None;
         self.store.forget_all();
+        // A mail still on its way answers after this, so nothing else would remove its files.
+        let _ = std::fs::remove_dir_all(self.data_dir.join("outbox"));
         self.shared.unsent.store(0, Ordering::Relaxed);
         self.dirty |= ACCOUNT | MAILBOXES | LIST | MESSAGE | SETTINGS | DRIVE;
     }
@@ -566,7 +616,15 @@ impl Core {
             Command::Seen(refs, seen) => self.flag(refs, "\\Seen", seen),
             Command::Flag(refs, flagged) => self.flag(refs, "\\Flagged", flagged),
             Command::Archive(refs) => self.archive(refs),
-            Command::Trash(refs) => self.trash(refs),
+            Command::Trash(refs, confirmed) => self.trash(refs, confirmed),
+            Command::UndoMove(id) => self.undo_move(id),
+            Command::RestartDemo => {
+                if matches!(self.account, Acct::Demo) {
+                    self.signed_out();
+                    self.filters = ListFilters::default();
+                    self.signed_in();
+                }
+            }
             Command::Move(refs, folder) => self.move_to(refs, &folder, None),
             Command::MoveRole(refs, role) => match role {
                 FolderRole::Junk => self.move_role(refs, "junk", lang::t().marked_spam, lang::t().no_junk),
@@ -855,7 +913,12 @@ impl Core {
         let paged = self.paged();
         let generation = self.generation;
         let Some(source) = self.sources.get_mut(i) else { return };
-        if source.loading || (!renew && source.loaded && (source.done || !paged)) {
+        if source.loading {
+            source.again |= renew;
+            return;
+        }
+        let renew = std::mem::take(&mut source.again) || renew;
+        if !renew && source.loaded && (source.done || !paged) {
             return;
         }
         let Some(space) = self.spaces.iter().find(|s| s.id == source.workspace) else { return };
@@ -946,15 +1009,19 @@ impl Core {
                     }
                     Err(e) => self.fail(source, &e),
                 }
+                self.load_again(source);
                 self.dirty |= LIST;
             }
             Done::Message { reference, result } => self.message_done(reference, *result),
             Done::Acted { tenant, result, said } => match result {
-                Ok(_) => {
+                Ok(value) => {
                     if let Some(text) = said {
                         self.say(text);
                     }
                     self.overview(&tenant);
+                    if value.get("moved").is_some() {
+                        self.renew(Some(&tenant));
+                    }
                 }
                 Err(e) => {
                     self.say(lang::error(&e));
@@ -970,8 +1037,11 @@ impl Core {
             }
             Done::File(Err(e)) => self.say(lang::error(&e)),
             Done::Original { reference, result } => self.original_done(reference, result),
-            Done::Suggested(query, items) => {
-                let _ = query;
+            Done::Moved { id, results, said } => self.moved(id, results, said),
+            Done::Suggested(id, items) => {
+                if id != self.suggestion_id {
+                    return;
+                }
                 self.suggestions = items;
                 self.dirty |= SUGGESTIONS;
             }
@@ -1027,7 +1097,7 @@ impl Core {
         self.rebuild();
         if self.generation != before {
             for i in 0..self.sources.len() {
-                if !self.sources[i].loaded {
+                if !self.sources[i].loaded || self.sources[i].again {
                     self.load(i, false);
                 }
             }
@@ -1056,7 +1126,14 @@ impl Core {
             }
             Err(e) => self.fail(i, &e),
         }
+        self.load_again(i);
         self.dirty |= LIST;
+    }
+
+    fn load_again(&mut self, i: usize) {
+        if self.sources.get(i).is_some_and(|s| s.again) {
+            self.load(i, true);
+        }
     }
 
     fn fail(&mut self, i: usize, e: &ApiError) {
@@ -1333,31 +1410,118 @@ impl Core {
         self.move_role(refs, "archive", lang::t().archived, lang::t().no_archive);
     }
 
-    /// Into the folder of `role` of each mail's own account.
-    fn move_role(&mut self, refs: Vec<MessageRef>, role: &str, said: &'static str, missing: &'static str) {
-        let mut moved = Vec::new();
-        for ((workspace, mailbox), uids) in Self::grouped(&refs) {
-            let Some(target) = self.folder_of_role(&workspace, &mailbox, role) else {
-                self.say(missing);
-                continue;
-            };
-            if target == mailbox {
-                continue;
+    fn trash(&mut self, refs: Vec<MessageRef>, confirmed: bool) {
+        let (permanent, movable): (Vec<_>, Vec<_>) =
+            refs.into_iter().partition(|r| self.folder_of_role(&r.workspace, &r.mailbox, "trash").is_none_or(|folder| folder == r.mailbox));
+        if !permanent.is_empty() {
+            if !confirmed {
+                self.say(lang::t().unexpected);
+                return;
             }
-            moved.extend(uids.iter().map(|uid| MessageRef { workspace: workspace.clone(), mailbox: mailbox.clone(), uid: *uid }));
-            self.act(&workspace, "move", json!({ "mailbox": mailbox, "uids": uids, "to": target }), Some(said));
+            for ((workspace, mailbox), uids) in Self::grouped(&permanent) {
+                self.act(&workspace, "remove", json!({ "mailbox": mailbox, "uids": uids }), Some(lang::t().deleted_forever));
+            }
+            self.take_out(&permanent);
         }
-        self.take_out(&moved);
+        if !movable.is_empty() {
+            self.move_role(movable, "trash", lang::t().trashed, lang::t().unexpected);
+        }
     }
 
-    fn trash(&mut self, refs: Vec<MessageRef>) {
-        for ((workspace, mailbox), uids) in Self::grouped(&refs) {
-            match self.folder_of_role(&workspace, &mailbox, "trash").filter(|t| *t != mailbox) {
-                Some(trash) => self.act(&workspace, "move", json!({ "mailbox": mailbox, "uids": uids, "to": trash }), Some(lang::t().trashed)),
-                None => self.act(&workspace, "remove", json!({ "mailbox": mailbox, "uids": uids }), Some(lang::t().deleted_forever)),
+    fn move_role(&mut self, refs: Vec<MessageRef>, role: &str, said: &'static str, missing: &'static str) {
+        let mut jobs = Vec::new();
+        let mut moved = Vec::new();
+        let mut said = said.to_string();
+        let mut lacking = false;
+        for ((tenant, source), uids) in Self::grouped(&refs) {
+            let Some(target) = self.folder_of_role(&tenant, &source, role) else {
+                lacking = true;
+                continue;
+            };
+            if target == source {
+                continue;
+            }
+            let Some(space) = self.space(&tenant) else { return };
+            moved.extend(uids.iter().map(|uid| MessageRef { workspace: tenant.clone(), mailbox: source.clone(), uid: *uid }));
+            jobs.push((Arc::clone(&space.backend), tenant, source, target, uids));
+        }
+        if jobs.is_empty() {
+            if lacking {
+                self.say(missing);
+            }
+            return;
+        }
+        if lacking {
+            said = format!("{said} {missing}");
+        }
+        self.take_out(&moved);
+        self.move_id += 1;
+        let id = self.move_id;
+        self.job("move", move || {
+            let results = jobs
+                .into_iter()
+                .map(|(backend, tenant, source, target, uids)| {
+                    let result = backend.action("move", &json!({ "mailbox": source, "uids": uids, "to": target }), None);
+                    MoveResult { tenant, source, target, result }
+                })
+                .collect();
+            Done::Moved { id, results, said }
+        });
+    }
+
+    /// Moves answer in any order. The notice and its Undo belong to the newest one answered; the
+    /// failure of any is said, since its mail comes back into the list.
+    fn moved(&mut self, id: u64, results: Vec<MoveResult>, said: String) {
+        let mut undo = Vec::new();
+        let mut error = None;
+        for MoveResult { tenant, source, target, result } in results {
+            self.overview(&tenant);
+            match result {
+                Ok(value) => {
+                    // UIDs are folder-local. Never infer the new UID from the source.
+                    let refs: Vec<_> = value["moved"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|m| {
+                            let uid = u32::try_from(m["to"].as_u64()?).ok()?;
+                            Some(MessageRef { workspace: tenant.clone(), mailbox: target.clone(), uid })
+                        })
+                        .collect();
+                    if !refs.is_empty() {
+                        undo.push((refs, source));
+                    }
+                }
+                Err(e) => {
+                    error = Some(lang::error(&e));
+                    self.renew(Some(&tenant));
+                }
             }
         }
-        self.take_out(&refs);
+        if error.is_some() && id < self.move_id && self.undo_id < self.move_id {
+            self.move_error = error;
+            return;
+        }
+        if id > self.undo_id {
+            self.undo_id = id;
+            self.undo = undo;
+        } else if error.is_none() {
+            return;
+        }
+        if id == self.move_id {
+            error = error.or(self.move_error.take());
+        }
+        self.notice = Some(crate::view::Feedback { text: error.unwrap_or(said), undo_move: (!self.undo.is_empty()).then_some(self.undo_id) });
+        self.dirty |= NOTICE;
+    }
+
+    fn undo_move(&mut self, id: u64) {
+        if id != self.undo_id {
+            return;
+        }
+        for (refs, source) in std::mem::take(&mut self.undo) {
+            self.move_to(refs, &source, None);
+        }
     }
 
     fn move_to(&mut self, refs: Vec<MessageRef>, folder: &str, said: Option<&'static str>) {
@@ -1433,13 +1597,15 @@ impl Core {
     }
 
     fn suggest(&mut self, workspace: String, query: String) {
+        self.suggestion_id += 1;
+        let id = self.suggestion_id;
+        self.suggestions.clear();
+        self.dirty |= SUGGESTIONS;
         let q = query.trim().to_string();
         if q.chars().count() < 2 {
-            self.suggestions.clear();
-            self.dirty |= SUGGESTIONS;
             return;
         }
-        let Some(space) = self.space(&workspace).or_else(|| self.spaces.iter().find(|s| s.state == SpaceState::Ready)) else { return };
+        let Some(space) = self.space(&workspace) else { return };
         let backend = Arc::clone(&space.backend);
         self.job("suggest", move || {
             let items = backend
@@ -1451,7 +1617,7 @@ impl Core {
                 .into_iter()
                 .map(|p| SuggestionView { name: p.name, address: p.address })
                 .collect();
-            Done::Suggested(q, items)
+            Done::Suggested(id, items)
         });
     }
 
@@ -1526,6 +1692,7 @@ impl Core {
             .into_iter()
             .find(|sender| sender.workspace == mail.workspace && sender.account == mail.account && sender.address == mail.from);
         self.composing = Some(ComposeDraft {
+            send_error: None,
             sender,
             to: mail.to,
             cc: mail.cc,
@@ -1540,7 +1707,14 @@ impl Core {
             draft: mail.draft,
         });
         self.dirty |= COMPOSE;
-        self.say(lang::fill(lang::t().not_sent, lang::t().unexpected));
+        self.report_failure(lang::fill(lang::t().not_sent, lang::t().unexpected));
+    }
+
+    fn report_failure(&mut self, text: String) {
+        if let Some(draft) = &mut self.composing {
+            draft.send_error = Some(text.clone());
+        }
+        self.say(text);
     }
 
     /// Takes a mail back that still waits: it leaves the outbox and opens in the composer again.
@@ -1582,6 +1756,7 @@ impl Core {
         let reply = reference("replyMailbox", "replyUid");
         let senders = self.senders();
         self.composing = Some(ComposeDraft {
+            send_error: None,
             sender: senders
                 .iter()
                 .find(|s| s.workspace == tenant && s.account == account && s.address == from)
@@ -1843,6 +2018,7 @@ impl Core {
             .or_else(|| senders.iter().find(|s| s.workspace == reference.workspace))
             .cloned();
         self.composing = Some(ComposeDraft {
+            send_error: None,
             sender,
             to: d.to.into_iter().map(|p| p.address).collect(),
             cc: d.cc.into_iter().map(|p| p.address).collect(),
@@ -1930,7 +2106,7 @@ impl Core {
                 if let Some((_, body)) = self.store.queued_one(key) {
                     self.reopen(tenant, &body, draft);
                 }
-                self.say(lang::fill(text, &lang::error(&e)));
+                self.report_failure(lang::fill(text, &lang::error(&e)));
             }
         }
         self.store.dequeue(key);
@@ -2344,7 +2520,9 @@ impl Core {
             Place::Folder { workspace, folder } => {
                 let found = self.space(workspace).and_then(|s| s.folder(folder));
                 let role = found.map(|(_, f)| FolderRole::of(&f.role)).unwrap_or(FolderRole::Other);
-                (found.map(|(_, f)| lang::folder_name(role, &f.name)).unwrap_or_default(), Some(role))
+                let title =
+                    found.map(|(_, f)| format!("{} · {}", lang::folder_name(role, &f.name), self.origin(workspace, folder))).unwrap_or_default();
+                (title, Some(role))
             }
             Place::Search { query } => (query.clone(), None),
         };
@@ -2358,7 +2536,13 @@ impl Core {
                 let workspace = c.workspace;
                 let (m, date) = c.lead();
                 let outgoing = matches!(self.role(workspace, &m.mailbox), FolderRole::Sent | FolderRole::Drafts);
-                let people = if outgoing { &m.to } else { &m.from };
+                let people = if !outgoing {
+                    &m.from
+                } else if m.to.is_empty() {
+                    &m.cc
+                } else {
+                    &m.to
+                };
                 let correspondent = if c.members.len() > 1 {
                     group::writers(&c.members, &own, lang::t().me)
                 } else {
@@ -2401,7 +2585,7 @@ impl Core {
             subject: m.summary.subject.clone(),
             from: people(&m.summary.from),
             to: people(&m.summary.to),
-            cc: people(&m.cc),
+            cc: people(&m.summary.cc),
             reply_to: people(&m.reply_to),
             account: m.account.clone(),
             date: time::seconds(&m.summary.date),
@@ -2459,10 +2643,21 @@ impl Core {
         }
     }
 
-    /// How the composer starts for a new mail, from the first address the person can send from.
+    /// A specific mailbox owns the sender and signature. Joined lists use the default.
     pub fn compose_new(views: &Views) -> ComposeDraft {
-        let sender = views.senders.first().cloned();
+        let sender = match views.list.as_ref().map(|list| &list.place) {
+            Some(Place::Folder { workspace, folder }) => views.account_for(workspace, folder).and_then(|account| {
+                views
+                    .senders
+                    .iter()
+                    .filter(|s| s.workspace == *workspace && s.account == account.id)
+                    .max_by_key(|s| s.address.eq_ignore_ascii_case(&account.address))
+            }),
+            _ => views.senders.first(),
+        }
+        .cloned();
         ComposeDraft {
+            send_error: None,
             body: signature_block(views, sender.as_ref()),
             sender,
             to: Vec::new(),
@@ -2517,6 +2712,7 @@ impl Core {
         };
         let prefix = if mode == ComposeMode::Forward { "Fwd" } else { "Re" };
         Some(ComposeDraft {
+            send_error: None,
             body: signature_block(views, addressed.as_ref()),
             sender: addressed,
             to,
@@ -2736,4 +2932,153 @@ fn percent_decode(s: &str) -> String {
         }
     }
     String::from_utf8_lossy(&out).into_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::mpsc::channel;
+
+    use super::*;
+
+    /// The core without its thread: the test decides when an answer arrives.
+    struct Bench {
+        core: Core,
+        answers: Receiver<Input>,
+    }
+
+    impl Bench {
+        fn new() -> Bench {
+            let (tx, answers) = channel();
+            let dir = tempfile::tempdir().unwrap().keep();
+            let config = Config { data_dir: dir.to_string_lossy().into_owned(), demo: true, origin: None };
+            let mut bench = Bench { core: Core::start(&config, tx, Arc::new(Shared::new())), answers };
+            bench.until(|core| core.sources.len() == 3 && core.sources.iter().all(|s| s.loaded && !s.loading));
+            bench
+        }
+
+        fn answer(&self) -> Done {
+            match self.answers.recv_timeout(Duration::from_secs(5)) {
+                Ok(Input::Done(done)) => done,
+                _ => panic!("no answer"),
+            }
+        }
+
+        fn until(&mut self, ok: impl Fn(&Core) -> bool) {
+            while !ok(&self.core) {
+                let done = self.answer();
+                self.core.done(done);
+            }
+        }
+
+        /// Takes answers until a move answers, and hands that one back unread.
+        fn moved(&mut self) -> Done {
+            loop {
+                match self.answer() {
+                    done @ Done::Moved { .. } => return done,
+                    done => self.core.done(done),
+                }
+            }
+        }
+
+        /// The first mail of a folder of the list.
+        fn first(&self, folder: &str) -> MessageRef {
+            let source = self.core.sources.iter().find(|s| s.folder == folder).unwrap();
+            MessageRef { workspace: source.workspace.clone(), mailbox: folder.into(), uid: source.items[0].0.uid }
+        }
+
+        fn count(&self, folder: &str) -> usize {
+            self.core.sources.iter().find(|s| s.folder == folder).unwrap().items.len()
+        }
+
+        fn notice(&self) -> (&str, Option<u64>) {
+            self.core.notice.as_ref().map_or(("", None), |n| (n.text.as_str(), n.undo_move))
+        }
+    }
+
+    fn failed(done: Done) -> Done {
+        let Done::Moved { id, mut results, said } = done else { panic!("not a move") };
+        for r in &mut results {
+            r.result = Err(ApiError::Forbidden);
+        }
+        Done::Moved { id, results, said }
+    }
+
+    #[test]
+    fn a_move_that_failed_is_said_when_a_newer_one_follows() {
+        let mut bench = Bench::new();
+        bench.core.archive(vec![bench.first("anna:inbox")]);
+        let first = failed(bench.moved());
+        bench.core.archive(vec![bench.first("support:inbox")]);
+        let second = bench.moved();
+        bench.core.done(first);
+        assert_eq!(bench.notice().0, "", "the newer move's notice tells of it");
+        bench.core.done(second);
+        assert_eq!(bench.notice(), (lang::error(&ApiError::Forbidden).as_str(), Some(2)));
+    }
+
+    #[test]
+    fn a_move_that_failed_after_a_newer_one_answered_keeps_the_newer_undo() {
+        let mut bench = Bench::new();
+        bench.core.archive(vec![bench.first("anna:inbox")]);
+        let first = failed(bench.moved());
+        bench.core.archive(vec![bench.first("support:inbox")]);
+        let second = bench.moved();
+        bench.core.done(second);
+        bench.core.done(first);
+        assert_eq!(bench.notice(), (lang::error(&ApiError::Forbidden).as_str(), Some(2)));
+    }
+
+    #[test]
+    fn a_move_can_be_undone_while_the_next_one_runs() {
+        let mut bench = Bench::new();
+        let before = bench.count("anna:inbox");
+        bench.core.archive(vec![bench.first("anna:inbox")]);
+        let first = bench.moved();
+        bench.core.done(first);
+        assert_eq!(bench.notice().1, Some(1));
+        bench.core.archive(vec![bench.first("support:inbox")]);
+        let second = bench.moved();
+        bench.core.undo_move(1);
+        bench.until(|core| core.sources.iter().any(|s| s.folder == "anna:inbox" && s.items.len() == before));
+        bench.core.done(second);
+        assert_eq!(bench.notice().1, Some(2));
+    }
+
+    #[test]
+    fn an_account_without_an_archive_keeps_its_mail_and_the_others_move() {
+        let mut bench = Bench::new();
+        let (anna, support) = (bench.count("anna:inbox"), bench.count("support:inbox"));
+        for account in bench.core.spaces.iter_mut().flat_map(|s| &mut s.accounts).filter(|a| a.id == "support") {
+            account.folders.retain(|f| f.role != "archive");
+        }
+        bench.core.archive(vec![bench.first("support:inbox"), bench.first("anna:inbox")]);
+        let done = bench.moved();
+        bench.core.done(done);
+        assert_eq!((bench.count("anna:inbox"), bench.count("support:inbox")), (anna - 1, support));
+        assert_eq!(bench.notice(), ("Archived. This account has no archive folder.", Some(1)));
+    }
+
+    #[test]
+    fn a_folder_asked_for_while_it_loads_loads_once_more() {
+        let mut bench = Bench::new();
+        bench.core.renew(None);
+        bench.core.renew(None);
+        assert!(bench.core.sources.iter().all(|s| s.loading && s.again));
+        while bench.core.sources.iter().any(|s| s.again) {
+            let done = bench.answer();
+            bench.core.done(done);
+        }
+        assert!(bench.core.sources.iter().any(|s| s.loading), "the second page is on its way");
+        bench.until(|core| core.sources.iter().all(|s| !s.loading));
+    }
+
+    #[test]
+    fn signing_out_leaves_no_attachment_of_a_mail_on_its_way() {
+        let mut bench = Bench::new();
+        let staged = bench.core.data_dir.join("outbox").join("k1");
+        std::fs::create_dir_all(&staged).unwrap();
+        std::fs::write(staged.join("contract.pdf"), "contract").unwrap();
+        bench.core.sign_out(None);
+        assert!(!bench.core.data_dir.join("outbox").exists());
+    }
 }

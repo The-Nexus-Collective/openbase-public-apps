@@ -21,6 +21,8 @@ pub struct Source {
     /// No older mail.
     pub done: bool,
     pub loading: bool,
+    /// Its newest page was asked for while a page was loading: it loads once that one arrived.
+    pub again: bool,
     pub failed: bool,
 }
 
@@ -50,26 +52,21 @@ impl Source {
     }
 
     /// The newest page again (new mail arrived, or the app came back): it replaces what the
-    /// folder had down to its oldest mail; older pages loaded before stay.
+    /// folder had down to the page's cursor; older pages loaded before stay. Pages follow the
+    /// UID, not the date: a mail moved back into the folder is on the newest page with an old
+    /// date. When nothing loaded reaches the page, mail between them is unknown, so the older
+    /// pages load again.
     pub fn renew(&mut self, items: Vec<Summary>, next: Option<u32>) {
-        if !self.loaded || next.is_none() {
+        let reached = next.filter(|edge| self.loaded && self.items.iter().any(|(s, _)| s.uid >= *edge));
+        let Some(edge) = reached else {
             self.items.clear();
             self.append(items, next);
             return;
-        }
-        let fresh: Vec<(Summary, i64)> = items.into_iter().map(|s| (time::seconds(&s.date), s)).map(|(d, s)| (s, d)).collect();
-        let cut = fresh.iter().map(|(_, d)| *d).min().unwrap_or(i64::MIN);
-        let older: Vec<(Summary, i64)> =
-            self.items.drain(..).filter(|(s, d)| *d < cut && !fresh.iter().any(|(f, _)| f.uid == s.uid && f.mailbox == s.mailbox)).collect();
-        if older.is_empty() {
-            self.next = next;
-            self.done = false;
-        }
-        self.items = fresh;
-        self.items.extend(older);
-        self.loading = false;
-        self.failed = false;
-        sort(&mut self.items);
+        };
+        self.items.retain(|(s, _)| s.uid < edge);
+        let (next, done) = if self.items.is_empty() { (next, false) } else { (self.next, self.done) };
+        self.append(items, next);
+        self.done = done;
     }
 
     pub fn update(&mut self, mailbox: &str, uid: u32, change: impl Fn(&mut Summary)) {
@@ -148,6 +145,28 @@ mod tests {
         let uids: Vec<u32> = a.items.iter().map(|(m, _)| m.uid).collect();
         assert_eq!(uids, [10, 9, 8, 7, 6]);
         assert_eq!(a.next, Some(6), "the cursor of the older pages stays");
+    }
+
+    #[test]
+    fn an_old_mail_moved_back_hides_none_of_the_mail_loaded_before() {
+        let mut a = Source::new("w", "a");
+        a.append(vec![mail(9, "20T10:00:00"), mail(8, "19T10:00:00")], Some(8));
+        a.append(vec![mail(7, "18T10:00:00"), mail(5, "16T10:00:00")], Some(5));
+        // The mail of the 17th was archived and came back with a new UID.
+        a.renew(vec![mail(10, "17T10:00:00"), mail(9, "20T10:00:00")], Some(9));
+        let uids: Vec<u32> = a.items.iter().map(|(m, _)| m.uid).collect();
+        assert_eq!(uids, [9, 8, 7, 10, 5]);
+        assert_eq!((a.next, a.done), (Some(5), false));
+    }
+
+    #[test]
+    fn more_new_mail_than_a_page_leaves_no_gap() {
+        let mut a = Source::new("w", "a");
+        a.append(vec![mail(2, "02T10:00:00"), mail(1, "01T10:00:00")], None);
+        a.renew(vec![mail(9, "20T10:00:00"), mail(8, "19T10:00:00")], Some(8));
+        let uids: Vec<u32> = a.items.iter().map(|(m, _)| m.uid).collect();
+        assert_eq!(uids, [9, 8]);
+        assert_eq!((a.next, a.done), (Some(8), false), "the mail between comes with the next page");
     }
 
     #[test]

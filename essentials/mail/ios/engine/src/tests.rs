@@ -236,13 +236,14 @@ fn a_refused_mail_is_kept_in_the_drafts_and_opens_in_the_composer_again() {
     mail.to = vec!["nobody@refused.example".into()];
     engine.send_mail("c6".into(), mail);
     engine.flush();
-    until("refused", || engine.take_notice().as_deref() == Some("Not sent, saved in Drafts: The recipient refuses mail."));
+    until("refused", || engine.take_notice().as_deref() == Some("Not sent, saved in Drafts: nobody@refused.example refused the message."));
     let mut reopened = None;
     until("back in the composer", || {
         reopened = engine.take_compose();
         reopened.is_some()
     });
     let reopened = reopened.unwrap();
+    assert_eq!(reopened.send_error.as_deref(), Some("Not sent, saved in Drafts: nobody@refused.example refused the message."));
     assert_eq!(reopened.body, "Please keep this.");
     assert_eq!(reopened.to, ["nobody@refused.example"]);
     assert_eq!(engine.unsent(), 0);
@@ -322,6 +323,7 @@ fn bookings_of_a_mail_go_into_the_calendar_and_can_be_hidden() {
     assert!(engine.settings().workspaces.iter().any(|w| w.workspace == workspace && w.ai_bookings));
     let b = engine.message().unwrap().bookings.unwrap();
     assert_eq!(b.groups.iter().map(|g| g.legs.len()).collect::<Vec<_>>(), [2, 1], "outbound with a change, then the return");
+    assert!(b.groups.iter().flat_map(|group| &group.legs).all(|leg| leg.start > crate::time::now() as i64));
     assert_eq!(b.groups[0].title, "Hamburg – Lisbon");
     assert_eq!(b.groups[0].legs[0].kind, BookingKind::Flight);
     assert!(b.ai && b.calendar);
@@ -456,14 +458,15 @@ fn a_mail_written_before_signing_out_is_neither_kept_nor_sent() {
 }
 
 #[test]
-fn a_draft_opened_again_keeps_its_blind_copies_and_files() {
+fn a_draft_opened_again_keeps_its_copies_and_file_contents() {
     let dir = tempfile::tempdir().unwrap().keep();
     let engine = demo_in(&dir);
     until("the inboxes", || engine.list().items.len() == 8);
     let file = dir.join("plan.pdf");
-    std::fs::write(&file, b"%PDF").unwrap();
+    std::fs::write(&file, include_bytes!("../samples/minutes.pdf")).unwrap();
     let draft = engine.compose(ComposeMode::New).unwrap();
     let mut mail = outgoing(&draft, "With the plan");
+    mail.cc = vec!["lea@kunde.example".into()];
     mail.bcc = vec!["mia@acme.example".into()];
     mail.attachments = vec![crate::view::NewFile { path: file.to_string_lossy().into_owned(), name: "plan.pdf".into() }];
     engine.save_draft("c9".into(), mail, true);
@@ -478,9 +481,10 @@ fn a_draft_opened_again_keeps_its_blind_copies_and_files() {
         opened.is_some()
     });
     let opened = opened.unwrap();
+    assert_eq!(opened.cc, ["lea@kunde.example"]);
     assert_eq!(opened.bcc, ["mia@acme.example"]);
     assert_eq!(opened.attachments.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["plan.pdf"]);
-    assert!(std::path::Path::new(&opened.attachments[0].path).exists(), "the file is on this computer again");
+    assert_eq!(std::fs::read(&opened.attachments[0].path).unwrap(), include_bytes!("../samples/minutes.pdf"));
 }
 
 #[test]
@@ -510,4 +514,140 @@ fn another_search_asks_again() {
     engine.show(Place::Search { query: "budget".into() });
     until("found again", || !engine.list().loading && engine.list().items.iter().any(|r| r.subject == "Budget 2027"));
     assert!(engine.list().items.iter().all(|r| r.subject != "Photos from the workshop"), "nothing of the search before");
+}
+
+#[test]
+fn composing_in_a_shared_folder_uses_its_owner() {
+    let engine = demo();
+    until("ready", || engine.list().items.len() == 8);
+    engine.show(Place::Folder { workspace: "acme".into(), folder: "support:inbox".into() });
+    until("Support", || engine.list().items.len() == 2 && !engine.list().loading);
+    assert!(engine.list().title.contains("Support"));
+    let draft = engine.compose(ComposeMode::New).unwrap();
+    assert_eq!(draft.sender.unwrap().address, "support@acme.example");
+}
+
+#[test]
+fn changing_workspace_selects_its_own_signature() {
+    let engine = demo();
+    until("ready", || engine.list().items.len() == 8 && engine.settings().workspaces.len() == 2);
+    engine.set_workspace_settings("nordlicht".into(), "Nordlicht".into());
+    engine.show(Place::Folder { workspace: "nordlicht".into(), folder: "tom:inbox".into() });
+    until("Nordlicht", || engine.list().items.len() == 2 && !engine.list().loading);
+    let draft = engine.compose(ComposeMode::New).unwrap();
+    assert_eq!(draft.sender.unwrap().workspace, "nordlicht");
+    assert_eq!(draft.body, "\n\n-- \nNordlicht");
+}
+
+#[test]
+fn the_recipient_check_rejects_malformed_addresses() {
+    for invalid in ["zzzz", "name@", "@example.org", "a@b@c.example", "no space@acme.example", "a@bad..domain", "a@b."] {
+        assert!(!crate::valid_address(invalid));
+    }
+    assert!(crate::valid_address("Max <max+team@acme.example>"));
+}
+
+#[test]
+fn undo_restores_each_message_in_its_original_workspace() {
+    let engine = demo();
+    until("ready", || engine.list().items.len() == 8 && !engine.list().loading);
+    let refs = engine.list().items.iter().take(3).flat_map(|row| row.members.clone()).collect();
+    engine.archive(refs);
+    let mut undo = None;
+    until("moved", || {
+        undo = engine.take_feedback().and_then(|f| f.undo_move);
+        undo.is_some()
+    });
+    engine.undo_move(undo.unwrap());
+    until("restored", || engine.list().items.len() == 8 && !engine.list().loading);
+    assert_eq!(engine.list().items[0].members.len(), 2);
+}
+
+#[test]
+fn an_unconfirmed_trash_request_cannot_expunge_a_message() {
+    let engine = demo();
+    until("ready", || engine.list().items.len() == 8);
+    let refs = engine.list().items.remove(0).members;
+    assert!(!engine.needs_confirmation(refs.clone()));
+    engine.move_to_trash(refs);
+    until("moved", || engine.take_notice().as_deref() == Some("Moved to the trash."));
+    engine.show(Place::AllOf { role: FolderRole::Trash });
+    until("trash", || engine.list().role == Some(FolderRole::Trash) && !engine.list().items.is_empty());
+    let trash = engine.list().items.remove(0).members;
+    assert!(engine.needs_confirmation(trash.clone()));
+    engine.move_to_trash(trash);
+    until("refused", || engine.take_notice().is_some());
+    assert_eq!(engine.list().items.len(), 1);
+}
+
+#[test]
+fn a_demo_invitation_keeps_the_answer_and_original_time() {
+    use crate::backend::Backend;
+    use serde_json::json;
+    let backend = crate::demo::Demo::new("acme");
+    let input = json!({"mailbox":"anna:inbox","uid":106,"answer":"ACCEPTED"});
+    let before = backend.read("message", &input).unwrap();
+    backend.action("respond", &input, None).unwrap();
+    let after = backend.read("message", &input).unwrap();
+    assert_eq!(after["invitation"]["partstat"], "ACCEPTED");
+    assert_eq!(before["invitation"]["start"], after["invitation"]["start"]);
+}
+
+#[test]
+fn the_demo_invoice_has_the_bytes_and_size_it_advertises() {
+    use crate::backend::Backend;
+    use serde_json::json;
+    let backend = crate::demo::Demo::new("acme");
+    let input = json!({"mailbox":"support:inbox","uid":105,"index":0});
+    let message = backend.read("message", &input).unwrap();
+    let opened = backend.action("openAttachment", &input, None).unwrap();
+    let file = backend.file(opened["file"]["id"].as_str().unwrap()).unwrap();
+    assert_eq!(file, include_bytes!("../samples/invoice.pdf"));
+    assert_eq!(message["attachments"][0]["size"], file.len());
+    assert!(file.starts_with(b"%PDF-") && file.ends_with(b"%%EOF\n"));
+}
+
+#[test]
+fn suggestions_match_the_query_and_clear_when_it_is_erased() {
+    let engine = demo();
+    until("ready", || engine.list().items.len() == 8);
+    engine.suggest("acme".into(), "mia".into());
+    until("Mia", || !engine.suggestions().is_empty());
+    assert_eq!(engine.suggestions()[0].address, "mia@acme.example");
+    engine.suggest("acme".into(), String::new());
+    until("cleared", || engine.suggestions().is_empty());
+}
+
+#[test]
+fn restarting_the_demo_restores_the_sample_inbox() {
+    let engine = demo();
+    until("ready", || engine.list().items.len() == 8);
+    engine.archive(engine.list().items.remove(0).members);
+    until("archived", || engine.take_notice().as_deref() == Some("Archived."));
+    engine.restart_demo();
+    until("reloaded", || engine.list().items.len() == 8 && engine.account().phase == Phase::Ready);
+}
+
+#[test]
+fn a_copy_only_draft_shows_its_recipient_without_changing_the_to_field() {
+    let engine = demo();
+    until("ready", || engine.list().items.len() == 8);
+    let mut mail = outgoing(&engine.compose(ComposeMode::New).unwrap(), "Review");
+    mail.to.clear();
+    mail.cc = vec!["mia@acme.example".into()];
+    engine.save_draft("copy".into(), mail, true);
+    until("saved", || engine.take_notice().is_some());
+    show_drafts(&engine);
+    until("drafts", || !engine.list().loading && engine.list().items.len() == 2);
+    let row = engine.list().items.remove(0);
+    assert_eq!(row.correspondent, "mia@acme.example");
+    engine.open_draft(row.reference);
+    let mut opened = None;
+    until("draft", || {
+        opened = engine.take_compose();
+        opened.is_some()
+    });
+    let draft = opened.unwrap();
+    assert!(draft.to.is_empty());
+    assert_eq!(draft.cc, ["mia@acme.example"]);
 }

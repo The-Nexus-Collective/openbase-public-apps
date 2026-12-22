@@ -75,6 +75,8 @@ pub struct Summary {
     #[serde(default)]
     pub to: Vec<Person>,
     #[serde(default)]
+    pub cc: Vec<Person>,
+    #[serde(default)]
     pub date: String,
     #[serde(default)]
     pub seen: bool,
@@ -146,8 +148,6 @@ pub struct Invitation {
 pub struct Message {
     #[serde(flatten)]
     pub summary: Summary,
-    #[serde(default)]
-    pub cc: Vec<Person>,
     #[serde(default)]
     pub reply_to: Vec<Person>,
     #[serde(default)]

@@ -173,4 +173,13 @@
     <string name="ai_bookings_detail">Mail kan finne fly, tog, hotell og andre bestillinger i e-posten din og legge dem i kalenderen. Da sendes emnet, avsenderen og teksten i hver e-post du åpner, via OpenRouter til KI-en Claude fra Anthropic. Du kan endre dette i Innstillinger når som helst.</string>
     <string name="turn_on">Slå på</string>
     <string name="not_now">Ikke nå</string>
+    <string name="irreversible">Denne handlingen kan ikke angres.</string>
+    <string name="no_recipients">Ingen mottakere</string>
+    <string name="choose_sender">Velg avsender</string>
+    <string name="bad_address">Sjekk e-postadressen %1$s</string>
+    <string name="reset_demo">Tilbakestill demoen</string>
+    <string name="reset_demo_question">Tilbakestille eksempelmeldinger og innstillinger?</string>
+    <string name="demo_bookings">Demoen bruker eksempelbestillinger. Ingen e-post sendes til KI, og ingenting legges til i den virkelige kalenderen din.</string>
+    <string name="sample_booking">Eksempelbestilling</string>
+    <string name="clear_search">Tøm søket</string>
 </resources>

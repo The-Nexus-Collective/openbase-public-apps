@@ -98,8 +98,8 @@ fun Composer(model: AppModel, draft: ComposeDraft) {
                     navigationIcon = { IconButton(onClick = cancel) { Icon(Icons.Outlined.Close, stringResource(R.string.cancel)) } },
                     title = { Text(stringResource(state.title)) },
                     actions = {
-                        IconButton(onClick = { files.launch(arrayOf("*/*")) }, enabled = !state.importing) { Icon(Icons.Outlined.AttachFile, stringResource(R.string.attach_file)) }
-                        IconButton(onClick = { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }, enabled = !state.importing) {
+                        IconButton(onClick = { files.launch(arrayOf("*/*")) }, enabled = !state.importing && state.sender != null) { Icon(Icons.Outlined.AttachFile, stringResource(R.string.attach_file)) }
+                        IconButton(onClick = { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }, enabled = !state.importing && state.sender != null) {
                             Icon(Icons.Outlined.Image, stringResource(R.string.attach_photo))
                         }
                         TextButton(onClick = { state.send(); dismiss() }, enabled = state.canSend) { Text(stringResource(R.string.send)) }
@@ -108,27 +108,31 @@ fun Composer(model: AppModel, draft: ComposeDraft) {
             },
         ) { padding ->
             Column(Modifier.padding(padding).imePadding().fillMaxSize().verticalScroll(rememberScrollState())) {
-                if (senders.size > 1) {
+                if (senders.size > 1 || state.sender == null) {
                     SenderPicker(state, senders)
                 } else {
                     state.sender?.let { Line(stringResource(R.string.from)) { Text(it.address, style = MaterialTheme.typography.bodyLarge) } }
                 }
+                state.sendError?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp))
+                }
+                if (state.sender == null) return@Column
                 HorizontalDivider()
-                Address(stringResource(R.string.to), state.to, Modifier.then(if (draft.to.isEmpty()) Modifier.focusRequester(first) else Modifier).onFocusChanged { if (it.isFocused) focus = Field.TO }) {
+                Address(state, stringResource(R.string.to), state.to, Modifier.then(if (draft.to.isEmpty()) Modifier.focusRequester(first) else Modifier).onFocusChanged { if (it.isFocused) focus = Field.TO }) {
                     state.to = it; state.suggest(it); state.changed()
                 }
-                Suggestions(model, state, focus == Field.TO) { state.to = state.picking(it, state.to); state.changed() }
+                Suggestions(model, state, focus == Field.TO) { state.to = state.picking(it, state.to); state.suggest(""); state.changed() }
                 HorizontalDivider()
                 if (state.showCopies || state.cc.isNotEmpty() || state.bcc.isNotEmpty()) {
-                    Address(stringResource(R.string.cc), state.cc, Modifier.onFocusChanged { if (it.isFocused) focus = Field.CC }) {
+                    Address(state, stringResource(R.string.cc), state.cc, Modifier.onFocusChanged { if (it.isFocused) focus = Field.CC }) {
                         state.cc = it; state.suggest(it); state.changed()
                     }
-                    Suggestions(model, state, focus == Field.CC) { state.cc = state.picking(it, state.cc); state.changed() }
+                    Suggestions(model, state, focus == Field.CC) { state.cc = state.picking(it, state.cc); state.suggest(""); state.changed() }
                     HorizontalDivider()
-                    Address(stringResource(R.string.bcc), state.bcc, Modifier.onFocusChanged { if (it.isFocused) focus = Field.BCC }) {
+                    Address(state, stringResource(R.string.bcc), state.bcc, Modifier.onFocusChanged { if (it.isFocused) focus = Field.BCC }) {
                         state.bcc = it; state.suggest(it); state.changed()
                     }
-                    Suggestions(model, state, focus == Field.BCC) { state.bcc = state.picking(it, state.bcc); state.changed() }
+                    Suggestions(model, state, focus == Field.BCC) { state.bcc = state.picking(it, state.bcc); state.suggest(""); state.changed() }
                 } else {
                     TextButton(onClick = { state.showCopies = true }, modifier = Modifier.padding(horizontal = 4.dp)) {
                         Text(stringResource(R.string.cc_bcc), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -170,7 +174,8 @@ fun Composer(model: AppModel, draft: ComposeDraft) {
                 }
             }
         }
-        LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+        LaunchedEffect(focus, state.sender) { state.suggest("") }
+        LaunchedEffect(state.sender != null) { if (state.sender != null) first.requestFocus() }
         if (closing) {
             AlertDialog(
                 onDismissRequest = { closing = false },
@@ -192,17 +197,14 @@ private fun SenderPicker(state: ComposerState, senders: List<uniffi.openmail_eng
     var open by remember { mutableStateOf(false) }
     Box {
         Line(stringResource(R.string.from), Modifier.clickable { open = true }) {
-            Text(state.sender?.label.orEmpty(), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            Text(state.sender?.label ?: stringResource(R.string.choose_sender), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
             Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             for (sender in senders) {
                 DropdownMenuItem(
                     text = {
-                        Column {
-                            Text(sender.label)
-                            Text(sender.address, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
+                        Text(sender.label)
                     },
                     onClick = { open = false; state.choose(sender) },
                 )
@@ -220,10 +222,14 @@ private fun Line(label: String, modifier: Modifier = Modifier, content: @Composa
 }
 
 @Composable
-private fun Address(label: String, value: String, modifier: Modifier, onChange: (String) -> Unit) {
+private fun Address(state: ComposerState, label: String, value: String, modifier: Modifier, onChange: (String) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp).widthIn(min = 40.dp))
         Plain(value, onChange, null, modifier.weight(1f), KeyboardOptions(keyboardType = KeyboardType.Email, autoCorrectEnabled = false))
+    }
+    state.invalid(value)?.let { address ->
+        Text(stringResource(R.string.bad_address, address), color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
     }
 }
 

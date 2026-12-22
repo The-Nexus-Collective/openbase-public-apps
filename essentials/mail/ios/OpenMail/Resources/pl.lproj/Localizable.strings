@@ -169,3 +169,11 @@
 "No results" = "Brak wyników";
 "%@ h" = "%@ godz.";
 "%@ min" = "%@ min";
+"This action cannot be undone." = "Tej operacji nie można cofnąć.";
+"No recipients" = "Brak odbiorców";
+"Choose sender" = "Wybierz nadawcę";
+"Check the email address %@" = "Sprawdź adres e-mail %@";
+"Reset demo" = "Zresetuj demo";
+"Reset sample mail and settings?" = "Zresetować przykładowe wiadomości i ustawienia?";
+"This demo uses sample bookings. No mail is sent to AI or added to your real calendar." = "Demo używa przykładowych rezerwacji. Wiadomości nie są wysyłane do AI, a rezerwacje nie trafiają do Twojego kalendarza.";
+"Sample booking" = "Przykładowa rezerwacja";
