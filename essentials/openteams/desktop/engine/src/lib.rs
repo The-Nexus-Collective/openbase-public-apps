@@ -24,6 +24,7 @@ pub mod emoji;
 pub mod format;
 mod history;
 mod lang;
+mod lists;
 pub mod meet;
 pub mod meet_room;
 pub mod model;
@@ -54,7 +55,7 @@ use crate::space::Devices;
 pub use crate::transfer::{Header, NewFile, UploadJob};
 use crate::view::{
     AccountView, ActivityView, AlertView, AssistantDraft, AssistantView, BrowseView, ConversationView, PersonView, ProfileView, RingView, RowKind,
-    SearchView, SidebarView, Span,
+    SavedView, SearchView, Showing, SidebarView, Span, ThreadsView,
 };
 
 uniffi::setup_scaffolding!();
@@ -93,6 +94,10 @@ pub enum Topic {
     Activity,
     /// A huddle started or stopped ringing the person: read `ring`.
     Ring,
+    /// The threads the person follows in the workspace in front.
+    Threads,
+    /// The messages the person saved in the workspace in front.
+    Saved,
 }
 
 /// What the program hears from the engine, on the engine's thread: it hops to its UI thread.
@@ -306,6 +311,37 @@ impl Engine {
     /// The person's notifications in the workspace in front, newest first: Slack's Activity.
     pub fn activity(&self) -> ActivityView {
         self.shared.views().activity.clone()
+    }
+
+    /// The threads the person follows, loaded once [`Engine::show`] shows them.
+    pub fn threads(&self) -> ThreadsView {
+        self.shared.views().threads.clone()
+    }
+
+    /// The messages the person saved, loaded once [`Engine::show`] shows them.
+    pub fn saved(&self) -> SavedView {
+        self.shared.views().saved.clone()
+    }
+
+    /// Shows the threads or the saved messages in the main pane, or the conversation again.
+    /// `open_thread` then opens a thread of the list beside it, `reveal` a message in its conversation.
+    pub fn show(&self, showing: Showing) {
+        self.send(Command::Show(showing));
+    }
+
+    /// Loads more of the list shown.
+    pub fn more_listed(&self) {
+        self.send(Command::MoreListed);
+    }
+
+    /// Marks the replies in all the person's threads read, on every device.
+    pub fn read_all_threads(&self) {
+        self.send(Command::ReadAllThreads);
+    }
+
+    /// Saves a message for later, or takes it off the person's list.
+    pub fn save(&self, message: String, saved: bool) {
+        self.send(Command::Save(message, saved));
     }
 
     /// Opens what a notification points to and marks it read.

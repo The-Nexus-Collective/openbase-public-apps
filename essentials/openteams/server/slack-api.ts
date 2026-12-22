@@ -6,6 +6,7 @@ import { allApps, appInChannel, appsInChannel, type SlackAppRecord } from './sla
 import { reactionEvent } from './slack-events'
 import { viewsOpen, viewsUpdate } from './slack-interactive'
 import { channelBySlackId, channelSlackId, messageByTs, messageTs, newSlackId, personOfSlack, slackUserIds, type ChannelRecord, type Ctx } from './slack-ids'
+import { replied } from './threads'
 
 type Params = Record<string, unknown>
 type Answer = Record<string, unknown>
@@ -344,7 +345,7 @@ export async function insertAppMessage(
     ...reachFields(content, c.kind === 'channel'),
   })) as unknown as MessageRecord
   if (parent) {
-    await ctx.db.collection('messages').update(parent.id, { lastReplyAt: m.createdAt })
+    await replied(ctx, parent.id, m, null)
     if (broadcast) {
       const echo = (await ctx.db.collection('messages').insert({ channel: c.id, author: a.installedBy, kind: 'message', text, bot: a.name, app: a.id, echo: m.id, echoRoot: parent.id, ...(blocks ? { blocks } : {}) })) as unknown as MessageRecord
       await ctx.db.collection('messages').update(m.id, { alsoInChannel: true })

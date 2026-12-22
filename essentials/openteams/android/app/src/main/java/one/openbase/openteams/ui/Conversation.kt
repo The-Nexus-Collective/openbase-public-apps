@@ -101,7 +101,7 @@ fun ConversationScreen(model: AppModel, thread: Boolean) {
                 navigationIcon = {
                     IconButton(onClick = { model.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back)) }
                 },
-                title = { TitleView(conv, if (thread) model.conversation else null, model.account.person?.id) { members = true } },
+                title = { TitleView(conv, model.account.person?.id) { members = true } },
                 actions = { if (!thread) ConversationActions(model, conv, { members = true }, { meeting = true }) },
             )
         },
@@ -187,8 +187,8 @@ private fun ConversationActions(model: AppModel, conv: ConversationView, showMem
 
 /** The title beside the back arrow; a thread names the conversation it belongs to. */
 @Composable
-private fun TitleView(conv: ConversationView, parent: ConversationView?, me: String?, tap: () -> Unit) {
-    val thread = parent != null
+private fun TitleView(conv: ConversationView, me: String?, tap: () -> Unit) {
+    val thread = conv.thread != null
     val other: PersonView? = if (conv.kind == RowKind.DIRECT && !thread) conv.people.firstOrNull { it.id != me } ?: conv.people.firstOrNull() else null
     val hint = stringResource(R.string.shows_members)
     Row(
@@ -204,7 +204,7 @@ private fun TitleView(conv: ConversationView, parent: ConversationView?, me: Str
                 if (other != null) StatusEmoji(other)
             }
             val subtitle = when {
-                parent != null -> parent.heading
+                thread -> conv.topic
                 other != null -> stringResource(if (other.online) R.string.active else R.string.away)
                 else -> pluralStringResource(R.plurals.members, conv.members.toInt(), conv.members.toInt())
             }

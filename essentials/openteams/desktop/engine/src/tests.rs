@@ -505,6 +505,69 @@ fn the_activity_opens_a_notification_and_reads_them_all() {
 }
 
 #[test]
+fn threads_lists_the_persons_threads_and_opens_one_beside_the_list() {
+    let (engine, rx) = demo();
+    engine.set_focused(true);
+    let start = until(&engine, &rx, "the unread reply", |e| Some(e.sidebar()).filter(|s| s.loaded && s.unread_threads == 1));
+    engine.show(Showing::Threads);
+    let shown = until(&engine, &rx, "the threads", |e| Some(e.threads()).filter(|t| t.loaded && !t.items.is_empty()));
+    let sidebar = engine.sidebar();
+    assert_eq!((sidebar.showing, sidebar.selected, sidebar.can_go_back), (Showing::Threads, None, true));
+    assert!(shown.items.iter().all(|t| t.replies > 0 && !t.latest.is_empty() && t.latest.len() <= 2 && !t.title.is_empty()));
+
+    let new = shown.items.iter().find(|t| t.unread > 0).cloned().expect("the thread with the unread reply");
+    engine.open_thread(new.latest[0].id.clone());
+    let thread = until(&engine, &rx, "the thread beside", |e| e.thread().filter(|t| t.fresh && t.root.is_some()));
+    assert_eq!((thread.thread.as_deref(), thread.channel.as_str()), (Some(new.root.id.as_str()), new.channel.as_str()));
+    until(&engine, &rx, "the thread read", |e| (e.sidebar().unread_threads == 0).then_some(()));
+    assert_eq!(engine.sidebar().showing, Showing::Threads, "the list stays");
+
+    engine.go_back();
+    until(&engine, &rx, "the conversation again", |e| Some(e.sidebar()).filter(|s| s.selected == start.selected && s.selected.is_some()));
+    until(&engine, &rx, "the thread closed with its list", |e| e.thread().is_none().then_some(()));
+}
+
+#[test]
+fn a_reply_from_someone_else_brings_its_thread_up_and_all_are_read_at_once() {
+    let (engine, rx) = demo();
+    until(&engine, &rx, "the unread reply", |e| Some(e.sidebar()).filter(|s| s.unread_threads == 1));
+    engine.show(Showing::Threads);
+    let new = until(&engine, &rx, "the threads", |e| e.threads().items.into_iter().find(|t| t.unread > 0));
+    engine.read_all_threads();
+    until(&engine, &rx, "all read", |e| (e.sidebar().unread_threads == 0 && e.threads().items.iter().all(|t| t.unread == 0)).then_some(()));
+    engine.open_thread(new.root.id.clone());
+    until(&engine, &rx, "the thread", |e| e.thread().filter(|t| t.fresh));
+    engine.send_message(true, "Bin dabei".into(), false);
+    until(&engine, &rx, "the own reply in the list", |e| {
+        e.threads().items.first().filter(|t| t.root.id == new.root.id && t.latest.last().is_some_and(|m| m.mine)).map(|_| ())
+    });
+}
+
+#[test]
+fn a_saved_message_is_marked_listed_and_shown_where_it_was_written() {
+    let (engine, rx) = demo();
+    let last = until(&engine, &rx, "the first channel", |e| {
+        e.conversation().filter(|c| c.fresh).and_then(|c| c.messages.into_iter().rev().find(|m| !m.notice && !m.saved))
+    });
+    let marked = |e: &Engine, id: &str| e.conversation().and_then(|c| c.messages.into_iter().find(|m| m.id == id)).map(|m| m.saved);
+    engine.save(last.id.clone(), true);
+    until(&engine, &rx, "the notice", |e| e.take_notice());
+    assert_eq!(marked(&engine, &last.id), Some(true));
+
+    engine.show(Showing::Saved);
+    let list = until(&engine, &rx, "the saved messages", |e| Some(e.saved()).filter(|s| s.loaded));
+    assert_eq!(list.items[0].message.id, last.id, "the last saved first");
+    let other = list.items.iter().find(|s| s.channel != list.items[0].channel).cloned().expect("one from elsewhere");
+    engine.save(last.id.clone(), false);
+    until(&engine, &rx, "off the list", |e| e.saved().items.iter().all(|s| s.message.id != last.id).then_some(()));
+
+    engine.reveal(other.message.id.clone());
+    let conv = until(&engine, &rx, "its conversation", |e| e.conversation().filter(|c| c.channel == other.channel && c.fresh));
+    assert!(conv.messages.iter().any(|m| m.id == other.message.id && m.saved));
+    assert_eq!(engine.sidebar().showing, Showing::Conversation);
+}
+
+#[test]
 fn a_peeked_conversation_stays_unread_until_it_is_marked_read() {
     let (engine, rx) = demo();
     engine.set_focused(true);
@@ -670,6 +733,26 @@ fn beside_a_conversation_the_assistant_reads_it_and_drafts_a_reply() {
     engine.toggle_assistant_beside();
     let again = until(&engine, &rx, "the same chat again", |e| Some(e.assistant()).filter(|a| a.place == view::AssistantPlace::Beside));
     assert_eq!(again.chat.lines.len(), 4, "the chat beside the same conversation stays");
+}
+
+#[test]
+fn asked_about_a_saved_message_the_assistant_reads_it_and_not_the_conversation_behind_the_list() {
+    let (engine, rx) = demo();
+    until(&engine, &rx, "the assistant", |e| Some(e.assistant()).filter(|a| a.available));
+    let behind = until(&engine, &rx, "the first channel", |e| e.conversation().filter(|c| c.fresh && !c.messages.is_empty()));
+    engine.show(Showing::Saved);
+    let saved = until(&engine, &rx, "one from elsewhere", |e| e.saved().items.into_iter().find(|s| s.channel != behind.channel));
+    engine.ask_assistant_about(saved.message.id.clone());
+    let a = until(&engine, &rx, "the assistant beside", |e| Some(e.assistant()).filter(|a| a.place == view::AssistantPlace::Beside));
+    assert_eq!(a.chat.about.map(|m| m.id), Some(saved.message.id));
+    assert_ne!(a.chat.context.as_deref(), Some("#allgemein"));
+
+    engine.answer_assistant_consent(true);
+    engine.send_to_assistant("Fass zusammen".into());
+    let done = until(&engine, &rx, "the answer", |e| Some(e.assistant()).filter(|a| !a.chat.busy && a.chat.lines.len() == 2));
+    let said: String = done.chat.lines[1].spans.iter().map(|s| s.text.as_str()).collect();
+    let leaked = behind.messages.iter().filter(|m| !m.notice).map(|m| m.spans.iter().map(|s| s.text.as_str()).collect::<String>());
+    assert!(leaked.filter(|t| t.len() > 12).all(|t| !said.contains(&t)), "{said}");
 }
 
 #[test]

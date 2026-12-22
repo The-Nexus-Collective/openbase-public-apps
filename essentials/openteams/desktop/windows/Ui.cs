@@ -105,6 +105,9 @@ internal static class Ui
         };
     }
 
+    /// A bookmark, for messages saved for later.
+    public const string Bookmark = "\uE8A4";
+
     public static FontIcon Icon(string glyph, double size = 14) => new() { Glyph = glyph, FontSize = size };
 
     private static readonly Windows.UI.ViewManagement.UISettings Settings = new();

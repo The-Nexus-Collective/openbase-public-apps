@@ -226,6 +226,10 @@ struct World {
     notices: Vec<Value>,
     /// The people the person blocked.
     blocked: Vec<String>,
+    /// The messages the person saved, the last saved first.
+    saved: Vec<String>,
+    /// The person's unread replies, by thread.
+    unread_replies: BTreeMap<String, u32>,
 }
 
 /// Small, fixed pseudo-random numbers, so the sample workspace is the same on every computer.
@@ -443,6 +447,8 @@ impl World {
             forms: Vec::new(),
             notices: Vec::new(),
             blocked: Vec::new(),
+            saved: Vec::new(),
+            unread_replies: BTreeMap::new(),
         };
         // The unread direct message and mentions have their notifications; older ones were read.
         for (channel, count, read) in [("d-chris", 1, true), ("d-dana", 1, true), ("c-vertrieb", 2, false), ("d-ben", 2, false)] {
@@ -458,6 +464,18 @@ impl World {
                 world.notify(m, read);
             }
         }
+        world.saved = world
+            .messages
+            .iter()
+            .rev()
+            .filter(|m| m["kind"] == "message" && m["author"] != ME && m["parent"].is_null())
+            .filter(|m| m["channel"] == "d-dana" || m["channel"] == "c-vertrieb" || m["channel"] == "d-ben")
+            .filter_map(|m| m["id"].as_str().map(str::to_string))
+            .step_by(2)
+            .take(4)
+            .collect();
+        let newest = world.followed().into_iter().find(|r| world.replies(r).last().is_some_and(|m| m["author"] != ME));
+        world.unread_replies.extend(newest.map(|r| (r, 1)));
         world.notices.sort_by(|a, b| b["createdAt"].as_str().cmp(&a["createdAt"].as_str()));
         world
     }
@@ -477,6 +495,68 @@ impl World {
                     "path": format!("/c/{channel}/m/{id}"), "group": format!("channel:{channel}"), "sender": author,
                     "createdAt": m["createdAt"], "readAt": if read { m["createdAt"].clone() } else { Value::Null } }),
         );
+    }
+
+    fn replies<'a>(&'a self, root: &'a str) -> impl DoubleEndedIterator<Item = &'a Value> {
+        self.messages.iter().filter(move |m| m["parent"] == root)
+    }
+
+    /// The threads the person started or replied in, the one with the newest reply first.
+    fn followed(&self) -> Vec<String> {
+        let mut roots: Vec<&Value> = self
+            .messages
+            .iter()
+            .filter(|m| m["lastReplyAt"].is_string() && m["parent"].is_null())
+            .filter(|m| m["author"] == ME || m["repliers"].as_array().is_some_and(|r| r.contains(&json!(ME))))
+            .collect();
+        roots.sort_by(|a, b| b["lastReplyAt"].as_str().cmp(&a["lastReplyAt"].as_str()));
+        roots.iter().filter_map(|m| m["id"].as_str().map(str::to_string)).collect()
+    }
+
+    fn files_of(&self, m: &Value) -> Option<Value> {
+        let id = m["id"].as_str()?;
+        let image = m["image"] == true;
+        if m["files"].is_array() {
+            return Some(m["files"].clone());
+        }
+        (m["hasFiles"] == true).then(|| {
+            json!([if image {
+                json!({ "id": format!("img-{id}"), "name": "Startseite-Entwurf.png", "size": 184_220, "contentType": "image/png" })
+            } else {
+                json!({ "id": format!("f-{id}"), "name": "Navigationstest-November.pdf", "size": 482_113, "contentType": "application/pdf" })
+            }])
+        })
+    }
+
+    /// The answer of `threads` or `savedMessages`: its rows, the files of their messages, whether there are more.
+    fn listed(&self, rows: Vec<Value>, shown: &[&Value], more: bool) -> Value {
+        let files: serde_json::Map<String, Value> =
+            shown.iter().filter_map(|m| Some((m["id"].as_str()?.to_string(), self.files_of(m)?))).collect();
+        json!({ "items": rows, "files": files, "more": more })
+    }
+
+    fn threads(&self, limit: usize) -> Value {
+        let followed = self.followed();
+        let mut shown = Vec::new();
+        let mut rows = Vec::new();
+        for id in followed.iter().take(limit) {
+            let Some(root) = self.messages.iter().find(|m| m["id"] == id.as_str()) else { continue };
+            let mut latest: Vec<&Value> = self.replies(id).rev().take(2).collect();
+            latest.reverse();
+            shown.push(root);
+            shown.extend(&latest);
+            let channel = root["channel"].as_str().and_then(|c| self.channels.get(c)).map(|c| &c.row);
+            rows.push(json!({ "root": root, "channel": channel, "replies": self.replies(id).count(), "latest": latest,
+                              "unread": self.unread_replies.get(id).copied().unwrap_or(0) }));
+        }
+        self.listed(rows, &shown, followed.len() > limit)
+    }
+
+    fn saved_messages(&self, limit: usize) -> Value {
+        let found = self.saved.iter().filter_map(|id| self.messages.iter().find(|m| m["id"] == id.as_str() && m["deleted"] != true && !self.blocked.iter().any(|p| m["author"] == p.as_str())));
+        let shown: Vec<&Value> = found.take(limit).collect();
+        let row = |m: &&Value| json!({ "message": m, "channel": m["channel"].as_str().and_then(|c| self.channels.get(c)).map(|c| &c.row) });
+        self.listed(shown.iter().map(row).collect(), &shown, self.saved.len() > limit)
     }
 
     fn emit(&mut self, event: LiveEvent) {
@@ -526,7 +606,7 @@ impl World {
     }
 
     fn sidebar(&self) -> Value {
-        let mut out = json!({ "channels": [], "direct": [], "starred": [], "unread": 0, "mentions": 0, "blocked": self.blocked });
+        let mut out = json!({ "channels": [], "direct": [], "starred": [], "unread": 0, "mentions": 0, "threads": self.unread_replies.values().sum::<u32>(), "blocked": self.blocked });
         for c in self.channels.values().filter(|c| c.members.contains(&ME)) {
             let mut r = c.row.clone();
             r["unread"] = json!(c.unread);
@@ -593,6 +673,13 @@ impl World {
             self.changed("messages", &copy, Some(echo));
         }
         if author != ME
+            && let Some(parent) = input["parent"].as_str()
+        {
+            if self.followed().iter().any(|r| r == parent) {
+                *self.unread_replies.entry(parent.to_string()).or_default() += 1;
+                self.changed("unread", parent, Some(json!({ "channel": channel, "thread": parent, "replies": 1 })));
+            }
+        } else if author != ME
             && let Some(c) = self.channels.get_mut(channel)
         {
             c.unread += 1;
@@ -626,7 +713,8 @@ impl World {
                     Some(parent) => self.find(parent).cloned().ok_or(ApiError::NotFound)?,
                     None => m,
                 };
-                Ok(json!({ "root": root }))
+                let unread = root["id"].as_str().and_then(|id| self.unread_replies.get(id)).copied().unwrap_or(0);
+                Ok(json!({ "root": root, "unread": unread }))
             }
             "post" => Ok(self.post(input, ME)),
             "react" => {
@@ -671,6 +759,29 @@ impl World {
                 self.changed("blocks", &person, Some(json!({ "person": ME })));
                 Ok(json!({}))
             }
+            "threads" => Ok(self.threads(input["limit"].as_u64().unwrap_or(20) as usize)),
+            "savedMessages" => Ok(self.saved_messages(input["limit"].as_u64().unwrap_or(20) as usize)),
+            "readThreads" => {
+                let read: Vec<String> = match input["thread"].as_str() {
+                    Some(root) => vec![root.to_string()],
+                    None => self.unread_replies.keys().cloned().collect(),
+                };
+                for root in read {
+                    if self.unread_replies.remove(&root).is_some() {
+                        self.changed("threadReads", &root, Some(json!({ "thread": root })));
+                    }
+                }
+                Ok(json!({}))
+            }
+            "saveMessage" => {
+                self.find(&id).ok_or(ApiError::NotFound)?;
+                self.saved.retain(|s| *s != id);
+                if input["saved"] == true {
+                    self.saved.insert(0, id.clone());
+                }
+                self.changed("saved", &id, Some(json!({ "person": ME, "message": id })));
+                Ok(json!({}))
+            }
             "pinMessage" => {
                 self.find(&id).ok_or(ApiError::NotFound)?["pinned"] = input["pinned"].clone();
                 self.touch(&id);
@@ -711,17 +822,9 @@ impl World {
                 }
                 let mut files = serde_json::Map::new();
                 for m in input["files"].as_array().into_iter().flatten().filter_map(Value::as_str) {
-                    if let Some(own) = self.messages.iter().find(|x| x["id"] == m).map(|x| x["files"].clone()).filter(Value::is_array) {
+                    if let Some(own) = self.messages.iter().find(|x| x["id"] == m).and_then(|x| self.files_of(x)) {
                         files.insert(m.into(), own);
-                        continue;
                     }
-                    let image = self.messages.iter().any(|x| x["id"] == m && x["image"] == true);
-                    let file = if image {
-                        json!({ "id": format!("img-{m}"), "name": "Startseite-Entwurf.png", "size": 184_220, "contentType": "image/png" })
-                    } else {
-                        json!({ "id": format!("f-{m}"), "name": "Navigationstest-November.pdf", "size": 482_113, "contentType": "application/pdf" })
-                    };
-                    files.insert(m.into(), json!([file]));
                 }
                 Ok(json!({ "files": files, "replies": replies }))
             }
@@ -1108,7 +1211,9 @@ impl Backend for Demo {
 
     fn list(&self, collection: &str, filter: &Value, limit: u32) -> Result<Vec<Value>> {
         let w = self.world();
+        let saved: Vec<Value> = w.saved.iter().map(|id| json!({ "person": ME, "message": id })).collect();
         let rows = match collection {
+            "saved" => &saved,
             "ephemerals" => &w.ephemerals,
             "slackViews" => &w.forms,
             _ => &w.messages,

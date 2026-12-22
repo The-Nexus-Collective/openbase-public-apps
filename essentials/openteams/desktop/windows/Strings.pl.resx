@@ -305,4 +305,18 @@
   <data name="Beside %@" xml:space="preserve"><value>Obok %@</value></data>
   <data name="%1$@ and %2$@" xml:space="preserve"><value>%1$@ i %2$@</value></data>
   <data name="Channel" xml:space="preserve"><value>Kanał</value></data>
+  <data name="Threads" xml:space="preserve"><value>Wątki</value></data>
+  <data name="Saved" xml:space="preserve"><value>Zapisane</value></data>
+  <data name="Save for later" xml:space="preserve"><value>Zapisz na później</value></data>
+  <data name="Remove from saved" xml:space="preserve"><value>Usuń z zapisanych</value></data>
+  <data name="No threads yet" xml:space="preserve"><value>Nie ma jeszcze wątków</value></data>
+  <data name="Threads you start, reply in or are mentioned in show up here." xml:space="preserve"><value>Pojawiają się tu wątki, które zaczynasz, w których odpowiadasz lub ktoś o tobie wspomina.</value></data>
+  <data name="Nothing saved" xml:space="preserve"><value>Nic nie zapisano</value></data>
+  <data name="Save messages from their menu to come back to them later." xml:space="preserve"><value>Zapisuj wiadomości z ich menu, aby później do nich wrócić.</value></data>
+  <data name="Show all replies (%@)" xml:space="preserve"><value>Pokaż wszystkie odpowiedzi (%@)</value></data>
+  <data name="Reply …" xml:space="preserve"><value>Odpowiedz …</value></data>
+  <data name="Show more" xml:space="preserve"><value>Pokaż więcej</value></data>
+  <data name="%@ new" xml:space="preserve"><value>%@ nowe</value></data>
+  <data name="Could not load the list." xml:space="preserve"><value>Nie udało się wczytać listy.</value></data>
+  <data name="Show in conversation" xml:space="preserve"><value>Pokaż w rozmowie</value></data>
 </root>

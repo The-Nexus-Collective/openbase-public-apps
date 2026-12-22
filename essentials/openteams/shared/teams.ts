@@ -78,7 +78,7 @@ export function ringOf(c: RingConversation, s: RingState | null, me: string, peo
 /** The start of a conversation's newest message: its Markdown text, cut short, and its author. */
 export type LastMessage = { author: string; text: string; files: boolean }
 
-export type Sidebar = { channels: ChannelRow[]; direct: ChannelRow[]; starred: ChannelRow[]; unread: number; mentions: number; blocked: string[] }
+export type Sidebar = { channels: ChannelRow[]; direct: ChannelRow[]; starred: ChannelRow[]; unread: number; mentions: number; /** Unread replies in the threads the person follows. */ threads: number; blocked: string[] }
 
 export type ChannelDetail = ChannelRow & {
   purpose: string
@@ -96,7 +96,18 @@ export type ChannelDetail = ChannelRow & {
   draftFiles: FileRef[]
 }
 
-export type Thread = { root: MessageRecord; draftFiles: FileRef[] }
+export type Thread = { root: MessageRecord; draftFiles: FileRef[]; /** Replies the person has not read. */ unread: number }
+
+/** What a list beside messages needs to name their conversation. */
+export type ConversationRef = Pick<ChannelRow, 'id' | 'kind' | 'name' | 'public' | 'archived' | 'people'>
+
+/** A thread the person follows: its message, how many replies it has and the newest of them, oldest first. */
+export type ThreadRow = { root: MessageRecord; channel: ConversationRef; replies: number; latest: MessageRecord[]; unread: number }
+/** `files`: the attachments of the messages shown, by message; `more`: there are threads beyond these. */
+export type Threads = { items: ThreadRow[]; files: Record<string, FileRef[]>; more: boolean }
+
+export type SavedRow = { message: MessageRecord; channel: ConversationRef; savedAt: string }
+export type SavedMessages = { items: SavedRow[]; files: Record<string, FileRef[]>; more: boolean }
 
 /** Where a person's draft for a conversation or thread is kept. */
 export const draftKeyOf = (channel: string, thread?: string | null) => (thread ? `thread:${thread}` : channel)
@@ -116,6 +127,7 @@ export type MessageRecord = {
   parent?: string | null
   lastReplyAt?: string | null
   repliers?: string[] | null
+  followers?: string[] | null
   reactions?: Record<string, string[]> | null
   hasFiles?: boolean | null
   mentions?: string[] | null

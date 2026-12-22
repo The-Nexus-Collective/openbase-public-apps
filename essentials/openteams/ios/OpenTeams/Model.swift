@@ -24,6 +24,8 @@ final class AppModel {
     var search: SearchView
     /// The person's notifications in the workspace in front: Slack's Activity.
     var activity: ActivityView
+    var threads: ThreadsView
+    var saved: SavedView
     /// The call the person is in or going into: a huddle or a meeting.
     let call: CallModel
     /// The person's assistant: where it shows, its chats, the one open.
@@ -83,6 +85,8 @@ final class AppModel {
         thread = engine.thread()
         search = engine.searchResults()
         activity = engine.activity()
+        threads = engine.threads()
+        saved = engine.saved()
         assistant = engine.assistant()
         call = CallModel(engine: engine)
         call.app = self
@@ -128,6 +132,8 @@ final class AppModel {
                 assign(\.assistant, engine.assistant())
                 if let draft = engine.takeAssistantDraft() { put(draft) }
             case .activity: assign(\.activity, engine.activity())
+            case .threads: assign(\.threads, engine.threads())
+            case .saved: assign(\.saved, engine.saved())
             case .ring: ringChanged()
             }
         }
@@ -287,8 +293,35 @@ final class AppModel {
     }
 
     var threadOpen: Bool {
-        get { thread != nil }
-        set { if !newValue && thread != nil { engine.closeThread() } }
+        get { thread != nil && sidebar.showing == .conversation }
+        set { if !newValue && thread != nil && sidebar.showing == .conversation { engine.closeThread() } }
+    }
+
+    /// The thread opened from Threads or Saved, over that list and not over the conversation behind it.
+    var listThreadOpen: Bool {
+        get { thread != nil && sidebar.showing != .conversation }
+        set { if !newValue && thread != nil && sidebar.showing != .conversation { engine.closeThread() } }
+    }
+
+    static let threadsRoute = "list:threads"
+    static let savedRoute = "list:saved"
+
+    /// What a route of the lists shows: Threads, Saved, or a conversation.
+    static func showing(_ route: String?) -> Showing {
+        switch route {
+        case threadsRoute: .threads
+        case savedRoute: .saved
+        default: .conversation
+        }
+    }
+
+    /// What the engine shows in the main pane, as a route.
+    var shownRoute: String? {
+        switch sidebar.showing {
+        case .threads: Self.threadsRoute
+        case .saved: Self.savedRoute
+        case .conversation: sidebar.selected
+        }
     }
 
     func openFile(_ path: String) {

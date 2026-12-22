@@ -18,6 +18,8 @@ internal sealed class MessageRow : UserControl
     private MessageView? message;
     private bool thread;
     private bool isRoot;
+    /// In Threads or Saved, where the image viewer has no conversation to step through.
+    private bool listed;
     private readonly Grid row = new();
     private readonly StackPanel outer = new();
     /// Holds the row; marked with the subtle fill and an accent edge while its thread is open.
@@ -65,15 +67,16 @@ internal sealed class MessageRow : UserControl
 
     private void EditRequested(string id)
     {
-        if (message is { Deleted: false } m && m.Id == id && !editing) Edit(m);
+        if (message is { Deleted: false } m && m.Id == id && !editing && !listed) Edit(m);
     }
 
-    public void Show(MessageView m, bool inThread, bool root = false)
+    public void Show(MessageView m, bool inThread, bool root = false, bool inList = false)
     {
-        if (message != null && message.Signature() == m.Signature() && thread == inThread && isRoot == root) return;
+        if (message != null && message.Signature() == m.Signature() && thread == inThread && isRoot == root && listed == inList) return;
         message = m;
         thread = inThread;
         isRoot = root;
+        listed = inList;
         editing = false;
         Build();
     }
@@ -142,7 +145,7 @@ internal sealed class MessageRow : UserControl
             b.Click += (_, _) => _ = Windows.System.Launcher.LaunchUriAsync(join);
             body.Children.Add(b);
         }
-        foreach (var f in m.Files) body.Children.Add(FileCard(f, thread));
+        foreach (var f in m.Files) body.Children.Add(FileCard(f, thread, listed));
         foreach (var l in m.Links) body.Children.Add(LinkCard(l));
         if (card)
         {
@@ -250,6 +253,12 @@ internal sealed class MessageRow : UserControl
         }
         h.Children.Add(new TextBlock { Text = m.Time, FontSize = 12, Foreground = Ui.Secondary, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 1) });
         if (m.Pinned) h.Children.Add(new FontIcon { Glyph = "\uE840", FontSize = 11, Foreground = new SolidColorBrush(Color.FromArgb(255, 0xEA, 0x88, 0x0C)) });
+        if (m.Saved)
+        {
+            var mark = new FontIcon { Glyph = Ui.Bookmark, FontSize = 11, Foreground = Ui.AccentText };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(mark, L("Saved"));
+            h.Children.Add(mark);
+        }
         return h;
     }
 
@@ -311,6 +320,7 @@ internal sealed class MessageRow : UserControl
         more.Flyout = EmojiFlyout(m.Id);
         bar.Children.Add(more);
         if (!thread) bar.Children.Add(Ui.IconButton("\uE8BD", L("Reply in thread"), () => Model.Engine.OpenThread(m.Id)));
+        bar.Children.Add(Ui.IconButton(Ui.Bookmark, m.Saved ? L("Remove from saved") : L("Save for later"), () => Model.Engine.Save(m.Id, !m.Saved)));
         var menu = Ui.IconButton("\uE712", L("More"), () => { });
         menu.Flyout = Menu(m);
         bar.Children.Add(menu);
@@ -348,6 +358,7 @@ internal sealed class MessageRow : UserControl
             data.SetText(string.Concat(m.Spans.Select(s => s.Kind == SpanKind.Break ? "\n" : s.Text)));
             Clipboard.SetContent(data);
         });
+        Add(m.Saved ? L("Remove from saved") : L("Save for later"), Ui.Bookmark, () => Model.Engine.Save(m.Id, !m.Saved));
         Add(m.Pinned ? L("Unpin") : L("Pin"), "\uE840", () => Model.Engine.Pin(m.Id, !m.Pinned));
         if (Model.Assistant.Available && !m.Notice) Add(L("Ask %@ about it", Model.Assistant.Name), "\uE99A", () => Model.Engine.AskAssistantAbout(m.Id));
         if (m.Mine && !m.Notice)
@@ -453,10 +464,10 @@ internal sealed class MessageRow : UserControl
         return b;
     }
 
-    private static UIElement FileCard(FileView f, bool inThread)
+    private static UIElement FileCard(FileView f, bool inThread, bool inList)
     {
         var open = new Button { Content = FileBody(f), Padding = new Thickness(0), Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Left };
-        var viewable = f.Image && f.Preview != null;
+        var viewable = f.Image && f.Preview != null && !inList;
         if (!f.Image) ToolTipService.SetToolTip(open, L("Open"));
         open.Click += (_, _) =>
         {

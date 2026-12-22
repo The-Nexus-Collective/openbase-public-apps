@@ -290,6 +290,14 @@ const de = {
   browseShort: 'Durchsuchen',
   newMessage: 'Neue Nachricht',
   unreadSection: 'Ungelesen',
+  threads: 'Threads',
+  noThreads: 'Noch keine Threads',
+  noThreadsText: 'Threads, die du startest, in denen du antwortest oder erwähnt wirst, erscheinen hier.',
+  allReplies: 'Alle Antworten anzeigen ({n})',
+  reply: 'Antworten',
+  showMore: 'Mehr anzeigen',
+  addedToSaved: 'Zu Gespeichert hinzugefügt',
+  removedFromSaved: 'Aus Gespeichert entfernt',
 }
 
 type Key = keyof typeof de
@@ -584,6 +592,14 @@ const en: Record<Key, string> = {
   browseShort: 'Browse',
   newMessage: 'New message',
   unreadSection: 'Unread',
+  threads: 'Threads',
+  noThreads: 'No threads yet',
+  noThreadsText: 'Threads you start, reply in or are mentioned in show up here.',
+  allReplies: 'Show all replies ({n})',
+  reply: 'Reply',
+  showMore: 'Show more',
+  addedToSaved: 'Added to Saved',
+  removedFromSaved: 'Removed from Saved',
 }
 
 const pl: Record<Key, string> = {
@@ -876,6 +892,14 @@ const pl: Record<Key, string> = {
   browseShort: 'Przeglądaj',
   newMessage: 'Nowa wiadomość',
   unreadSection: 'Nieprzeczytane',
+  threads: 'Wątki',
+  noThreads: 'Nie ma jeszcze wątków',
+  noThreadsText: 'Pojawiają się tu wątki, które zaczynasz, w których odpowiadasz lub ktoś o tobie wspomina.',
+  allReplies: 'Pokaż wszystkie odpowiedzi ({n})',
+  reply: 'Odpowiedz',
+  showMore: 'Pokaż więcej',
+  addedToSaved: 'Dodano do zapisanych',
+  removedFromSaved: 'Usunięto z zapisanych',
 }
 
 const nb: Record<Key, string> = {
@@ -1168,6 +1192,14 @@ const nb: Record<Key, string> = {
   browseShort: 'Bla gjennom',
   newMessage: 'Ny melding',
   unreadSection: 'Ulest',
+  threads: 'Tråder',
+  noThreads: 'Ingen tråder ennå',
+  noThreadsText: 'Tråder du starter, svarer i eller blir omtalt i, vises her.',
+  allReplies: 'Vis alle svar ({n})',
+  reply: 'Svar',
+  showMore: 'Vis mer',
+  addedToSaved: 'Lagt til i Lagret',
+  removedFromSaved: 'Fjernet fra Lagret',
 }
 
 const dictionaries: Record<Language, Record<Key, string>> = { en, de, pl, nb }

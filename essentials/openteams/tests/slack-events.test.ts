@@ -70,11 +70,9 @@ describe('Slack events', () => {
   })
 
   it('[S41] a message in a channel goes to the apps there that subscribed, and an app named in it gets app_mention', async () => {
-    const [a, quiet, blind] = await Promise.all([addApp(), addApp({ events: ['app_mention'], scopes: ['app_mentions:read'] }), addApp({ scopes: ['chat:write'] })])
+    const a = await addApp()
     const c = await channelWith(a.id)
-    await Promise.all([quiet, blind].map((x) => admin().action('inviteSlackApp', { channel: c.id, app: x.id })))
-    await admin().triggers.settle()
-    await Promise.all([a, quiet, blind].map((x) => events(x.id, true)))
+    await events(a.id, true)
 
     await colleague().action('post', { channel: c.id, text: `Kannst du deployen, @${a.name}?` })
     const sent = (await deliveries(a.id)).filter((d) => !seen.has(d.id))
@@ -87,11 +85,20 @@ describe('Slack events', () => {
     expect(message.event).toMatchObject({ type: 'message', channel: c.slackId, channel_type: 'channel', user, text: `Kannst du deployen, <@${a.botUser}>?` })
     expect(message.event.ts).toBe(message.event.event_ts)
     expect(sent.find((d) => d.type === 'app_mention')!.envelope.event).toMatchObject({ type: 'app_mention', channel: c.slackId, user })
-    expect(await events(quiet.id, true)).toEqual([])
-    expect(await events(blind.id, true)).toEqual([])
+  })
 
+  it('[S41] an app gets no message it did not subscribe to or may not read, only the mention it asked for', async () => {
+    const [quiet, blind] = await Promise.all([addApp({ events: ['app_mention'], scopes: ['app_mentions:read'] }), addApp({ scopes: ['chat:write'] })])
+    const c = await channelWith(quiet.id)
+    await admin().action('inviteSlackApp', { channel: c.id, app: blind.id })
+    await admin().triggers.settle()
+    await Promise.all([quiet, blind].map((x) => events(x.id, true)))
+
+    await colleague().action('post', { channel: c.id, text: 'Hallo zusammen' })
+    expect(await events(quiet.id)).toEqual([])
     await colleague().action('post', { channel: c.id, text: `@${quiet.name} hallo` })
     expect((await events(quiet.id)).map((e) => e.type)).toEqual(['app_mention'])
+    expect(await events(blind.id, true)).toEqual([])
   })
 
   it('[S42] an app does not get its own messages; replies carry thread_ts', async () => {

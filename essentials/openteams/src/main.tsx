@@ -5,7 +5,8 @@ import app from '../openbase.app'
 import type { ChannelRow } from '../shared/teams'
 import { titles, useT, type T } from './i18n'
 import { ChannelPage, HuddlePage, ThreadPage } from './pages/channel'
-import { ActivityPage, BrowsePage, DirectPage, HomePage, NewChannelPage, SavedPage, SearchPage } from './pages/more'
+import { ActivityPage, BrowsePage, DirectPage, HomePage, NewChannelPage, SearchPage } from './pages/more'
+import { SavedPage, ThreadsPage } from './pages/threads'
 import { ImportPage, ImportsPage } from './pages/import'
 import { AppsPage } from './pages/apps'
 import { WebhooksPage } from './pages/webhooks'
@@ -54,6 +55,7 @@ function useNavigation(): AppNavigation | null {
     filter: t('jump'),
     items: [
       { title: t('activity'), path: '/activity', icon: 'bell', ...(activity.unread ? { badge: activity.unread, unread: true } : {}) },
+      { title: t('threads'), path: '/threads', icon: 'thread', ...(sidebar.threads ? { badge: sidebar.threads, unread: true } : {}) },
       { title: t('search'), path: '/search', icon: 'search' },
       { title: t('saved'), path: '/saved', icon: 'save' },
       ...(admin
@@ -94,6 +96,7 @@ mountApp({
   pages: {
     '/': { title: 'Teams', titles: titles('appName'), icon: 'message', component: HomePage },
     '/activity': { title: 'Activity', titles: titles('activity'), icon: 'bell', nav: false, component: ActivityPage },
+    '/threads': { title: 'Threads', titles: titles('threads'), icon: 'thread', nav: false, component: ThreadsPage },
     '/search': { title: 'Search', titles: titles('search'), icon: 'search', nav: false, component: SearchPage },
     '/saved': { title: 'Saved', titles: titles('saved'), icon: 'save', nav: false, component: SavedPage },
     '/browse': { title: 'Browse channels', titles: titles('browse'), icon: 'hash', nav: false, component: BrowsePage },

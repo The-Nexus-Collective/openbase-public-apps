@@ -25,7 +25,7 @@ struct ConversationScreen: View {
         .toolbar(.hidden, for: .tabBar)
         .toolbar {
             ToolbarItem(placement: .principal) {
-                if let conv { TitleView(conv: conv, parent: thread ? model.conversation : nil, me: model.account.person?.id) { members = true } }
+                if let conv { TitleView(conv: conv, me: model.account.person?.id) { members = true } }
             }
             if !thread, let conv, conv.canHuddle, !conv.huddle.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -125,12 +125,10 @@ private struct JoinHuddle: View {
 /// start in the same place. A thread names the conversation it belongs to.
 private struct TitleView: View {
     let conv: ConversationView
-    /// The conversation a thread belongs to; nil outside a thread.
-    let parent: ConversationView?
     let me: String?
     let tap: () -> Void
 
-    private var thread: Bool { parent != nil }
+    private var thread: Bool { conv.thread != nil }
 
     var body: some View {
         Button(action: tap) {
@@ -165,7 +163,7 @@ private struct TitleView: View {
     }
 
     private var subtitle: Text {
-        if let parent { return parent.headingText }
+        if thread { return Text(verbatim: conv.topic) }
         if let person = other { return Text(person.online ? L("Active") : L("Away")) }
         return Text(L(count: Int(conv.members), "%@ members"))
     }

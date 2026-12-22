@@ -3,7 +3,7 @@
 
 use crate::assistant::Ask;
 use crate::space::{SIDEBAR, Space};
-use crate::view::AssistantPlace;
+use crate::view::{AssistantPlace, Showing};
 
 /// Places kept in each direction; the oldest go first.
 const KEPT: usize = 50;
@@ -15,6 +15,8 @@ pub enum Place {
     /// A chat with the assistant; none is a new one that no message started yet.
     Chat(Option<String>),
     AllChats,
+    /// Threads or Saved.
+    List(Showing),
 }
 
 #[derive(Debug, Default)]
@@ -47,7 +49,10 @@ impl Space {
         match self.assistant.place {
             AssistantPlace::Chat => Some(Place::Chat(self.assistant.chat.id.clone())),
             AssistantPlace::All => Some(Place::AllChats),
-            AssistantPlace::Hidden | AssistantPlace::Beside => self.open.clone().map(Place::Conversation),
+            AssistantPlace::Hidden | AssistantPlace::Beside => match self.showing {
+                Showing::Conversation => self.open.clone().map(Place::Conversation),
+                list => Some(Place::List(list)),
+            },
         }
     }
 
@@ -82,6 +87,10 @@ impl Space {
         match place {
             Place::Conversation(id) => {
                 self.open_channel(&id);
+                self.assistant_make_room(false);
+            }
+            Place::List(list) => {
+                self.show(list);
                 self.assistant_make_room(false);
             }
             Place::Chat(Some(id)) => self.assistant_ask(Ask::Open(Some(id))),

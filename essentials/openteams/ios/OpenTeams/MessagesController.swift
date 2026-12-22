@@ -444,6 +444,9 @@ final class MessagesController: UIViewController, UICollectionViewDelegate, UICo
         actions.append(UIAction(title: L("Copy text"), image: UIImage(systemName: "doc.on.doc")) { _ in
             UIPasteboard.general.string = message.plain
         })
+        actions.append(UIAction(title: message.saved ? L("Remove from saved") : L("Save for later"), image: UIImage(systemName: message.saved ? "bookmark.slash" : "bookmark")) { _ in
+            engine.save(message: message.id, saved: !message.saved)
+        })
         actions.append(UIAction(title: message.pinned ? L("Unpin") : L("Pin"), image: UIImage(systemName: message.pinned ? "pin.slash" : "pin")) { _ in
             engine.pin(message: message.id, pinned: !message.pinned)
         })

@@ -26,9 +26,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.filled.AddReaction
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
@@ -102,10 +105,13 @@ import uniffi.openteams_engine.quickReactions
 
 val MessageView.pending: Boolean get() = delivery != Delivery.Delivered
 
-/** One message: day and unread dividers above it, the author, the text and what hangs below. */
+/**
+ * One message: day and unread dividers above it, the author, the text and what hangs below. In
+ * Threads or Saved it is `listed`, with `reveal` to show it where it was written.
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun MessageRow(model: AppModel, message: MessageView, thread: Boolean) {
+fun MessageRow(model: AppModel, message: MessageView, thread: Boolean, reveal: (() -> Unit)? = null) {
     var actions by remember { mutableStateOf(false) }
     Column {
         message.day?.let { DayDivider(it) }
@@ -132,11 +138,11 @@ fun MessageRow(model: AppModel, message: MessageView, thread: Boolean) {
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (!message.compact) Header(model, message)
-                Content(model, message, thread, if (sending) 0.55f else 1f)
+                Content(model, message, thread, listed = reveal != null, if (sending) 0.55f else 1f)
             }
         }
     }
-    if (actions) MessageActions(model, message, thread) { actions = false }
+    if (actions) MessageActions(model, message, thread, reveal) { actions = false }
 }
 
 @Composable
@@ -163,12 +169,13 @@ private fun Header(model: AppModel, message: MessageView) {
         }
         Text(message.time, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (message.pinned) Icon(Icons.Filled.PushPin, contentDescription = stringResource(R.string.pinned), tint = Color(0xFFE8912D), modifier = Modifier.size(12.dp))
+        if (message.saved) Icon(Icons.Filled.Bookmark, contentDescription = stringResource(R.string.saved), tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(12.dp))
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Content(model: AppModel, message: MessageView, thread: Boolean, alpha: Float) {
+private fun Content(model: AppModel, message: MessageView, thread: Boolean, listed: Boolean, alpha: Float) {
     val dim = MaterialTheme.colorScheme.onSurfaceVariant
     if (message.deleted) {
         Text(stringResource(R.string.message_deleted), fontStyle = FontStyle.Italic, color = dim)
@@ -199,7 +206,7 @@ private fun Content(model: AppModel, message: MessageView, thread: Boolean, alph
     }
     for (file in message.files) {
         FileCard(file) {
-            if (file.image && file.preview != null) model.viewing = ImageViewing(file.id, thread)
+            if (file.image && file.preview != null && !listed) model.viewing = ImageViewing(file.id, thread)
             else model.engine.openFile(file.id, file.name)
         }
     }
@@ -397,7 +404,7 @@ private fun ReactedSheet(reactions: List<ReactionView>, selected: String, select
 /** A long press on a message: reactions first, then what the person may do with it. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun MessageActions(model: AppModel, message: MessageView, thread: Boolean, close: () -> Unit) {
+private fun MessageActions(model: AppModel, message: MessageView, thread: Boolean, reveal: (() -> Unit)?, close: () -> Unit) {
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     var picking by remember { mutableStateOf(false) }
@@ -419,6 +426,13 @@ private fun MessageActions(model: AppModel, message: MessageView, thread: Boolea
         if (!thread && !message.pending) Action(Icons.AutoMirrored.Filled.Reply, stringResource(R.string.reply_in_thread), item) { close(); model.engine.openThread(message.id) }
         Action(Icons.Filled.ContentCopy, stringResource(R.string.copy_text), item) { close(); scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("", plain(message.spans)))) } }
         if (!message.pending) {
+            Action(if (message.saved) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder, stringResource(if (message.saved) R.string.remove_from_saved else R.string.save_for_later), item) {
+                close()
+                model.engine.save(message.id, !message.saved)
+            }
+        }
+        if (reveal != null) Action(Icons.AutoMirrored.Filled.OpenInNew, stringResource(R.string.show_in_conversation), item) { close(); reveal() }
+        if (!message.pending) {
             Action(if (message.pinned) Icons.Outlined.PushPin else Icons.Filled.PushPin, stringResource(if (message.pinned) R.string.unpin else R.string.pin), item) {
                 close()
                 model.engine.pin(message.id, !message.pinned)
@@ -428,7 +442,8 @@ private fun MessageActions(model: AppModel, message: MessageView, thread: Boolea
             Action(Icons.Filled.AutoAwesome, stringResource(R.string.ask_about_message, model.assistant.name), item) { close(); model.engine.askAssistantAbout(message.id) }
         }
         if (message.mine && !message.pending) {
-            Action(Icons.Filled.Edit, stringResource(R.string.edit), item) { close(); model.editing = thread to message }
+            // Editing happens in the conversation's own composer, which a list does not have.
+            if (reveal == null) Action(Icons.Filled.Edit, stringResource(R.string.edit), item) { close(); model.editing = thread to message }
             Action(Icons.Filled.Delete, stringResource(R.string.delete), item, destructive = true) { deleting = true }
         }
         if (!message.mine && !message.pending && !message.notice && message.bot == null) {

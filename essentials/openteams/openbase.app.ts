@@ -57,6 +57,7 @@ export const messages = defineCollection({
     parent: f.ref('messages', { label: 'The message this one answers in a thread' }),
     lastReplyAt: f.datetime({ label: 'Latest reply in its thread' }),
     repliers: f.people({ label: 'Who replied in its thread, most recent first' }),
+    followers: f.people({ label: 'Who follows its thread because they replied or were mentioned in it' }),
     reactions: f.json<Record<string, string[]>>({ label: 'Reactions: emoji and who reacted, most recent first' }),
     hasFiles: f.boolean({ label: 'Has attached files' }),
     mentions: f.people({ label: 'People mentioned' }),
@@ -126,8 +127,23 @@ export const unread = defineCollection({
     channel: f.ref('channels', { required: true, onDelete: 'restrict', label: 'Channel' }),
     count: f.number({ required: true, integer: true, label: 'Messages: +1 when one arrives, minus the balance when the person reads' }),
     mentions: f.number({ required: true, integer: true, label: 'Of these, mentions of the person' }),
+    thread: f.string({ maxLength: 64, label: 'The thread the replies are in' }),
+    replies: f.number({ integer: true, label: 'Replies in a followed thread: +1 when one arrives' }),
   },
-  amounts: ['count', 'mentions'],
+  amounts: ['count', 'mentions', 'replies'],
+})
+
+export const threadReads = defineCollection({
+  label: 'Read state per thread', titles: { de: 'Lesestand je Thread', pl: 'Stan przeczytania wątku', nb: 'Lesestatus per tråd' },
+  classification: 'personal',
+  access: { owner: 'person', read: ['owner'], write: ['owner'] },
+  unique: [['person', 'thread']],
+  fields: {
+    person: f.person({ required: true, label: 'Person' }),
+    channel: f.ref('channels', { required: true, label: 'Channel' }),
+    thread: f.string({ required: true, maxLength: 64, label: 'The thread' }),
+    replies: f.number({ required: true, integer: true, label: 'How many of the replies counted for the person they have read' }),
+  },
 })
 
 export const drafts = defineCollection({
@@ -402,7 +418,7 @@ export default defineApp({
   icon: 'message',
   color: 'purple',
   category: 'communication',
-  collections: { channels, memberships, messages, attachments, states, unread, drafts, saved, reports, blocks, imports, importPeople, importFiles, slackUsers, slackApps, slackCommands, slackSecrets, appChannels, ephemerals, slackDeliveries, slackInteractions, slackViews },
+  collections: { channels, memberships, messages, attachments, states, unread, threadReads, drafts, saved, reports, blocks, imports, importPeople, importFiles, slackUsers, slackApps, slackCommands, slackSecrets, appChannels, ephemerals, slackDeliveries, slackInteractions, slackViews },
   contracts: {
     asks: ['meeting@1'],
     defines: { 'chat-channel@1': chatChannelContract, 'chat-message@1': chatMessageContract },

@@ -334,3 +334,17 @@
 "Fit to window" = "Tilpass vinduet";
 "Show at actual size" = "Vis i faktisk størrelse";
 "Could not save the file." = "Kunne ikke lagre filen.";
+"For you" = "For deg";
+"Threads" = "Tråder";
+"Saved" = "Lagret";
+"Save for later" = "Lagre til senere";
+"Remove from saved" = "Fjern fra lagret";
+"No threads yet" = "Ingen tråder ennå";
+"Threads you start, reply in or are mentioned in show up here." = "Tråder du starter, svarer i eller blir omtalt i, vises her.";
+"Nothing saved" = "Ingenting lagret";
+"Save messages from their menu to come back to them later." = "Lagre meldinger fra menyen deres for å komme tilbake til dem senere.";
+"Show all replies (%@)" = "Vis alle svar (%@)";
+"Reply …" = "Svar …";
+"Show more" = "Vis mer";
+"%@ new" = "%@ nye";
+"Could not load the list." = "Kunne ikke laste listen.";

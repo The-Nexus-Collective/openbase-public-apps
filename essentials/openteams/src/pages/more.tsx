@@ -335,47 +335,6 @@ function Hits({ loading, hits }: { loading: boolean; hits: Hit[] }) {
   )
 }
 
-export function SavedPage() {
-  const { t } = useT()
-  const navigate = useNavigate()
-  const { user } = useMe(app)
-  const saved = useCollection(app, 'saved', { where: { person: user?.id ?? '' }, orderBy: { field: 'createdAt', direction: 'desc' }, limit: 200 })
-  const ids = saved.items.map((s) => s.message as string | null).filter((x): x is string => Boolean(x))
-  const sidebar = useSidebar().data
-  const title = useTitle()
-  const byId = new Map(sidebar ? [...sidebar.starred, ...sidebar.channels, ...sidebar.direct].map((c) => [c.id, c]) : [])
-  const unsave = useAction(app, 'saveMessage')
-  return (
-    <Page title={t('saved')} icon="save">
-      {saved.loading ? (
-        <Progress label={t('loading')} />
-      ) : !ids.length ? (
-        <EmptyState icon="save" title={t('noSaved')} description={t('noSavedText')} />
-      ) : (
-        <List>
-          {saved.items.map((s) => {
-            const message = s.message as string | null
-            const channel = s.channel as string | null
-            if (!message || !channel) return null
-            const c = byId.get(channel)
-            return (
-              <ListItem
-                key={s.id}
-                icon="save"
-                title={c ? title(c, t, { hash: true }) : '…'}
-                meta={new Date(s.createdAt).toLocaleDateString()}
-                menu={[{ id: 'unsave', label: t('unsave'), icon: 'trash' }]}
-                onMenuSelect={() => void unsave.run({ id: message, saved: false }).catch(() => undefined)}
-                onPress={() => navigate(`/c/${channel}/m/${message}`)}
-              />
-            )
-          })}
-        </List>
-      )}
-    </Page>
-  )
-}
-
 export function ActivityPage() {
   const { t, locale } = useT()
   const navigate = useNavigate()

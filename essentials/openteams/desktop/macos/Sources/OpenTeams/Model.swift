@@ -25,6 +25,8 @@ final class AppModel {
     var search: SearchView
     var assistant: AssistantView
     var activity: ActivityView
+    var threads: ThreadsView
+    var saved: SavedView
     var place = Place.home
     var browse: [BrowseView] = []
     var found: [PersonView] = []
@@ -73,6 +75,8 @@ final class AppModel {
         search = engine.searchResults()
         assistant = engine.assistant()
         activity = engine.activity()
+        threads = engine.threads()
+        saved = engine.saved()
         bridge.model = self
         meeting.app = self
         engine.listen(listener: bridge)
@@ -119,6 +123,8 @@ final class AppModel {
                 }
             case .meeting: meeting.refresh()
             case .activity: assign(\.activity, engine.activity())
+            case .threads: assign(\.threads, engine.threads())
+            case .saved: assign(\.saved, engine.saved())
             case .ring: Ringer.shared.show(engine.ring(), model: self)
             }
         }
@@ -213,8 +219,13 @@ final class AppModel {
     /// conversation.
     var sideOpen: Bool { profileOpen || thread != nil || assistant.place == .beside }
 
+    /// The open conversation is in the main pane, not a list or the assistant in its place.
+    var conversationInMain: Bool { !assistantInMain && sidebar.showing == .conversation }
+
     var assistantInMain: Bool { assistant.place == .chat || assistant.place == .all }
 
+    static let threadsTag = "list:threads"
+    static let savedTag = "list:saved"
     static let assistantNew = "assistant:new"
     static let assistantAll = "assistant:all"
 
@@ -226,12 +237,19 @@ final class AppModel {
         switch assistant.place {
         case .chat: return assistant.chat.id.map { Self.assistantTag($0) } ?? Self.assistantNew
         case .all: return Self.assistantAll
-        case .hidden, .beside: return sidebar.selected
+        case .hidden, .beside:
+            switch sidebar.showing {
+            case .threads: return Self.threadsTag
+            case .saved: return Self.savedTag
+            case .conversation: return sidebar.selected
+            }
         }
     }
 
     func select(_ tag: String) {
-        if tag == Self.assistantNew { engine.newAssistantChat() }
+        if tag == Self.threadsTag { engine.show(showing: .threads) }
+        else if tag == Self.savedTag { engine.show(showing: .saved) }
+        else if tag == Self.assistantNew { engine.newAssistantChat() }
         else if tag == Self.assistantAll { engine.allAssistantChats() }
         else if tag == Self.assistantTag(nil) { engine.openAssistant(chat: nil) }
         else if tag.hasPrefix("assistant:chat:") { engine.openAssistant(chat: String(tag.dropFirst("assistant:chat:".count))) }

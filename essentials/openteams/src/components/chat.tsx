@@ -15,6 +15,8 @@ type Props = {
   root?: MessageRecord | null
   /** The files waiting in the person's draft for this conversation or thread. */
   draftFiles: FileRef[]
+  /** With `root`: how many of its replies the person has not read. */
+  unread?: number
   focus?: string
   placeholder: string
   sidebar: Sidebar | null
@@ -98,7 +100,7 @@ function ProfileDialog({ person, name, me, blocked, onClose }: { person: string 
   )
 }
 
-export function Chat({ channel, root, draftFiles, focus, placeholder, sidebar }: Props) {
+export function Chat({ channel, root, draftFiles, unread = 0, focus, placeholder, sidebar }: Props) {
   const { t, locale } = useT()
   const navigate = useNavigate()
   const { user } = useMe(app)
@@ -208,7 +210,16 @@ export function Chat({ channel, root, draftFiles, focus, placeholder, sidebar }:
   const head = root ? toMessage(root, me, t, { ...opts, inThread: true }) : undefined
 
   const lastSeen = useRef<string | null>(null)
+  const [seenReply, setSeenReply] = useState<string | null>(null)
+  const readThread = useAction(app, 'readThreads')
+  const newestReply = thread ? messages[messages.length - 1]?.id : undefined
+  // The newest one shown: a blocked person's reply after it never is. A reply counts as unread only a moment after it showed, so seeing the newest one and the count each lead here.
+  useEffect(() => {
+    if (thread && unread > 0 && newestReply && seenReply === newestReply) void readThread.run({ thread }).catch(() => undefined)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [thread, unread, newestReply, seenReply])
   const onRead = (messageId: string) => {
+    if (thread) setSeenReply(messageId)
     if (thread || messageId.startsWith('pending:') || lastSeen.current === messageId || !channel.member) return
     lastSeen.current = messageId
     void read.run({ channel: channel.id, message: messageId }).catch(() => undefined)
@@ -279,7 +290,7 @@ export function Chat({ channel, root, draftFiles, focus, placeholder, sidebar }:
     }
     else if (actionId === 'delete') run(remove.run({ id: messageId }))
     else if (actionId === 'pin' || actionId === 'unpin') run(pin.run({ id: messageId, pinned: actionId === 'pin' }))
-    else if (actionId === 'save' || actionId === 'unsave') run(save.run({ id: messageId, saved: actionId === 'save' }))
+    else if (actionId === 'save' || actionId === 'unsave') run(save.run({ id: messageId, saved: actionId === 'save' }).then(() => notify({ message: t(actionId === 'save' ? 'addedToSaved' : 'removedFromSaved') })))
     else if (actionId === 'report') {
       setReason('')
       setReporting(messageId)

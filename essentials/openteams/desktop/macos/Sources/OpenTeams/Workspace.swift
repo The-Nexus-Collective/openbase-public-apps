@@ -36,7 +36,12 @@ struct WorkspacePane: View {
                     switch model.assistant.place {
                     case .chat: AssistantChatPane(beside: false).transition(.opacity)
                     case .all: AssistantAllChats().transition(.opacity)
-                    case .hidden, .beside: ConversationPane()
+                    case .hidden, .beside:
+                        switch model.sidebar.showing {
+                        case .threads: ThreadsPane()
+                        case .saved: SavedPane()
+                        case .conversation: ConversationPane()
+                        }
                     }
                 }
                 .animation(.easeOut(duration: 0.16), value: model.assistantInMain)
@@ -60,7 +65,15 @@ struct WorkspacePane: View {
                 // One builder for everything at the right, so the gaps fall where they should:
                 // search, the members, a huddle and a meeting, the assistant, each a group of its own.
                 ToolbarItem(placement: .primaryAction) { SearchField() }
-                if let conv = model.conversation, model.assistant.place == .hidden || model.assistant.place == .beside {
+                if model.sidebar.showing == .threads && !model.assistantInMain {
+                    ToolbarSpacing()
+                    ToolbarItem(placement: .primaryAction) {
+                        Button { model.engine.readAllThreads() } label: { Label(L("Mark all as read"), systemImage: "checkmark.circle") }
+                            .help(L("Mark all as read"))
+                            .disabled(model.sidebar.unreadThreads == 0)
+                    }
+                }
+                if let conv = model.conversation, model.conversationInMain {
                     if conv.members > 0 {
                         ToolbarSpacing()
                         ToolbarItem(placement: .primaryAction) { MembersButton(conv: conv) }
@@ -328,7 +341,8 @@ struct PlaceRow: View {
                 }
             }
             .padding(.horizontal, 8)
-            .frame(height: 28)
+            // With the 1 pt between them, as far apart as the list's rows below.
+            .frame(height: 31)
             // No selection background: the list below holds the one selected row, as in Finder.
             .contentShape(Rectangle())
         }
@@ -540,6 +554,19 @@ struct StatusEmoji: View {
     }
 }
 
+private extension View {
+    /// The look of a heading in the sidebar's list.
+    func sidebarHeader() -> some View {
+        font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(.secondary)
+            // One height for every header: the channels' + is a Menu, taller than the
+            // other sections' buttons, and would push its rows further down.
+            .frame(height: 18)
+            .padding(.top, 8)
+            .selectionDisabled()
+    }
+}
+
 struct SidebarPane: View {
     @Environment(AppModel.self) private var model
     @Binding var sheet: Sheet?
@@ -561,6 +588,16 @@ struct SidebarPane: View {
         )
         VStack(alignment: .leading, spacing: 0) {
             List(selection: selection) {
+                // The places above choose what the column lists; these two open in the main pane.
+                HStack {
+                    Text(L("For you")).accessibilityAddTraits(.isHeader)
+                    Spacer()
+                }
+                .sidebarHeader()
+                ListRow(title: L("Threads"), symbol: "bubble.left.and.text.bubble.right.fill", count: model.sidebar.unreadThreads, tag: AppModel.threadsTag)
+                    .tag(AppModel.threadsTag)
+                ListRow(title: L("Saved"), symbol: "bookmark.fill", count: 0, tag: AppModel.savedTag)
+                    .tag(AppModel.savedTag)
                 ForEach(model.sidebar.sections, id: \.id) { section in
                     let isFolded = folded.contains(section.id)
                     let foldLabel = isFolded ? L("Expand %@", section.title) : L("Collapse %@", section.title)
@@ -594,13 +631,7 @@ struct SidebarPane: View {
                         .help(foldLabel)
                         .accessibilityLabel(foldLabel)
                     }
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                    // One height for every header: the channels' + is a Menu, taller than the
-                    // other sections' buttons, and would push its rows further down.
-                    .frame(height: 18)
-                    .padding(.top, section.id == model.sidebar.sections.first?.id ? 0 : 8)
-                    .selectionDisabled()
+                    .sidebarHeader()
                     if !isFolded {
                         if section.id == "direct" && model.assistant.available {
                             AssistantSidebarRows()
@@ -911,6 +942,29 @@ extension RowView {
     var badge: UInt32? {
         if mentions > 0 { return mentions }
         return unread > 0 && !muted && (kind == .direct || kind == .group) ? unread : nil
+    }
+}
+
+/// Threads or Saved under "For you", in line with Home, DMs and Activity.
+struct ListRow: View {
+    @Environment(AppModel.self) private var model
+    let title: String
+    let symbol: String
+    let count: UInt32
+    let tag: String
+    /// Icon and title line up with Home, DMs and Activity (`PlaceRow`), past the list's own inset.
+    private static let indent: CGFloat = 2
+
+    var body: some View {
+        let bright = count > 0 || model.selection == tag
+        HStack(spacing: 7) {
+            Image(systemName: symbol).frame(width: 20)
+            Text(title).fontWeight(count > 0 ? .bold : .regular).lineLimit(1)
+            Spacer(minLength: 4)
+            if count > 0 { Badge(count: count).transition(Motion.pop(0.4)) }
+        }
+        .foregroundStyle(bright ? .primary : .secondary)
+        .padding(.leading, Self.indent)
     }
 }
 

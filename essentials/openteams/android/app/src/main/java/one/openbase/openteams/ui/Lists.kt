@@ -31,11 +31,13 @@ import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AlternateEmail
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Inbox
@@ -94,6 +96,7 @@ import uniffi.openteams_engine.OwnStatusView
 import uniffi.openteams_engine.PersonView
 import uniffi.openteams_engine.RowKind
 import uniffi.openteams_engine.RowView
+import uniffi.openteams_engine.Showing
 
 /** The sheets the lists open. */
 enum class ListSheet { NEW_CHANNEL, NEW_DIRECT, BROWSE }
@@ -240,10 +243,17 @@ private fun QuickTiles(model: AppModel, unread: List<RowView>, open: (ListSheet)
             }
         }
         item {
+            val replies = model.sidebar.unreadThreads.toInt()
+            Tile(Icons.Filled.Forum, stringResource(R.string.threads), if (replies == 0) stringResource(R.string.all_read) else stringResource(R.string.n_new, replies), replies > 0) {
+                model.open(Showing.THREADS)
+            }
+        }
+        item {
             Tile(Icons.Filled.AlternateEmail, stringResource(R.string.mentions), if (mentions == 0) stringResource(R.string.none_new) else stringResource(R.string.n_new, mentions), mentions > 0) {
                 mentioned.firstOrNull()?.let { model.open(it.id) }
             }
         }
+        item { Tile(Icons.Filled.BookmarkBorder, stringResource(R.string.saved), stringResource(R.string.for_later), false) { model.open(Showing.SAVED) } }
         item { Tile(Icons.Filled.Tag, stringResource(R.string.channels), stringResource(R.string.browse), false) { open(ListSheet.BROWSE) } }
         item { Tile(Icons.Filled.People, stringResource(R.string.people), stringResource(R.string.new_message), false) { open(ListSheet.NEW_DIRECT) } }
     }

@@ -46,6 +46,8 @@ pub struct Conv {
     /// Where the person left off when the conversation opened: the line above the unread.
     pub unread_after: Option<Option<String>>,
     pub read_sent: Option<String>,
+    /// A thread has replies the person has not read.
+    pub unread_replies: bool,
     pub at_bottom: bool,
     pub scroll: ScrollTarget,
     /// A message shown from the search, marked until another one is.
@@ -78,6 +80,7 @@ impl Conv {
             typing: Vec::new(),
             unread_after: None,
             read_sent: None,
+            unread_replies: false,
             at_bottom: true,
             scroll: ScrollTarget { serial: 1, message: None },
             marked: None,

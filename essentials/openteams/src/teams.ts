@@ -21,7 +21,7 @@ export function useSidebar() {
   const me = useMe(app).user?.id
   const shown = useRef(new Set<string>())
   const r = useReadAction<Sidebar>(app, 'sidebar', {}, {
-    collections: ['channels', 'memberships', 'states', 'unread', 'blocks'],
+    collections: ['channels', 'memberships', 'states', 'unread', 'threadReads', 'blocks'],
     touches: (change) => !change.record || !me || (change.collection === 'channels' ? shown.current.has(change.id) : change.record.person === me),
   })
   if (r.data) shown.current = new Set([...r.data.starred, ...r.data.channels, ...r.data.direct].map((c) => c.id))
@@ -90,7 +90,7 @@ export function reactionsOf(m: MessageRecord, me: string): ConversationMessage['
 export function toMessage(m: MessageRecord, me: string, t: T, opts: { saved: Set<string>; admin: boolean; locale: string; extras: Extras | null; inThread?: boolean; canWrite?: boolean }): ConversationMessage {
   const mine = m.author === me && !m.bot && !m.from
   const replies = opts.extras?.replies[m.id] ?? 0
-  if (m.kind === 'system') return { kind: 'system', id: m.id, at: m.createdAt, text: isSystemEvent(m.event) ? systemText(m.event, languageOf(opts.locale)) : (m.text ?? ''), author: { person: m.author } }
+  if (m.kind === 'system') return { kind: 'system', id: m.id, at: m.createdAt, text: messageText(m, t, opts.locale), author: { person: m.author } }
   const menu: MenuEntry[] = m.deleted
     ? []
     : [
@@ -117,7 +117,7 @@ export function toMessage(m: MessageRecord, me: string, t: T, opts: { saved: Set
     id: m.id,
     at: m.createdAt,
     author: m.bot ? { name: m.bot } : m.from ? { name: m.from } : { person: m.author },
-    text: m.deleted ? t('deleted') : messageText(m, t, opts.locale),
+    text: messageText(m, t, opts.locale),
     mine,
     attachments: m.deleted ? [] : (opts.extras?.files[m.id] ?? []),
     reactions: reactionsOf(m, me),
@@ -135,7 +135,10 @@ function linkPath(m: MessageRecord): string {
   return `/c/${m.channel}/m/${m.id}`
 }
 
-function messageText(m: MessageRecord, t: T, locale: string): string {
+/** What a message says: a line about the conversation in the reader's language, a meeting with its time and link. */
+export function messageText(m: MessageRecord, t: T, locale: string): string {
+  if (m.deleted) return t('deleted')
+  if (m.kind === 'system') return isSystemEvent(m.event) ? systemText(m.event, languageOf(locale)) : (m.text ?? '')
   if (m.kind !== 'meeting') return m.text ?? ''
   const when = m.meetingStart ? `${t('meetingAt', { when: new Date(m.meetingStart).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' }) })}\n\n` : ''
   return `**${m.text ?? ''}**\n\n${when}[${t('joinMeeting')}](${m.meetingUrl ?? ''})`

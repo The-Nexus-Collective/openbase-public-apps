@@ -320,3 +320,17 @@
 "Unblock" = "Opphev blokkering";
 "Blocked: you don't see their messages and get no notifications from them." = "Blokkert: du ser ikke meldingene deres og får ingen varsler fra dem.";
 "Share" = "Del";
+"Threads" = "Tråder";
+"Saved" = "Lagret";
+"Save for later" = "Lagre til senere";
+"Remove from saved" = "Fjern fra lagret";
+"No threads yet" = "Ingen tråder ennå";
+"Threads you start, reply in or are mentioned in show up here." = "Tråder du starter, svarer i eller blir omtalt i, vises her.";
+"Nothing saved" = "Ingenting lagret";
+"Save messages from their menu to come back to them later." = "Lagre meldinger fra menyen deres for å komme tilbake til dem senere.";
+"Show all replies (%@)" = "Vis alle svar (%@)";
+"Reply …" = "Svar …";
+"Show more" = "Vis mer";
+"Could not load the list." = "Kunne ikke laste listen.";
+"For later" = "Til senere";
+"Show in conversation" = "Vis i samtalen";

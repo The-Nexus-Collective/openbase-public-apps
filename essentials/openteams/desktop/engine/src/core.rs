@@ -19,12 +19,12 @@ use crate::backend::{Backend, SLUG, Server};
 use crate::demo::{self, Demo};
 use crate::meet::{Act, JoinChoice, LiveRoom, MeetInput, Meeting, MeetingView, Start};
 use crate::meet_room::Connector;
-use crate::space::{ACCOUNT, ACTIVITY, ALERT, ALL, ASSISTANT, BROWSE, Devices, Inbox, MAIN, MEETING, NOTICE, PEOPLE, RING, Reply, SEARCH, SIDEBAR, Space, THREAD};
+use crate::space::{ACCOUNT, ACTIVITY, ALERT, ALL, ASSISTANT, BROWSE, Devices, Inbox, MAIN, MEETING, NOTICE, PEOPLE, RING, Reply, SAVED, SEARCH, SIDEBAR, Space, THREAD, THREADS};
 use crate::store::Store;
 use crate::transfer::NewFile;
 use crate::view::{
     self, AccountView, ActivityView, AlertView, AssistantDraft, AssistantView, BrowseView, ConversationView, HitView, PersonView, Phase, ProfileView,
-    RingView, SearchView, SidebarView, WorkspaceView,
+    RingView, SavedView, SearchView, Showing, SidebarView, ThreadsView, WorkspaceView,
 };
 use crate::{Config, Listener, StatusEnd, Topic, Uploader, lang, time};
 
@@ -74,6 +74,12 @@ pub enum Command {
     /// Opens a conversation without reading it.
     Peek(String),
     MarkRead(String),
+    /// Shows the threads or the saved messages in the main pane, or the conversation again.
+    Show(Showing),
+    /// More of the list shown.
+    MoreListed,
+    ReadAllThreads,
+    Save(String, bool),
     OpenThread(String),
     CloseThread,
     /// Back to the place the main pane showed before.
@@ -203,6 +209,8 @@ pub struct Views {
     pub draft: Option<AssistantDraft>,
     pub meeting: Option<MeetingView>,
     pub activity: ActivityView,
+    pub threads: ThreadsView,
+    pub saved: SavedView,
     /// A huddle ringing the person, in any workspace.
     pub ring: Option<RingView>,
 }
@@ -1184,6 +1192,8 @@ impl Core {
             (MEETING, Topic::Meeting),
             (ACTIVITY, Topic::Activity),
             (RING, Topic::Ring),
+            (THREADS, Topic::Threads),
+            (SAVED, Topic::Saved),
         ]
         .into_iter()
         .filter(|(flag, _)| dirty & flag != 0)
@@ -1255,6 +1265,13 @@ fn on_space(space: &mut Space, command: Command, now: f64) {
             space.open_thread(&id, None);
             space.assistant_make_room(true);
         }
+        Command::Show(showing) => {
+            space.show(showing);
+            space.assistant_make_room(false);
+        }
+        Command::MoreListed => space.more_listed(),
+        Command::ReadAllThreads => space.read_all_threads(),
+        Command::Save(id, saved) => space.save(&id, saved),
         Command::CloseThread => space.close_thread(),
         Command::Back => space.go(true),
         Command::Forward => space.go(false),
@@ -1330,7 +1347,8 @@ fn fill(v: &mut Views, space: &Space, dirty: u16) -> u16 {
         let sidebar = SidebarView {
             can_go_back: space.history.can_go_back(),
             can_go_forward: space.history.can_go_forward(),
-            ..view::sidebar(&ctx, &space.name, space.open.as_deref())
+            showing: space.showing,
+            ..view::sidebar(&ctx, &space.name, space.open.as_deref().filter(|_| space.showing == Showing::Conversation))
         };
         put(&mut v.sidebar, sidebar, SIDEBAR, &mut changed);
     }
@@ -1366,6 +1384,12 @@ fn fill(v: &mut Views, space: &Space, dirty: u16) -> u16 {
     }
     if dirty & (ACTIVITY | PEOPLE) != 0 {
         put(&mut v.activity, view::activity(&ctx, space.activity.as_ref()), ACTIVITY, &mut changed);
+    }
+    if dirty & THREADS != 0 {
+        put(&mut v.threads, view::threads(&ctx, &space.threads), THREADS, &mut changed);
+    }
+    if dirty & SAVED != 0 {
+        put(&mut v.saved, view::saved(&ctx, &space.saved), SAVED, &mut changed);
     }
     if dirty & BROWSE != 0 {
         let browse = space

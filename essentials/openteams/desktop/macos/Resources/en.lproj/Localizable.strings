@@ -334,3 +334,17 @@
 "Fit to window" = "Fit to window";
 "Show at actual size" = "Show at actual size";
 "Could not save the file." = "Could not save the file.";
+"For you" = "For you";
+"Threads" = "Threads";
+"Saved" = "Saved";
+"Save for later" = "Save for later";
+"Remove from saved" = "Remove from saved";
+"No threads yet" = "No threads yet";
+"Threads you start, reply in or are mentioned in show up here." = "Threads you start, reply in or are mentioned in show up here.";
+"Nothing saved" = "Nothing saved";
+"Save messages from their menu to come back to them later." = "Save messages from their menu to come back to them later.";
+"Show all replies (%@)" = "Show all replies (%@)";
+"Reply …" = "Reply …";
+"Show more" = "Show more";
+"%@ new" = "%@ new";
+"Could not load the list." = "Could not load the list.";

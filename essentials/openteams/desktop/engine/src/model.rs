@@ -67,6 +67,8 @@ pub struct Sidebar {
     pub starred: Vec<ChannelRow>,
     pub unread: u32,
     pub mentions: u32,
+    /// Unread replies in the threads the person follows.
+    pub threads: u32,
     /// The people the person blocked: their messages are not shown.
     pub blocked: Vec<String>,
 }
@@ -241,6 +243,42 @@ pub struct FileRef {
 pub struct Extras {
     pub files: BTreeMap<String, Vec<FileRef>>,
     pub replies: BTreeMap<String, u32>,
+}
+
+/// A thread the person follows: its message, how many replies it has and the newest of them, oldest first.
+#[derive(Debug, Clone, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct ThreadRow {
+    pub root: Message,
+    pub channel: ChannelRow,
+    pub replies: u32,
+    pub latest: Vec<Message>,
+    pub unread: u32,
+}
+
+/// The threads of the app's `threads`, with the files of their messages.
+#[derive(Debug, Clone, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Threads {
+    pub items: Vec<ThreadRow>,
+    pub files: BTreeMap<String, Vec<FileRef>>,
+    pub more: bool,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct SavedRow {
+    pub message: Message,
+    pub channel: ChannelRow,
+}
+
+/// The messages of the app's `savedMessages`, the last saved first.
+#[derive(Debug, Clone, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct SavedMessages {
+    pub items: Vec<SavedRow>,
+    pub files: BTreeMap<String, Vec<FileRef>>,
+    pub more: bool,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, PartialEq)]

@@ -305,4 +305,18 @@
   <data name="Beside %@" xml:space="preserve"><value>Ved siden av %@</value></data>
   <data name="%1$@ and %2$@" xml:space="preserve"><value>%1$@ og %2$@</value></data>
   <data name="Channel" xml:space="preserve"><value>Kanal</value></data>
+  <data name="Threads" xml:space="preserve"><value>Tråder</value></data>
+  <data name="Saved" xml:space="preserve"><value>Lagret</value></data>
+  <data name="Save for later" xml:space="preserve"><value>Lagre til senere</value></data>
+  <data name="Remove from saved" xml:space="preserve"><value>Fjern fra lagret</value></data>
+  <data name="No threads yet" xml:space="preserve"><value>Ingen tråder ennå</value></data>
+  <data name="Threads you start, reply in or are mentioned in show up here." xml:space="preserve"><value>Tråder du starter, svarer i eller blir omtalt i, vises her.</value></data>
+  <data name="Nothing saved" xml:space="preserve"><value>Ingenting lagret</value></data>
+  <data name="Save messages from their menu to come back to them later." xml:space="preserve"><value>Lagre meldinger fra menyen deres for å komme tilbake til dem senere.</value></data>
+  <data name="Show all replies (%@)" xml:space="preserve"><value>Vis alle svar (%@)</value></data>
+  <data name="Reply …" xml:space="preserve"><value>Svar …</value></data>
+  <data name="Show more" xml:space="preserve"><value>Vis mer</value></data>
+  <data name="%@ new" xml:space="preserve"><value>%@ nye</value></data>
+  <data name="Could not load the list." xml:space="preserve"><value>Kunne ikke laste listen.</value></data>
+  <data name="Show in conversation" xml:space="preserve"><value>Vis i samtalen</value></data>
 </root>

@@ -23,6 +23,8 @@ internal sealed class Model
     public AssistantView Assistant { get; private set; }
     /// The person's notifications in the workspace in front: Slack's Activity.
     public ActivityView Activity { get; private set; }
+    public ThreadsView Threads { get; private set; }
+    public SavedView Saved { get; private set; }
     /// The image shown over the window, if any.
     public ImageViewing? Viewing { get; private set; }
 
@@ -36,6 +38,7 @@ internal sealed class Model
     public event Action? AssistantChanged;
     public event Action? MeetingChanged;
     public event Action? ActivityChanged;
+    public event Action? ListsChanged;
     public event Action? ViewingChanged;
     /// A draft the assistant wrote, for the composer of the conversation or thread.
     public event Action<AssistantDraft>? DraftReady;
@@ -62,6 +65,8 @@ internal sealed class Model
         Search = Engine.SearchResults();
         Assistant = Engine.Assistant();
         Activity = Engine.Activity();
+        Threads = Engine.Threads();
+        Saved = Engine.Saved();
         bridge = new Bridge(ui, this);
         Engine.Listen(bridge);
     }
@@ -90,6 +95,8 @@ internal sealed class Model
                     break;
                 case Topic.Meeting: Meeting = Engine.Meeting(); MeetingChanged?.Invoke(); break;
                 case Topic.Activity: Activity = Engine.Activity(); ActivityChanged?.Invoke(); break;
+                case Topic.Threads: Threads = Engine.Threads(); ListsChanged?.Invoke(); break;
+                case Topic.Saved: Saved = Engine.Saved(); ListsChanged?.Invoke(); break;
                 case Topic.Notice:
                     var text = Engine.TakeNotice();
                     if (text != null) Notice?.Invoke(text);
@@ -102,6 +109,8 @@ internal sealed class Model
 
     public const string AssistantNew = "assistant:new";
     public const string AssistantAll = "assistant:all";
+    public const string ThreadsTag = "list:threads";
+    public const string SavedTag = "list:saved";
 
     /// The sidebar's tag of the assistant (none) or of one of its chats.
     public static string AssistantTag(string? chat) => chat == null ? "assistant" : "assistant:chat:" + chat;
@@ -111,12 +120,21 @@ internal sealed class Model
     {
         AssistantPlace.Chat => Assistant.Chat.Id is string id ? AssistantTag(id) : AssistantNew,
         AssistantPlace.All => AssistantAll,
-        _ => Sidebar.Selected,
+        _ => Sidebar.Showing switch
+        {
+            Showing.Threads => ThreadsTag,
+            Showing.Saved => SavedTag,
+            _ => Sidebar.Selected,
+        },
     };
+
+    public bool AssistantInMain => Assistant.Place is AssistantPlace.Chat or AssistantPlace.All;
 
     public void Select(string tag)
     {
-        if (tag == AssistantNew) Engine.NewAssistantChat();
+        if (tag == ThreadsTag) Engine.Show(Showing.Threads);
+        else if (tag == SavedTag) Engine.Show(Showing.Saved);
+        else if (tag == AssistantNew) Engine.NewAssistantChat();
         else if (tag == AssistantAll) Engine.AllAssistantChats();
         else if (tag == AssistantTag(null)) Engine.OpenAssistant(null);
         else if (tag.StartsWith("assistant:chat:")) Engine.OpenAssistant(tag["assistant:chat:".Length..]);
@@ -184,7 +202,7 @@ internal static class Views
     /// What a message row draws, as one string: rows whose signature did not change are kept.
 
     public static string Signature(this MessageView m) => string.Join('\u0001',
-        m.Id, m.Author.Name, m.Author.StatusEmoji, m.Bot, m.Time, m.Day, m.UnreadAbove, m.Compact, m.Edited, m.Deleted, m.Pinned, m.Marked,
+        m.Id, m.Author.Name, m.Author.StatusEmoji, m.Bot, m.Time, m.Day, m.UnreadAbove, m.Compact, m.Edited, m.Deleted, m.Pinned, m.Saved, m.Marked,
         m.Replies, m.LastReply, m.Delivery, string.Concat(m.Files.Select(f => $"{f.Id}:{f.Preview}|")), m.Links.Length, m.EchoOf, m.Meeting, m.MeetingUrl,
         string.Concat(m.Spans.Select(s => $"{(int)s.Kind}:{s.Text}:{s.Target}|")),
         string.Concat(m.Reactions.Select(r => $"{r.Emoji}:{r.Count}:{r.Mine}|")),

@@ -81,6 +81,7 @@ fun Main(model: AppModel) {
     ) {
         when (top) {
             is Route.Conversation -> if (model.thread != null) ConversationScreen(model, thread = true) else ConversationHost(model, top.channel)
+            is Route.Listing -> if (model.thread != null) ConversationScreen(model, thread = true) else ListingScreen(model, top.showing)
             Route.Assistant -> AssistantScreen(model)
             null -> Tabs(model) { scope.launch { drawer.open() } }
         }
@@ -125,7 +126,7 @@ private fun Tabs(model: AppModel, openDrawer: () -> Unit) {
 private fun androidx.compose.foundation.layout.RowScope.TabItem(model: AppModel, tab: Tab, icon: ImageVector, label: String, count: Int) {
     NavigationBarItem(
         selected = model.tab == tab,
-        onClick = { model.tab = tab },
+        onClick = { model.choose(tab) },
         icon = {
             BadgedBox(badge = { if (count > 0) Badge(containerColor = BadgeRed, contentColor = Color.White) { Text(if (count > 99) "99+" else "$count") } }) {
                 Icon(icon, contentDescription = null)

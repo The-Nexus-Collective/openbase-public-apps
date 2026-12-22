@@ -2,10 +2,11 @@
 //! people, grouped messages with their day dividers and the unread line, text as styled runs,
 //! reactions, replies, files, the sidebar's sections. The programs only lay it out.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use openbase_desktop::AppPerson;
 
+use crate::lists::List;
 use crate::model::{self, ChannelRow, Extras, Message, Piece, Sidebar};
 use crate::outbox::{ConvKey, Pending, State};
 use crate::slack::{self, CommandView, ControlView, FormView};
@@ -158,6 +159,64 @@ pub struct SidebarView {
     pub can_go_forward: bool,
     /// Every direct message and group, starred ones too, the newest first: Slack's DMs.
     pub direct: Vec<RowView>,
+    /// What the main pane shows; `selected` is none while it is a list.
+    pub showing: Showing,
+    /// Unread replies in the threads the person follows.
+    pub unread_threads: u32,
+}
+
+/// What the main pane shows: the open conversation, or in its place the threads the person
+/// follows or the messages they saved.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, uniffi::Enum)]
+pub enum Showing {
+    #[default]
+    Conversation,
+    Threads,
+    Saved,
+}
+
+/// A thread the person follows: the message it answers and its newest replies, oldest first.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ThreadRowView {
+    pub root: MessageView,
+    pub channel: String,
+    pub title: String,
+    pub kind: RowKind,
+    /// Who wrote in it, as a sentence.
+    pub people: String,
+    pub replies: u32,
+    pub latest: Vec<MessageView>,
+    pub unread: u32,
+}
+
+/// The threads the person follows, the one with the newest reply first: Slack's Threads.
+#[derive(Debug, Clone, Default, PartialEq, uniffi::Record)]
+pub struct ThreadsView {
+    pub items: Vec<ThreadRowView>,
+    pub loaded: bool,
+    pub loading: bool,
+    /// There are more than these: `more_listed` loads them.
+    pub more: bool,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct SavedRowView {
+    pub message: MessageView,
+    pub channel: String,
+    pub title: String,
+    pub kind: RowKind,
+}
+
+/// The messages the person saved, the last saved first.
+#[derive(Debug, Clone, Default, PartialEq, uniffi::Record)]
+pub struct SavedView {
+    pub items: Vec<SavedRowView>,
+    pub loaded: bool,
+    pub loading: bool,
+    /// There are more than these: `more_listed` loads them.
+    pub more: bool,
+    pub error: Option<String>,
 }
 
 /// One of the person's notifications: who it is from, what about, and whether it is unread.
@@ -345,6 +404,8 @@ pub struct MessageView {
     pub edited: bool,
     pub deleted: bool,
     pub pinned: bool,
+    /// On the person's own list of saved messages.
+    pub saved: bool,
     pub mine: bool,
     /// A notice of the conversation (joined, topic changed) rather than something written.
     pub notice: bool,
@@ -635,6 +696,8 @@ pub struct Ctx<'a> {
     pub sidebar: Option<&'a Sidebar>,
     pub previews: &'a HashMap<String, String>,
     pub faces: &'a HashMap<String, String>,
+    /// The ids of the messages the person saved.
+    pub saved: &'a HashSet<String>,
 }
 
 /// The emoji of someone's status; empty when they set none.
@@ -827,7 +890,69 @@ pub fn sidebar(ctx: &Ctx, workspace: &str, selected: Option<&str>) -> SidebarVie
     let mut direct: Vec<&ChannelRow> = s.starred.iter().filter(|r| r.is_direct()).chain(&s.direct).collect();
     direct.sort_by(|a, b| b.last_message_at.cmp(&a.last_message_at));
     let direct = direct.into_iter().map(row).collect();
-    SidebarView { workspace: workspace.to_string(), sections, selected: selected.map(str::to_string), loaded: true, direct, ..Default::default() }
+    SidebarView { workspace: workspace.to_string(), sections, selected: selected.map(str::to_string), loaded: true, direct, unread_threads: s.threads, ..Default::default() }
+}
+
+/// A message in a list, away from the day dividers of its conversation: its time says the day too.
+fn listed(ctx: &Ctx, m: &Message, extras: &Extras, today: jiff::civil::Date) -> MessageView {
+    MessageView { time: time::short_time(&m.created_at), ..message(ctx, m, extras, today) }
+}
+
+pub fn threads(ctx: &Ctx, list: &List<model::Threads>) -> ThreadsView {
+    let mut view = ThreadsView { loading: list.busy, error: list.error.clone(), ..Default::default() };
+    let Some(got) = &list.got else {
+        return view;
+    };
+    let today = jiff::Zoned::now().date();
+    let extras = Extras { files: got.files.clone(), replies: got.items.iter().map(|r| (r.root.id.clone(), r.replies)).collect() };
+    view.loaded = true;
+    view.more = got.more;
+    view.items = got
+        .items
+        .iter()
+        .map(|r| {
+            let writers = std::iter::once(&r.root).chain(&r.latest).filter(|m| m.bot().is_none()).map(|m| &m.author);
+            let mut people: Vec<String> = Vec::new();
+            for p in writers.chain(r.root.repliers.iter().flatten()) {
+                if !people.contains(p) {
+                    people.push(p.clone());
+                }
+            }
+            ThreadRowView {
+                root: listed(ctx, &r.root, &extras, today),
+                channel: r.channel.id.clone(),
+                title: ctx.title_of(&r.channel),
+                kind: kind_of(Some(&r.channel)),
+                people: ctx.names(&people),
+                replies: r.replies,
+                latest: r.latest.iter().map(|m| listed(ctx, m, &extras, today)).collect(),
+                unread: r.unread,
+            }
+        })
+        .collect();
+    view
+}
+
+pub fn saved(ctx: &Ctx, list: &List<model::SavedMessages>) -> SavedView {
+    let mut view = SavedView { loading: list.busy, error: list.error.clone(), ..Default::default() };
+    let Some(got) = &list.got else {
+        return view;
+    };
+    let today = jiff::Zoned::now().date();
+    let extras = Extras { files: got.files.clone(), ..Default::default() };
+    view.loaded = true;
+    view.more = got.more;
+    view.items = got
+        .items
+        .iter()
+        .map(|r| SavedRowView {
+            message: listed(ctx, &r.message, &extras, today),
+            channel: r.channel.id.clone(),
+            title: ctx.title_of(&r.channel),
+            kind: kind_of(Some(&r.channel)),
+        })
+        .collect();
+    view
 }
 
 pub fn activity(ctx: &Ctx, notices: Option<&crate::model::Notices>) -> ActivityView {
@@ -992,6 +1117,7 @@ pub fn message(ctx: &Ctx, m: &Message, extras: &Extras, today: jiff::civil::Date
         edited: m.edited.unwrap_or(false),
         deleted,
         pinned: m.pinned.unwrap_or(false),
+        saved: ctx.saved.contains(&m.id),
         mine: m.author == ctx.me,
         notice: m.kind != "message" && m.kind != "meeting" && !m.kind.is_empty(),
         marked: false,
@@ -1039,6 +1165,7 @@ fn pending(ctx: &Ctx, p: &Pending) -> MessageView {
         edited: false,
         deleted: false,
         pinned: false,
+        saved: false,
         mine: true,
         notice: false,
         marked: false,
@@ -1101,7 +1228,7 @@ mod tests {
         assert_eq!(initials(""), "?");
         assert_eq!(color_of("p-anna"), color_of("p-anna"));
         let people = people();
-        let ctx = Ctx { me: "a", people: &people, sidebar: None, previews: &HashMap::new(), faces: &HashMap::new() };
+        let ctx = Ctx { me: "a", people: &people, sidebar: None, previews: &HashMap::new(), faces: &HashMap::new(), saved: &HashSet::new() };
         assert_eq!(ctx.names(&["b".into(), "a".into()]), "Ben Okafor und Du");
         assert_eq!(ctx.names(&["a".into(), "b".into(), "x".into(), "y".into()]), "Du, Ben Okafor und 2 weitere");
         assert_eq!(typing(&ctx, &["a".into(), "b".into()]).as_deref(), Some("Ben Okafor schreibt …"));
@@ -1110,7 +1237,7 @@ mod tests {
     #[test]
     fn a_direct_message_row_shows_its_newest_message_in_one_line() {
         let people = people();
-        let ctx = Ctx { me: "a", people: &people, sidebar: None, previews: &HashMap::new(), faces: &HashMap::new() };
+        let ctx = Ctx { me: "a", people: &people, sidebar: None, previews: &HashMap::new(), faces: &HashMap::new(), saved: &HashSet::new() };
         let last = |author: &str, text: &str, files: bool| model::LastMessage { author: author.into(), text: text.into(), files };
         let pair = ChannelRow { kind: "direct".into(), people: vec!["a".into(), "b".into()], ..Default::default() };
         let group = ChannelRow { people: vec!["a".into(), "b".into(), "c".into()], ..pair.clone() };
@@ -1124,7 +1251,7 @@ mod tests {
     #[test]
     fn messages_group_by_author_and_time() {
         let people = people();
-        let ctx = Ctx { me: "a", people: &people, sidebar: None, previews: &HashMap::new(), faces: &HashMap::new() };
+        let ctx = Ctx { me: "a", people: &people, sidebar: None, previews: &HashMap::new(), faces: &HashMap::new(), saved: &HashSet::new() };
         let list = vec![
             msg("1", "b", "2026-11-10T09:00:00Z"),
             msg("2", "b", "2026-11-10T09:02:00Z"),
@@ -1153,7 +1280,7 @@ mod tests {
     #[test]
     fn markup_gives_back_what_the_composer_wrote() {
         let people = people();
-        let ctx = Ctx { me: "a", people: &people, sidebar: None, previews: &HashMap::new(), faces: &HashMap::new() };
+        let ctx = Ctx { me: "a", people: &people, sidebar: None, previews: &HashMap::new(), faces: &HashMap::new(), saved: &HashSet::new() };
         let text = "Hi @[Ben Okafor](person:b) @[Anna Becker](person:a) @channel, **fett** _schräg_ ~~weg~~ `code` [Seite](https://x.y) https://x.y\n> zitiert\n- Punkt\n```\nlet a = 1;\n```";
         assert_eq!(markup(&ctx.spans(text)), text);
         assert_eq!(markup(&ctx.spans("@[Alter Name](person:b)")), "@[Ben Okafor](person:b)");
@@ -1162,7 +1289,7 @@ mod tests {
     #[test]
     fn the_last_own_message_to_edit_is_delivered_written_and_not_deleted() {
         let people = people();
-        let ctx = Ctx { me: "a", people: &people, sidebar: None, previews: &HashMap::new(), faces: &HashMap::new() };
+        let ctx = Ctx { me: "a", people: &people, sidebar: None, previews: &HashMap::new(), faces: &HashMap::new(), saved: &HashSet::new() };
         let today = jiff::civil::date(2026, 11, 20);
         let view = |id: &str, author: &str| message(&ctx, &msg(id, author, "2026-11-20T09:00:00Z"), &Extras::default(), today);
         let mut deleted = view("3", "a");
@@ -1183,7 +1310,7 @@ mod tests {
     #[test]
     fn mentions_of_the_person_stand_out() {
         let people = people();
-        let ctx = Ctx { me: "a", people: &people, sidebar: None, previews: &HashMap::new(), faces: &HashMap::new() };
+        let ctx = Ctx { me: "a", people: &people, sidebar: None, previews: &HashMap::new(), faces: &HashMap::new(), saved: &HashSet::new() };
         let spans = ctx.spans("Hi @[Anna](person:a) und @[B](person:b), siehe **das** https://x.y");
         let kinds: Vec<SpanKind> = spans.iter().map(|s| s.kind).collect();
         assert_eq!(

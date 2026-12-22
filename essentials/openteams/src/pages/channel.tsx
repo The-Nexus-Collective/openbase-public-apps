@@ -245,7 +245,7 @@ export function ThreadPage({ params }: { params: Record<string, string> }) {
   const id = params.id ?? ''
   const navigate = useNavigate()
   const conversation = useRef<string | null>(null)
-  const root = useReadAction<Thread>(app, 'thread', { id }, { collections: ['messages', 'attachments'], touches: (change) => inConversation(conversation.current)(change) })
+  const root = useReadAction<Thread>(app, 'thread', { id }, { collections: ['messages', 'attachments', 'unread', 'threadReads'], touches: (change) => inConversation(conversation.current)(change) })
   const r = root.data?.root ?? null
   conversation.current = r?.channel ?? null
   const channel = useChannel(r?.channel ?? null)
@@ -262,7 +262,7 @@ export function ThreadPage({ params }: { params: Record<string, string> }) {
       width="full"
       actions={<Button variant="ghost" icon={c.kind === 'direct' ? 'message' : c.public ? 'hash' : 'lock'} onPress={() => navigate(`/c/${c.id}/m/${r.id}`)}>{title(c, t)}</Button>}
     >
-      <Chat channel={c} root={r} draftFiles={root.data?.draftFiles ?? []} {...(params.message ? { focus: params.message } : {})} placeholder={t('replyPlaceholder')} sidebar={sidebar.data} />
+      <Chat channel={c} root={r} draftFiles={root.data?.draftFiles ?? []} unread={root.data?.unread ?? 0} {...(params.message ? { focus: params.message } : {})} placeholder={t('replyPlaceholder')} sidebar={sidebar.data} />
     </Page>
   )
 }

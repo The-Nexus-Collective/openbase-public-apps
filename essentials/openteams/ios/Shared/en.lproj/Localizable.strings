@@ -320,3 +320,17 @@
 "Unblock" = "Unblock";
 "Blocked: you don't see their messages and get no notifications from them." = "Blocked: you don't see their messages and get no notifications from them.";
 "Share" = "Share";
+"Threads" = "Threads";
+"Saved" = "Saved";
+"Save for later" = "Save for later";
+"Remove from saved" = "Remove from saved";
+"No threads yet" = "No threads yet";
+"Threads you start, reply in or are mentioned in show up here." = "Threads you start, reply in or are mentioned in show up here.";
+"Nothing saved" = "Nothing saved";
+"Save messages from their menu to come back to them later." = "Save messages from their menu to come back to them later.";
+"Show all replies (%@)" = "Show all replies (%@)";
+"Reply …" = "Reply …";
+"Show more" = "Show more";
+"Could not load the list." = "Could not load the list.";
+"For later" = "For later";
+"Show in conversation" = "Show in conversation";

@@ -10,7 +10,7 @@ function row(id: string, kind: ChannelRow['kind'] = 'channel'): ChannelRow {
 }
 
 function sidebar(parts: Partial<Sidebar>): Sidebar {
-  return { channels: [], direct: [], starred: [], unread: 0, mentions: 0, blocked: [], ...parts }
+  return { channels: [], direct: [], starred: [], unread: 0, mentions: 0, threads: 0, blocked: [], ...parts }
 }
 
 describe('startConversation', () => {

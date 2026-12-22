@@ -6,6 +6,8 @@ struct MessageRow: View {
     @Environment(AppModel.self) private var model
     let message: MessageView
     let thread: Bool
+    /// In Threads or Saved, where the viewer has no conversation to step through.
+    var listed = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -77,6 +79,7 @@ struct MessageRow: View {
             }
             Text(message.time).font(.caption).foregroundStyle(.secondary).monospacedDigit()
             if message.pinned { Image(systemName: "pin.fill").font(.caption2).foregroundStyle(.orange) }
+            if message.saved { Image(systemName: "bookmark.fill").font(.caption2).foregroundStyle(.tint).accessibilityLabel(L("Saved")) }
         }
     }
 
@@ -102,7 +105,7 @@ struct MessageRow: View {
         }
         ForEach(message.files, id: \.id) { file in
             Button {
-                if file.image && file.preview != nil {
+                if file.image && file.preview != nil && !listed {
                     model.viewing = ImageViewing(file: file.id, thread: thread)
                 } else {
                     model.engine.openFile(id: file.id, name: file.name)

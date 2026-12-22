@@ -132,6 +132,7 @@ internal sealed partial class MainWindow : Window
         model.SearchChanged += ShowSearch;
         model.AssistantChanged += ShowAssistant;
         model.ActivityChanged += ShowActivity;
+        model.ListsChanged += ShowLists;
         model.DraftReady += d => (d.Thread ? thread : conversation).Draft(d.Text);
         model.Notice += Say;
         MeetingWindow.Follow(model);
@@ -400,6 +401,7 @@ internal sealed partial class MainWindow : Window
         main.Children.Add(banner);
         Grid.SetRow(conversation, 3);
         main.Children.Add(conversation);
+        BuildLists(main);
         foreach (var pane in new UIElement[] { mainAssistant, allChats })
         {
             Grid.SetRowSpan((FrameworkElement)pane, 4);
@@ -652,6 +654,8 @@ internal sealed partial class MainWindow : Window
         {
             sidebarShape = shape;
             sidebar.Items.Clear();
+            foreach (var (tag, make) in ListRows())
+                sidebar.Items.Add(new ListViewItem { Tag = tag, Content = make(), Padding = new Thickness(12, 0, 10, 0), MinHeight = 34, HorizontalContentAlignment = HorizontalAlignment.Stretch });
             foreach (var section in s.Sections)
             {
                 var heading = new ListViewItem
@@ -678,7 +682,7 @@ internal sealed partial class MainWindow : Window
         else
         {
             var rows = s.Sections.SelectMany(x => x.Rows).GroupBy(r => r.Id).ToDictionary(g => g.Key, g => g.First());
-            var made = assistant.ToDictionary(a => a.Tag, a => a.Make);
+            var made = assistant.Select(a => (a.Tag, a.Make)).Concat(ListRows()).ToDictionary(a => a.Tag, a => a.Make);
             foreach (var item in sidebar.Items.OfType<ListViewItem>())
             {
                 if (item.Tag is not string tag) continue;
@@ -690,6 +694,7 @@ internal sealed partial class MainWindow : Window
         selecting = false;
         ShowDirect();
         ShowPlace();
+        ShowMain();
     }
 
     /// The ids of the folded sections of the sidebar, kept between starts.
@@ -826,8 +831,6 @@ internal sealed partial class MainWindow : Window
         var beside = a.Place == AssistantPlace.Beside;
         mainAssistant.Visibility = inChat ? Visibility.Visible : Visibility.Collapsed;
         allChats.Visibility = inAll ? Visibility.Visible : Visibility.Collapsed;
-        foreach (var e in new UIElement[] { header, banner, conversation }) e.Visibility = inChat || inAll ? Visibility.Collapsed : Visibility.Visible;
-        ShowHuddle();
         if (inChat) mainAssistant.Update(a);
         if (inAll)
         {
@@ -1019,7 +1022,7 @@ internal sealed partial class MainWindow : Window
         var c = model.Conversation;
         var people = c?.Huddle ?? Array.Empty<PersonView>();
         var running = people.Length > 0;
-        var inPane = model.Assistant.Place is AssistantPlace.Chat or AssistantPlace.All;
+        var inPane = model.AssistantInMain || model.Sidebar.Showing != Showing.Conversation;
         startHuddle.Visibility = c is { CanHuddle: true } && !running ? Visibility.Visible : Visibility.Collapsed;
         joinHuddle.Visibility = c is { CanHuddle: true } && running ? Visibility.Visible : Visibility.Collapsed;
         huddleBar.Visibility = c != null && running && !inPane ? Visibility.Visible : Visibility.Collapsed;
@@ -1161,7 +1164,7 @@ internal sealed partial class MainWindow : Window
         {
             AssistantPlace.Chat => model.Assistant.Chat.Title,
             AssistantPlace.All => L("Chats"),
-            _ => title.Text,
+            _ => model.Sidebar.Showing == Showing.Conversation ? title.Text : listTitle.Text,
         };
         Title = shown.Length > 0 ? $"{count}{shown} – Teams" : $"{count}Teams";
     }
@@ -1510,6 +1513,20 @@ internal sealed partial class MainWindow
             await Task.Delay(2500);
             await Tour.Shot(root, folder, "03-thread");
         }
+        model.Engine.Show(Showing.Threads);
+        await Task.Delay(2000);
+        await Tour.Shot(root, folder, "03a-threads");
+        if (model.Threads.Items.FirstOrDefault() is ThreadRowView listedThread)
+        {
+            model.Engine.OpenThread(listedThread.Root.Id);
+            await Task.Delay(2000);
+            await Tour.Shot(root, folder, "03b-threads-open");
+        }
+        model.Engine.Show(Showing.Saved);
+        await Task.Delay(2000);
+        await Tour.Shot(root, folder, "03c-saved");
+        model.Engine.Open("c-produkt");
+        await Task.Delay(1500);
         search.Text = "Release";
         model.Engine.Search("Release", false);
         await Task.Delay(1500);

@@ -207,6 +207,10 @@
           "type": "people",
           "label": "Who replied in its thread, most recent first"
         },
+        "followers": {
+          "type": "people",
+          "label": "Who follows its thread because they replied or were mentioned in it"
+        },
         "reactions": {
           "type": "json",
           "label": "Reactions: emoji and who reacted, most recent first"
@@ -480,11 +484,66 @@
           "required": true,
           "integer": true,
           "label": "Of these, mentions of the person"
+        },
+        "thread": {
+          "type": "string",
+          "label": "The thread the replies are in"
+        },
+        "replies": {
+          "type": "number",
+          "integer": true,
+          "label": "Replies in a followed thread: +1 when one arrives"
         }
       },
       "amounts": [
         "count",
-        "mentions"
+        "mentions",
+        "replies"
+      ]
+    },
+    "threadReads": {
+      "label": "Read state per thread",
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner"
+        ],
+        "write": [
+          "owner"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        },
+        "channel": {
+          "type": "ref",
+          "collection": "channels",
+          "required": true,
+          "label": "Channel"
+        },
+        "thread": {
+          "type": "string",
+          "required": true,
+          "maxLength": 64,
+          "label": "The thread"
+        },
+        "replies": {
+          "type": "number",
+          "required": true,
+          "integer": true,
+          "label": "How many of the replies counted for the person they have read"
+        }
+      },
+      "unique": [
+        [
+          "person",
+          "thread"
+        ]
       ]
     },
     "drafts": {
@@ -1448,11 +1507,19 @@
     },
     "thread": {
       "effect": "read",
-      "description": "The message a thread answers, also when it was deleted, so its replies can be shown below it, and the files waiting in the person’s draft for the thread"
+      "description": "The message a thread answers, also when it was deleted, so its replies can be shown below it, the files waiting in the person’s draft for the thread, and how many of its replies they have not read"
     },
     "extras": {
       "effect": "read",
       "description": "For the messages on screen: the files of those that have some and how many replies the threads of the others have"
+    },
+    "threads": {
+      "effect": "read",
+      "description": "The threads the person follows because they started them, replied or were mentioned, the one with the newest reply first, each with its newest replies, how many it has and how many the person has not read"
+    },
+    "readThreads": {
+      "effect": "write",
+      "description": "Marks the replies of a thread as read for the person, or those of all their threads"
     },
     "createChannel": {
       "effect": "write",
@@ -1521,6 +1588,10 @@
     "saveMessage": {
       "effect": "write",
       "description": "Saves a message for later in the person’s own list, or takes it off"
+    },
+    "savedMessages": {
+      "effect": "read",
+      "description": "The messages the person saved, the last saved first, with their conversations and files"
     },
     "report": {
       "effect": "write",
@@ -1779,10 +1850,11 @@
     },
     {
       "id": "R9",
-      "text": "Pinned messages are for every member; saved messages are the person’s own.",
+      "text": "Pinned messages are for every member; saved messages are the person’s own, listed with their text, author and conversation while the person may read them.",
       "enforcedBy": [
         "pinMessage",
         "saveMessage",
+        "savedMessages",
         "saved.access"
       ]
     },
@@ -2054,11 +2126,26 @@
     },
     {
       "id": "R36",
-      "text": "Each person may block another and unblock them again. Blocking hides the other's messages from them and stops the other's messages notifying them or counting as unread for them; the other is not told.",
+      "text": "Each person may block another and unblock them again. Blocking hides the other's messages from them and stops the other's messages notifying them or counting as unread for them, and leaves them out of Threads and Saved, with the threads the other started; the other is not told.",
       "enforcedBy": [
         "block",
         "sidebar",
+        "threads",
+        "savedMessages",
         "blocks.access"
+      ]
+    },
+    {
+      "id": "R37",
+      "text": "Whoever starts a thread, replies in it or is mentioned in it follows it: they are notified of its replies and find it under Threads, the thread with the newest reply first, while they may read its conversation. Its replies count as unread for them until they read the thread, apart from the conversation’s unread messages. @channel and @here in a reply notify the members but do not make them follow the thread, so it does not count for them.",
+      "enforcedBy": [
+        "threads",
+        "readThreads",
+        "thread",
+        "sidebar",
+        "post",
+        "messages.followers",
+        "unread.journal"
       ]
     }
   ],
@@ -2847,6 +2934,86 @@
       "given": "a private channel with a webhook that the workspace admin is not in",
       "when": "a member and then the workspace admin disconnect the webhook",
       "then": "the member is refused; the admin sees it without the channel's name, and its address stops"
+    },
+    {
+      "id": "S63",
+      "rule": "R37",
+      "covers": [
+        "threads",
+        "post"
+      ],
+      "given": "two threads of one person, both answered by a second, who mentions a third in the later one",
+      "when": "each looks at Threads",
+      "then": "the first finds both, the one with the newest reply on top with how many replies it has and the last two; the third finds only the one they were mentioned in"
+    },
+    {
+      "id": "S64",
+      "rule": "R37",
+      "covers": [
+        "threads",
+        "readThreads",
+        "sidebar",
+        "thread"
+      ],
+      "given": "a reply in someone’s thread",
+      "when": "they look at Threads and then read it",
+      "then": "the reply is unread there and not in the channel, and no longer once read, in one thread or in all; replies in a muted conversation are not in the total"
+    },
+    {
+      "id": "S65",
+      "rule": "R37",
+      "covers": [
+        "threads"
+      ],
+      "given": "a thread in a private channel that a member answered",
+      "when": "the member is removed from the channel",
+      "then": "they no longer find the thread under Threads"
+    },
+    {
+      "id": "S66",
+      "rule": "R9",
+      "covers": [
+        "savedMessages",
+        "saveMessage"
+      ],
+      "given": "two messages someone saved",
+      "when": "they open Saved, and then one of the messages is deleted",
+      "then": "both are listed with text, author and conversation, the last saved first, for nobody else; the deleted one goes"
+    },
+    {
+      "id": "S67",
+      "rule": "R36",
+      "covers": [
+        "block",
+        "savedMessages",
+        "threads",
+        "sidebar"
+      ],
+      "given": "someone who saved a message of a person and follows a thread that person started, with an unread reply",
+      "when": "they block that person and others reply in the thread",
+      "then": "the message is not under Saved, the thread not under Threads, and neither the earlier reply nor the new ones count; unblocking brings the message back"
+    },
+    {
+      "id": "S68",
+      "rule": "R37",
+      "covers": [
+        "post",
+        "threads",
+        "sidebar"
+      ],
+      "given": "a thread and a member who does not follow it",
+      "when": "someone writes @channel in it",
+      "then": "the reply counts as unread for whoever follows the thread, not for that member, who does not find it under Threads"
+    },
+    {
+      "id": "S69",
+      "rule": "R9",
+      "covers": [
+        "savedMessages"
+      ],
+      "given": "a saved message, and more than a page of later ones in a private channel",
+      "when": "the person is removed from that channel",
+      "then": "Saved shows the message they may still read"
     }
   ],
   "answers": {},

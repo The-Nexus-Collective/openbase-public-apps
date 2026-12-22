@@ -58,6 +58,21 @@ enum Tour {
                 try? await Task.sleep(for: .seconds(2.5))
                 shot("03-thread", folder)
             }
+            model.engine.show(showing: .threads)
+            try? await Task.sleep(for: .seconds(2))
+            shot("03a-threads", folder)
+            if let row = model.threads.items.first {
+                model.engine.openThread(message: row.root.id)
+                try? await Task.sleep(for: .seconds(2))
+                shot("03b-threads-open", folder)
+            }
+            if let m = model.conversation?.messages.last(where: { !$0.notice }) { model.engine.save(message: m.id, saved: true) }
+            model.engine.show(showing: .saved)
+            try? await Task.sleep(for: .seconds(2))
+            shot("03c-saved", folder)
+            model.engine.goBack()
+            model.engine.goBack()
+            try? await Task.sleep(for: .seconds(1.5))
             NotificationCenter.default.post(name: .tourSearch, object: "Release")
             try? await Task.sleep(for: .seconds(2.5))
             shot("04-search", folder)

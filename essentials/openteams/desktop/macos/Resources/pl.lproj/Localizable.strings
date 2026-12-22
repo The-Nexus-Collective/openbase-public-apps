@@ -334,3 +334,17 @@
 "Fit to window" = "Dopasuj do okna";
 "Show at actual size" = "Pokaż w rzeczywistym rozmiarze";
 "Could not save the file." = "Nie udało się zapisać pliku.";
+"For you" = "Dla Ciebie";
+"Threads" = "Wątki";
+"Saved" = "Zapisane";
+"Save for later" = "Zapisz na później";
+"Remove from saved" = "Usuń z zapisanych";
+"No threads yet" = "Nie ma jeszcze wątków";
+"Threads you start, reply in or are mentioned in show up here." = "Pojawiają się tu wątki, które zaczynasz, w których odpowiadasz lub ktoś o tobie wspomina.";
+"Nothing saved" = "Nic nie zapisano";
+"Save messages from their menu to come back to them later." = "Zapisuj wiadomości z ich menu, aby później do nich wrócić.";
+"Show all replies (%@)" = "Pokaż wszystkie odpowiedzi (%@)";
+"Reply …" = "Odpowiedz …";
+"Show more" = "Pokaż więcej";
+"%@ new" = "%@ nowe";
+"Could not load the list." = "Nie udało się wczytać listy.";

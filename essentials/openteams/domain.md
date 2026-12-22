@@ -22,8 +22,8 @@ Chat for the workspace, like Slack: public and private channels, direct messages
   - Enforced by: editMessage, deleteMessage
 - **R8** Each person reacts once per reaction to a message, an emoji or a few words on one line, and can take it back.
   - Enforced by: react
-- **R9** Pinned messages are for every member; saved messages are the person’s own.
-  - Enforced by: pinMessage, saveMessage, saved.access
+- **R9** Pinned messages are for every member; saved messages are the person’s own, listed with their text, author and conversation while the person may read them.
+  - Enforced by: pinMessage, saveMessage, savedMessages, saved.access
 - **R10** Read state, stars, muting and notification settings are each person’s own; a muted conversation is not counted in the totals.
   - Enforced by: states.access, settings, sidebar
 - **R11** An archived channel stays to read and search but takes no new messages until an admin brings it back; only admins rename it or change who finds it, any member its topic.
@@ -76,8 +76,10 @@ Chat for the workspace, like Slack: public and private channels, direct messages
   - Enforced by: dismissHuddle, sidebar, channel, channels.huddleSession, states.huddleDismissed
 - **R35** Anyone may report a message someone else wrote that they can read, once, with an optional reason. The workspace admins are notified with who reported whom, where, the message and the reason, and the person who wrote it is not told; the report is kept for its reporter and the admins.
   - Enforced by: report, reports.access
-- **R36** Each person may block another and unblock them again. Blocking hides the other's messages from them and stops the other's messages notifying them or counting as unread for them; the other is not told.
-  - Enforced by: block, sidebar, blocks.access
+- **R36** Each person may block another and unblock them again. Blocking hides the other's messages from them and stops the other's messages notifying them or counting as unread for them, and leaves them out of Threads and Saved, with the threads the other started; the other is not told.
+  - Enforced by: block, sidebar, threads, savedMessages, blocks.access
+- **R37** Whoever starts a thread, replies in it or is mentioned in it follows it: they are notified of its replies and find it under Threads, the thread with the newest reply first, while they may read its conversation. Its replies count as unread for them until they read the thread, apart from the conversation’s unread messages. @channel and @here in a reply notify the members but do not make them follow the thread, so it does not count for them.
+  - Enforced by: threads, readThreads, thread, sidebar, post, messages.followers, unread.journal
 
 ## Scenarios
 
@@ -522,6 +524,55 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When a member and then the workspace admin disconnect the webhook
 - Then the member is refused; the admin sees it without the channel's name, and its address stops
 - Covers: webhooks, revokeHook, createHook
+
+### S63 (R37)
+
+- Given two threads of one person, both answered by a second, who mentions a third in the later one
+- When each looks at Threads
+- Then the first finds both, the one with the newest reply on top with how many replies it has and the last two; the third finds only the one they were mentioned in
+- Covers: threads, post
+
+### S64 (R37)
+
+- Given a reply in someone’s thread
+- When they look at Threads and then read it
+- Then the reply is unread there and not in the channel, and no longer once read, in one thread or in all; replies in a muted conversation are not in the total
+- Covers: threads, readThreads, sidebar, thread
+
+### S65 (R37)
+
+- Given a thread in a private channel that a member answered
+- When the member is removed from the channel
+- Then they no longer find the thread under Threads
+- Covers: threads
+
+### S66 (R9)
+
+- Given two messages someone saved
+- When they open Saved, and then one of the messages is deleted
+- Then both are listed with text, author and conversation, the last saved first, for nobody else; the deleted one goes
+- Covers: savedMessages, saveMessage
+
+### S67 (R36)
+
+- Given someone who saved a message of a person and follows a thread that person started, with an unread reply
+- When they block that person and others reply in the thread
+- Then the message is not under Saved, the thread not under Threads, and neither the earlier reply nor the new ones count; unblocking brings the message back
+- Covers: block, savedMessages, threads, sidebar
+
+### S68 (R37)
+
+- Given a thread and a member who does not follow it
+- When someone writes @channel in it
+- Then the reply counts as unread for whoever follows the thread, not for that member, who does not find it under Threads
+- Covers: post, threads, sidebar
+
+### S69 (R9)
+
+- Given a saved message, and more than a page of later ones in a private channel
+- When the person is removed from that channel
+- Then Saved shows the message they may still read
+- Covers: savedMessages
 
 ## Shared data
 

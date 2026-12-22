@@ -14,7 +14,7 @@ use crate::model::{self, Extras, Message};
 use crate::space::{ASSISTANT, Reply, Space};
 use crate::view::{
     self, AssistantChatRow, AssistantChatView, AssistantConsentView, AssistantDraft, AssistantLineKind, AssistantLineView, AssistantPendingView, AssistantPlace,
-    AssistantStepView, AssistantView, StepState,
+    AssistantStepView, AssistantView, Showing, StepState,
 };
 use crate::{lang, time};
 
@@ -284,7 +284,6 @@ impl Space {
     }
 
     fn assistant_beside(&mut self, about: Option<String>) {
-        let channel = self.open.clone();
         let a = &self.assistant;
         if about.is_none() && a.place == AssistantPlace::Beside {
             self.assistant.place = AssistantPlace::Hidden;
@@ -292,8 +291,12 @@ impl Space {
         }
         let about = about.and_then(|id| {
             let in_thread = self.thread.as_ref().and_then(|t| t.root.iter().chain(&t.messages).find(|m| m.id == id).cloned());
-            in_thread.or_else(|| self.main.as_ref().and_then(|m| m.messages.iter().find(|m| m.id == id).cloned()))
+            let listed = || self.listed(&id).cloned();
+            in_thread.or_else(listed).or_else(|| self.main.as_ref().and_then(|m| m.messages.iter().find(|m| m.id == id).cloned()))
         });
+        // A message of Threads or Saved is asked about in its own conversation, never in the one behind the list.
+        let behind = self.open.clone().filter(|_| self.showing == Showing::Conversation);
+        let channel = about.as_ref().map(|m| m.channel.clone()).or(behind);
         let keep = about.is_none() && a.chat.beside.is_some() && a.chat.beside == channel && (a.chat.id.is_some() || !a.chat.lines.is_empty());
         if !keep {
             self.assistant.show(Chat { beside: channel, about, ..Chat::default() });
@@ -321,13 +324,20 @@ impl Space {
     fn assistant_window(&self) -> WindowContext {
         let mut window = WindowContext { app: crate::APP.into(), name: "Teams".into(), state: String::new(), tools: Vec::new() };
         let chat = &self.assistant.chat;
-        let Some(main) = self.main.as_ref().filter(|m| chat.beside.as_deref() == Some(m.key.channel.as_str())) else {
+        let Some(channel) = chat.beside.as_deref() else {
             return window;
         };
+        let main = self.main.as_ref().filter(|m| m.key.channel == channel);
+        if main.is_none() && chat.about.is_none() {
+            return window;
+        }
         let ctx = self.ctx();
-        let title = ctx.channel_title(&main.key.channel);
-        let mut head = format!("The person has the conversation {title} open in Teams, the team chat.");
-        if let Some(topic) = self.sidebar.as_ref().and_then(|s| s.row(&main.key.channel)).map(|r| r.topic.trim()).filter(|t| !t.is_empty()) {
+        let title = ctx.channel_title(channel);
+        let mut head = match main {
+            Some(_) => format!("The person has the conversation {title} open in Teams, the team chat."),
+            None => format!("The person looks at a message of the conversation {title} in Teams, the team chat."),
+        };
+        if let Some(topic) = self.sidebar.as_ref().and_then(|s| s.row(channel)).map(|r| r.topic.trim()).filter(|t| !t.is_empty()) {
             head.push_str(&format!(" Its topic: {topic}."));
         }
         if let Some(m) = &chat.about {
@@ -338,6 +348,10 @@ impl Space {
                 one_line(&model::plain(m.text.as_deref().unwrap_or_default()), 1200)
             ));
         }
+        let Some(main) = main else {
+            window.state = head;
+            return window;
+        };
         let lines: Vec<String> = main
             .messages
             .iter()

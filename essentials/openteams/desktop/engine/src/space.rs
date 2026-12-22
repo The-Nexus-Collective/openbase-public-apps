@@ -17,12 +17,13 @@ use crate::backend::{Backend, why};
 use crate::conv::{Conv, Load};
 use crate::core::Input;
 use crate::history::History;
+use crate::lists::{List, Listed};
 use crate::model::{self, BrowseRow, ChannelDetail, ChannelRow, Extras, FileRef, Found, Meeting, Message, Notices, Sidebar};
 use crate::outbox::{self, ConvKey, Draft, Pending, Saved, State, Upload};
 use crate::slack::{self, Ephemeral, FormRow, SlackApp, Slash};
 use crate::store::Store;
 use crate::transfer::{self, NewFile, Outcome, Prepared, UploadJob};
-use crate::view::{self, AlertView, ConvParts, ConversationView, Ctx, SpanKind};
+use crate::view::{self, AlertView, ConvParts, ConversationView, Ctx, Showing, SpanKind};
 use crate::{lang, time};
 
 const PAGE: u32 = 50;
@@ -30,7 +31,7 @@ const PAGE: u32 = 50;
 /// it at once.
 const PRELOAD: usize = 6;
 /// How long a burst of live changes is gathered before the sidebar is loaded again.
-const SETTLE: f64 = 0.25;
+pub(crate) const SETTLE: f64 = 0.25;
 const HERE_EVERY: f64 = 20.0;
 /// The sidebar of the workspace in front is loaded again this often, besides on live changes.
 const SIDEBAR_EVERY: f64 = 60.0;
@@ -60,6 +61,8 @@ pub const MEETING: u16 = 1 << 10;
 pub const ACTIVITY: u16 = 1 << 11;
 /// A huddle started or stopped ringing.
 pub const RING: u16 = 1 << 12;
+pub const THREADS: u16 = 1 << 13;
+pub const SAVED: u16 = 1 << 14;
 /// How many of the person's notifications the activity lists.
 const ACTIVITY_LIMIT: u32 = 50;
 /// Older messages arriving live (after a reconnect) are not announced any more.
@@ -109,7 +112,8 @@ pub enum Reply {
         window: u64,
         page: Answer<WindowPage>,
     },
-    Root(String, Answer<Message>),
+    /// The message a thread answers, and whether the person has unread replies in it.
+    Root(String, Answer<(Message, bool)>),
     /// The root of a reply shown in the channel too, and the reply.
     EchoRoot(Answer<String>, String),
     Extras(ConvKey, Answer<Extras>),
@@ -163,6 +167,14 @@ pub enum Reply {
     Activity(Answer<Notices>),
     /// Notifications were marked read on the server.
     NoticesRead(Answer<()>),
+    /// The threads the person follows.
+    Threads(Answer<model::Threads>),
+    /// The messages the person saved.
+    SavedMessages(Answer<model::SavedMessages>),
+    /// The ids of the messages the person saved.
+    SavedIds(Answer<Vec<String>>),
+    /// A message was saved, or taken off again.
+    Kept(Answer<bool>),
 }
 
 #[derive(Debug, Default)]
@@ -306,6 +318,12 @@ pub struct Space {
     activity_busy: bool,
     /// Asked for again while a load ran: it loads once more when that one answers.
     activity_again: bool,
+    /// What the main pane shows: the open conversation, or a list in its place.
+    pub showing: Showing,
+    pub threads: List<model::Threads>,
+    pub saved: List<model::SavedMessages>,
+    pub(crate) saved_ids: HashSet<String>,
+    pub(crate) saved_ids_due: Option<f64>,
 }
 
 impl Drop for Space {
@@ -397,6 +415,11 @@ impl Space {
             activity: None,
             activity_busy: false,
             activity_again: false,
+            showing: Showing::Conversation,
+            threads: List::default(),
+            saved: List::default(),
+            saved_ids: HashSet::new(),
+            saved_ids_due: None,
         };
         if !space.not_installed
             && let Some(open) = open.filter(|id| space.sidebar.as_ref().is_some_and(|s| s.row(id).is_some()))
@@ -520,6 +543,7 @@ impl Space {
             sidebar: self.sidebar.as_ref(),
             previews: &self.previews,
             faces: &self.faces,
+            saved: &self.saved_ids,
         }
     }
 
@@ -575,6 +599,10 @@ impl Space {
         self.people_wanted.extend(ids);
     }
 
+    pub(crate) fn want<'a>(&mut self, people: impl IntoIterator<Item = &'a String>) {
+        self.people_wanted.extend(people.into_iter().cloned());
+    }
+
     pub fn open_channel(&mut self, id: &str) {
         self.open_channel_at(id, None);
     }
@@ -582,6 +610,7 @@ impl Space {
     /// Opens a conversation at its newest messages, or around the message `at`. It shows what
     /// the computer kept at once and what the server answers as soon as it does.
     pub fn open_channel_at(&mut self, id: &str, at: Option<&str>) {
+        self.show(Showing::Conversation);
         if self.open.as_deref() == Some(id) {
             if let Some(at) = at {
                 self.show_in(false, at);
@@ -632,9 +661,18 @@ impl Space {
             });
             return;
         }
-        let Some(channel) = self.open.clone() else {
-            return;
-        };
+        // A thread of the list shown opens beside the list, whatever conversation it is in.
+        if let Some(m) = self.listed(id) {
+            let (channel, root) = (m.channel.clone(), m.parent.clone().unwrap_or_else(|| m.id.clone()));
+            let at = if self.showing == Showing::Saved && m.parent.is_some() { Some(id) } else { at };
+            return self.open_thread_in(&channel, &root, at);
+        }
+        if let Some(channel) = self.open.clone() {
+            self.open_thread_in(&channel, id, at);
+        }
+    }
+
+    fn open_thread_in(&mut self, channel: &str, id: &str, at: Option<&str>) {
         if self.thread.as_ref().and_then(|t| t.key.thread.as_deref()) == Some(id) {
             if let Some(at) = at {
                 self.show_in(true, at);
@@ -642,15 +680,16 @@ impl Space {
             return;
         }
         self.leave(true);
-        let key = ConvKey { channel: channel.clone(), thread: Some(id.to_string()) };
-        let kept = if at.is_none() { self.kept(|s| s.newest(&self.tenant, &channel, Some(id), (PAGE * 2) as usize)) } else { Vec::new() };
+        let key = ConvKey { channel: channel.to_string(), thread: Some(id.to_string()) };
+        let kept = if at.is_none() { self.kept(|s| s.newest(&self.tenant, channel, Some(id), (PAGE * 2) as usize)) } else { Vec::new() };
         let mut t = Conv::new(key.clone(), kept);
-        t.root = self.main.as_ref().and_then(|m| m.messages.iter().find(|m| m.id == id).cloned());
+        t.root = self.main.as_ref().and_then(|m| m.messages.iter().find(|m| m.id == id)).or_else(|| self.listed(id)).cloned();
         self.thread = Some(t);
         self.dirty |= THREAD;
         let root = id.to_string();
         self.run(move |b| {
-            let got = b.read("thread", &json!({ "id": root })).and_then(|v| root_of(&v).ok_or(ApiError::NotFound));
+            let got = b.read("thread", &json!({ "id": root }));
+            let got = got.and_then(|v| root_of(&v).map(|m| (m, v["unread"].as_f64().is_some_and(|n| n > 0.0))).ok_or(ApiError::NotFound));
             Reply::Root(root, answer(got))
         });
         self.load(&key, at.map_or(Load::Newest, |m| Load::Around(m.to_string())));
@@ -672,9 +711,10 @@ impl Space {
         }
     }
 
-    /// Shows a search hit in its conversation, or in its thread beside it.
+    /// Shows a search hit, or a message of the list shown, in its conversation, or in its thread beside it.
     pub fn reveal(&mut self, id: &str) {
-        let Some(hit) = self.search.found.as_ref().and_then(|f| f.items.iter().find(|h| h.record.id == id)).map(|h| h.record.clone()) else {
+        let hit = self.search.found.as_ref().and_then(|f| f.items.iter().find(|h| h.record.id == id)).map(|h| &h.record);
+        let Some(hit) = self.listed(id).or(hit).cloned() else {
             return;
         };
         match &hit.parent {
@@ -1451,8 +1491,9 @@ impl Space {
                     && t.key.thread.as_deref() == Some(id.as_str())
                 {
                     match result {
-                        Ok(m) => {
+                        Ok((m, unread)) => {
                             t.root = Some(m);
+                            t.unread_replies |= unread;
                             t.extras_due = Some(now);
                         }
                         Err(e) => t.error = Some(e),
@@ -1518,7 +1559,7 @@ impl Space {
                 match got {
                     Ok(path) => {
                         self.previews.insert(id, path);
-                        self.dirty |= MAIN | THREAD;
+                        self.dirty |= MAIN | THREAD | THREADS | SAVED;
                     }
                     Err(e) => log::debug!("no preview of {id}: {e}"),
                 }
@@ -1552,6 +1593,10 @@ impl Space {
                 }
             }
             Reply::Live(event) => self.live(event, now),
+            Reply::Threads(got) => self.threads_came(got),
+            Reply::SavedMessages(got) => self.saved_messages_came(got),
+            Reply::SavedIds(got) => self.saved_ids_came(got),
+            Reply::Kept(got) => self.kept_came(got, now),
             Reply::Activity(got) => self.activity_came(got),
             Reply::NoticesRead(got) => {
                 if let Err(e) = got {
@@ -1643,6 +1688,7 @@ impl Space {
         self.error = None;
         self.sidebar_due = Some(now);
         self.slack_due = Some(now);
+        self.saved_ids_due = Some(now);
         self.dirty |= ALL & !NOTICE;
         self.follow();
         self.load_status();
@@ -1839,6 +1885,7 @@ impl Space {
                                 for c in [self.main.as_mut(), self.thread.as_mut()].into_iter().flatten() {
                                     c.messages.retain(|m| m.id != change.id);
                                 }
+                                self.lists_changed(now + SETTLE);
                                 self.dirty |= MAIN | THREAD;
                             }
                         }
@@ -1847,7 +1894,21 @@ impl Space {
                         for c in [self.main.as_mut(), self.thread.as_mut()].into_iter().flatten() {
                             c.extras_due = Some(now + SETTLE);
                         }
+                        self.lists_changed(now + SETTLE);
                     }
+                    "unread" => {
+                        if let Some((r, root)) = change.record.as_ref().and_then(|r| Some((r, r["thread"].as_str()?))) {
+                            if let Some(t) = self.thread.as_mut().filter(|t| t.key.thread.as_deref() == Some(root)) {
+                                t.unread_replies |= r["replies"].as_f64().is_some_and(|n| n > 0.0);
+                            }
+                            self.lists_changed(now + SETTLE);
+                        }
+                    }
+                    "saved" => {
+                        self.saved_ids_due = Some(now + SETTLE);
+                        self.lists_changed(now + SETTLE);
+                    }
+                    "blocks" | "threadReads" => self.lists_changed(now + SETTLE),
                     "channels" | "memberships" => {
                         let open = self.open.as_deref();
                         let record_channel = change.record.as_ref().and_then(|r| r.get("channel")).and_then(Value::as_str);
@@ -1860,7 +1921,7 @@ impl Space {
                 if matches!(change.collection.as_str(), "slackApps" | "slackCommands" | "ephemerals" | "slackViews") {
                     self.slack_due.get_or_insert(now + SETTLE);
                 }
-                if matches!(change.collection.as_str(), "channels" | "memberships" | "states" | "unread" | "blocks") {
+                if matches!(change.collection.as_str(), "channels" | "memberships" | "states" | "unread" | "threadReads" | "blocks") {
                     self.sidebar_due.get_or_insert(now + SETTLE);
                 }
             }
@@ -1905,7 +1966,7 @@ impl Space {
         }
         let showing = match &m.parent {
             Some(root) => self.thread.as_ref().is_some_and(|t| t.key.thread.as_deref() == Some(root.as_str())),
-            None => self.open.as_deref() == Some(m.channel.as_str()),
+            None => self.showing == Showing::Conversation && self.open.as_deref() == Some(m.channel.as_str()),
         };
         if self.in_front && showing {
             return;
@@ -1952,6 +2013,7 @@ impl Space {
     }
 
     fn message_changed(&mut self, m: Message, now: f64) {
+        self.listed_changed(&m, now);
         self.people_wanted.insert(m.author.clone());
         self.people_wanted.extend(m.mentions.iter().flatten().cloned());
         if let Some(key) = &m.key
@@ -1992,6 +2054,11 @@ impl Space {
         self.sidebar_due = Some(now);
         self.slack_due = Some(now);
         self.detail_due = Some(now);
+        self.saved_ids_due = Some(now);
+        self.lists_changed(now);
+        if let Some(t) = &mut self.thread {
+            t.unread_replies = true;
+        }
         let keys: Vec<ConvKey> =
             [self.main.as_ref(), self.thread.as_ref()].into_iter().flatten().filter(|c| !c.has_after).map(|c| c.key.clone()).collect();
         for key in keys {
@@ -2103,21 +2170,32 @@ impl Space {
         let member = self.detail.as_ref().is_none_or(|d| d.member);
         let keys: Vec<ConvKey> = [self.main.as_ref(), self.thread.as_ref()].into_iter().flatten().map(|c| c.key.clone()).collect();
         self.previews_due();
+        self.load_lists(now);
         for key in keys {
+            // Behind a list the conversation is not looked at.
+            if key.thread.is_none() && self.showing != Showing::Conversation {
+                continue;
+            }
             self.extras_if_due(&key, now);
             self.presence_if_due(&key, now, in_front);
             if key.thread.is_none() && in_front && member {
                 self.read_if_due(&key);
             }
         }
+        if in_front {
+            self.read_thread_if_due();
+        }
     }
 
     /// Fetches the images attached in the open conversations that are not on this computer yet.
     fn previews_due(&mut self) {
+        let listed = self.threads.got.iter().map(Listed::files).chain(self.saved.got.iter().map(Listed::files));
         let wanted: Vec<model::FileRef> = [self.main.as_ref(), self.thread.as_ref()]
             .into_iter()
             .flatten()
-            .flat_map(|c| c.extras.files.values().flatten())
+            .map(|c| &c.extras.files)
+            .chain(listed)
+            .flat_map(|files| files.values().flatten())
             .filter(|f| view::previewable(f) && !self.previews.contains_key(&f.id) && !self.previewing.contains(&f.id))
             .take(PREVIEWS_AT_ONCE.saturating_sub(self.previews_busy))
             .cloned()
@@ -2133,7 +2211,7 @@ impl Space {
                 || sent.is_some_and(|u| std::fs::create_dir_all(&dir).and_then(|()| std::fs::copy(&u.path, &kept)).is_ok());
             if here {
                 self.previews.insert(f.id.clone(), kept.to_string_lossy().into_owned());
-                self.dirty |= MAIN | THREAD;
+                self.dirty |= MAIN | THREAD | THREADS | SAVED;
                 continue;
             }
             self.previewing.insert(f.id.clone());

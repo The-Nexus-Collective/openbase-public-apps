@@ -51,6 +51,12 @@ again and redraws the rows whose content changed.
   still lists it, until the person signs in to it again with *Add workspace*. The server hears that
   the person left and that this device takes no more of its notifications, and what was kept of it
   (messages, sidebar, outbox) is deleted. Signing out of the last workspace is *Sign out*.
+- **Threads and Saved**, as in Slack: above the sidebar's sections, on the Mac under
+  the heading *For you* (tiles on the phones' home). The
+  engine shows either list in the main pane instead of the conversation (`show(Showing)`,
+  `lists.rs`) and keeps it in the back and forward history; a thread opens beside its list, a click
+  on a conversation's name shows the message there. Behind a list the conversation is not read. A
+  message is saved from its menu and carries a bookmark.
 - **Home, DMs and Activity**, as in Slack: three places choose what the sidebar column lists: on
   Windows in the rail under the workspaces, on the Mac as the sidebar's first rows (as Finder's
   Recents and Shared), and on the iPhone they are tabs. *Home* is the

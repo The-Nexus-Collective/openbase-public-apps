@@ -32,11 +32,14 @@ import uniffi.openteams_engine.Phase
 import uniffi.openteams_engine.ProfileView
 import uniffi.openteams_engine.RowKind
 import uniffi.openteams_engine.RowView
+import uniffi.openteams_engine.Showing
 import uniffi.openteams_engine.Topic
 
 /** What a tab shows on top of its list. */
 sealed interface Route {
     data class Conversation(val channel: String) : Route
+    /** Threads or Saved, over the home tab. */
+    data class Listing(val showing: Showing) : Route
     data object Assistant : Route
 }
 
@@ -75,6 +78,8 @@ class AppModel(context: Context, val demo: Boolean) {
     var thread by mutableStateOf(engine.thread()); private set
     var search by mutableStateOf(engine.searchResults()); private set
     var activity by mutableStateOf(engine.activity()); private set
+    var threads by mutableStateOf(engine.threads()); private set
+    var saved by mutableStateOf(engine.saved()); private set
     var assistant by mutableStateOf(engine.assistant()); private set
     var ring by mutableStateOf(engine.ring()); private set
     var browse by mutableStateOf(engine.browseResults()); private set
@@ -113,7 +118,7 @@ class AppModel(context: Context, val demo: Boolean) {
         settings.edit().putString("appearance", next.name).apply()
     }
 
-    var tab by mutableStateOf(Tab.HOME)
+    var tab by mutableStateOf(Tab.HOME); private set
     var stacks by mutableStateOf(mapOf<Tab, List<Route>>()); private set
     /** A conversation opened from outside the lists is the next one the engine selects. */
     private var awaitingOpen = false
@@ -185,6 +190,8 @@ class AppModel(context: Context, val demo: Boolean) {
                 }
                 Topic.ASSISTANT -> assistantChanged()
                 Topic.ACTIVITY -> activity = engine.activity()
+                Topic.THREADS -> threads = engine.threads()
+                Topic.SAVED -> saved = engine.saved()
                 Topic.RING -> ringChanged()
                 Topic.MEETING -> call.refresh(engine.meeting())
             }
@@ -197,13 +204,36 @@ class AppModel(context: Context, val demo: Boolean) {
 
     private fun set(tab: Tab, routes: List<Route>) {
         stacks = stacks + (tab to routes)
+        showFront()
+    }
+
+    fun choose(next: Tab) {
+        tab = next
+        showFront()
+    }
+
+    /** The engine shows Threads or Saved while that list is in front, and the conversation again once the person left it. */
+    private fun showFront() {
+        engine.show((stack.lastOrNull() as? Route.Listing)?.showing ?: Showing.CONVERSATION)
+    }
+
+    /** Opens Threads or Saved over the home tab. */
+    fun open(list: Showing) {
+        set(Tab.HOME, listOf(Route.Listing(list)))
+        choose(Tab.HOME)
+    }
+
+    /** Shows a message of Threads or Saved where it was written; Back returns to the list. */
+    fun revealListed(message: String, channel: String) {
+        engine.reveal(message)
+        set(tab, stack + Route.Conversation(channel))
     }
 
     /** Opens a conversation from a list of the tab in front. */
     fun open(channel: String) {
-        set(if (tab == Tab.SEARCH) Tab.HOME else tab, listOf(Route.Conversation(channel)))
-        if (tab == Tab.SEARCH) tab = Tab.HOME
         if (sidebar.selected != channel || conversation?.channel != channel) engine.open(channel)
+        if (tab == Tab.SEARCH) tab = Tab.HOME
+        set(tab, listOf(Route.Conversation(channel)))
     }
 
     /** Shows a conversation the engine opened (a banner, a hit, a new direct message). */
@@ -220,7 +250,7 @@ class AppModel(context: Context, val demo: Boolean) {
     /** Back from what the tab in front shows: the thread first, then the screen on top. */
     fun back(): Boolean {
         val top = stack.lastOrNull() ?: return false
-        if (top is Route.Conversation && thread != null) {
+        if ((top is Route.Conversation || top is Route.Listing) && thread != null) {
             engine.closeThread()
             return true
         }
@@ -244,7 +274,10 @@ class AppModel(context: Context, val demo: Boolean) {
             if (assistant.place == AssistantPlace.BESIDE && !draft.thread) engine.closeAssistant()
         }
         if (assistantInMain && !wasInMain) pushAssistant()
-        if (!assistantInMain && wasInMain) stacks = stacks.mapValues { (_, routes) -> routes.filter { it != Route.Assistant } }
+        if (!assistantInMain && wasInMain) {
+            stacks = stacks.mapValues { (_, routes) -> routes.filter { it != Route.Assistant } }
+            showFront()
+        }
     }
 
     fun openNotice(notice: NoticeView) {

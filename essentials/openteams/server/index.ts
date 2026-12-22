@@ -7,6 +7,7 @@ import { slackAppActions } from './slack-apps'
 import { slackApi } from './slack-api'
 import { reactionEvent, slackEventTriggers } from './slack-events'
 import { slackInteractiveActions, slackInteractiveTriggers } from './slack-interactive'
+import { bumpMessage, byIds, countUnread, followersOf, readHidden, replied, repliesRead, threadActions, type UnreadEntry, unreadIn } from './threads'
 import {
   type BrowseRow,
   calleeOf,
@@ -234,32 +235,11 @@ async function systemLine(ctx: Ctx, c: Channel, event: SystemEvent): Promise<voi
   await ctx.db.collection('messages').insert({ channel: c.id, author: ctx.user.id, kind: 'system', event, text: systemText(event, 'en') })
 }
 
-/** Changes a record whose counters several people change at the same time, retrying on a newer version. */
-async function bump<T extends { id: string; version: number }>(load: () => Promise<T | null>, patch: (r: T) => Record<string, unknown> | null, write: (id: string, p: Record<string, unknown>, v: number) => Promise<unknown>): Promise<void> {
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const r = await load()
-    if (!r) return
-    const p = patch(r)
-    if (!p) return
-    try {
-      await write(r.id, p, r.version)
-      return
-    } catch (err) {
-      if (!(err instanceof OpenBaseError && err.code === 'conflict') || attempt === 4) throw err
-    }
-  }
-}
-
-async function bumpMessage(ctx: Ctx, id: string, patch: (m: MessageRecord) => Record<string, unknown> | null): Promise<void> {
-  const col = ctx.db.collection('messages')
-  await bump(async () => (await col.get(id)) as unknown as MessageRecord | null, patch, (i, p, v) => col.update(i, p, { expectedVersion: v }))
-}
-
-type Counts = { unread: number; mentions: number }
+type Counts = { unread: number; mentions: number; replies: number }
 
 async function countsOf(ctx: Ctx, where: Record<string, string>): Promise<Map<string, Counts>> {
-  const rows = await ctx.db.collection('unread').balance({ sum: ['count', 'mentions'], groupBy: ['channel'], where })
-  return new Map(rows.map((r) => [String(r.group.channel), { unread: Math.max(0, r.sums.count ?? 0), mentions: Math.max(0, r.sums.mentions ?? 0) }]))
+  const rows = await ctx.db.collection('unread').balance({ sum: ['count', 'mentions', 'replies'], groupBy: ['channel'], where })
+  return new Map(rows.map((r) => [String(r.group.channel), { unread: Math.max(0, r.sums.count ?? 0), mentions: Math.max(0, r.sums.mentions ?? 0), replies: Math.max(0, r.sums.replies ?? 0) }]))
 }
 
 /** How much of the newest message a row carries: a line in a list, never the whole message. */
@@ -304,19 +284,19 @@ const sidebar = defineAction(
   { description: 'The person’s channels and direct messages with unread messages and mentions, starred ones first', effect: 'read', input: {} },
   async (_input, ctx): Promise<Sidebar> => {
     const me = ctx.user.id
-    const [mine, stateRows, counts, blocked] = await Promise.all([
+    const [mine, stateRows, counts, read, blocked] = await Promise.all([
       ctx.db.collection('memberships').list({ where: { person: me }, limit: LIMIT }) as unknown as Promise<Membership[]>,
       ctx.db.collection('states').list({ where: { person: me }, limit: LIMIT }) as unknown as Promise<State[]>,
       countsOf(ctx, { person: me }),
+      repliesRead(ctx),
       blockedBy(ctx, me),
     ])
     const states = new Map(stateRows.map((s) => [s.channel, s]))
-    const channels = await inBatches(mine, (m) => ctx.db.collection('channels').get(m.channel).catch(() => null) as unknown as Promise<Channel | null>)
-    const direct = channels.filter((c): c is Channel => c?.kind === 'direct' && !c.archived && Boolean(c.lastMessageAt))
+    const channels = await byIds<Channel>(mine.map((m) => m.channel), (ids) => ctx.db.collection('channels').list({ where: { id: { in: ids } }, limit: ids.length }))
+    const direct = channels.filter((c) => c.kind === 'direct' && !c.archived && Boolean(c.lastMessageAt))
     const lasts = new Map(await inBatches(direct, async (c) => [c.id, await lastOf(ctx, c.id)] as const))
     const rows: ChannelRow[] = []
     for (const c of channels) {
-      if (!c) continue
       rows.push(row(c, states.get(c.id) ?? null, me, peopleOf(c), counts.get(c.id), lasts.get(c.id) ?? null))
     }
     const byName = (a: ChannelRow, b: ChannelRow) => a.name.localeCompare(b.name)
@@ -328,6 +308,7 @@ const sidebar = defineAction(
       direct: open.filter((r) => !r.starred && r.kind === 'direct').sort(byRecent),
       unread: open.filter((r) => !r.muted).reduce((n, r) => n + (r.kind === 'direct' ? r.unread : 0), 0),
       mentions: open.filter((r) => !r.muted).reduce((n, r) => n + r.mentions, 0),
+      threads: open.filter((r) => !r.muted).reduce((n, r) => n + Math.max(0, (counts.get(r.id)?.replies ?? 0) - (read.get(r.id) ?? 0)), 0),
       blocked,
     }
   },
@@ -389,13 +370,14 @@ const channel = defineAction(
 
 const thread = defineAction(
   app,
-  { description: 'The message a thread answers, also when it was deleted, so its replies can be shown below it, and the files waiting in the person’s draft for the thread', effect: 'read', input: { id: f.string({ required: true, maxLength: 64 }) } },
+  { description: 'The message a thread answers, also when it was deleted, so its replies can be shown below it, the files waiting in the person’s draft for the thread, and how many of its replies they have not read', effect: 'read', input: { id: f.string({ required: true, maxLength: 64 }) } },
   async (input, ctx): Promise<Thread> => {
     const m = (await ctx.db.collection('messages').get(input.id).catch(() => null)) as unknown as MessageRecord | null
     if (!m) throw new OpenBaseError(404, 'not_found', 'No such message, or it is not shared with you')
     const root = m.parent ? ((await ctx.db.collection('messages').get(m.parent).catch(() => null)) as unknown as MessageRecord | null) : m
     if (!root) throw new OpenBaseError(404, 'not_found', 'No such message, or it is not shared with you')
-    return { root, draftFiles: await draftFilesOf(ctx, draftKeyOf(root.channel, root.id)) }
+    const [draftFiles, unread] = await Promise.all([draftFilesOf(ctx, draftKeyOf(root.channel, root.id)), unreadIn(ctx, root.id)])
+    return { root, draftFiles, unread }
   },
 )
 
@@ -740,10 +722,7 @@ async function postAsPerson(input: PostInput, ctx: Ctx): Promise<Posted> {
   }
   if (draft && moved.length === waiting.length && (!draft.value?.trim() || draft.value.trim() === typed)) await ctx.db.collection('drafts').delete(draft.id).catch(() => undefined)
   const now = m.createdAt
-  if (parent) {
-    const me = ctx.user.id
-    await bumpMessage(ctx, parent.id, (root) => ({ lastReplyAt: now, repliers: [me, ...(root.repliers ?? []).filter((p) => p !== me)].slice(0, 10) }))
-  }
+  if (parent) await replied(ctx, parent.id, m, ctx.user.id)
   if (echoed) {
     const echo = (await ctx.db.collection('messages').insert({ channel: c.id, author: ctx.user.id, kind: 'message', text: body, echo: m.id, echoRoot: parent?.id, ...(urlsIn(body).length ? { hasLink: true } : {}) })) as unknown as MessageRecord
     await ctx.db.collection('channels').update(c.id, { lastMessageAt: echo.createdAt })
@@ -982,7 +961,10 @@ const block = defineAction(
     const me = ctx.user.id
     if (input.person === me) throw new OpenBaseError(400, 'invalid', 'You cannot block yourself')
     const found = (await ctx.db.collection('blocks').list({ where: { person: me, blocked: input.person }, limit: 1 }))[0]
-    if (input.blocked && !found) await ctx.db.collection('blocks').insert({ person: me, blocked: input.person })
+    if (input.blocked && !found) {
+      await ctx.db.collection('blocks').insert({ person: me, blocked: input.person })
+      await readHidden(ctx, input.person)
+    }
     if (!input.blocked && found) await ctx.db.collection('blocks').delete(found.id)
     return { person: input.person, blocked: input.blocked }
   },
@@ -1064,8 +1046,7 @@ const startMeeting = defineAction(
       ...(parent ? { parent: parent.id } : {}),
     })) as unknown as MessageRecord
     if (parent) {
-      const me = ctx.user.id
-      await bumpMessage(ctx, parent.id, (root) => ({ lastReplyAt: m.createdAt, repliers: [me, ...(root.repliers ?? []).filter((p) => p !== me)].slice(0, 10) }))
+      await replied(ctx, parent.id, m, ctx.user.id)
     } else {
       await ctx.db.collection('channels').update(c.id, { lastMessageAt: m.createdAt })
     }
@@ -1228,11 +1209,14 @@ const delivered = defineTrigger(
     const mentioned = new Set(m.mentions ?? [])
     const online = m.everyone && m.here ? await onlineOf(ctx, members.map((x) => x.person)) : null
     const root = m.parent ? ((await ctx.db.collection('messages').get(m.parent)) as unknown as MessageRecord | null) : null
-    const followers = new Set(root ? [root.author, ...(root.repliers ?? []), ...(root.mentions ?? [])] : [])
-    // An app's messages reach everyone; a person's skip those who blocked them.
-    const blocking = new Set(m.bot ? [] : ((await ctx.db.collection('blocks').list({ where: { blocked: m.author }, limit: LIMIT })) as unknown as Block[]).map((b) => b.person))
+    const followers = root ? followersOf(root) : new Set<string>()
+    // An app's messages reach everyone; a person's skip those who blocked them, and so does the count in a thread that person started.
+    const authors = [...new Set([m, ...(root ? [root] : [])].filter((x) => !x.bot).map((x) => x.author))]
+    const blocks = authors.length ? ((await ctx.db.collection('blocks').list({ where: { blocked: { in: authors } }, limit: LIMIT })) as unknown as Block[]) : []
+    const blocking = new Set(m.bot ? [] : blocks.filter((b) => b.blocked === m.author).map((b) => b.person))
+    const hiding = new Set(!root || root.bot ? [] : blocks.filter((b) => b.blocked === root.author).map((b) => b.person))
     const to: string[] = []
-    const entries: { person: string; channel: string; count: number; mentions: number }[] = []
+    const entries: UnreadEntry[] = []
     for (const member of members) {
       const p = member.person
       if ((p === m.author && !m.bot) || blocking.has(p)) continue
@@ -1242,11 +1226,13 @@ const delivered = defineTrigger(
         if (s?.lastReadAt && s.lastReadAt >= m.createdAt) continue
         entries.push({ person: p, channel: c.id, count: 1, mentions: (named || direct) && !m.echo ? 1 : 0 })
         if (!m.echo && wantsNotice(s, direct, named)) to.push(p)
-      } else if ((followers.has(p) || named) && !s?.muted && s?.notify !== 'nothing') {
-        to.push(p)
+      } else if (followers.has(p) || named) {
+        // @channel and @here notify, but only who follows the thread finds it under Threads.
+        if ((followers.has(p) || mentioned.has(p)) && !hiding.has(p)) entries.push({ person: p, channel: c.id, count: 0, mentions: 0, thread: root.id, replies: 1 })
+        if (!s?.muted && s?.notify !== 'nothing') to.push(p)
       }
     }
-    for (let i = 0; i < entries.length; i += 100) await ctx.db.collection('unread').post(entries.slice(i, i + 100))
+    await countUnread(ctx, entries)
     if (c.public && !m.echo) for (const p of mentioned) if (p !== m.author && !blocking.has(p) && !members.some((x) => x.person === p)) to.push(p)
     if (!to.length) return
     const author = m.bot || (await names(ctx, [m.author])).get(m.author)
@@ -1476,6 +1462,7 @@ export default createWorker(app, {
     createHook,
     revokeHook,
     incoming,
+    ...threadActions,
     ...slackActions,
     ...slackAppActions,
     ...openbaseAppActions({ post: postAsPerson, edit: editAsPerson, remove: deleteAsPerson }),

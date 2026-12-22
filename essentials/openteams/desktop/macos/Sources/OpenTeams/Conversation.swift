@@ -843,6 +843,8 @@ struct MessageRow: View, Equatable {
     let message: MessageView
     let thread: Bool
     let isRoot: Bool
+    /// In Threads or Saved, where the viewer has no conversation to step through.
+    var listed = false
     @State private var hover = false
     @State private var picking = false
 
@@ -940,6 +942,7 @@ struct MessageRow: View, Equatable {
             }
             Text(message.time).font(.caption).foregroundStyle(.secondary).monospacedDigit()
             if message.pinned { Image(systemName: "pin.fill").font(.caption2).foregroundStyle(.orange) }
+            if message.saved { Image(systemName: "bookmark.fill").font(.caption2).foregroundStyle(.tint).help(L("Saved")).accessibilityLabel(L("Saved")) }
         }
     }
 
@@ -972,7 +975,7 @@ struct MessageRow: View, Equatable {
         }
         ForEach(message.files, id: \.id) { file in
             FileCard(file: file) {
-                if file.image && file.preview != nil {
+                if file.image && file.preview != nil && !listed {
                     model.viewing = ImageViewing(file: file.id, thread: thread)
                 } else {
                     model.engine.openFile(id: file.id, name: file.name)
@@ -1053,11 +1056,15 @@ struct Toolbar: View {
                     model.engine.openThread(message: message.id)
                 }
             }
+            ToolButton(help: message.saved ? L("Remove from saved") : L("Save for later")) { Image(systemName: message.saved ? "bookmark.fill" : "bookmark") } action: {
+                model.engine.save(message: message.id, saved: !message.saved)
+            }
             Menu {
                 Button(L("Copy text")) {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(message.spans.map(\.text).joined(), forType: .string)
                 }
+                Button(message.saved ? L("Remove from saved") : L("Save for later")) { model.engine.save(message: message.id, saved: !message.saved) }
                 Button(message.pinned ? L("Unpin") : L("Pin")) { model.engine.pin(message: message.id, pinned: !message.pinned) }
                 if model.assistant.available && !message.notice {
                     Button(L("Ask %@ about it", model.assistant.name)) { model.engine.askAssistantAbout(message: message.id) }

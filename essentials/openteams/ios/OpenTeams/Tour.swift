@@ -70,6 +70,24 @@ enum Tour {
                 try? await Task.sleep(for: .seconds(1.5))
             }
 
+            if let m = model.conversation?.messages.last(where: { !$0.notice }) { model.engine.save(message: m.id, saved: true) }
+            NotificationCenter.default.post(name: .tourList, object: AppModel.threadsRoute)
+            try? await Task.sleep(for: .seconds(2.5))
+            shot("03c-threads", folder)
+            if let row = model.threads.items.first {
+                model.engine.openThread(message: row.root.id)
+                try? await Task.sleep(for: .seconds(2.5))
+                shot("03d-threads-open", folder)
+                model.engine.closeThread()
+                try? await Task.sleep(for: .seconds(1.5))
+            }
+            NotificationCenter.default.post(name: .tourList, object: AppModel.savedRoute)
+            try? await Task.sleep(for: .seconds(2.5))
+            shot("03e-saved", folder)
+            model.engine.open(channel: "c-produkt")
+            model.show(channel: "c-produkt")
+            try? await Task.sleep(for: .seconds(2))
+
             NotificationCenter.default.post(name: .tourMembers, object: nil)
             try? await Task.sleep(for: .seconds(1.5))
             shot("03b-members", folder)
@@ -230,5 +248,6 @@ extension Notification.Name {
     static let tourMembers = Notification.Name("OpenTeamsTourMembers")
     static let tourHome = Notification.Name("OpenTeamsTourHome")
     static let tourDrawer = Notification.Name("OpenTeamsTourDrawer")
+    static let tourList = Notification.Name("OpenTeamsTourList")
     static let tourActivity = Notification.Name("OpenTeamsTourActivity")
 }

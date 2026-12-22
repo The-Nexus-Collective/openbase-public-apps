@@ -63,6 +63,8 @@ struct SplitLayout: View {
             NavigationStack {
                 if selection == AppModel.assistantRoute {
                     AssistantScreen()
+                } else if AppModel.showing(selection) != .conversation {
+                    ListScreen(showing: AppModel.showing(selection)) { _ in }
                 } else if let selection, model.conversation?.channel == selection {
                     ConversationScreen(thread: false)
                         .id(selection)
@@ -74,8 +76,8 @@ struct SplitLayout: View {
             }
         }
         .navigationSplitViewStyle(.balanced)
-        .onAppear { selection = model.sidebar.selected }
-        .onChange(of: model.sidebar.selected) { _, new in
+        .onAppear { selection = model.shownRoute }
+        .onChange(of: model.shownRoute) { _, new in
             if let new, new != selection { selection = new }
         }
         .onChange(of: selection) { old, new in
@@ -84,10 +86,14 @@ struct SplitLayout: View {
                 return
             }
             if old == AppModel.assistantRoute && model.assistantInMain { model.engine.closeAssistant() }
+            if AppModel.showing(new) != .conversation {
+                model.engine.show(showing: AppModel.showing(new))
+                return
+            }
             if let new, new != model.sidebar.selected || model.conversation?.channel != new { model.engine.open(channel: new) }
         }
         .onChange(of: model.assistantInMain) { _, inMain in
-            if inMain { selection = AppModel.assistantRoute } else if selection == AppModel.assistantRoute { selection = model.sidebar.selected }
+            if inMain { selection = AppModel.assistantRoute } else if selection == AppModel.assistantRoute { selection = model.shownRoute }
         }
     }
 }
@@ -108,21 +114,21 @@ struct PhoneLayout: View {
             Tab(L("Home"), systemImage: "house.fill", value: PhoneTab.home) {
                 NavigationStack(path: $homePath) {
                     HomeList(selected: nil, sheet: $sheet, drawer: $drawer) { open($0, in: .home) }
-                        .navigationDestination(for: String.self) { ConversationHost(id: $0) }
+                        .navigationDestination(for: String.self) { route($0) }
                 }
             }
             .badge(Int(homeCount))
             Tab(L("DMs"), systemImage: "bubble.left.and.bubble.right.fill", value: PhoneTab.direct) {
                 NavigationStack(path: $directPath) {
                     DirectList(sheet: $sheet) { open($0, in: .direct) }
-                        .navigationDestination(for: String.self) { ConversationHost(id: $0) }
+                        .navigationDestination(for: String.self) { route($0) }
                 }
             }
             .badge(Int(directCount))
             Tab(L("Activity"), systemImage: "bell.fill", value: PhoneTab.activity) {
                 NavigationStack(path: $activityPath) {
                     ActivityList { openNotice($0) }
-                        .navigationDestination(for: String.self) { ConversationHost(id: $0) }
+                        .navigationDestination(for: String.self) { route($0) }
                 }
             }
             .badge(Int(model.activity.unread))
@@ -143,9 +149,10 @@ struct PhoneLayout: View {
                 activityPath.removeAll { $0 == route }
             }
         }
-        .onChange(of: homePath) { _, _ in assistantLeft() }
-        .onChange(of: directPath) { _, _ in assistantLeft() }
-        .onChange(of: activityPath) { _, _ in assistantLeft() }
+        .onChange(of: homePath) { _, _ in pathChanged() }
+        .onChange(of: directPath) { _, _ in pathChanged() }
+        .onChange(of: activityPath) { _, _ in pathChanged() }
+        .onChange(of: tab) { _, _ in showFront() }
         .onReceive(NotificationCenter.default.publisher(for: .tourSheet)) { note in
             if (note.object as? String) == Sheet.search.rawValue {
                 tab = .search
@@ -160,6 +167,9 @@ struct PhoneLayout: View {
             activityPath = []
         }
         .onReceive(NotificationCenter.default.publisher(for: .tourActivity)) { _ in tab = .activity }
+        .onReceive(NotificationCenter.default.publisher(for: .tourList)) { note in
+            if let route = note.object as? String { open(route, in: .home) }
+        }
     }
 
     private var homeCount: UInt32 {
@@ -170,8 +180,38 @@ struct PhoneLayout: View {
         model.rows.filter { ($0.kind == .direct || $0.kind == .group) && !$0.muted }.reduce(0) { $0 + max($1.unread, $1.mentions) }
     }
 
+    @ViewBuilder private func route(_ id: String) -> some View {
+        if AppModel.showing(id) != .conversation {
+            ListScreen(showing: AppModel.showing(id)) { homePath.append($0) }
+        } else {
+            ConversationHost(id: id)
+        }
+    }
+
+    private var frontPath: [String] {
+        switch tab {
+        case .home: homePath
+        case .direct: directPath
+        case .activity: activityPath
+        case .search: []
+        }
+    }
+
+    private func pathChanged() {
+        assistantLeft()
+        showFront()
+    }
+
+    /// The engine shows Threads or Saved while the screen in front is that list, and the
+    /// conversation again once the person left it.
+    private func showFront() {
+        let showing = AppModel.showing(frontPath.last)
+        if model.sidebar.showing != showing { model.engine.show(showing: showing) }
+    }
+
     private func open(_ id: String, in tab: PhoneTab) {
         if tab == .direct { directPath = [id] } else { homePath = [id] }
+        if AppModel.showing(id) != .conversation { return }
         if id == AppModel.assistantRoute {
             if !model.assistantInMain { model.engine.openAssistant(chat: nil) }
         } else if model.sidebar.selected != id || model.conversation?.channel != id {
@@ -407,14 +447,19 @@ private struct QuickTiles: View {
         let unread = model.rows.filter { !$0.muted && ($0.unread > 0 || $0.mentions > 0) }
         let mentioned = model.rows.filter { $0.mentions > 0 }
         let mentions = mentioned.reduce(0) { $0 + Int($1.mentions) }
+        let replies = model.sidebar.unreadThreads
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 10) {
                 Tile(icon: "tray.full", title: L("Catch up"), detail: unread.isEmpty ? L("All read") : L("%@ new", String(unread.count)), lit: !unread.isEmpty) {
                     model.catchingUp = true
                 }
+                Tile(icon: "bubble.left.and.text.bubble.right", title: L("Threads"), detail: replies == 0 ? L("All read") : L("%@ new", String(replies)), lit: replies > 0) {
+                    open(AppModel.threadsRoute)
+                }
                 Tile(icon: "at", title: L("Mentions"), detail: mentions == 0 ? L("None new") : L("%@ new", String(mentions)), lit: mentions > 0) {
                     if let first = mentioned.first { open(first.id) }
                 }
+                Tile(icon: "bookmark", title: L("Saved"), detail: L("For later"), lit: false) { open(AppModel.savedRoute) }
                 Tile(icon: "number", title: L("Channels"), detail: L("Browse"), lit: false) { sheet = .browse }
                 Tile(icon: "person.2", title: L("People"), detail: L("New message"), lit: false) { sheet = .newDirect }
             }

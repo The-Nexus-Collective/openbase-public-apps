@@ -3,7 +3,8 @@ import { strToU8, zipSync } from 'fflate'
 import { createApiTestClient, createTestClient, TEST_PAGE_SIZE, TEST_PEOPLE } from '@openbase/app-sdk/testing'
 import app from '../openbase.app'
 import { earlierPeople, importAll, peopleRows, removeAll } from '../server/slack'
-import { channelName, directKey, draftKeyOf, emojify, type HookRow, mentionsIn, mrkdwn, peopleOf, plainText, quote, reactionOf, ringOf, slackReach, urlsIn, webhookText, type BrowseRow, type ChannelDetail, type Extras, type MessageRecord, type Posted, type Sidebar, type Thread, type ImportView, type Webhooks } from '../shared/teams'
+import { countUnread } from '../server/threads'
+import { channelName, directKey, draftKeyOf, emojify, type HookRow, mentionsIn, mrkdwn, peopleOf, plainText, quote, reactionOf, ringOf, slackReach, urlsIn, webhookText, type BrowseRow, type ChannelDetail, type Extras, type MessageRecord, type Posted, type SavedMessages, type Sidebar, type Thread, type ThreadRow, type Threads, type ImportView, type Webhooks } from '../shared/teams'
 
 type Failure = { status?: number; code?: string; message?: string }
 
@@ -159,6 +160,159 @@ describe('teams', () => {
     expect((await colleague().action<{ root: MessageRecord }>('thread', { id: nested.id })).root.id).toBe(root.id)
     const top = await admin().collection('messages').list({ where: { channel: c.id, parent: null, kind: 'message' } })
     expect(top.map((m) => m.id)).toEqual([root.id])
+  })
+
+  async function threadIn(client: ReturnType<typeof admin>, root: string): Promise<ThreadRow | undefined> {
+    return (await client.action<Threads>('threads', {})).items.find((t) => t.root.id === root)
+  }
+
+  it('[S63] Threads lists the threads a person started, answered or was mentioned in, the newest reply first', async () => {
+    const c = await newChannel({ members: [COLLEAGUE, EMPLOYEE] })
+    const first = await admin().action<Posted>('post', { channel: c.id, text: 'Erstes Thema' })
+    const second = await admin().action<Posted>('post', { channel: c.id, text: 'Zweites Thema' })
+    const texts = ['eins', 'zwei', 'drei']
+    for (const text of texts) await colleague().action('post', { channel: c.id, parent: first.id, text })
+    await colleague().action('post', { channel: c.id, parent: second.id, text: `Und du, @[Test Employee](person:${EMPLOYEE})?` })
+    const mine = (await admin().action<Threads>('threads', {})).items
+    expect(mine.slice(0, 2).map((t) => t.root.id)).toEqual([second.id, first.id])
+    expect(mine[1]).toMatchObject({ replies: 3, channel: { id: c.id, name: c.name, kind: 'channel' } })
+    expect(mine[1]?.latest.map((m) => m.text)).toEqual(['zwei', 'drei'])
+    expect(await threadIn(employee(), second.id)).toMatchObject({ replies: 1 })
+    expect(await threadIn(employee(), first.id)).toBeUndefined()
+  })
+
+  it('[S64] replies count as unread in their thread until the person reads it, not in the channel', async () => {
+    const c = await newChannel({ members: [COLLEAGUE] })
+    const before = (await admin().action<Sidebar>('sidebar', {})).threads
+    const root = await admin().action<Posted>('post', { channel: c.id, text: 'Frage' })
+    await colleague().action('post', { channel: c.id, parent: root.id, text: 'Antwort' })
+    await admin().triggers.settle()
+    expect(await threadIn(admin(), root.id)).toMatchObject({ unread: 1 })
+    expect(await threadIn(colleague(), root.id)).toMatchObject({ unread: 0 })
+    const sidebar = await admin().action<Sidebar>('sidebar', {})
+    expect(sidebar.threads).toBe(before + 1)
+    expect(rowOf(sidebar, c.id)).toMatchObject({ unread: 0, mentions: 0 })
+    expect((await admin().action<Thread>('thread', { id: root.id })).unread).toBe(1)
+    await admin().action('readThreads', { thread: root.id })
+    expect(await threadIn(admin(), root.id)).toMatchObject({ unread: 0 })
+    expect((await admin().action<Sidebar>('sidebar', {})).threads).toBe(before)
+  })
+
+  it('[S64] all threads are marked read at once, and a muted conversation’s are not in the total', async () => {
+    const c = await newChannel({ members: [EMPLOYEE] })
+    const root = await employee().action<Posted>('post', { channel: c.id, text: 'Frage' })
+    await admin().action('post', { channel: c.id, parent: root.id, text: 'Antwort' })
+    await employee().action('settings', { channel: c.id, muted: true })
+    await admin().triggers.settle()
+    const muted = (await employee().action<Sidebar>('sidebar', {})).threads
+    await employee().action('settings', { channel: c.id, muted: false })
+    expect((await employee().action<Sidebar>('sidebar', {})).threads).toBe(muted + 1)
+    expect(await threadIn(employee(), root.id)).toMatchObject({ unread: 1 })
+    await employee().action('readThreads', {})
+    expect((await employee().action<Sidebar>('sidebar', {})).threads).toBe(0)
+    expect(await threadIn(employee(), root.id)).toMatchObject({ unread: 0 })
+  })
+
+  it('[S64] two devices reading a thread at once lose no later reply', async () => {
+    const c = await newChannel({ members: [EMPLOYEE] })
+    const root = await employee().action<Posted>('post', { channel: c.id, text: 'Frage' })
+    await admin().action('post', { channel: c.id, parent: root.id, text: 'Antwort' })
+    await admin().triggers.settle()
+    await Promise.all([1, 2, 3].map(() => employee().action('readThreads', { thread: root.id })))
+    expect(await threadIn(employee(), root.id)).toMatchObject({ unread: 0 })
+    await admin().action('post', { channel: c.id, parent: root.id, text: 'Noch eine' })
+    await admin().triggers.settle()
+    expect(await threadIn(employee(), root.id)).toMatchObject({ unread: 1 })
+  })
+
+  it('[S64] a message is counted for any number of people, as many at a time as a journal takes', async () => {
+    const posts: number[] = []
+    const ctx = { db: { collection: () => ({ post: async (entries: unknown[]) => void posts.push(entries.length) }) } } as unknown as Parameters<typeof countUnread>[0]
+    await countUnread(ctx, Array.from({ length: 45 }, (_, i) => ({ person: `p${i}`, channel: 'c', count: 1, mentions: 0 })))
+    expect(posts).toEqual([20, 20, 5])
+  })
+
+  it('[S68] @channel in a thread counts only for those who follow it', async () => {
+    const c = await newChannel({ members: [COLLEAGUE, EMPLOYEE] })
+    const root = await colleague().action<Posted>('post', { channel: c.id, text: 'Thema' })
+    const before = (await employee().action<Sidebar>('sidebar', {})).threads
+    await admin().action('post', { channel: c.id, parent: root.id, text: 'Bitte @channel lesen' })
+    await admin().triggers.settle()
+    expect((await employee().action<Sidebar>('sidebar', {})).threads).toBe(before)
+    expect(await threadIn(employee(), root.id)).toBeUndefined()
+    expect(await threadIn(colleague(), root.id)).toMatchObject({ unread: 1 })
+  })
+
+  it('[S67] blocking a person takes their threads off the list and out of the count, and new replies there do not count', async () => {
+    const c = await newChannel({ members: [COLLEAGUE, EMPLOYEE] })
+    const root = await colleague().action<Posted>('post', { channel: c.id, text: 'Thema' })
+    await employee().action('post', { channel: c.id, parent: root.id, text: 'Dabei' })
+    const before = (await employee().action<Sidebar>('sidebar', {})).threads
+    await admin().action('post', { channel: c.id, parent: root.id, text: 'Eins' })
+    await admin().triggers.settle()
+    expect((await employee().action<Sidebar>('sidebar', {})).threads).toBe(before + 1)
+    await employee().action('block', { person: COLLEAGUE, blocked: true })
+    await admin().action('post', { channel: c.id, parent: root.id, text: 'Zwei' })
+    await admin().triggers.settle()
+    expect(await threadIn(employee(), root.id)).toBeUndefined()
+    expect((await employee().action<Sidebar>('sidebar', {})).threads).toBe(before)
+    await employee().action('block', { person: COLLEAGUE, blocked: false })
+  })
+
+  it('[S65] a thread of a private channel is listed only for its members', async () => {
+    const c = await newChannel({ public: false, members: [EMPLOYEE] })
+    const root = await admin().action<Posted>('post', { channel: c.id, text: 'Vertraulich' })
+    await employee().action('post', { channel: c.id, parent: root.id, text: 'Ok' })
+    expect(await threadIn(employee(), root.id)).toBeTruthy()
+    await admin().action('removeMember', { id: c.id, person: EMPLOYEE })
+    expect(await threadIn(employee(), root.id)).toBeUndefined()
+  })
+
+  it('[S63] a thread with more replies than one read takes still counts them all', async () => {
+    const c = await newChannel({ members: [COLLEAGUE] })
+    const root = await admin().action<Posted>('post', { channel: c.id, text: 'Lang' })
+    const n = TEST_PAGE_SIZE + 1
+    await Promise.all(Array.from({ length: n }, (_, i) => colleague().action('post', { channel: c.id, parent: root.id, text: `Antwort ${i}` })))
+    const t = await threadIn(admin(), root.id)
+    expect(t?.replies).toBe(n)
+    expect(t?.latest).toHaveLength(2)
+  })
+
+  it('[S66] Saved lists what the person saved with its text, author and conversation, the last saved first', async () => {
+    const c = await newChannel({ members: [COLLEAGUE] })
+    const a = await colleague().action<Posted>('post', { channel: c.id, text: 'Merken' })
+    const b = await colleague().action<Posted>('post', { channel: c.id, text: 'Auch merken' })
+    await admin().action('saveMessage', { id: b.id, saved: true })
+    await admin().action('saveMessage', { id: a.id, saved: true })
+    const { items } = await admin().action<SavedMessages>('savedMessages', {})
+    expect(items.slice(0, 2).map((s) => s.message.id)).toEqual([a.id, b.id])
+    expect(items[0]).toMatchObject({ message: { text: 'Merken', author: COLLEAGUE }, channel: { id: c.id, name: c.name } })
+    expect((await colleague().action<SavedMessages>('savedMessages', {})).items.some((s) => s.message.id === a.id)).toBe(false)
+    await colleague().action('deleteMessage', { id: a.id })
+    expect((await admin().action<SavedMessages>('savedMessages', {})).items[0]?.message.id).toBe(b.id)
+  })
+
+  it('[S67] Saved leaves out messages of people the person blocked', async () => {
+    const c = await newChannel({ members: [COLLEAGUE] })
+    const sent = await admin().action<Posted>('post', { channel: c.id, text: 'Merken' })
+    await colleague().action('saveMessage', { id: sent.id, saved: true })
+    const found = async () => (await colleague().action<SavedMessages>('savedMessages', {})).items.some((s) => s.message.id === sent.id)
+    expect(await found()).toBe(true)
+    await colleague().action('block', { person: ADMIN, blocked: true })
+    expect(await found()).toBe(false)
+    await colleague().action('block', { person: ADMIN, blocked: false })
+    expect(await found()).toBe(true)
+  })
+
+  it('[S69] saved messages the person may no longer read do not hide the ones they may', async () => {
+    const open = await newChannel({ members: [EMPLOYEE] })
+    const closed = await newChannel({ public: false, members: [EMPLOYEE] })
+    const kept = await admin().action<Posted>('post', { channel: open.id, text: 'Bleibt' })
+    await employee().action('saveMessage', { id: kept.id, saved: true })
+    const lost = await Promise.all(Array.from({ length: TEST_PAGE_SIZE + 1 }, (_, i) => admin().action<Posted>('post', { channel: closed.id, text: `Weg ${i}` })))
+    await Promise.all(lost.map((m) => employee().action('saveMessage', { id: m.id, saved: true })))
+    await admin().action('removeMember', { id: closed.id, person: EMPLOYEE })
+    expect((await employee().action<SavedMessages>('savedMessages', {})).items[0]?.message.id).toBe(kept.id)
   })
 
   it('[S7] only the author changes a message', async () => {
