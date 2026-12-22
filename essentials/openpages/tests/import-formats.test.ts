@@ -68,6 +68,15 @@ describe('bringing in other formats', () => {
     expect(String(children.find((c) => c.title === 'Home')!.body)).toMatch(/See \[\[[a-z0-9-]+\|the guide\]\]\./)
   })
 
+  it('[S915] brings in more pages than one step makes or fills, with links to pages filled in a later step', async () => {
+    const page = (n: number, to: number) => strToU8(`<html><head><title>Team : Page ${n}</title></head><body><p>Next <a href="Page_${to}.html">page ${to}</a>.</p></body></html>`)
+    const inside = await imported('Imports over several steps', Object.fromEntries([1, 2, 3, 4].map((n) => [`Space/Page_${n}.html`, page(n, n === 4 ? 1 : 4)])))
+    const last = inside.find((c) => c.title === 'Page 4')!
+    expect(inside.map((c) => c.title).sort()).toEqual(['Page 1', 'Page 2', 'Page 3', 'Page 4'])
+    expect(inside.filter((c) => c !== last).every((c) => /Next \[\[[a-z0-9-]+\|page 4\]\]\./.test(c.body))).toBe(true)
+    expect(last.body).toMatch(/Next \[\[[a-z0-9-]+\|page 1\]\]\./)
+  })
+
   it('[S916] brings an export in as a new private space, its only top page becoming the space', async () => {
     const zip = zipSync({
       'Handbook 0123456789abcdef0123456789abcdef.md': strToU8('# Handbook\n\nWelcome.'),

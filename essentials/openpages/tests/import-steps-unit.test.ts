@@ -1,0 +1,84 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Ctx } from '../server/engine'
+import { continueImport } from '../server/importing'
+import { fillStep, type ImportRecord, type Plan } from '../server/notion'
+
+const saved = vi.hoisted(() => [] as string[])
+vi.mock('../server/engine', async (original) => ({ ...(await original<typeof import('../server/engine')>()), editPage: async (_ctx: unknown, page: { id: string }, input: { body: string }) => (saved.push(input.body), page) }))
+
+const source = { kind: 'confluence', account: 'a', site: 'https://acme-test.atlassian.net', space: 'T', spaceId: '1', name: 'Team', homepage: '10' } as const
+const record = { id: 'imp', version: 1, parent: 'space', archive: null, source, phase: 'filling', running: null } as ImportRecord
+const plan: Plan = { items: [{ key: '10', kind: 'page', title: 'Home', parent: null, md: 'confluence:10', dir: '' }], links: {} }
+const image = (name: string) => `<img src="/wiki/download/attachments/10/${name}" alt="${name[0]}">`
+type Took = { ms: number; fails?: boolean }
+
+function confluence(html: string, took: Record<string, Took>) {
+  const seen = { timeouts: [] as number[], assets: [] as string[] }
+  const rows = (name: string) => (name === 'importItems' ? [{ id: 'c10', key: '10', page: 'p10', filled: false }] : name === 'pages' ? [{ id: 'p10', slug: 'home', title: 'Home', status: 'active', version: 1 }] : [])
+  const answer = (url: string) => (url.includes('expand=body') ? { title: 'Home', body: { export_view: { value: `<p>${html}</p>` } } } : { results: [] })
+  const ctx = {
+    env: 'live',
+    db: { collection: (name: string) => ({ list: async () => rows(name), insert: async (data: { file: { id: string } }) => (seen.assets.push(data.file.id), data), update: async (id: string) => ({ id }) }) },
+    connectors: { request: async ({ url }: { url: string }) => (url.includes('/wiki/download/') ? { status: 302, headers: { location: `https://media.test/${url.split('/').at(-1)}` }, body: '' } : { status: 200, headers: {}, body: JSON.stringify(answer(url)) }) },
+    http: {
+      download: async ({ name, timeoutMs }: { name: string; timeoutMs: number }) => {
+        seen.timeouts.push(timeoutMs)
+        vi.setSystemTime(Date.now() + took[name]!.ms)
+        if (took[name]!.fails) throw new Error('timed out')
+        return { status: 200, headers: {}, file: { id: `f-${name}`, name } }
+      },
+    },
+  } as unknown as Ctx
+  return { ctx, seen }
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: 0 })
+  saved.length = 0
+})
+afterEach(() => vi.useRealTimers())
+
+describe('an import step and its deadline', () => {
+  it('[S917] stops at a file started too late for its share of the step, keeps the files before it and saves nothing', async () => {
+    const { ctx, seen } = confluence(image('a.png') + image('b.png'), { 'a.png': { ms: 30_000 }, 'b.png': { ms: 20_000, fails: true } })
+    const step = await fillStep(ctx, record, plan, { bytes: 0, input: 0 })
+    expect(step).toEqual({ filled: 0, done: false, left: [], at: { phase: 'filling', index: 0, count: 0 } })
+    expect([seen.timeouts, seen.assets, saved]).toEqual([[45_000, 15_000], ['f-a.png'], []])
+  })
+
+  it('[S917] leaves out a file that ran out of a fair share of the step, and saves the page without it', async () => {
+    const { ctx, seen } = confluence(`See ${image('a.png')}`, { 'a.png': { ms: 46_000, fails: true } })
+    const step = await fillStep(ctx, record, plan, { bytes: 0, input: 0 })
+    expect(step).toEqual({ filled: 1, done: true, left: ['a.png (timed out)'], at: { phase: 'filling', index: 1, count: 1 } })
+    expect([seen.timeouts, seen.assets, saved]).toEqual([[45_000], [], ['See a']])
+  })
+})
+
+function importing(lease: 'refused' | 'free') {
+  const seen = { updates: [] as Record<string, unknown>[], timers: [] as unknown[] }
+  const imports = {
+    get: async () => record,
+    update: async (_id: string, patch: Record<string, unknown>) => {
+      if (typeof patch.running === 'string' && lease === 'refused') throw new Error('Too many writes are waiting')
+      seen.updates.push(patch)
+      return { ...record, ...patch }
+    },
+  }
+  const ctx = { db: { collection: () => imports }, timers: { set: async (timer: { data: unknown }) => void seen.timers.push(timer.data) } } as unknown as Ctx
+  return { ctx, seen }
+}
+
+describe('an import that runs out of retries', () => {
+  it('[S915] stops as failed, so it can be resumed, when the last try cannot run', async () => {
+    const { ctx, seen } = importing('refused')
+    await continueImport(ctx, { id: 'imp', attempt: 3 })
+    expect(seen.updates).toEqual([{ phase: 'failed', error: 'The import stopped; try again', failedIn: 'filling', running: null }])
+    expect(seen.timers).toEqual([{ importing: { id: 'imp', attempt: 4 } }])
+  })
+
+  it('[S915] stops as failed, so it can be resumed, when the last try was cut off', async () => {
+    const { ctx, seen } = importing('free')
+    await continueImport(ctx, { id: 'imp', attempt: 4 })
+    expect([seen.updates, seen.timers]).toEqual([[{ phase: 'failed', error: 'The import stopped; try again', failedIn: 'filling', running: null }], []])
+  })
+})

@@ -1197,8 +1197,15 @@ Slack notifications people set up, to origins a workspace admin allowed
   they unpack and read counted on the import over all steps.
 - An import takes its steps by itself on the server, one at a time, as the
   person who started it, and goes on by itself after a step that stopped for
-  a passing reason (up to three times: after 30 s, 2 min and 10 min): twenty pages made, then ten filled with text,
-  pictures and links. Each page is claimed in `importItems` before it is
+  a passing reason (up to three times: after 30 s, 2 min and 10 min); when
+  those tries run out, or the last one is cut off, it stops as failed and
+  `resumeImport` takes it on. A step makes pages, then fills them with text,
+  pictures and links, for 45 s, and starts no save after 60 s, so it ends
+  well inside a trigger run's two minutes. Each Confluence request and file
+  download gets the time left in the step (at least 5 s); a file that runs
+  out of time having started with at least 20 s of the step is left out and
+  named in `skipped`, one started later is taken first in the next step. The
+  next step starts where the last one stopped, read from its timer. Each page is claimed in `importItems` before it is
   made, so a retried step reuses it. Pages keep their nesting, a CSV becomes
   a database whose property types are guessed (select, multi-select, number,
   date, checkbox, URL, else text), its rows take the CSV's values and the

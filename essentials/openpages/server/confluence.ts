@@ -28,12 +28,12 @@ export async function confluenceConnections(ctx: Ctx): Promise<{ id: string; lab
   })
 }
 
-export async function confluenceRequest(ctx: Ctx, source: { account: string; site: string }, path: string): Promise<{ status: number; headers: Record<string, string>; body: string }> {
-  return ctx.connectors.request({ connector: CONFLUENCE_CONNECTOR, account: source.account, url: `${source.site}${path}`, headers: { accept: 'application/json' }, timeoutMs: 30_000 })
+export async function confluenceRequest(ctx: Ctx, source: { account: string; site: string }, path: string, timeoutMs = 30_000): Promise<{ status: number; headers: Record<string, string>; body: string }> {
+  return ctx.connectors.request({ connector: CONFLUENCE_CONNECTOR, account: source.account, url: `${source.site}${path}`, headers: { accept: 'application/json' }, timeoutMs: Math.min(30_000, timeoutMs) })
 }
 
-export async function confluenceJson<T>(ctx: Ctx, source: { account: string; site: string }, path: string): Promise<T> {
-  const res = await confluenceRequest(ctx, source, path)
+export async function confluenceJson<T>(ctx: Ctx, source: { account: string; site: string }, path: string, timeoutMs?: number): Promise<T> {
+  const res = await confluenceRequest(ctx, source, path, timeoutMs)
   if (res.status === 401 || res.status === 403) throw new BadArchive('confluence_denied', 'Confluence refused the connection; check its email and API token')
   if (res.status === 404) throw new BadArchive('confluence_missing', 'Confluence does not know this space or page')
   if (res.status < 200 || res.status >= 300) throw new Error(`Confluence answered ${res.status}`)
