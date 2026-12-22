@@ -35,6 +35,8 @@ object Push {
 
     private var model: AppModel? = null
     private var token: String? = null
+    /** Whether notifications were allowed when this installation was last registered. */
+    private var registered: Boolean? = null
     private var loading = false
     private var generation = 0
     private var deletion: Task<Void>? = null
@@ -58,7 +60,11 @@ object Push {
 
     /** After sign-in, registers this installation for the current account. */
     fun start(model: AppModel) {
-        if (!available || model.demo || loading || (this.model === model && token != null)) return
+        if (!available || model.demo || loading) return
+        if (this.model === model && token != null) {
+            if (enabled(model.context) != registered) register()
+            return
+        }
         this.model = model
         val preferences = prefs(model.context)
         val activity = model.host?.get() as? MainActivity
@@ -104,6 +110,7 @@ object Push {
         generation++
         model = null
         token = null
+        registered = null
         loading = false
         synchronized(notifications) {
             prefs(context).edit().remove(SINCE).putBoolean(ROTATE, true).commit()
@@ -136,7 +143,7 @@ object Push {
         if (model.account.phase != Phase.READY || model.demo) return
         val context = model.context
         val current = token ?: return
-        val granted = NotificationManagerCompat.from(context).areNotificationsEnabled()
+        val granted = enabled(context)
         val preferences = prefs(context)
         synchronized(notifications) {
             if (preferences.getLong(SINCE, 0) == 0L) {
@@ -144,7 +151,10 @@ object Push {
             }
         }
         model.engine.registerAndroidPush(PushDevice(installation(context), if (granted) current else null, context.packageName, false, Build.MODEL))
+        registered = granted
     }
+
+    private fun enabled(context: Context) = NotificationManagerCompat.from(context).areNotificationsEnabled()
 
     private fun prefs(context: Context) = context.getSharedPreferences("calendar", Context.MODE_PRIVATE)
 
