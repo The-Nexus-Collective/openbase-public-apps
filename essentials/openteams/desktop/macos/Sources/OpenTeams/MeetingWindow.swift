@@ -77,11 +77,11 @@ struct PrejoinPane: View {
                 Form {
                     Picker(L("Microphone"), selection: $meet.microphoneDevice) {
                         Text(L("As set in the system")).tag(String?.none)
-                        ForEach(meet.microphones, id: \.id) { Text($0.name).tag(Optional($0.id)) }
+                        ForEach(meet.choices(meet.microphones, chosen: meet.microphoneDevice), id: \.id) { Text($0.name).tag(Optional($0.id)) }
                     }
                     Picker(L("Speaker"), selection: $meet.speakerDevice) {
                         Text(L("As set in the system")).tag(String?.none)
-                        ForEach(meet.speakers, id: \.id) { Text($0.name).tag(Optional($0.id)) }
+                        ForEach(meet.choices(meet.speakers, chosen: meet.speakerDevice), id: \.id) { Text($0.name).tag(Optional($0.id)) }
                     }
                     Picker(L("Camera"), selection: $meet.cameraDevice) {
                         Text(L("As set in the system")).tag(String?.none)
@@ -584,11 +584,11 @@ struct ControlBar: View {
                 DeviceMenu {
                     Picker(L("Microphone"), selection: $meet.microphoneDevice) {
                         Text(L("As set in the system")).tag(String?.none)
-                        ForEach(meet.microphones, id: \.id) { Text($0.name).tag(Optional($0.id)) }
+                        ForEach(meet.choices(meet.microphones, chosen: meet.microphoneDevice), id: \.id) { Text($0.name).tag(Optional($0.id)) }
                     }
                     Picker(L("Speaker"), selection: $meet.speakerDevice) {
                         Text(L("As set in the system")).tag(String?.none)
-                        ForEach(meet.speakers, id: \.id) { Text($0.name).tag(Optional($0.id)) }
+                        ForEach(meet.choices(meet.speakers, chosen: meet.speakerDevice), id: \.id) { Text($0.name).tag(Optional($0.id)) }
                     }
                 }
             }

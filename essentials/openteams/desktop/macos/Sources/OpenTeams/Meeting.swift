@@ -219,12 +219,18 @@ final class MeetingModel: NSObject, NSWindowDelegate {
         window?.makeKeyAndOrderFront(nil)
     }
 
+    /// The microphones or speakers to choose from. A chosen one that is not plugged in stays chosen,
+    /// so it is used again when it comes back (the call takes the system's meanwhile); on the Mac
+    /// its id is its name.
+    func choices(_ devices: [DeviceView], chosen: String?) -> [DeviceView] {
+        guard let chosen, !devices.contains(where: { $0.id == chosen }) else { return devices }
+        return devices + [DeviceView(id: chosen, name: chosen)]
+    }
+
     func loadDevices() {
         microphones = engine.meetingMicrophones()
         speakers = engine.meetingSpeakers()
         cameras = Camera.devices
-        if let id = microphoneDevice, !microphones.isEmpty, !microphones.contains(where: { $0.id == id }) { microphoneDevice = nil }
-        if let id = speakerDevice, !speakers.isEmpty, !speakers.contains(where: { $0.id == id }) { speakerDevice = nil }
         if let id = cameraDevice, !cameras.contains(where: { $0.id == id }) { cameraDevice = nil }
     }
 
