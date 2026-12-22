@@ -14,6 +14,7 @@ const CREATE_BATCH = 20
 const CREATE_STEP_MS = 45_000
 const FILL_BATCH = 10
 const FILL_STEP_MS = 45_000
+const FILL_SAVES_MS = 75_000
 const FILES_PER_PAGE = 500
 const PLAN_BYTES = 10_000_000
 const PAGES_MAX = 5_000
@@ -689,7 +690,8 @@ export async function fillStep(ctx: Ctx, record: ImportRecord, plan: Plan, budge
   // A page whose body fails stops the step after the pages before it are saved, as their bytes already count.
   const filled: { at: Claim; page: PageState | null; body: string }[] = []
   let stopped: { reason: unknown } | null = null
-  const until = Date.now() + FILL_STEP_MS
+  const started = Date.now()
+  const until = started + FILL_STEP_MS
   for (const [i, item] of batch.entries()) {
     if (Date.now() > until) break
     const page = pages[i] ?? null
@@ -702,11 +704,14 @@ export async function fillStep(ctx: Ctx, record: ImportRecord, plan: Plan, budge
     }
   }
   let failed: { reason: unknown } | null = null
+  let saved = 0
   for (const { at, page, body } of filled) {
+    if (Date.now() > started + FILL_SAVES_MS) break
     try {
       if (page && body.trim()) await editPage(ctx, page, { body })
       await ctx.db.collection('importItems').update(at.id, { filled: true })
       at.filled = true
+      saved++
     } catch (reason) {
       failed = { reason }
       break
@@ -714,7 +719,7 @@ export async function fillStep(ctx: Ctx, record: ImportRecord, plan: Plan, budge
   }
   if (stopped) throw stopped.reason
   if (failed) throw failed.reason
-  return { filled: filledCount(), done: todo.length <= filled.length }
+  return { filled: filledCount(), done: todo.length <= saved }
 }
 
 export async function holdLease(ctx: Ctx, record: ImportRecord): Promise<ImportRecord | null> {
