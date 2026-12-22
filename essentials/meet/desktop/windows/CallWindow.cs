@@ -138,7 +138,7 @@ internal sealed partial class CallWindow : Window
         };
         Closed += (_, _) =>
         {
-            captions.Listen(false, _ => { });
+            captions.Listen(false, null, _ => { });
             CloseMini();
             camera.Push = null;
             _ = camera.Stop();
@@ -367,7 +367,7 @@ internal sealed partial class CallWindow : Window
         if (begins && group == "prejoin" && model.Preferences(v).SkipPreview) Join();
     }
 
-    private void FollowCaptions(MeetingView v) => captions.Listen(IsIn && v.Listen && v.Microphone && !model.Demo, why =>
+    private void FollowCaptions(MeetingView v) => captions.Listen(IsIn && v.Listen && v.Microphone && !model.Demo, v.MicrophoneDevice, why =>
     {
         if (model.Closed) return;
         model.Say(why);
@@ -466,6 +466,20 @@ internal sealed partial class CallWindow : Window
     /// set in the system" in the call, since it cannot follow the system by itself once switched.
     private static string? SystemDevice(string windows, (string Id, string Name)[] devices) =>
         devices.FirstOrDefault(d => d.Id.Length > 0 && windows.Contains(d.Id, StringComparison.OrdinalIgnoreCase)).Id;
+
+    private static string? MicrophoneInput(string? choice, (string Id, string Name)[] devices)
+    {
+        if (choice is not (null or "default")) return choice;
+        try
+        {
+            return SystemDevice(MediaDevice.GetDefaultAudioCaptureId(AudioDeviceRole.Communications), devices);
+        }
+        catch (Exception)
+        {
+            // A missing audio endpoint must not prevent joining a call.
+            return null;
+        }
+    }
 
     // Before going in
 
@@ -627,10 +641,13 @@ internal sealed partial class CallWindow : Window
         if (model.Closed) return;
         var devices = Engine.MeetingDevices();
         if (cameras.Length == 0) cameras = await Camera.Devices();
+        // Resolve the system choice once for both the call and the caption stream.
+        var microphones = devices.Microphones.Select(d => (d.Id, d.Name)).ToArray();
+        var input = Known(Store.Get("microphone"), microphones.Select(d => d.Id));
         model.EnterCall(
             microphoneChoice,
             cameraChoice && !cameraProblem,
-            Known(Store.Get("microphone"), devices.Microphones.Select(d => d.Id)),
+            MicrophoneInput(input, microphones),
             Known(Store.Get("speaker"), devices.Speakers.Select(d => d.Id)));
     }
 
@@ -796,7 +813,7 @@ internal sealed partial class CallWindow : Window
         var speakers = devices.Speakers.Select(d => (d.Id, d.Name)).ToArray();
         Section(L("Microphone"), microphones, "microphone", id =>
         {
-            if ((id ?? SystemDevice(MediaDevice.GetDefaultAudioCaptureId(AudioDeviceRole.Communications), microphones)) is string use && !model.Closed) Engine.MeetingUseMicrophone(use);
+            if (MicrophoneInput(id, microphones) is string use && !model.Closed) Engine.MeetingUseMicrophone(use);
         });
         Section(L("Speaker"), speakers, "speaker", id =>
         {

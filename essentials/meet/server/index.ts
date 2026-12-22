@@ -894,7 +894,7 @@ const history = defineAction(
         startedAt: s.startedAt,
         endedAt: s.endedAt,
         peak: s.peak,
-        people: (attendance[i] ?? []).map((a) => ({ kind: a.kind, name: a.kind === 'member' && a.personId ? (byId.get(a.personId) ?? '') : '', joinedAt: a.joinedAt, leftAt: a.leftAt })),
+        people: (attendance[i] ?? []).map((a) => ({ personId: a.kind === 'member' ? a.personId ?? null : null, kind: a.kind, name: a.kind === 'member' && a.personId ? (byId.get(a.personId) ?? '') : '', joinedAt: a.joinedAt, leftAt: a.leftAt })),
       })),
     }
   },

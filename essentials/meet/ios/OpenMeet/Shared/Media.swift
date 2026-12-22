@@ -169,7 +169,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         guard CMTimeGetSeconds(CMTimeSubtract(time, last)) >= 1.0 / 15, let camera = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         last = time
         #if os(macOS)
-        let buffer = backdrop.apply(to: camera)
+        guard let buffer = backdrop.apply(to: camera) else { return }
         #else
         let buffer = camera
         #endif

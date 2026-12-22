@@ -169,6 +169,8 @@ pub struct MeetingView {
     /// The program turns the person's speech into text now and hands it to
     /// [`crate::Engine::meeting_caption`]: captions are on here or someone asked for them.
     pub listen: bool,
+    /// The input chosen for this call, including any in-call switch. None uses the system input.
+    pub microphone_device: Option<String>,
     pub lines: Vec<CaptionView>,
     pub chat: Vec<ChatLineView>,
     pub unread: u32,
@@ -252,6 +254,7 @@ pub struct Meeting {
     live: LiveRoom,
     me: Option<String>,
     choice: JoinChoice,
+    microphone_failed: bool,
     ticket: Option<MeetTicket>,
     room: Option<Arc<dyn Room>>,
     state: RoomState,
@@ -374,6 +377,7 @@ impl Meeting {
             microphone: true,
             camera: false,
             choice: JoinChoice::default(),
+            microphone_failed: false,
             ticket: None,
             room: None,
             state: RoomState::default(),
@@ -577,6 +581,7 @@ impl Meeting {
                     room.set_camera(true);
                 }
                 self.state = room.state();
+                self.microphone_failed = false;
                 self.room = Some(room);
                 self.phase = MeetingPhase::Live;
                 self.lost_since = None;
@@ -636,6 +641,9 @@ impl Meeting {
                 log::info!("meeting: {p}");
                 if p.starts_with("camera") {
                     self.camera = false;
+                } else if p.starts_with("microphone:") {
+                    // A failed switch can leave the old track published. Its input is uncertain.
+                    self.microphone_failed = true;
                 }
             }
         }
@@ -799,13 +807,17 @@ impl Meeting {
         if !self.listening() {
             return;
         }
-        let clean = clip(text.trim(), MAX_CAPTION);
+        // Recognition sends the whole utterance on each update. Keep the newest words
+        // visible once it grows past the wire limit, without splitting a UTF-8 character.
+        let text = text.trim();
+        let start = text.char_indices().rev().nth(MAX_CAPTION - 1).map_or(0, |(at, _)| at);
+        let clean = &text[start..];
         if clean.is_empty() || !final_text && now - self.last_interim < INTERIM_EVERY {
             return;
         }
         self.last_interim = now;
         let Some(own) = self.own().cloned() else { return };
-        self.show_line(&own.identity, &own.name, &clean, final_text, now);
+        self.show_line(&own.identity, &own.name, clean, final_text, now);
         if let Some(room) = &self.room {
             room.send(CAPTIONS_TOPIC, json!({ "t": "line", "text": clean, "final": final_text }).to_string().into_bytes(), final_text);
         }
@@ -813,7 +825,11 @@ impl Meeting {
     }
 
     fn listening(&self) -> bool {
-        self.room.is_some() && self.microphone && (self.captions || !self.wants.is_empty())
+        self.room.is_some()
+            && self.microphone
+            && !self.microphone_failed
+            && self.own().is_some_and(|p| p.microphone)
+            && (self.captions || !self.wants.is_empty())
     }
 
     pub fn act(&mut self, act: Act, now: f64) {
@@ -832,6 +848,7 @@ impl Meeting {
                 }
             }
             Act::MicrophoneDevice(id) => {
+                self.microphone_failed = false;
                 if let Some(room) = &self.room {
                     room.use_microphone(&id);
                 }
@@ -986,6 +1003,7 @@ impl Meeting {
             transcript,
             captions: self.captions,
             listen: self.listening(),
+            microphone_device: self.choice.microphone_device.clone(),
             lines: if self.captions {
                 self.lines
                     .iter()
@@ -1168,7 +1186,9 @@ mod tests {
         };
         let mut m = Meeting::new(start, 1, Arc::new(Bare), inbox, crate::demo_meet::connector(), Arc::default(), 0.0);
         m.begin(JoinChoice { microphone: true, microphone_device: Some("built-in".into()), speaker_device: None, camera: false }, 0.0);
+        assert_eq!(m.view(&Default::default()).microphone_device.as_deref(), Some("built-in"));
         m.act(Act::MicrophoneDevice("headset".into()), 1.0);
+        assert_eq!(m.view(&Default::default()).microphone_device.as_deref(), Some("headset"));
         m.act(Act::SpeakerDevice("headset-out".into()), 1.0);
         assert_eq!(m.choice.microphone_device.as_deref(), Some("headset"));
         assert_eq!(m.choice.speaker_device.as_deref(), Some("headset-out"));

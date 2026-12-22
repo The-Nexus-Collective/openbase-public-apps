@@ -101,7 +101,9 @@ if [ "$target" = windows-x64 ]; then
   cat >>"$publish/THIRD-PARTY-LICENSES.txt" <<'EOF'
 
 The Windows app also ships the .NET runtime (MIT, https://github.com/dotnet/runtime), the
-Windows App SDK with WinUI 3 (MIT, https://github.com/microsoft/WindowsAppSDK), ONNX Runtime
+Windows App SDK with WinUI 3 (MIT, https://github.com/microsoft/WindowsAppSDK),
+NAudio (MIT, https://github.com/naudio/NAudio), System.Speech and System.IO.Pipelines
+(MIT, https://github.com/dotnet/runtime), ONNX Runtime
 (MIT, https://github.com/microsoft/onnxruntime) and MediaPipe's selfie segmentation model
 (Apache-2.0, https://github.com/google-ai-edge/mediapipe), under their terms. Meetings use LiveKit's Rust SDK (Apache-2.0, https://github.com/livekit/rust-sdks) and WebRTC
 (BSD-3-Clause, https://webrtc.googlesource.com/src), which the engine links.

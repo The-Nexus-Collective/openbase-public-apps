@@ -227,5 +227,5 @@
 "%@ h" = "%@ Std.";
 "%1$@ h %2$@ min" = "%1$@ Std. %2$@ Min.";
 "Speech recognition is not available on this computer right now." = "Die Spracherkennung ist auf diesem Computer gerade nicht verfügbar.";
-"Captions need online speech recognition – turn it on in Windows Settings under Privacy & security > Speech." = "Untertitel brauchen die Online-Spracherkennung – schalte sie in den Windows-Einstellungen unter Datenschutz und Sicherheit > Spracherkennung ein.";
+"Install a speech language in Windows Settings to use captions." = "Installiere in den Windows-Einstellungen eine Sprache für die Spracherkennung, um Untertitel zu nutzen.";
 "The recording could not be saved." = "Die Aufnahme konnte nicht gespeichert werden.";

@@ -234,7 +234,7 @@ function HistoryTab({ room }: { room: RoomDetail }) {
 function dedupeAttendance(list: SessionRow['people']): SessionRow['people'] {
   const out = new Map<string, SessionRow['people'][number]>()
   list.forEach((p, i) => {
-    const key = p.kind === 'member' && p.name ? `m:${p.name}` : `${p.kind}:${i}`
+    const key = p.kind === 'member' && p.personId ? `m:${p.personId}` : `${p.kind}:${i}`
     const known = out.get(key)
     if (!known) out.set(key, { ...p })
     else {

@@ -197,11 +197,12 @@ impl Demo {
 
     fn history(r: &Room) -> Value {
         let start = r.last_used - DAY;
-        let visit = |kind: &str, name: &str, joined: i64, left: i64| json!({ "kind": kind, "name": name, "joinedAt": time::iso(start + joined * 60), "leftAt": time::iso(start + left * 60) });
+        let visit = |kind: &str, id: &str, name: &str, joined: i64, left: i64| json!({ "personId": id, "kind": kind, "name": name, "joinedAt": time::iso(start + joined * 60), "leftAt": time::iso(start + left * 60) });
         json!({ "items": [
             { "id": "s-2", "startedAt": time::iso(start), "endedAt": time::iso(start + 42 * 60), "peak": 4, "people": [
-                visit("member", "Anna Berg", 0, 42), visit("member", "Mia Keller", 1, 12), visit("member", "Mia Keller", 14, 40), visit("guest", "", 3, 42),
-                visit("phone", "", 5, 30),
+                visit("member", "p-anna", "Anna Berg", 0, 42), visit("member", "p-mia", "Mia Keller", 1, 12),
+                visit("member", "p-mia", "Mia Keller", 14, 40), visit("guest", "", "", 3, 42),
+                visit("phone", "", "", 5, 30),
             ] },
             { "id": "s-1", "startedAt": time::iso(start - 7 * DAY), "endedAt": time::iso(start - 7 * DAY + 65 * 60), "peak": 2, "people": [] },
         ] })

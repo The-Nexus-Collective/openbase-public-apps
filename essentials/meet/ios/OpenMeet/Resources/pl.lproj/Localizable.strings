@@ -227,5 +227,5 @@
 "%@ h" = "%@ godz.";
 "%1$@ h %2$@ min" = "%1$@ godz. %2$@ min";
 "Speech recognition is not available on this computer right now." = "Rozpoznawanie mowy nie jest teraz dostępne na tym komputerze.";
-"Captions need online speech recognition – turn it on in Windows Settings under Privacy & security > Speech." = "Napisy wymagają rozpoznawania mowy online – włącz je w Ustawieniach systemu Windows w sekcji Prywatność i zabezpieczenia > Mowa.";
+"Install a speech language in Windows Settings to use captions." = "Aby korzystać z napisów, zainstaluj język rozpoznawania mowy w ustawieniach systemu Windows.";
 "The recording could not be saved." = "Nie udało się zapisać nagrania.";

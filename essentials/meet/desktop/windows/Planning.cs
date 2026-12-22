@@ -79,6 +79,7 @@ internal sealed partial class Dialogs
                 {
                     if (spaces.SelectedIndex < 0) return;
                     this.workspace = ids[spaces.SelectedIndex];
+                    guests.WorkspaceChanged();
                     _ = Load();
                 };
                 View.Children.Add(spaces);
@@ -225,6 +226,7 @@ internal sealed class GuestField
     private readonly StackPanel list = new() { Spacing = 4 };
     private readonly List<PlanGuest> guests = [];
     private List<Suggestion> found = [];
+    private (string Workspace, string Query)? matched;
     private int turn;
 
     public StackPanel View { get; } = new() { Spacing = 8 };
@@ -246,8 +248,12 @@ internal sealed class GuestField
         };
         box.QuerySubmitted += (_, e) =>
         {
-            if (e.ChosenSuggestion is Suggestion picked) Take(picked.Address, picked.Name);
-            else if (!box.Text.Contains('@') && found.Count > 0 && box.Text.Trim().Length > 0) Take(found[0].Address, found[0].Name);
+            if (matched != (workspace(), box.Text.Trim())) TakeTyped();
+            else if (e.ChosenSuggestion is Suggestion picked)
+            {
+                if (found.Contains(picked)) Take(picked.Address, picked.Name);
+            }
+            else if (!box.Text.Contains('@') && found.Count > 0) Take(found[0].Address, found[0].Name);
             else TakeTyped();
         };
     }
@@ -277,22 +283,23 @@ internal sealed class GuestField
         }
     }
 
+    public void WorkspaceChanged() => _ = Search();
+
     private async Task Search()
     {
         problem.Visibility = Visibility.Collapsed;
         var mine = ++turn;
         var query = box.Text.Trim();
-        if (query.Length < 2)
-        {
-            Suggest([]);
-            return;
-        }
+        var from = workspace();
+        matched = null;
+        Suggest([]);
+        if (query.Length < 2) return;
         await Task.Delay(180);
         if (mine != turn) return;
-        var from = workspace();
         // Suggestions only help; without them an address still goes in by hand.
         var (people, _) = await model.Ask(engine => engine.SuggestGuests(from, query));
-        if (mine != turn) return;
+        if (mine != turn || from != workspace() || query != box.Text.Trim()) return;
+        matched = (from, query);
         Suggest((people ?? []).Where(p => !Has(p.Address)).Select(p => new Suggestion(p.Name, p.Address)).ToList());
     }
 
@@ -309,6 +316,7 @@ internal sealed class GuestField
         turn++;
         if (!Has(address)) guests.Add(new PlanGuest(address, name));
         box.Text = "";
+        matched = null;
         Suggest([]);
         problem.Visibility = Visibility.Collapsed;
         Draw();

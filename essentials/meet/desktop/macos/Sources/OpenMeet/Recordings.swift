@@ -95,9 +95,17 @@ struct RecordingRow: View {
         do {
             let (fetched, answer) = try await URLSession.shared.download(from: url)
             guard (answer as? HTTPURLResponse).map({ $0.statusCode == 200 }) ?? true else { throw URLError(.badServerResponse) }
-            // The panel already asked whether to replace a file of that name.
-            try? FileManager.default.removeItem(at: file)
-            try FileManager.default.moveItem(at: fetched, to: file)
+            // Stage on the destination volume so even a failed cross-volume copy keeps the original.
+            let files = FileManager.default
+            let folder = try files.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: file, create: true)
+            defer { try? files.removeItem(at: folder) }
+            let staged = folder.appendingPathComponent("recording")
+            try files.moveItem(at: fetched, to: staged)
+            if files.fileExists(atPath: file.path) {
+                _ = try files.replaceItemAt(file, withItemAt: staged)
+            } else {
+                try files.moveItem(at: staged, to: file)
+            }
             model.say(L("Saved"))
         } catch {
             model.say(error.words)

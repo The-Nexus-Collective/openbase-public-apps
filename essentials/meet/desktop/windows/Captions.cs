@@ -1,6 +1,11 @@
 using System.Globalization;
 using uniffi.openmeet_engine;
-using Windows.Media.SpeechRecognition;
+using Microsoft.UI.Dispatching;
+using NAudio.CoreAudioApi;
+using NAudio.Wave;
+using System.IO.Pipelines;
+using System.Speech.AudioFormat;
+using System.Speech.Recognition;
 
 namespace MeetApp;
 
@@ -12,7 +17,12 @@ internal sealed class Captions(Engine engine)
     /// The languages the web app's captions know too; Windows offers those it can recognise.
     private static readonly string[] Spoken = ["de-DE", "en-US", "en-GB", "fr-FR", "es-ES", "it-IT", "nl-NL", "pl-PL", "nb-NO", "pt-PT", "tr-TR"];
 
-    private SpeechRecognizer? recognizer;
+    private readonly DispatcherQueue ui = DispatcherQueue.GetForCurrentThread();
+    private SpeechRecognitionEngine? recognizer;
+    private WasapiCapture? capture;
+    private MMDevice? device;
+    private Pipe? pipe;
+    private string? microphone;
     private bool wanted;
     private string language = "";
     private int turn;
@@ -28,7 +38,7 @@ internal sealed class Captions(Engine engine)
     {
         try
         {
-            var known = SpeechRecognizer.SupportedTopicLanguages.Select(l => l.LanguageTag).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var known = SpeechRecognitionEngine.InstalledRecognizers().Select(r => r.Culture.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
             return Spoken.Where(known.Contains)
                 .Select(tag => (tag, CultureInfo.GetCultureInfo(tag).DisplayName))
                 .OrderBy(l => l.DisplayName, StringComparer.Create(Culture, true))
@@ -41,95 +51,86 @@ internal sealed class Captions(Engine engine)
         }
     }
 
-    /// Listens while `on`, in the chosen language; `refused` gets why Windows does not allow it.
-    public async void Listen(bool on, Action<string> refused)
+    /// WinRT dictation always opens a default input. Feed Windows dictation the samples
+    /// from the same endpoint as the call, including after an in-call microphone change.
+    public void Listen(bool on, string? input, Action<string> refused)
     {
         var speaks = Language;
-        if (on == wanted && (!on || speaks == language)) return;
+        if (on == wanted && (!on || (speaks == language && input == microphone))) return;
         wanted = on;
         language = speaks;
-        var mine = ++turn;
+        microphone = input;
         Stop();
         if (!on) return;
-        SpeechRecognizer? r = null;
+        var mine = turn;
         try
         {
-            r = new SpeechRecognizer(speaks.Length == 0 ? SpeechRecognizer.SystemSpeechLanguage : new Windows.Globalization.Language(speaks));
-            r.Constraints.Add(new SpeechRecognitionTopicConstraint(SpeechRecognitionScenario.Dictation, "dictation"));
-            var compiled = await r.CompileConstraintsAsync();
-            if (mine != turn)
+            var installed = SpeechRecognitionEngine.InstalledRecognizers();
+            var chosen = installed.FirstOrDefault(r => r.Culture.Name.Equals(speaks, StringComparison.OrdinalIgnoreCase));
+            if (installed.Count == 0)
             {
-                r.Dispose();
+                refused(L("Install a speech language in Windows Settings to use captions."));
                 return;
             }
-            if (compiled.Status != SpeechRecognitionResultStatus.Success)
+            recognizer = chosen == null ? new SpeechRecognitionEngine() : new SpeechRecognitionEngine(chosen);
+            recognizer.LoadGrammar(new DictationGrammar());
+            recognizer.SpeechHypothesized += (_, e) => Say(e.Result.Text, false);
+            recognizer.SpeechRecognized += (_, e) => Say(e.Result.Text, true);
+            recognizer.RecognizeCompleted += (_, _) => ui.TryEnqueue(Failed);
+
+            using var devices = new MMDeviceEnumerator();
+            if (string.IsNullOrEmpty(input)) throw new InvalidOperationException();
+            device = devices.GetDevice(input);
+            capture = new WasapiCapture(device) { WaveFormat = new WaveFormat(16000, 16, 1) };
+            var audio = pipe = new Pipe();
+            var writer = audio.Writer.AsStream();
+            capture.DataAvailable += (_, e) =>
             {
-                Refuse(L("Speech recognition is not available on this computer right now."));
-                return;
-            }
-            r.HypothesisGenerated += (_, e) => Say(e.Hypothesis.Text, false);
-            r.ContinuousRecognitionSession.ResultGenerated += (_, e) =>
-            {
-                if (e.Result.Status == SpeechRecognitionResultStatus.Success) Say(e.Result.Text, true);
+                if (mine != Volatile.Read(ref turn)) return;
+                writer.Write(e.Buffer, 0, e.BytesRecorded);
             };
-            r.ContinuousRecognitionSession.Completed += async (_, _) =>
-            {
-                // Windows ends a session after a silence; the call goes on listening.
-                if (mine != turn) return;
-                try
-                {
-                    await r.ContinuousRecognitionSession.StartAsync();
-                }
-                catch (Exception)
-                {
-                }
-            };
-            recognizer = r;
-            await r.ContinuousRecognitionSession.StartAsync();
+            capture.RecordingStopped += (_, _) => ui.TryEnqueue(Failed);
+            recognizer.SetInputToAudioStream(audio.Reader.AsStream(), new SpeechAudioFormatInfo(16000, AudioBitsPerSample.Sixteen, AudioChannel.Mono));
+            capture.StartRecording();
+            recognizer.RecognizeAsync(RecognizeMode.Multiple);
         }
-        catch (Exception e)
+        catch (Exception)
         {
-            if (mine != turn) return;
-            const uint speechOff = 0x80045509;
-            Refuse((uint)e.HResult == speechOff
-                ? L("Captions need online speech recognition – turn it on in Windows Settings under Privacy & security > Speech.")
-                : L("Speech recognition is not available on this computer right now."));
+            Failed();
         }
 
-        // It stays wanted, so the reason is told once and not on every change of the call.
-        void Refuse(string why)
+        void Failed()
         {
-            turn++;
-            recognizer = null;
-            r?.Dispose();
-            refused(why);
+            if (mine != turn) return;
+            Stop();
+            refused(L("Speech recognition is not available on this computer right now."));
         }
 
         void Say(string text, bool final)
         {
-            if (mine != turn || text.Length == 0) return;
-            try
+            if (text.Length == 0) return;
+            ui.TryEnqueue(() =>
             {
-                engine.MeetingCaption(text, final);
-            }
-            catch (ObjectDisposedException)
-            {
-            }
+                if (mine != turn) return;
+                try { engine.MeetingCaption(text, final); }
+                catch (ObjectDisposedException) { }
+            });
         }
     }
 
-    private async void Stop()
+    private void Stop()
     {
-        var r = recognizer;
+        Interlocked.Increment(ref turn);
+        // Release a capture callback waiting for a slow reader before joining its thread.
+        pipe?.Writer.CancelPendingFlush();
+        capture?.Dispose();
+        capture = null;
+        device?.Dispose();
+        device = null;
+        pipe?.Writer.Complete();
+        recognizer?.Dispose();
         recognizer = null;
-        if (r == null) return;
-        try
-        {
-            await r.ContinuousRecognitionSession.StopAsync();
-        }
-        catch (Exception)
-        {
-        }
-        r.Dispose();
+        pipe?.Reader.Complete();
+        pipe = null;
     }
 }

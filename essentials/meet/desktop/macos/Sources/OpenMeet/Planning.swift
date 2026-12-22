@@ -182,13 +182,21 @@ private struct GuestField: View {
     let workspace: String
     @Binding var guests: [PlanGuest]
     @Binding var text: String
-    @State private var found: [InviteeView] = []
+    private struct Search: Equatable {
+        let workspace: String
+        let query: String
+    }
+
+    private var searchKey: Search { Search(workspace: workspace, query: text.trimmingCharacters(in: .whitespaces)) }
+    @State private var matched: Search?
+    @State private var results: [InviteeView] = []
+    private var found: [InviteeView] { matched == searchKey ? results : [] }
     @State private var problem: String?
 
     var body: some View {
         TextField(L("Name or email address"), text: $text)
             .onSubmit(add)
-            .task(id: text) { await search() }
+            .task(id: searchKey) { await search() }
         if let problem { Text(problem).font(.callout).foregroundStyle(.red) }
         ForEach(found, id: \.address) { person in
             Button { take(PlanGuest(address: person.address, name: person.name)) } label: {
@@ -215,15 +223,16 @@ private struct GuestField: View {
 
     private func search() async {
         problem = nil
-        let query = text.trimmingCharacters(in: .whitespaces)
-        guard query.count >= 2 else { found = []; return }
+        let key = searchKey
+        matched = nil
+        guard key.query.count >= 2 else { return }
         try? await Task.sleep(for: .milliseconds(180))
         guard !Task.isCancelled else { return }
-        let workspace = workspace
         // Suggestions only help; without them an address still goes in by hand.
-        let people = (try? await model.engine.ask { try $0.suggestGuests(workspace: workspace, query: query) }) ?? []
-        guard !Task.isCancelled else { return }
-        found = people.filter { person in !guests.contains { $0.address.caseInsensitiveCompare(person.address) == .orderedSame } }
+        let people = (try? await model.engine.ask { try $0.suggestGuests(workspace: key.workspace, query: key.query) }) ?? []
+        guard !Task.isCancelled, key == searchKey else { return }
+        matched = key
+        results = people.filter { person in !guests.contains { $0.address.caseInsensitiveCompare(person.address) == .orderedSame } }
     }
 
     private func add() {
@@ -243,7 +252,7 @@ private struct GuestField: View {
     private func take(_ guest: PlanGuest) {
         if !guests.contains(where: { $0.address.caseInsensitiveCompare(guest.address) == .orderedSame }) { guests.append(guest) }
         text = ""
-        found = []
+        matched = nil
     }
 }
 

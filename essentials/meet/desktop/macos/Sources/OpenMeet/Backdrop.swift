@@ -56,8 +56,9 @@ final class Backdrop {
         let look: BackdropFilter.Look = switch choice {
         case Self.slight: .blur(10)
         case Self.strong: .blur(22)
-        case Self.own: picture.map(BackdropFilter.Look.picture) ?? .none
-        default: Self.pictures.first { $0.id == choice }.flatMap(Self.draw).map(BackdropFilter.Look.picture) ?? .none
+        case "": .none
+        case Self.own: picture.map(BackdropFilter.Look.picture) ?? .blocked
+        default: Self.pictures.first { $0.id == choice }.flatMap(Self.draw).map(BackdropFilter.Look.picture) ?? .blocked
         }
         BackdropFilter.look = look
     }
@@ -88,6 +89,7 @@ private extension NSColor {
 final class BackdropFilter: @unchecked Sendable {
     enum Look: Sendable {
         case none
+        case blocked
         case blur(Double)
         case picture(CIImage)
     }
@@ -111,16 +113,17 @@ final class BackdropFilter: @unchecked Sendable {
 
     /// The frame with the look behind the person. While one is chosen but the person cannot be
     /// told from the room, the whole frame is covered: the room never shows by accident.
-    func apply(to camera: CVPixelBuffer) -> CVPixelBuffer {
+    func apply(to camera: CVPixelBuffer) -> CVPixelBuffer? {
         let look = Self.look
         let input = CIImage(cvPixelBuffer: camera)
         let behind: CIImage
         switch look {
         case .none: return camera
+        case .blocked: return nil
         case .blur(let strength): behind = input.clampedToExtent().applyingGaussianBlur(sigma: strength).cropped(to: input.extent)
         case .picture(let picture): behind = Self.fill(picture, input.extent)
         }
-        guard let out = buffer(like: camera) else { return camera }
+        guard let out = buffer(like: camera) else { return nil }
         let handler = VNImageRequestHandler(cvPixelBuffer: camera, options: [:])
         var result = behind
         if (try? handler.perform([segmentation])) != nil, let mask = segmentation.results?.first?.pixelBuffer {

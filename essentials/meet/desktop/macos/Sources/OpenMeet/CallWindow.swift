@@ -479,8 +479,9 @@ final class PreviewView: NSView, AVCaptureVideoDataOutputSampleBufferDelegate {
 
     nonisolated func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         guard let camera = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        guard let buffer = backdrop.apply(to: camera) else { return }
         var picture: CGImage?
-        VTCreateCGImageFromCVPixelBuffer(backdrop.apply(to: camera), options: nil, imageOut: &picture)
+        VTCreateCGImageFromCVPixelBuffer(buffer, options: nil, imageOut: &picture)
         guard let picture else { return }
         DispatchQueue.main.async { [weak self] in
             CATransaction.begin()

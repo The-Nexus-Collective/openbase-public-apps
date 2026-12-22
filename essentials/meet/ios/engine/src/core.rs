@@ -142,6 +142,7 @@ pub enum Done {
         result: Result<Loaded, ApiError>,
     },
     Preferences(String, JoinPreferences, Result<(), ApiError>),
+    Cohosts(String, u64, Result<(), ApiError>),
     Room {
         key: String,
         result: Box<Result<RoomDetail, ApiError>>,
@@ -271,6 +272,8 @@ pub struct Core {
     spaces: Vec<Space>,
     store: Store,
     open: Option<Opening>,
+    /// Entries exist while a write is in flight. Subsequent choices are batched by person.
+    cohost_changes: HashMap<String, BTreeMap<String, bool>>,
     entering: Option<Entering>,
     meeting: Option<Meeting>,
     meetings: u64,
@@ -343,6 +346,7 @@ impl Core {
             spaces: Vec::new(),
             store,
             open: None,
+            cohost_changes: HashMap::new(),
             entering: None,
             meeting: None,
             meetings: 0,
@@ -451,6 +455,7 @@ impl Core {
         self.meeting = None;
         self.phase = Phase::SignedOut;
         self.spaces.clear();
+        self.cohost_changes.clear();
         self.shared.keep_backends(&self.spaces);
         self.open = None;
         self.entering = None;
@@ -948,13 +953,40 @@ impl Core {
     }
 
     fn set_cohost(&mut self, key: &str, person: String, on: bool) {
-        let Some(detail) = self.open.as_ref().filter(|o| o.key == key).and_then(|o| o.detail.as_ref()) else { return };
-        let mut cohosts: Vec<String> = detail.cohosts.iter().map(|p| p.id.clone()).filter(|id| *id != person).collect();
-        if on {
-            cohosts.push(person);
+        if !self.open.as_ref().is_some_and(|o| o.key == key && o.detail.is_some()) {
+            return;
         }
-        let t = lang::t();
-        self.change(key, "update", json!({ "cohosts": cohosts }), t.changed, t.not_changed, After::Reload);
+        if let Some(waiting) = self.cohost_changes.get_mut(key) {
+            waiting.insert(person, on);
+        } else {
+            self.write_cohosts(key.to_string(), BTreeMap::from([(person, on)]));
+        }
+    }
+
+    fn write_cohosts(&mut self, key: String, changes: BTreeMap<String, bool>) {
+        let Some((tenant, id)) = split_key(&key) else { return };
+        let Some(backend) = self.space(tenant).map(|s| Arc::clone(&s.backend)) else { return };
+        let id = id.to_string();
+        let epoch = self.account_epoch.load(Ordering::Relaxed);
+        self.cohost_changes.insert(key.clone(), BTreeMap::new());
+        self.job("cohosts", move || {
+            // The action replaces the entire list. Read after the previous write, even if the
+            // open room still shows an older snapshot or a previous request lost its response.
+            let result = backend.read("room", &json!({ "id": id })).and_then(|value| {
+                let detail: RoomDetail = serde_json::from_value(value).map_err(|e| ApiError::Invalid(e.to_string()))?;
+                let mut ids: Vec<_> = detail.cohosts.into_iter().map(|p| p.id).collect();
+                for (person, on) in changes {
+                    if on && !ids.contains(&person) {
+                        ids.push(person);
+                    } else if !on {
+                        ids.retain(|p| *p != person);
+                    }
+                }
+                let once = format!("ios-update-{}", openbase_desktop::signin::random_hex(8));
+                backend.action("update", &json!({ "id": id, "cohosts": ids }), Some(&once)).map(|_| ())
+            });
+            Done::Cohosts(key, epoch, result)
+        });
     }
 
     fn save_preferences(&mut self, workspace: String, preferences: JoinPreferences) {
@@ -1226,6 +1258,22 @@ impl Core {
             Done::AccountLanguage(..) => {}
             Done::Home { tenant, result } => self.home_done(&tenant, result),
             Done::Preferences(tenant, saved, result) => self.preferences_saved(tenant, saved, result),
+            Done::Cohosts(key, epoch, result) => {
+                if epoch != self.account_epoch.load(Ordering::Relaxed) {
+                    return;
+                }
+                let t = lang::t();
+                match result {
+                    Ok(()) => self.say(t.changed),
+                    Err(ApiError::Unauthorized) => self.check_signed_in(),
+                    Err(e) => self.say(lang::fill(t.not_changed, &lang::error(&e))),
+                }
+                if let Some(waiting) = self.cohost_changes.remove(&key).filter(|m| !m.is_empty()) {
+                    self.write_cohosts(key, waiting);
+                } else {
+                    self.changed(&key, false);
+                }
+            }
             Done::Room { key, result } => {
                 let Some(open) = self.open.as_mut().filter(|o| o.key == key) else { return };
                 open.loading = false;

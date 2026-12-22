@@ -227,5 +227,5 @@
 "%@ h" = "%@ h";
 "%1$@ h %2$@ min" = "%1$@ h %2$@ min";
 "Speech recognition is not available on this computer right now." = "Speech recognition is not available on this computer right now.";
-"Captions need online speech recognition – turn it on in Windows Settings under Privacy & security > Speech." = "Captions need online speech recognition – turn it on in Windows Settings under Privacy & security > Speech.";
+"Install a speech language in Windows Settings to use captions." = "Install a speech language in Windows Settings to use captions.";
 "The recording could not be saved." = "The recording could not be saved.";

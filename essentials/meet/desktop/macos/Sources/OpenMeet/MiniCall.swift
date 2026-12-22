@@ -43,7 +43,7 @@ final class CallDesk: NSObject, NSWindowDelegate {
         let captions = captions ?? Captions(engine: model.engine)
         self.captions = captions
         let on = model.meeting.map { $0.running && $0.listen && $0.microphone && !model.demo } ?? false
-        captions.listen(on, language: UserDefaults.standard.string(forKey: Captions.languageKey) ?? "") { [weak model] reason in
+        captions.listen(on, microphone: model.meeting?.microphoneDevice, language: UserDefaults.standard.string(forKey: Captions.languageKey) ?? "") { [weak model] reason in
             model?.say(reason)
             model?.engine.meetingCaptions(on: false)
         }

@@ -394,3 +394,52 @@ fn captions_ask_the_app_to_listen_and_show_what_it_heard() {
     engine.meeting_caption("Good morning".into(), true);
     until("the line", || engine.meeting().is_some_and(|m| m.lines.iter().any(|l| l.text == "Good morning")));
 }
+
+#[test]
+fn two_promotions_before_the_room_refreshes_keep_both_cohosts() {
+    let engine = demo();
+    loaded(&engine);
+    let room = opened(&engine, "acme#acme-standup");
+    assert_eq!(room.members.len(), 2);
+    for person in &room.members {
+        engine.set_cohost(room.key.clone(), person.id.clone(), true);
+    }
+    // The demo removes each promoted member when applying the update.
+    until("both promotions", || engine.room().is_some_and(|r| r.members.is_empty() || r.cohosts.len() == 2));
+    let updated = engine.room().unwrap();
+    for person in &room.members {
+        assert!(updated.cohosts.iter().any(|p| p.id == person.id), "missing co-host {}", person.id);
+    }
+}
+
+#[test]
+fn a_long_caption_keeps_the_latest_words() {
+    let engine = demo();
+    loaded(&engine);
+    engine.start_meeting("acme#acme-standup".into());
+    until("ready", || engine.meeting().is_some_and(|m| m.phase == MeetingPhase::Prejoin));
+    engine.join_meeting(JoinChoice { microphone: true, camera: false, microphone_device: None, speaker_device: None });
+    until("live", || engine.meeting().is_some_and(|m| m.phase == MeetingPhase::Live));
+    engine.meeting_captions(true);
+    until("listening", || engine.meeting().is_some_and(|m| m.listen));
+    engine.meeting_caption("héllo ".repeat(85) + "last word", true);
+    // The demo also sends a short line from another participant.
+    until("own caption", || engine.meeting().is_some_and(|m| m.lines.iter().any(|l| l.text.contains("héllo") || l.text.contains("last word"))));
+    assert!(engine.meeting().unwrap().lines.iter().any(|l| l.text.ends_with("last word")));
+}
+
+#[test]
+fn captions_follow_the_selected_input_and_stop_on_mute() {
+    let engine = demo();
+    loaded(&engine);
+    engine.start_meeting("acme#acme-standup".into());
+    until("ready", || engine.meeting().is_some_and(|m| m.phase == MeetingPhase::Prejoin));
+    engine.join_meeting(JoinChoice { microphone: true, microphone_device: Some("built-in".into()), ..Default::default() });
+    until("live", || engine.meeting().is_some_and(|m| m.phase == MeetingPhase::Live));
+    engine.meeting_captions(true);
+    until("listening", || engine.meeting().is_some_and(|m| m.listen && m.microphone_device.as_deref() == Some("built-in")));
+    engine.meeting_use_microphone("headset".into());
+    until("switched", || engine.meeting().is_some_and(|m| m.listen && m.microphone_device.as_deref() == Some("headset")));
+    engine.meeting_microphone(false);
+    until("muted", || engine.meeting().is_some_and(|m| m.captions && !m.listen));
+}

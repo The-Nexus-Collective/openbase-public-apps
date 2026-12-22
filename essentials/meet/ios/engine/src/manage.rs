@@ -104,6 +104,7 @@ struct Past {
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 struct Visit {
+    person_id: Option<String>,
     kind: String,
     name: String,
     joined_at: String,
@@ -357,14 +358,16 @@ fn past_view(p: Past) -> PastMeetingView {
             _ => ParticipantKind::Guest,
         };
         let (joined, left) = (time::seconds(&v.joined_at), v.left_at.as_deref().map(time::seconds));
-        let same = (kind == ParticipantKind::Member && !v.name.is_empty()).then(|| known.get(&v.name).copied()).flatten();
+        // Older servers omit personId. Keep those visits separate, even for matching names.
+        let id = v.person_id.filter(|id| kind == ParticipantKind::Member && !id.is_empty());
+        let same = id.as_ref().and_then(|id| known.get(id).copied());
         if let Some(seen) = same.and_then(|at| people.get_mut(at)) {
             seen.joined = seen.joined.min(joined);
             seen.left = seen.left.zip(left).map(|(a, b)| a.max(b));
             continue;
         }
-        if kind == ParticipantKind::Member {
-            known.insert(v.name.clone(), people.len());
+        if let Some(id) = id {
+            known.insert(id, people.len());
         }
         let name = match kind {
             _ if !v.name.is_empty() => v.name,
@@ -374,4 +377,23 @@ fn past_view(p: Past) -> PastMeetingView {
         people.push(PastPersonView { name, kind, joined, left });
     }
     PastMeetingView { id: p.id, started: time::seconds(&p.started_at), ended: p.ended_at.as_deref().map(time::seconds), peak: p.peak, people }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Past, past_view};
+    use serde_json::json;
+
+    #[test]
+    fn attendance_requires_a_matching_member_id_to_merge_visits() {
+        let past: Past = serde_json::from_value(json!({ "people": [
+            {"kind": "member", "name": "Alex", "personId": "a"},
+            {"kind": "member", "name": "Alex", "personId": "b"},
+            {"kind": "member", "name": "Alex", "personId": "a"},
+            {"kind": "member", "name": "Alex"},
+            {"kind": "member", "name": "Alex"}
+        ] }))
+        .unwrap();
+        assert_eq!(past_view(past).people.len(), 4);
+    }
 }

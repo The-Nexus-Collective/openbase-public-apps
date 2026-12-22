@@ -100,20 +100,20 @@ internal static class Recordings
         {
             if (await Link(model, key) is not Uri uri || await picker.PickSaveFileAsync() is not { } to) return;
             // Beside the file first: a download that stops halfway leaves no broken recording.
-            var part = to.Path + ".part";
+            using var answer = await Http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead);
+            answer.EnsureSuccessStatusCode();
+            await using var from = await answer.Content.ReadAsStreamAsync();
+            var part = Path.Combine(Path.GetDirectoryName(to.Path)!, Path.GetRandomFileName());
+            var file = new FileStream(part, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true);
             try
             {
-                using var answer = await Http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead);
-                answer.EnsureSuccessStatusCode();
-                await using var from = await answer.Content.ReadAsStreamAsync();
-                await using (var file = File.Create(part)) await from.CopyToAsync(file);
+                await using (file) await from.CopyToAsync(file);
                 File.Move(part, to.Path, true);
             }
-            finally
+            catch
             {
                 File.Delete(part);
-                // The picker made an empty file; one that got no recording goes again.
-                if (new FileInfo(to.Path) is { Exists: true, Length: 0 } empty) empty.Delete();
+                throw;
             }
             model.Say(L("Saved"));
         }

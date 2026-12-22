@@ -942,3 +942,18 @@ describe('allowlist sync and sound retention', () => {
     expect(h.purgedIds.filter((p) => p.collection === 'captureSounds')).toHaveLength(2)
   })
 })
+
+it('includes a stable attendance id only for workspace members', async () => {
+  const h = createHarness()
+  const room = h.seedRoom()
+  const call = h.meetingOf(room.id)
+  const id = h.nextUuid()
+  const joinedAt = '2026-12-10T10:00:00.000Z'
+  call.sessions = [{ id, startedAt: joinedAt, endedAt: null, peak: 2 }]
+  call.attendance[id] = [
+    { kind: 'member', personId: MEMBER_ID, joinedAt, leftAt: null },
+    { kind: 'guest', personId: GUEST_ID, joinedAt, leftAt: null },
+  ]
+  const history = await h.runAction('history', { id: room.id }, hostCaller)
+  expect(history.body.result).toMatchObject({ items: [{ people: [{ personId: MEMBER_ID }, { personId: null }] }] })
+})

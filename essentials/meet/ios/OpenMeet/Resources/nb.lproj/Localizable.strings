@@ -227,5 +227,5 @@
 "%@ h" = "%@ t";
 "%1$@ h %2$@ min" = "%1$@ t %2$@ min";
 "Speech recognition is not available on this computer right now." = "Talegjenkjenning er ikke tilgjengelig på denne datamaskinen akkurat nå.";
-"Captions need online speech recognition – turn it on in Windows Settings under Privacy & security > Speech." = "Teksting krever talegjenkjenning på nett – slå den på i Windows-innstillinger under Personvern og sikkerhet > Tale.";
+"Install a speech language in Windows Settings to use captions." = "Installer et språk for talegjenkjenning i Windows-innstillingene for å bruke teksting.";
 "The recording could not be saved." = "Opptaket kunne ikke lagres.";

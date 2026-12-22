@@ -1,10 +1,10 @@
-import AVFoundation
+@preconcurrency import AVFoundation
 import Speech
 
 /// The person's speech as text for the call's captions, recognised on this Mac, as in Teams. Each
 /// speaker's own program turns their speech into lines; the engine sends them to whoever wants
 /// captions.
-final class Captions: @unchecked Sendable {
+final class Captions: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate, @unchecked Sendable {
     /// The languages the web app's captions know too; the Mac offers those it can recognise.
     private static let spoken = ["de-DE", "en-US", "en-GB", "fr-FR", "es-ES", "it-IT", "nl-NL", "pl-PL", "nb-NO", "pt-PT", "tr-TR"]
     /// Where the language the person speaks in calls is kept; empty follows the Mac.
@@ -19,7 +19,10 @@ final class Captions: @unchecked Sendable {
 
     private let engine: Engine
     private let lock = NSLock()
-    private var audio: AVAudioEngine?
+    private let queue = DispatchQueue(label: "openmeet.speech")
+    private var audio: AVCaptureSession?
+    private var output: AVCaptureAudioDataOutput?
+    private var microphone: String?
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
     private var recognizer: SFSpeechRecognizer?
@@ -39,8 +42,9 @@ final class Captions: @unchecked Sendable {
     /// Listens while `on`, in `language`; the first time asks for permission. Calls `refused`
     /// when the Mac does not allow it.
     @MainActor
-    func listen(_ on: Bool, language: String, refused: @escaping @MainActor (String) -> Void) {
-        let switched = on && wanted && language != self.language
+    func listen(_ on: Bool, microphone: String?, language: String, refused: @escaping @MainActor (String) -> Void) {
+        let switched = on && wanted && (language != self.language || microphone != self.microphone)
+        self.microphone = microphone
         guard on != wanted || switched else { return }
         self.language = language
         wanted = on
@@ -66,27 +70,41 @@ final class Captions: @unchecked Sendable {
         let locale = language.isEmpty ? Locale.current : Locale(identifier: language)
         guard let recognizer = SFSpeechRecognizer(locale: locale) ?? SFSpeechRecognizer(), recognizer.isAvailable else { return false }
         self.recognizer = recognizer
-        let audio = AVAudioEngine()
-        let input = audio.inputNode
-        let format = input.outputFormat(forBus: 0)
-        guard format.sampleRate > 0 else { return false }
-        input.installTap(onBus: 0, bufferSize: 2048, format: format) { [weak self] buffer, _ in
-            guard let self else { return }
-            let request = self.lock.withLock { self.request }
-            request?.append(buffer)
-        }
-        audio.prepare()
-        guard (try? audio.start()) != nil else {
-            input.removeTap(onBus: 0)
-            return false
-        }
+        guard let device = selectedInput(), let input = try? AVCaptureDeviceInput(device: device) else { return false }
+        let audio = AVCaptureSession()
+        let output = AVCaptureAudioDataOutput()
+        guard audio.canAddInput(input) else { return false }
+        audio.addInput(input)
+        guard audio.canAddOutput(output) else { return false }
+        audio.addOutput(output)
+        output.setSampleBufferDelegate(self, queue: queue)
         self.audio = audio
+        lock.withLock { self.output = output }
         next()
+        queue.async { audio.startRunning() }
         renew = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
             guard let self, Date().timeIntervalSince(self.started) > Self.segment else { return }
             self.next()
         }
         return true
+    }
+
+    /// The call SDK identifies a Mac microphone by name. Never substitute the default
+    /// for a missing or ambiguous choice, including two devices with the same name.
+    @MainActor
+    private func selectedInput() -> AVCaptureDevice? {
+        guard let microphone, microphone != "default" else { return .default(for: .audio) }
+        let listed = engine.meetingDevices().microphones
+        guard let selected = listed.first(where: { $0.id == microphone }),
+              listed.filter({ $0.id != "default" && $0.name == selected.name }).count == 1 else { return nil }
+        let devices = AVCaptureDevice.DiscoverySession(deviceTypes: [.microphone], mediaType: .audio, position: .unspecified).devices
+        let matches = devices.filter { $0.localizedName == selected.name }
+        return matches.count == 1 ? matches.first : nil
+    }
+
+    func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
+        let request = lock.withLock { self.output === output ? self.request : nil }
+        request?.appendAudioSampleBuffer(sampleBuffer)
     }
 
     /// Ends the running recognition (what it heard last counts as said) and starts the next.
@@ -120,7 +138,7 @@ final class Captions: @unchecked Sendable {
         }
     }
 
-    private func finish() {
+    private func finish(flush: Bool = true) {
         let (request, said) = lock.withLock { () -> (SFSpeechAudioBufferRecognitionRequest?, String) in
             let pair = (self.request, self.said)
             self.request = nil
@@ -130,15 +148,15 @@ final class Captions: @unchecked Sendable {
         request?.endAudio()
         task?.cancel()
         task = nil
-        if !said.isEmpty { engine.meetingCaption(text: said, finalText: true) }
+        if flush && !said.isEmpty { engine.meetingCaption(text: said, finalText: true) }
     }
 
     private func stop() {
         renew?.invalidate()
         renew = nil
-        finish()
-        audio?.inputNode.removeTap(onBus: 0)
-        audio?.stop()
+        lock.withLock { output = nil }
+        finish(flush: false)
+        if let audio { queue.async { audio.stopRunning() } }
         audio = nil
         recognizer = nil
     }

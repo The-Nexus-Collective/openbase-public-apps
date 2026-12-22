@@ -36,7 +36,9 @@ the launcher opens Meet in its own window.
 - **Sharing, captions, backgrounds.** A screen or a window is picked from its picture
   (`ScreenChooser.swift`); the first time the Mac asks for the right to record the screen. Captions are
   the Mac's own speech recognition, on the Mac where it can (`Captions.swift`): each speaker's program
-  writes their lines, and only while someone wants them. The blur or picture behind the person is put
+  writes their lines only while someone wants them and their microphone is published and unmuted.
+  Speech uses the microphone selected for the call. If its name is missing or ambiguous, captions
+  stop instead of using another input. The blur or picture behind the person is put
   in before a frame leaves the Mac (`Backdrop.swift`); when the person cannot be told from the room,
   the whole frame is covered. While the call's window is out of sight a small one stays over other
   programs (`MiniCall.swift`).
@@ -104,8 +106,10 @@ code, in Windows 11's look.
   speaker picked in the call stays when the engine joins again after a lost connection; "As set in
   the system" switches to the one Windows uses for calls. A shared screen shows large as the engine
   stages it (the newest), as on every other client.
-- **Captions, backgrounds, the small window.** As on the Mac. Captions are Windows' speech
-  recognition (`Captions.cs`), which needs online speech recognition turned on in Windows Settings;
+- **Captions, backgrounds, the small window.** As on the Mac. Captions use Windows' installed speech
+  recognizers (`Captions.cs`). WASAPI supplies audio from the selected microphone, or the default
+  communications input for a system choice. The languages available depend on installed speech packs.
+  When the selected input cannot be opened, local recognition stops. As on the Mac,
   the background tells the person from the room with MediaPipe's selfie segmentation on ONNX Runtime
   (`Backdrop.cs`), which `build.sh` downloads pinned by its hash; the small window shows while the
   call's window is minimised or closed (`MiniCall.cs`).

@@ -103,7 +103,7 @@ export type RoomDetail = {
   addons: boolean
 }
 
-export type SessionRow = { id: string; startedAt: string; endedAt: string | null; peak: number; people: { kind: 'member' | 'guest' | 'phone'; name: string; joinedAt: string; leftAt: string | null }[] }
+export type SessionRow = { id: string; startedAt: string; endedAt: string | null; peak: number; people: { personId: string | null; kind: 'member' | 'guest' | 'phone'; name: string; joinedAt: string; leftAt: string | null }[] }
 
 export type Enter = { state: 'ready'; id: string } | { state: 'waiting' } | { state: 'declined' } | { state: 'asking' }
 
