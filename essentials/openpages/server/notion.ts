@@ -265,6 +265,7 @@ export type Prepared = { total: number; plan: FileRef; archive: FileRef | null; 
 const CONFLUENCE_ITEM = 'confluence:'
 const CONFLUENCE_LIST_MS = 20_000
 const CONFLUENCE_FILE_HOPS = 4
+const CONFLUENCE_ATTACHMENTS = 250
 
 type ListedChunk = { pages: ConfluenceListed[]; next: string | null }
 
@@ -627,6 +628,11 @@ async function confluenceFile(ctx: Ctx, source: ConfluenceSource, path: string, 
   return stored.file
 }
 
+async function attachmentsOf(ctx: Ctx, source: ConfluenceSource, pageId: string): Promise<Map<string, string>> {
+  const listed = await confluenceJson<{ results: { id: string; title: string }[] }>(ctx, source, `/wiki/rest/api/content/${pageId}/child/attachment?limit=${CONFLUENCE_ATTACHMENTS}`)
+  return new Map(listed.results.map((a) => [a.title, a.id]))
+}
+
 const escapeHtml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
 async function filledConfluence(ctx: Ctx, source: ConfluenceSource, page: PageState, item: Planned, claims: Map<string, Claim>, until: number, left: string[]): Promise<string> {
@@ -637,6 +643,7 @@ async function filledConfluence(ctx: Ctx, source: ConfluenceSource, page: PageSt
   const swaps = new Map<string, string>()
   const uploads = new Map<string, string>()
   const kept = new Map((await ctx.db.collection('assets').list({ where: { page: page.id }, limit: FILES_PER_PAGE })).map((a) => [a.file.name, a.file.id] as const))
+  const attached = body.includes('/wiki/download/') ? await attachmentsOf(ctx, source, id) : new Map<string, string>()
   for (const m of body.matchAll(LINK)) {
     const [all, bang, text, href] = m as unknown as [string, string, string, string]
     if (swaps.has(all)) continue
@@ -657,7 +664,8 @@ async function filledConfluence(ctx: Ctx, source: ConfluenceSource, page: PageSt
         swaps.set(all, text)
         continue
       }
-      const stored = await confluenceFile(ctx, source, path, name).catch((err: unknown) => {
+      const attachment = path.startsWith(`/wiki/download/attachments/${id}/`) ? attached.get(name) : undefined
+      const stored = await confluenceFile(ctx, source, attachment ? `/wiki/rest/api/content/${id}/child/attachment/${attachment}/download` : path, name).catch((err: unknown) => {
         console.error('openpages: a Confluence file could not be brought in', path, err)
         left.push(`${name} (${(err instanceof Error ? err.message : String(err)).slice(0, 80)})`)
         return null

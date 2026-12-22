@@ -9,7 +9,7 @@ const HOME = '<p>Read <a href="/wiki/spaces/TEAM/pages/11/Guide">the guide</a>.<
 type Spaces = { connections: { id: string; site: string }[]; spaces: { key: string }[] }
 
 describe('importing from Confluence', () => {
-  it('[S917] reads a Confluence space through its connection into a new space, with links and files', async () => {
+  it('[S917] reads a Confluence space through its connection into a new space, with links and its files by their attachment ids', async () => {
     await client.action('confluenceSpaces', { site: SITE })
     await Promise.all([client.http.decide(SITE, 'approved'), client.http.decide(MEDIA, 'approved')])
     await client.http.script([
@@ -17,7 +17,8 @@ describe('importing from Confluence', () => {
       answer(`${SITE}/wiki/api/v2/spaces?keys=TEAM`, { results: [{ id: '1', name: 'Team', homepageId: '10' }] }),
       answer(`${SITE}/wiki/api/v2/spaces/1/pages?limit=250&status=current`, { results: [{ id: '11', title: 'Guide', parentId: '10', position: 1 }, { id: '10', title: 'Team Home', parentId: null, position: 0 }] }),
       answer(`${SITE}/wiki/rest/api/content/10?expand=body.export_view`, { title: 'Team Home', body: { export_view: { value: HOME } } }),
-      answer(`${SITE}/wiki/download/attachments/10/d.png?version=1`, '', 302, { location: `${MEDIA}/file/abc/binary?token=t` }),
+      answer(`${SITE}/wiki/rest/api/content/10/child/attachment?limit=250`, { results: [{ id: 'att10', title: 'd.png' }] }),
+      answer(`${SITE}/wiki/rest/api/content/10/child/attachment/att10/download`, '', 302, { location: `${MEDIA}/file/abc/binary?token=t` }),
       answer(`${MEDIA}/file/abc/binary?token=t`, 'png', 200, { 'content-type': 'image/png' }),
       answer(`${SITE}/wiki/rest/api/content/11?expand=body.export_view`, { title: 'Guide', body: { export_view: { value: '<p>Do it.</p>' } } }),
     ], { reset: true })
@@ -39,8 +40,9 @@ describe('importing from Confluence', () => {
       answer(`${SITE}/wiki/api/v2/spaces?keys=POST`, { results: [{ id: '3', name: 'Posts', homepageId: '30' }] }),
       answer(`${SITE}/wiki/api/v2/spaces/3/pages?limit=250&status=current`, { results: [{ id: '30', title: 'Posts Home', parentId: null, position: 0 }] }),
       answer(`${SITE}/wiki/rest/api/content/30?expand=body.export_view`, { title: 'Posts Home', body: { export_view: { value: '<p><img src="/wiki/download/attachments/30/Post%20(1).png?version=1" alt="post"></p>' } } }),
-      answer(`${SITE}/wiki/download/attachments/30/Post%20(1).png?version=1`, '', 302, { location: '/wiki/rest/api/content/30/child/attachment/att1/download' }),
-      answer(`${SITE}/wiki/rest/api/content/30/child/attachment/att1/download`, '', 302, { location: `${MEDIA}/file/p1/binary?name=Post (1).png` }),
+      answer(`${SITE}/wiki/rest/api/content/30/child/attachment?limit=250`, { results: [{ id: 'att30', title: 'Post (1).png' }] }),
+      answer(`${SITE}/wiki/rest/api/content/30/child/attachment/att30/download`, '', 302, { location: '/wiki/download/attachments/30/Post%20(1).png?api=v2' }),
+      answer(`${SITE}/wiki/download/attachments/30/Post%20(1).png?api=v2`, '', 302, { location: `${MEDIA}/file/p1/binary?name=Post (1).png` }),
       answer(`${MEDIA}/file/p1/binary?name=Post%20(1).png`, 'png', 200, { 'content-type': 'image/png' }),
     ], { reset: true })
     const account = (await client.action<Spaces>('confluenceSpaces', {})).connections.find((c) => c.site === SITE)!.id
@@ -59,13 +61,14 @@ describe('importing from Confluence', () => {
       answer(`${SITE}/wiki/api/v2/spaces?keys=DOCS`, { results: [{ id: '2', name: 'Docs', homepageId: '20' }] }),
       answer(`${SITE}/wiki/api/v2/spaces/2/pages?limit=250&status=current`, { results: [{ id: '20', title: 'Docs Home', parentId: null, position: 0 }] }),
       answer(`${SITE}/wiki/rest/api/content/20?expand=body.export_view`, { title: 'Docs Home', body: { export_view: { value: '<p>See <img src="/wiki/download/attachments/20/broken.png?version=1" alt="shot"></p>' } } }),
-      answer(`${SITE}/wiki/download/attachments/20/broken.png?version=1`, 'gone', 404),
+      answer(`${SITE}/wiki/rest/api/content/20/child/attachment?limit=250`, { results: [] }),
+      answer(`${SITE}/wiki/download/attachments/20/broken.png?version=1`, '', 401),
     ], { reset: true })
     const account = (await client.action<Spaces>('confluenceSpaces', {})).connections.find((c) => c.site === SITE)!.id
     const started = await client.action<{ id: string }>('startImport', { asSpace: true, confluence: { account, space: 'DOCS' } })
     await settleImport(client, started.id)
     const record = await client.collection('imports').get(started.id)
     const space = await client.collection('pages').get(record!.parent!)
-    expect([record?.phase, record?.skipped, String(space!.body).trim()]).toEqual(['done', ['broken.png (Confluence answered 404)'], 'See shot'])
+    expect([record?.phase, record?.skipped, String(space!.body).trim()]).toEqual(['done', ['broken.png (Confluence answered 401)'], 'See shot'])
   })
 })
