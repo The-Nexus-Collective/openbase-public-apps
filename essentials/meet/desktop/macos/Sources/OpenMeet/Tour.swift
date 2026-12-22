@@ -47,7 +47,7 @@ enum Tour {
         model.showsJoin = false
         try? await Task.sleep(for: .milliseconds(500))
         if let space = model.workspaces.first {
-            model.planning = Planning(workspace: space.id)
+            model.planning = Planning(workspace: space.id, title: model.others.first?.title ?? "")
             try? await Task.sleep(for: .seconds(1))
             await shoot("05-schedule", sheet: true)
             model.planning = nil
@@ -97,10 +97,15 @@ enum Tour {
             model.engine.meetingCaptions(on: false)
             try? await Task.sleep(for: .milliseconds(500))
             board.panel = .chat
+            model.chatDraft = model.meeting?.title ?? ""
             await shoot("09-chat", window: "call")
             board.panel = .people
             await shoot("10-people", window: "call")
+            board.panel = .chat
+            await shoot("18-draft", window: "call")
             board.panel = nil
+            model.engine.meetingRecord(on: true)
+            await wait { model.meeting?.captureLabel != nil }
             model.showsCall = false
             await shoot("11-call-bar")
             await wait { Self.mini != nil }

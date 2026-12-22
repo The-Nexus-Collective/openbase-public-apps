@@ -34,8 +34,7 @@ struct Room {
     pin: Option<u32>,
     end: Option<i64>,
     notes: String,
-    /// The guests and the repetition of a planned meeting's event.
-    event: Option<(Value, Value)>,
+    event: Option<Value>,
 }
 
 /// The colleagues of the sample workspaces.
@@ -99,7 +98,10 @@ fn room(id: &str, title: &str, code: &str, role: &'static str, start: Option<i64
         pin: Some(402_117),
         end: start.map(|s| s + HOUR),
         notes: if id == "acme-design" { "The new onboarding screens.".into() } else { String::new() },
-        event: start.map(|_| (json!([{ "address": "lea@acme.example", "name": "Lea Wolf" }]), json!("FREQ=MONTHLY"))),
+        event: start.map(|_| {
+            let workspace = id.split('-').next().unwrap_or_default();
+            json!({ "calendar": "cal-work", "attendees": [{ "address": format!("lea@{workspace}.example"), "name": "Lea Wolf" }], "rrule": "FREQ=MONTHLY" })
+        }),
     }
 }
 
@@ -141,21 +143,22 @@ impl Demo {
         self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    fn link(&self, r: &Room) -> String {
-        format!("https://{}.openbase.one/apps/meet/j/{}", self.workspace, r.code)
-    }
-
     fn guest_url(&self, r: &Room) -> String {
         format!("https://{}.openbase.one/meet/g/demo-room-{}-{:08}", self.workspace, r.id, r.guest_link)
     }
 
-    fn row(r: &Room) -> Value {
+    fn link(&self, r: &Room) -> String {
+        if r.guests { self.guest_url(r) } else { format!("https://{}.openbase.one/apps/meet/j/{}", self.workspace, r.code) }
+    }
+
+    fn row(&self, r: &Room) -> Value {
         let count = r.session.people().len();
         json!({
             "id": r.id, "title": r.title, "code": r.code, "role": r.role,
             "start": r.start.map(time::iso), "end": r.end.map(time::iso),
             "lastUsed": time::iso(r.last_used), "createdAt": time::iso(r.last_used - DAY),
             "live": count > 0, "inCall": count, "hasRecording": r.id == "acme-design",
+            "recordedAt": (r.id == "acme-design").then(|| time::iso(r.last_used)), "link": self.link(r),
         })
     }
 
@@ -172,9 +175,9 @@ impl Demo {
             } else { Vec::new() },
             "access": r.access, "lobby": r.lobby, "guests": r.guests, "recordable": r.recordable,
             "start": r.start.map(time::iso), "end": r.end.map(time::iso),
-            "calendar": r.event.as_ref().map(|_| "cal-work"), "uid": r.event.as_ref().map(|_| format!("uid-{}", r.id)),
+            "calendar": r.event.as_ref().map(|event| &event["calendar"]), "uid": r.event.as_ref().map(|_| format!("uid-{}", r.id)),
             "notes": r.notes,
-            "link": if r.guests { self.guest_url(r) } else { self.link(r) },
+            "link": self.link(r),
             "guestUrl": r.guests.then(|| self.guest_url(r)),
             "guestExpires": r.guests.then(|| time::iso(r.last_used + 90 * DAY)), "addons": r.id == "acme-standup",
             "live": !people.is_empty(),
@@ -232,7 +235,7 @@ impl Demo {
             r.start = at("start");
             r.end = at("end");
             r.notes = input["notes"].as_str().unwrap_or_default().into();
-            r.event = Some((input["attendees"].clone(), input["rrule"].clone()));
+            r.event = Some(json!({ "calendar": input["calendar"], "attendees": input["attendees"], "rrule": input["rrule"] }));
         })?;
         Ok(json!({ "id": id, "uid": format!("uid-{id}") }))
     }
@@ -244,7 +247,7 @@ impl Demo {
         let id = format!("{}-new-{n}", self.workspace);
         let letter = |k: u32| char::from(b'a' + ((n / k) % 26) as u8);
         let code = format!("new-mtng-{}{}{}", letter(676), letter(26), letter(1));
-        let title = input["title"].as_str().filter(|t| !t.trim().is_empty()).unwrap_or("Meeting").trim().to_string();
+        let title = input["title"].as_str().filter(|t| !t.trim().is_empty()).unwrap_or(crate::lang::t().demo_title).trim().to_string();
         state.rooms.insert(0, room(&id, &title, &code, "host", None, time::now() as i64, 0));
         json!({ "id": id, "code": code })
     }
@@ -305,26 +308,28 @@ impl Backend for Demo {
         match name {
             "home" => {
                 let state = self.state();
-                let rooms: Vec<Value> = state.rooms.iter().map(Demo::row).collect();
+                let rooms: Vec<Value> = state.rooms.iter().map(|r| self.row(r)).collect();
                 let now = time::now() as i64;
-                let mut upcoming = Vec::new();
-                for r in &state.rooms {
-                    if let (Some((guests, _)), Some(start), Some(end)) = (&r.event, r.start, r.end)
-                        && end > now
-                        && (r.id == "acme-design" || r.id.contains("-new-"))
-                    {
-                        upcoming.push(json!({
-                            "key": format!("cal|{}|", r.id), "title": r.title, "start": time::iso(start), "end": time::iso(end),
-                            "room": r.id, "code": r.code, "attendees": guests.as_array().map_or(0, Vec::len)
-                        }));
-                    }
-                }
+                let mut upcoming: Vec<Value> = state
+                    .rooms
+                    .iter()
+                    .filter_map(|r| {
+                        let (start, end) = (r.start?, r.end?);
+                        let guests = &r.event.as_ref()?["attendees"];
+                        if end <= now || start > now + 14 * DAY {
+                            return None;
+                        }
+                        Some(json!({ "key": format!("cal|{}|", r.id), "title": r.title, "start": time::iso(start), "end": time::iso(end),
+                        "room": r.id, "code": r.code, "attendees": guests.as_array().map_or(0, Vec::len) }))
+                    })
+                    .collect();
                 if self.workspace == "acme" {
                     let start = now.div_euclid(DAY) * DAY + DAY + 17 * HOUR;
-                    upcoming.push(json!({ "key": "cal|partner|", "title": "Partner sync", "start": time::iso(start),
-                        "end": time::iso(start + HOUR), "url": "https://meet.example.com/partner", "attendees": 3 }));
+                    upcoming.push(json!({ "key": "cal|partner|", "title": "Partner sync", "start": time::iso(start), "end": time::iso(start + HOUR),
+                        "url": "https://meet.example.com/partner", "attendees": 3 }));
                     upcoming.push(json!({ "key": "cal|planning|", "title": "Release planning", "start": time::iso(start + 2 * HOUR),
-                        "end": time::iso(start + 3 * HOUR), "calendarCall": { "calendar": "cal", "uid": "planning" }, "attendees": 5 }));
+                        "end": time::iso(start + 3 * HOUR), "url": "https://openbase.one/meet/g/demo",
+                        "calendarCall": { "calendar": "cal", "uid": "planning" }, "attendees": 5 }));
                 }
                 Ok(json!({ "rooms": rooms, "upcoming": upcoming, "calendar": true }))
             }
@@ -335,17 +340,14 @@ impl Backend for Demo {
             }
             "history" => self.find(input["id"].as_str().unwrap_or_default()).map(|r| Demo::history(&r)),
             "calendars" => Ok(json!({ "items": [
-                { "id": "cal-work", "name": "Work", "accountName": "anna@acme.example", "canSend": true, "isDefault": true, "own": true },
+                { "id": "cal-work", "name": "Work", "accountName": format!("anna@{}.example", self.workspace), "canSend": true, "isDefault": true, "own": true },
                 { "id": "cal-team", "name": "Holidays", "accountName": "Team", "canSend": false, "isDefault": false, "own": false },
             ] })),
-            "planned" => {
-                let (attendees, rrule) = self.find(input["id"].as_str().unwrap_or_default())?.event.ok_or(ApiError::NotFound)?;
-                Ok(json!({ "calendar": "cal-work", "attendees": attendees, "rrule": rrule }))
-            }
+            "planned" => self.find(input["id"].as_str().unwrap_or_default())?.event.ok_or(ApiError::NotFound),
             "suggest" => {
                 let wanted = input["query"].as_str().unwrap_or_default().to_lowercase();
                 let found = PEOPLE.iter().filter(|p| p.1.to_lowercase().contains(&wanted));
-                let mail = |name: &str| format!("{}@acme.example", name.split(' ').next().unwrap_or_default().to_lowercase());
+                let mail = |name: &str| format!("{}@{}.example", name.split(' ').next().unwrap_or_default().to_lowercase(), self.workspace);
                 Ok(json!({ "items": found.map(|p| json!({ "name": p.1, "address": mail(p.1), "source": "directory" })).collect::<Vec<_>>() }))
             }
             "transcribers" if self.workspace == "acme" => {
@@ -396,6 +398,9 @@ impl Backend for Demo {
                 Ok(json!({ "ok": true }))
             }
             "guestLink" => {
+                if !self.find(&id)?.guests {
+                    return Err(ApiError::Forbidden);
+                }
                 self.change(&id, |r| {
                     r.guest_link += 1;
                     r.requests.clear();
@@ -427,6 +432,7 @@ impl Backend for Demo {
                     if let Some(b) = input["recordable"].as_bool() {
                         r.recordable = b;
                     }
+                    r.session.configure(r.guests, r.recordable);
                     if input["cohosts"].is_array() {
                         r.cohosts = chosen(&input["cohosts"]);
                         r.members.retain(|p| !r.cohosts.contains(p));
@@ -484,25 +490,28 @@ impl Backend for Demo {
                 .filter(|q| r.guests && q.2 == "pending")
                 .map(|q| Guest { id: q.0.clone(), name: q.1.clone(), since: None })
                 .collect();
-            self.connector.prepare(&mut ticket, &r.session, r.recordable, lobby);
+            self.connector.prepare(&mut ticket, &r.session, r.guests, r.recordable, lobby);
         } else {
-            self.connector.prepare(&mut ticket, &self.calendar_call, false, Vec::new());
+            self.connector.prepare(&mut ticket, &self.calendar_call, true, false, Vec::new());
         }
         Ok(ticket)
     }
 
     fn meet_control(&self, target: &MeetTarget, action: &Value) -> Result<Value> {
+        let name = action["action"].as_str().unwrap_or_default();
         if target.app != "meet" {
+            if name == "invite" {
+                return Ok(json!({ "url": format!("https://{}.openbase.one/meet/g/demo-calendar-{}", self.workspace, target.record) }));
+            }
             return demo_meet::control(&self.calendar_call, action);
         }
         let r = self.find(&target.record)?;
-        let name = action["action"].as_str().unwrap_or_default();
-        if r.role == "member" && name != "hand" {
+        if r.role == "member" && (name != "hand" || action["identity"] != demo_meet::OWN) {
             return Err(ApiError::Forbidden);
         }
         match name {
             "invite" if r.guests => return Ok(json!({ "url": self.guest_url(&r) })),
-            "invite" => return Err(ApiError::Forbidden),
+            "invite" | "admit" if !r.guests => return Err(ApiError::Forbidden),
             "record" if !r.recordable => return Err(ApiError::Forbidden),
             "end" => return self.action("end", &json!({"id": r.id}), None),
             "admit" | "deny" => self.change(&r.id, |room| room.requests.retain(|q| action["guest"] != q.0))?,
@@ -531,6 +540,7 @@ impl Backend for Demo {
     }
 
     fn file_link(&self, id: &str) -> Result<String> {
+        // An address of the web, as from the server: what downloads it knows no other scheme.
         Ok(format!("https://meet.example.com/{id}.mp4"))
     }
 }

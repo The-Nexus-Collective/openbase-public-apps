@@ -33,6 +33,7 @@ final class AppModel {
 
     /// The meeting open in the detail.
     var selected: String?
+    var chatDraft = ""
     var showsCall = false
     var showsNew = false
     var showsJoin = false
@@ -89,18 +90,20 @@ final class AppModel {
                 let before = meeting
                 let had = before != nil
                 let now = engine.meeting()
+                if before?.session != now?.session || now?.phase == .ended { chatDraft = "" }
                 assign(\.meeting, now)
                 if let now, let before, now.handsRaised > before.handsRaised { HandSound.play() }
                 #if os(iOS)
                 CallAudio.shared.follow(now)
+                Camera.shared.follow(now, engine: engine)
                 if let now, now.phase == .ended, !showsCall {
                     if before?.phase != .ended, let why = now.ended { say(why) }
                     engine.leaveMeeting()
                 }
                 #else
                 CallDesk.shared.follow(now, model: self)
+                if !demo { Camera.shared.follow(now, engine: engine) }
                 #endif
-                Camera.shared.follow(now, engine: engine)
                 if now != nil && !had { showsCall = true }
                 if now == nil { showsCall = false }
             case .notice:
@@ -140,15 +143,19 @@ final class AppModel {
         }
     }
 
-    /// Goes into a meeting's call, or back to the call when the person is in it already.
     func joinLabel(_ key: String) -> String {
-        if let meeting, meeting.roomKey == key, meeting.phase == .live || meeting.phase == .reconnecting {
-            return L("Return to call")
-        }
+        if let meeting, meeting.roomKey == key, meeting.running { return L("Return to call") }
         return L("Join")
     }
 
+    /// Goes into a meeting's call, or back to the call when the person is in it already.
     func join(_ key: String) {
+        #if os(macOS)
+        if meeting?.roomKey == key && meeting?.phase != .ended {
+            CallDesk.shared.front()
+            return
+        }
+        #endif
         engine.startMeeting(key: key)
         if meeting != nil { showsCall = true }
     }

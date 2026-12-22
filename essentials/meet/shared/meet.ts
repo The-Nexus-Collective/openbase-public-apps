@@ -13,6 +13,8 @@ export type RoomRow = {
   live: boolean
   inCall: number
   hasRecording: boolean
+  recordedAt?: string | null
+  recordingSize?: number | null
   /** The address people open: the public page when guests may join. */
   link: string
 }

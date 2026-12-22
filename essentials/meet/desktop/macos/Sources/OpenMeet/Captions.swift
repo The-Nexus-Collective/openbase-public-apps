@@ -70,7 +70,7 @@ final class Captions: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate, @u
         let locale = language.isEmpty ? Locale.current : Locale(identifier: language)
         guard let recognizer = SFSpeechRecognizer(locale: locale) ?? SFSpeechRecognizer(), recognizer.isAvailable else { return false }
         self.recognizer = recognizer
-        guard let device = selectedInput(), let input = try? AVCaptureDeviceInput(device: device) else { return false }
+        guard let device = Devices.input(microphone, engine: engine), let input = try? AVCaptureDeviceInput(device: device) else { return false }
         let audio = AVCaptureSession()
         let output = AVCaptureAudioDataOutput()
         guard audio.canAddInput(input) else { return false }
@@ -87,19 +87,6 @@ final class Captions: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate, @u
             self.next()
         }
         return true
-    }
-
-    /// The call SDK identifies a Mac microphone by name. Never substitute the default
-    /// for a missing or ambiguous choice, including two devices with the same name.
-    @MainActor
-    private func selectedInput() -> AVCaptureDevice? {
-        guard let microphone, microphone != "default" else { return .default(for: .audio) }
-        let listed = engine.meetingDevices().microphones
-        guard let selected = listed.first(where: { $0.id == microphone }),
-              listed.filter({ $0.id != "default" && $0.name == selected.name }).count == 1 else { return nil }
-        let devices = AVCaptureDevice.DiscoverySession(deviceTypes: [.microphone], mediaType: .audio, position: .unspecified).devices
-        let matches = devices.filter { $0.localizedName == selected.name }
-        return matches.count == 1 ? matches.first : nil
     }
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {

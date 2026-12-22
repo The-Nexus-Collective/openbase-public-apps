@@ -334,6 +334,16 @@ fn day_of(at: i64) -> &'static str {
     DAYS[day.to_monday_zero_offset() as usize % DAYS.len()]
 }
 
+#[uniffi::export]
+pub fn repeat_pattern(rule: String, start: i64) -> Repeat {
+    repeat_of(Some(&rule), start)
+}
+
+#[uniffi::export]
+pub fn calendar_rule(pattern: Repeat, start: i64) -> Option<String> {
+    rule_of(&MeetingPlan { repeat: pattern, start, ..MeetingPlan::default() })
+}
+
 pub fn repeat_of(rule: Option<&str>, start: i64) -> Repeat {
     match rule {
         None | Some("") => Repeat::Once,

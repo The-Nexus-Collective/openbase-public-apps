@@ -396,7 +396,10 @@ extension PeopleList {
 /// The chat of the call. While it shows, what comes in counts as read.
 struct ChatPanel: View {
     @Environment(AppModel.self) private var model
-    @State private var text = ""
+    private var text: String { model.chatDraft }
+    private var draft: Binding<String> {
+        Binding(get: { model.chatDraft }, set: { model.chatDraft = $0 })
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -459,14 +462,14 @@ struct ChatPanel: View {
         #endif
     }
 
-    private var canSend: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var canSend: Bool { model.meeting?.phase == .live && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     /// On the phone a round field with the send arrow at its end, as in Messages.
     @ViewBuilder
     private var composer: some View {
         #if os(iOS)
         HStack(alignment: .bottom, spacing: 8) {
-            TextField(L("Message"), text: $text, axis: .vertical)
+            TextField(L("Message"), text: draft, axis: .vertical)
                 .lineLimit(1...4)
                 .onSubmit(send)
                 .padding(.leading, 14)
@@ -485,7 +488,7 @@ struct ChatPanel: View {
         .padding(.vertical, 8)
         #else
         HStack {
-            TextField(L("Message"), text: $text, axis: .vertical)
+            TextField(L("Message"), text: draft, axis: .vertical)
                 .textFieldStyle(.roundedBorder)
                 .lineLimit(1...4)
                 .onSubmit(send)
@@ -502,13 +505,15 @@ struct ChatPanel: View {
 
     private func send() {
         let message = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !message.isEmpty else { return }
+        guard canSend else { return }
         model.engine.meetingChat(text: message)
-        text = ""
+        model.chatDraft = ""
     }
 }
 
 extension MeetingView {
+    var running: Bool { phase == .live || phase == .reconnecting }
+
     /// What everyone in the call is told is being kept: the video, the transcript or both; nil when nothing is.
     var captureLabel: String? {
         switch (recording == .on, transcript) {

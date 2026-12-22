@@ -101,7 +101,8 @@ pub trait Room: Send + Sync {
     fn speakers(&self) -> Vec<DeviceView>;
     fn use_microphone(&self, id: &str);
     fn use_speaker(&self, id: &str);
-    fn leave(&self);
+    /// Return promptly so the engine can refresh the room after leaving.
+    fn leave(self: Arc<Self>);
 }
 
 pub trait Connector: Send + Sync {
@@ -259,8 +260,8 @@ mod media {
             Call::use_speaker(self, id);
         }
 
-        fn leave(&self) {
-            Call::leave(self);
+        fn leave(self: Arc<Self>) {
+            std::thread::spawn(move || Call::leave(&self));
         }
     }
 }

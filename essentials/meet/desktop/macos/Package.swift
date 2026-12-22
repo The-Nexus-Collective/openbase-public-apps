@@ -56,5 +56,6 @@ let package = Package(
                 "Speech", "VideoToolbox", "Vision", "AVKit", "CoreImage",
             ].map { LinkerSetting.linkedFramework($0) } + [LinkerSetting.linkedLibrary("c++")]
         ),
+        .testTarget(name: "OpenMeetTests", dependencies: ["OpenMeet"]),
     ]
 )

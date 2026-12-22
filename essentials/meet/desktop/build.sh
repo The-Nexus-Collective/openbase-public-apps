@@ -171,6 +171,7 @@ for lang in en de pl nb; do
   cp "$ios/OpenMeet/Resources/$lang.lproj/Localizable.strings" "$ios/OpenMeet/Resources/$lang.lproj/InfoPlist.strings" \
     "$app/Contents/Resources/$lang.lproj/"
 done
+cp "$macos/design-review.mp4" "$app/Contents/Resources/"
 cp "$ios/OpenMeet/hand-raised.wav" "$app/Contents/Resources/"
 licenses "$app/Contents/Resources" aarch64-apple-darwin
 if [ -n "${OPENBASE_SIGN_MAC_IDENTITY:-}" ]; then

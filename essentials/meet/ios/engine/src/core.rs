@@ -1519,6 +1519,9 @@ impl Core {
                     end: seconds(&r.end),
                     recent,
                     has_recording: r.has_recording,
+                    recorded_at: seconds(&r.recorded_at),
+                    recording_size: r.recording_size,
+                    link: r.link.clone(),
                     origin: origin.clone(),
                 });
             }

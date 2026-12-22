@@ -45,10 +45,10 @@ fn the_meetings_of_every_workspace_in_one_list_running_ones_first() {
     assert!(home.meetings[1..].windows(2).all(|w| w[0].recent >= w[1].recent), "by the latest start");
     let workspaces: std::collections::BTreeSet<&str> = home.meetings.iter().map(|m| m.workspace.as_str()).collect();
     assert_eq!(workspaces.len(), 2);
-    assert_eq!(home.upcoming.len(), 3);
-    assert_eq!(home.upcoming[0].meeting.as_deref(), Some("acme#acme-design"));
-    assert!(home.upcoming[1].url.is_some() && !home.upcoming[1].calendar_call);
-    assert!(home.upcoming[2].calendar_call, "Calendar's own meeting");
+    assert_eq!(home.upcoming.len(), 5);
+    assert_eq!(home.upcoming[1].meeting.as_deref(), Some("acme#acme-design"));
+    assert!(home.upcoming[2].url.is_some() && !home.upcoming[2].calendar_call);
+    assert!(home.upcoming[3].calendar_call, "Calendar's own meeting");
 }
 
 #[test]
@@ -58,6 +58,10 @@ fn a_calendar_meeting_runs_here_through_the_calendar_app() {
     let planning = engine.home().upcoming.into_iter().find(|u| u.title == "Release planning").unwrap();
     engine.join_upcoming(planning.key);
     until("the call", || engine.meeting().is_some_and(|m| m.phase == MeetingPhase::Prejoin && m.title == "Release planning"));
+    engine.join_meeting(JoinChoice::default());
+    until("live", || engine.meeting().is_some_and(|m| m.phase == MeetingPhase::Live));
+    engine.meeting_hand(true);
+    until("raised", || engine.meeting().is_some_and(|m| m.hand));
 }
 
 #[test]
@@ -443,6 +447,95 @@ fn captions_follow_the_selected_input_and_stop_on_mute() {
     until("switched", || engine.meeting().is_some_and(|m| m.listen && m.microphone_device.as_deref() == Some("headset")));
     engine.meeting_microphone(false);
     until("muted", || engine.meeting().is_some_and(|m| m.captions && !m.listen));
+}
+
+#[test]
+fn a_new_demo_session_does_not_inherit_capture() {
+    let engine = demo();
+    loaded(&engine);
+    let enter = || {
+        engine.start_meeting("acme#acme-standup".into());
+        until("preview", || engine.meeting().is_some_and(|m| m.phase == MeetingPhase::Prejoin));
+        engine.join_meeting(JoinChoice { camera: true, ..Default::default() });
+        until("live", || engine.meeting().is_some_and(|m| m.phase == MeetingPhase::Live));
+    };
+    enter();
+    engine.meeting_record(true);
+    until("recording", || engine.meeting().is_some_and(|m| m.recording == crate::meet::Recording::On && m.transcript));
+    engine.leave_meeting();
+    until("closed", || engine.meeting().is_none());
+    enter();
+    let next = engine.meeting().unwrap();
+    assert!(!next.transcript);
+    assert_eq!(next.recording, crate::meet::Recording::Allowed);
+    assert!(engine.meeting_frame(crate::meet::OWN_CAMERA.into(), 32, 18, 0).is_some());
+}
+
+#[test]
+fn the_demo_member_remains_a_participant_in_the_call() {
+    let engine = demo();
+    loaded(&engine);
+    let room = opened(&engine, "acme#acme-customer");
+    engine.start_meeting(room.key.clone());
+    until("ready", || engine.meeting().is_some_and(|m| m.phase == MeetingPhase::Prejoin));
+    engine.join_meeting(JoinChoice::default());
+    until("live", || engine.meeting().is_some_and(|m| m.phase == MeetingPhase::Live));
+    let meeting = engine.meeting().unwrap();
+    assert_eq!(meeting.room_key, Some(room.key));
+    assert!(!meeting.moderator && !meeting.people[0].moderator);
+    assert_eq!(meeting.people[0].name, engine.account().name);
+}
+
+#[test]
+fn the_demo_refuses_disabled_recording_and_guest_actions() {
+    use crate::backend::Backend;
+    use serde_json::json;
+    let service = crate::demo::Demo::new("acme");
+    let target =
+        openbase_desktop::meet::MeetTarget { app: "meet".into(), env: "live".into(), collection: "rooms".into(), record: "acme-standup".into() };
+    service.action("update", &json!({"id": target.record, "guests": false, "recordable": false}), None).unwrap();
+    for action in ["record", "invite", "admit"] {
+        assert!(matches!(service.meet_control(&target, &json!({"action":action})), Err(openbase_desktop::ApiError::Forbidden)));
+    }
+}
+
+#[test]
+fn the_demo_agenda_tracks_an_event_in_its_own_workspace() {
+    let engine = demo();
+    loaded(&engine);
+    let draft = engine.plan_draft("nordlicht".into(), None).unwrap();
+    assert!(draft.calendars[0].label.contains("nordlicht.example"));
+    let plan = MeetingPlan {
+        title: "Budget".into(),
+        calendar: draft.calendars[1].id.clone(),
+        repeat: Repeat::Kept,
+        rule: Some("FREQ=DAILY;COUNT=4".into()),
+        ..draft.plan
+    };
+    let key = engine.plan("nordlicht".into(), None, plan.clone()).unwrap();
+    until("listed", || engine.home().upcoming.iter().any(|u| u.meeting.as_ref() == Some(&key) && u.title == plan.title));
+    let saved = engine.plan_draft("nordlicht".into(), Some(key)).unwrap();
+    assert_eq!(saved.plan.calendar, plan.calendar);
+    assert_eq!(saved.plan.rule, plan.rule);
+}
+
+#[test]
+fn the_demo_guest_joins_the_same_roster_as_the_room() {
+    let engine = demo();
+    loaded(&engine);
+    let before = opened(&engine, "acme#acme-standup");
+    engine.start_meeting(before.key.clone());
+    until("ready", || engine.meeting().is_some_and(|m| m.phase == MeetingPhase::Prejoin));
+    engine.join_meeting(JoinChoice::default());
+    until("waiting guest", || engine.meeting().is_some_and(|m| !m.lobby.is_empty()));
+    let call = engine.meeting().unwrap();
+    assert_eq!(call.people.len(), before.in_call.len() + 1);
+    let guest = &call.lobby[0];
+    assert!(before.requests.iter().any(|request| request.name == guest.name));
+    engine.meeting_admit(guest.id.clone(), true);
+    until("admitted", || engine.meeting().is_some_and(|m| m.people.iter().any(|p| p.name == guest.name)));
+    engine.leave_meeting();
+    until("roster", || engine.room().is_some_and(|r| r.in_call.len() == before.in_call.len() + 1 && r.in_call.iter().any(|p| p.name == guest.name)));
 }
 
 #[test]

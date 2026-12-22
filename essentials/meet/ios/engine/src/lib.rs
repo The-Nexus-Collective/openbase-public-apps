@@ -510,6 +510,12 @@ fn push_body(device: PushDevice, kind: &str, platform: &str) -> Value {
     body
 }
 
+/// Join and search accept the same codes and links.
+#[uniffi::export]
+pub fn meeting_entry(text: String) -> Option<String> {
+    core::entry_from(&text)
+}
+
 /// The reactions everyone in a call can send.
 #[uniffi::export]
 pub fn meeting_reactions() -> Vec<String> {

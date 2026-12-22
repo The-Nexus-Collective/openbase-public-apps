@@ -30,6 +30,7 @@ struct PlanSheet: View {
     @Environment(\.dismiss) private var dismiss
     let planning: Planning
     @State private var workspace = ""
+    @State private var loadedWorkspace: String?
     @State private var draft: PlanDraft?
     @State private var title = ""
     @State private var start = Date.now
@@ -38,6 +39,10 @@ struct PlanSheet: View {
     @State private var guests: [PlanGuest] = []
     /// What still stands in the guests' field.
     @State private var typed = ""
+    private enum Limit { case never, count, date }
+    @State private var limit = Limit.never
+    @State private var count = 10
+    @State private var until = Date.now
     @State private var repeats = Repeat.once
     @State private var notes = ""
     @State private var problem: String?
@@ -64,7 +69,7 @@ struct PlanSheet: View {
                 ToolbarItem(placement: .cancellationAction) { CloseButton { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(planning.key == nil ? L("Schedule") : L("Save"), action: save)
-                        .disabled(saving || (draft?.calendars.isEmpty ?? true))
+                        .disabled(saving || loadedWorkspace != workspace || (draft?.calendars.isEmpty ?? true))
                 }
             }
         }
@@ -78,13 +83,18 @@ struct PlanSheet: View {
     private func fields(_ draft: PlanDraft) -> some View {
         Section {
             TextField(L("Title"), text: $title)
+                .onChange(of: title) { problem = nil }
             if planning.key == nil && model.workspaces.count > 1 {
                 Picker(L("Workspace"), selection: $workspace) {
                     ForEach(model.workspaces, id: \.id) { Text($0.name).tag($0.id) }
                 }
             }
-            DatePicker(L("Start"), selection: Binding(get: { start }, set: { end += $0.timeIntervalSince(start); start = $0 }))
+            DatePicker(L("Start"), selection: Binding(get: { start }, set: { end += $0.timeIntervalSince(start); start = $0; until = max(until, start) }))
             DatePicker(L("End"), selection: Binding(get: { end }, set: { end = Self.after(start, at: $0) }), displayedComponents: .hourAndMinute)
+            LabeledContent(L("Duration")) {
+                let duration = Duration.seconds(end.timeIntervalSince(start)).formatted(.units(allowed: [.hours, .minutes], width: .abbreviated))
+                Text(Calendar.current.isDate(start, inSameDayAs: end) ? duration : L("%@ · next day", duration))
+            }
             Picker(L("Repeat"), selection: $repeats) {
                 Text(L("Does not repeat")).tag(Repeat.once)
                 Text(L("Daily")).tag(Repeat.daily)
@@ -92,6 +102,18 @@ struct PlanSheet: View {
                 Text(L("Weekly on %@", start.formatted(.dateTime.weekday(.wide)))).tag(Repeat.weekly)
                 Text(L("Monthly")).tag(Repeat.monthly)
                 if draft.plan.repeat == .kept { Text(L("As set in the calendar")).tag(Repeat.kept) }
+            }
+            if repeats != .once && repeats != .kept {
+                Picker(L("Ends"), selection: $limit) {
+                    Text(L("Never")).tag(Limit.never)
+                    Text(L("After a number of meetings")).tag(Limit.count)
+                    Text(L("On a date")).tag(Limit.date)
+                }
+                if limit == .count {
+                    Stepper(L("Meetings: %@", count.formatted()), value: $count, in: 1...999)
+                } else if limit == .date {
+                    DatePicker(L("Last day"), selection: $until, in: Calendar.current.startOfDay(for: start)..., displayedComponents: .date)
+                }
             }
             if draft.calendars.count > 1 {
                 Picker(L("Calendar"), selection: $calendar) {
@@ -122,30 +144,69 @@ struct PlanSheet: View {
         return end > start ? end : Calendar.current.date(byAdding: .day, value: 1, to: end) ?? end
     }
 
+    // Only edit rules that round-trip exactly. Preserve other calendars’ custom rules verbatim.
+    private func loadRepeat(_ plan: MeetingPlan) {
+        repeats = plan.repeat
+        until = Calendar.current.date(byAdding: .month, value: 1, to: start) ?? start
+        guard repeats == .kept, let (pattern, suffix) = plan.rule.flatMap(Self.limited) else { return }
+        let base = repeatPattern(rule: pattern, start: plan.start)
+        guard base != .kept, base != .once else { return }
+        if suffix.hasPrefix("COUNT="), let number = Int(suffix.dropFirst(6)), (1...999).contains(number) {
+            limit = .count
+            count = number
+        } else if suffix.hasPrefix("UNTIL="), let date = Self.utc.date(from: String(suffix.dropFirst(6))),
+                  date >= start, Self.lastSecond(date) == date {
+            limit = .date
+            until = date
+        } else { return }
+        repeats = base
+    }
+
+    /// A rule without its end, and that end. The calendar keeps COUNT before BYDAY, so it can stand anywhere.
+    nonisolated static func limited(_ rule: String) -> (pattern: String, limit: String)? {
+        var parts = rule.components(separatedBy: ";")
+        guard let at = parts.firstIndex(where: { $0.hasPrefix("COUNT=") || $0.hasPrefix("UNTIL=") }) else { return nil }
+        let limit = parts.remove(at: at)
+        return (parts.joined(separator: ";"), limit)
+    }
+
+    private static let utc: ISO8601DateFormatter = {
+        let format = ISO8601DateFormatter()
+        format.formatOptions = [.withFullDate, .withFullTime]
+        format.formatOptions.remove([.withDashSeparatorInDate, .withColonSeparatorInTime, .withColonSeparatorInTimeZone])
+        return format
+    }()
+
+    private static func lastSecond(_ day: Date) -> Date {
+        Calendar.current.dateInterval(of: .day, for: day)?.end.addingTimeInterval(-1) ?? day
+    }
+
     private func load() async {
         let (workspace, key) = (workspace, planning.key)
         do {
             let new = try await model.engine.ask { try $0.planDraft(workspace: workspace, key: key) }
-            guard workspace == self.workspace else { return }
+            guard !Task.isCancelled, workspace == self.workspace else { return }
             // Another workspace changes the calendars; what the person wrote stays.
             if draft == nil {
                 title = planning.key == nil ? planning.title : new.plan.title
                 start = Date(seconds: new.plan.start)
                 end = Date(seconds: new.plan.end)
                 guests = new.plan.guests
-                repeats = new.plan.repeat
+                loadRepeat(new.plan)
                 notes = new.plan.notes
             }
             calendar = new.plan.calendar
             draft = new
+            loadedWorkspace = workspace
             problem = nil
         } catch {
+            guard !Task.isCancelled, workspace == self.workspace else { return }
             problem = error.words
         }
     }
 
     private func save() {
-        guard let draft, !saving else { return }
+        guard let draft, loadedWorkspace == workspace, !saving else { return }
         let canSend = draft.calendars.first { $0.id == calendar }?.canSend ?? false
         if canSend, !typed.trimmingCharacters(in: .whitespaces).isEmpty {
             // An address typed without Return is a guest too.
@@ -159,14 +220,19 @@ struct PlanSheet: View {
             }
         }
         saving = true
-        let plan = MeetingPlan(
+        var plan = MeetingPlan(
             title: title.trimmingCharacters(in: .whitespacesAndNewlines),
             start: Int64(start.timeIntervalSince1970), end: Int64(end.timeIntervalSince1970),
             calendar: calendar, guests: canSend ? guests : [], repeat: repeats, rule: draft.plan.rule, notes: notes)
-        let (workspace, key) = (workspace, planning.key)
+        if limit != .never, let base = calendarRule(pattern: repeats, start: plan.start) {
+            let suffix = limit == .count ? "COUNT=\(count)" : "UNTIL=\(Self.utc.string(from: Self.lastSecond(max(start, until))))"
+            plan.rule = base + ";" + suffix
+            plan.repeat = .kept
+        }
+        let (workspace, key, saved) = (workspace, planning.key, plan)
         Task {
             do {
-                _ = try await model.engine.ask { try $0.plan(workspace: workspace, key: key, plan: plan) }
+                _ = try await model.engine.ask { try $0.plan(workspace: workspace, key: key, plan: saved) }
                 dismiss()
             } catch {
                 problem = error.words

@@ -323,14 +323,15 @@ pub fn kind_of(identity: &str) -> (ParticipantKind, Option<&str>) {
     }
 }
 
-pub fn recording_of(metadata: &str) -> (Recording, bool) {
+/// Recording, transcript and whether guests may come in; none when the room does not say.
+pub fn room_options(metadata: &str) -> (Recording, bool, Option<bool>) {
     let v: Value = serde_json::from_str(metadata).unwrap_or(Value::Null);
     let recording = match v.get("recording").and_then(Value::as_str) {
         Some("on") => Recording::On,
         Some("allowed") => Recording::Allowed,
         _ => Recording::Off,
     };
-    (recording, v.get("transcript").and_then(Value::as_bool) == Some(true))
+    (recording, v["transcript"] == true, v["guests"].as_bool())
 }
 
 fn clip(text: &str, max: usize) -> String {
@@ -449,6 +450,11 @@ impl Meeting {
         self.details_at = None;
     }
 
+    /// The running room knows of a change first; until it says, the details count.
+    fn guests(&self) -> bool {
+        room_options(&self.state.metadata).2.unwrap_or(self.guests_allowed)
+    }
+
     /// Whether the details of a meeting of Meet are still missing and due to be read now.
     pub fn wants_details(&mut self, now: f64) -> bool {
         let due = self.details_at.is_some_and(|at| now >= at) && !matches!(self.phase, MeetingPhase::Declined | MeetingPhase::Ended);
@@ -547,7 +553,7 @@ impl Meeting {
         };
         if session != self.session || self.phase == MeetingPhase::Ended {
             if let MeetInput::Connected(_, Ok(room)) = input {
-                std::thread::spawn(move || room.leave());
+                room.leave();
             }
             return;
         }
@@ -967,7 +973,7 @@ impl Meeting {
             }
             Act::Record(on) => self.control(json!({ "action": if on { "record" } else { "stopRecording" } })),
             Act::StopTranscript if self.key().is_some() => {
-                let (video, transcript) = recording_of(&self.state.metadata);
+                let (video, transcript, _) = room_options(&self.state.metadata);
                 if !transcript || video == Recording::On {
                     return;
                 }
@@ -977,7 +983,7 @@ impl Meeting {
                     MeetInput::Controlled(session, result.map(|_| ()).map_err(|e| why(&e)))
                 });
             }
-            Act::Invite if !self.guests_allowed => self.notice = Some(lang::t().meeting_no_guest_link.into()),
+            Act::Invite if !self.guests() => self.notice = Some(lang::t().meeting_no_guest_link.into()),
             Act::Invite => {
                 let Some(target) = self.ticket.as_ref().map(|t| t.target.clone()) else { return };
                 let (backend, session) = (Arc::clone(&self.backend), self.session);
@@ -1002,10 +1008,10 @@ impl Meeting {
         }
     }
 
-    /// The person left; the room is left on a thread of its own, it may take a moment.
+    /// The person left. Network cleanup can continue after the window closes.
     pub fn leave(&mut self) {
         if let Some(room) = self.room.take() {
-            std::thread::spawn(move || room.leave());
+            room.leave();
         }
         self.drop_room();
         self.phase = MeetingPhase::Ended;
@@ -1021,7 +1027,8 @@ impl Meeting {
     }
 
     pub fn view(&self, faces: &HashMap<String, String>) -> MeetingView {
-        let (recording, transcript) = recording_of(&self.state.metadata);
+        let (recording, transcript, _) = room_options(&self.state.metadata);
+        let guests_allowed = self.guests();
         let mine = self.me.as_deref();
         let people: Vec<MeetingPersonView> = self.state.people.iter().map(|p| person_view(p, faces)).collect();
         let elsewhere =
@@ -1034,7 +1041,7 @@ impl Meeting {
             workspace: self.workspace.clone(),
             workspace_id: self.tenant.clone(),
             room_key: self.key(),
-            guests_allowed: self.guests_allowed,
+            guests_allowed,
             title: self.title.clone(),
             phase: self.phase,
             ended: self.ended.clone(),
@@ -1089,7 +1096,7 @@ impl Meeting {
                 .and_then(|t| t.dial_in.as_ref())
                 .filter(|d| !d.numbers.is_empty())
                 .map(|d| DialInView { numbers: d.numbers.clone(), pin: d.pin.clone() }),
-            guest_link: self.guest_link.clone(),
+            guest_link: self.guest_link.clone().filter(|_| guests_allowed),
             elsewhere,
             link: self.link.clone(),
             huddle: self.room_target.is_some(),
@@ -1291,8 +1298,8 @@ mod tests {
 
     #[test]
     fn audio_only_transcript_metadata_does_not_imply_video_recording() {
-        assert_eq!(recording_of(r#"{"recording":"off","transcript":true}"#), (Recording::Off, true));
-        assert_eq!(recording_of(r#"{"recording":"on","transcript":true}"#), (Recording::On, true));
-        assert_eq!(recording_of(r#"{"recording":"allowed","transcript":false}"#), (Recording::Allowed, false));
+        assert_eq!(room_options(r#"{"recording":"off","transcript":true}"#), (Recording::Off, true, None));
+        assert_eq!(room_options(r#"{"recording":"on","transcript":true}"#), (Recording::On, true, None));
+        assert_eq!(room_options(r#"{"recording":"allowed","transcript":false,"guests":false}"#), (Recording::Allowed, false, Some(false)));
     }
 }

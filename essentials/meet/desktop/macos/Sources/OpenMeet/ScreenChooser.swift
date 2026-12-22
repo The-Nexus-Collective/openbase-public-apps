@@ -47,12 +47,12 @@ final class ShareChoices {
     var pictures: [String: CGImage] = [:]
     var loaded = false
 
-    func load(engine: Engine) async {
+    func load(engine: Engine, demo: Bool) async {
         let (screenSources, windowSources) = await Task.detached {
             (engine.meetingScreenSources(window: false), engine.meetingScreenSources(window: true))
         }.value
         // Without the screen recording permission this fails: the choices still come, without pictures.
-        let content = try? await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
+        let content = demo ? nil : try? await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
         let own = ProcessInfo.processInfo.processIdentifier
         var shots: [(String, SCContentFilter, CGSize)] = []
 
@@ -153,7 +153,7 @@ struct ScreenChooser: View {
         }
         .padding(20)
         .frame(width: 640, height: 500)
-        .task { await choices.load(engine: model.engine); pickFirst() }
+        .task { await choices.load(engine: model.engine, demo: model.demo); pickFirst() }
         .onChange(of: windows) { pickFirst() }
     }
 

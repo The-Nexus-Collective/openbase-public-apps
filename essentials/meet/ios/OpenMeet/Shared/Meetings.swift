@@ -4,6 +4,7 @@ import SwiftUI
 struct MeetingRow: View {
     @Environment(AppModel.self) private var model
     let row: MeetingRowView
+    var occurrence: UpcomingView?
 
     var body: some View {
         AdaptiveRow {
@@ -11,7 +12,7 @@ struct MeetingRow: View {
                 .foregroundStyle(row.live ? Color.green : Color.accentColor)
                 .frame(width: 28)
             VStack(alignment: .leading, spacing: 2) {
-                Text(row.title.isEmpty ? row.code : row.title).font(.body.weight(.medium)).fixedSize(horizontal: false, vertical: true)
+                Text(occurrence?.title ?? (row.title.isEmpty ? row.code : row.title)).font(.body.weight(.medium)).fixedSize(horizontal: false, vertical: true)
                 Text(detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 4)
@@ -32,7 +33,10 @@ struct MeetingRow: View {
     private var detail: String {
         var parts: [String] = []
         if row.live {
-            parts.append(L("In the call: %@", row.inCall.formatted()))
+            let count = model.meeting.flatMap { $0.roomKey == row.key && $0.phase == .live ? $0.people.count : nil }
+            parts.append(L("In the call: %@", (count ?? Int(row.inCall)).formatted()))
+        } else if let occurrence {
+            parts.append(whenText(start: occurrence.start, end: occurrence.end, allDay: occurrence.allDay))
         } else if let start = row.start, let end = row.end {
             parts.append(whenText(start: start, end: end))
         } else {
@@ -190,7 +194,7 @@ struct JoinSheet: View {
         }
         .interactiveDismissDisabled(model.entering != nil)
         .presentationDetents([.medium, .large])
-        .sheetSize(width: 420, height: 220)
+        .sheetSize(width: 420, height: 260)
     }
 
     private func join() {

@@ -12,11 +12,26 @@ use crate::backend::Result;
 use crate::meet::{CAPTIONS_TOPIC, CHAT_TOPIC, HAND};
 use crate::meet_room::{Connector, DeviceView, JoinMedia, OnEvent, Room, RoomEnd, RoomEvent, RoomPerson, RoomState, ScreenSourceView, VideoFrame};
 
-const OWN: &str = "u:p-anna~demo0001";
+pub const OWN: &str = "u:p-anna~demo0001";
 const SIZE: (u32, u32) = (1280, 720);
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// What the running room says about itself, as the server writes it.
+fn metadata(guests: bool, recordable: bool, recording: bool) -> String {
+    let status = match (recordable, recording) {
+        (false, _) => "off",
+        (true, false) => "allowed",
+        (true, true) => "on",
+    };
+    json!({ "recording": status, "transcript": recordable && recording, "guests": guests }).to_string()
+}
+
+fn record(state: &mut RoomState, on: bool) {
+    let (recording, _, guests) = crate::meet::room_options(&state.metadata);
+    state.metadata = metadata(guests.unwrap_or(true), recording != crate::meet::Recording::Off, on);
 }
 
 #[derive(Default)]
@@ -39,11 +54,9 @@ impl Session {
     pub fn new(count: u32) -> Self {
         let mut dana = person("u:p-dana~demo0004", "Dana Yilmaz", None, false);
         dana.attributes.insert(HAND.into(), "1".into());
-        let mut people = vec![
-            person("u:p-ben~demo0002", "Ben Okafor", Some("demo:ben"), true),
-            dana,
-            person("u:p-emil~demo0005", "Emil Novak", Some("demo:emil"), true),
-        ];
+        let mut emil = person("u:p-emil~demo0005", "Emil Novak", Some("demo:emil"), true);
+        emil.quality = "good";
+        let mut people = vec![person("u:p-ben~demo0002", "Ben Okafor", Some("demo:ben"), true), dana, emil];
         people.truncate(count as usize);
         Self { state: Arc::new(Mutex::new(RoomState { people, metadata: String::new() })), lobby: Arc::default(), current: Mutex::default() }
     }
@@ -53,7 +66,15 @@ impl Session {
     }
 
     pub fn recording(&self) -> bool {
-        crate::meet::recording_of(&lock(&self.state).metadata).0 == crate::meet::Recording::On
+        crate::meet::room_options(&lock(&self.state).metadata).0 == crate::meet::Recording::On
+    }
+
+    pub fn configure(&self, guests: bool, recordable: bool) {
+        let recording = self.recording();
+        lock(&self.state).metadata = metadata(guests, recordable, recording);
+        if let Some(room) = lock(&self.current).upgrade() {
+            (room.on)(RoomEvent::Changed);
+        }
     }
 
     pub fn answer(&self, id: &str, name: &str, admit: bool) {
@@ -84,16 +105,10 @@ impl Session {
 }
 
 impl DemoConnector {
-    pub fn prepare(&self, ticket: &mut MeetTicket, session: &Arc<Session>, recordable: bool, lobby: Vec<Guest>) {
+    pub fn prepare(&self, ticket: &mut MeetTicket, session: &Arc<Session>, guests: bool, recordable: bool, lobby: Vec<Guest>) {
         ticket.token = ticket.target.record.clone();
-        let recording = if !recordable {
-            "off"
-        } else if session.recording() {
-            "on"
-        } else {
-            "allowed"
-        };
-        lock(&session.state).metadata = json!({"recording": recording, "transcript": recording == "on"}).to_string();
+        let recording = session.recording();
+        lock(&session.state).metadata = metadata(guests, recordable, recording);
         *lock(&session.lobby) = lobby;
         lock(&self.rooms).insert(ticket.token.clone(), (Arc::clone(session), ticket.role.clone()));
     }
@@ -162,8 +177,7 @@ pub fn control(session: &Session, action: &Value) -> Result<Value> {
                 room.guard().people.push(person(&format!("g:{}~demo0009", g.id), &g.name, None, false));
             }
         }
-        "record" => room.guard().metadata = json!({ "recording": "on", "transcript": true }).to_string(),
-        "stopRecording" => room.guard().metadata = json!({ "recording": "allowed", "transcript": false }).to_string(),
+        "record" | "stopRecording" => record(&mut room.guard(), action["action"] == "record"),
         _ => {}
     }
     (room.on)(RoomEvent::Changed);
@@ -209,24 +223,31 @@ impl Connector for DemoConnector {
 
     fn screen_sources(&self, window: bool) -> Vec<ScreenSourceView> {
         if window {
-            vec![ScreenSourceView { id: 11, title: "Quartalsplan.xlsx".into() }, ScreenSourceView { id: 12, title: "Roadmap – Präsentation".into() }]
+            vec![
+                ScreenSourceView { id: 11, title: crate::lang::t().demo_sheet.into() },
+                ScreenSourceView { id: 12, title: crate::lang::t().demo_slides.into() },
+            ]
         } else {
-            vec![ScreenSourceView { id: 1, title: "Bildschirm 1".into() }]
+            vec![ScreenSourceView { id: 1, title: crate::lang::t().demo_screen.into() }]
         }
     }
 
     fn devices(&self) -> (Vec<DeviceView>, Vec<DeviceView>) {
-        (
-            vec![
-                DeviceView { id: "mic-built-in".into(), name: "MacBook Pro-Mikrofon".into() },
-                DeviceView { id: "mic-headset".into(), name: "Jabra Evolve2 65".into() },
-            ],
-            vec![
-                DeviceView { id: "out-built-in".into(), name: "MacBook Pro-Lautsprecher".into() },
-                DeviceView { id: "out-headset".into(), name: "Jabra Evolve2 65".into() },
-            ],
-        )
+        devices()
     }
+}
+
+fn devices() -> (Vec<DeviceView>, Vec<DeviceView>) {
+    (
+        vec![
+            DeviceView { id: "mic-built-in".into(), name: crate::lang::t().demo_mic.into() },
+            DeviceView { id: "mic-headset".into(), name: "Jabra Evolve2 65".into() },
+        ],
+        vec![
+            DeviceView { id: "out-built-in".into(), name: crate::lang::t().demo_speaker.into() },
+            DeviceView { id: "out-headset".into(), name: "Jabra Evolve2 65".into() },
+        ],
+    )
 }
 
 struct Pushed {
@@ -326,9 +347,10 @@ impl Room for DemoRoom {
     }
 
     fn frame(&self, key: &str, max_width: u32, max_height: u32, after: u64) -> Option<VideoFrame> {
-        if key == crate::meet::OWN_CAMERA {
-            let pushed = lock(&self.camera);
-            return pushed.as_ref().filter(|p| p.serial > after).map(|p| scaled(p, max_width, max_height));
+        if key == crate::meet::OWN_CAMERA
+            && let Some(p) = lock(&self.camera).as_ref()
+        {
+            return (p.serial > after).then(|| scaled(p, max_width, max_height));
         }
         let serial = self.tick();
         if serial <= after {
@@ -387,19 +409,22 @@ impl Room for DemoRoom {
     }
 
     fn microphones(&self) -> Vec<DeviceView> {
-        DemoConnector::default().devices().0
+        devices().0
     }
 
     fn speakers(&self) -> Vec<DeviceView> {
-        DemoConnector::default().devices().1
+        devices().1
     }
 
     fn use_microphone(&self, _id: &str) {}
 
     fn use_speaker(&self, _id: &str) {}
 
-    fn leave(&self) {
-        self.guard().people.retain(|p| !p.own);
+    fn leave(self: Arc<Self>) {
+        let mut state = self.guard();
+        state.people.retain(|p| !p.own);
+        record(&mut state, false);
+        drop(state);
         (self.on)(RoomEvent::Ended(RoomEnd::Left));
     }
 }

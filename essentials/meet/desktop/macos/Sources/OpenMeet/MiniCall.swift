@@ -128,11 +128,6 @@ final class CallDesk: NSObject, NSWindowDelegate {
     }
 }
 
-extension MeetingView {
-    /// The person is in it, or on the way back after a lost connection.
-    var running: Bool { phase == .live || phase == .reconnecting }
-}
-
 /// The call while its window is out of sight: the shared screen or who speaks, and the controls.
 private struct MiniCall: View {
     @Environment(AppModel.self) private var model
@@ -146,6 +141,10 @@ private struct MiniCall: View {
                     Tile(person: person)
                 } else {
                     Spacer()
+                }
+                if let capture = meeting.captureLabel {
+                    Label(capture, systemImage: meeting.recording == .on ? "record.circle" : "waveform")
+                        .font(.caption.bold()).foregroundStyle(.red).padding(.top, 4)
                 }
                 HStack(spacing: 8) {
                     button(meeting.microphone ? "mic.fill" : "mic.slash.fill", meeting.microphone ? L("Mute") : L("Unmute"), tint: meeting.microphone ? nil : .red) {

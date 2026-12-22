@@ -34,12 +34,24 @@ final class Devices {
         }
     }
 
+    /// The call SDK identifies Mac devices by name. Never substitute the system
+    /// microphone for an unavailable or ambiguous choice.
+    static func input(_ microphone: String?, engine: Engine) -> AVCaptureDevice? {
+        guard let microphone, microphone != "default" else { return .default(for: .audio) }
+        let listed = engine.meetingDevices().microphones
+        guard let selected = listed.first(where: { $0.id == microphone }),
+              listed.filter({ $0.id != "default" && $0.name == selected.name }).count == 1 else { return nil }
+        let devices = AVCaptureDevice.DiscoverySession(deviceTypes: [.microphone], mediaType: .audio, position: .unspecified).devices
+        let matches = devices.filter { $0.localizedName == selected.name }
+        return matches.count == 1 ? matches.first : nil
+    }
+
     func load(_ engine: Engine) {
         self.engine = engine
         let audio = engine.meetingDevices()
         microphones = audio.microphones
         speakers = audio.speakers
-        cameras = AVCaptureDevice.DiscoverySession(deviceTypes: [.builtInWideAngleCamera, .external, .continuityCamera], mediaType: .video, position: .unspecified).devices
+        cameras = Host.demo ? [] : AVCaptureDevice.DiscoverySession(deviceTypes: [.builtInWideAngleCamera, .external, .continuityCamera], mediaType: .video, position: .unspecified).devices
     }
 
     /// A device kept from an earlier call, if it is still there; otherwise nil, the system's.
@@ -85,9 +97,13 @@ struct DevicePickers: View {
             system(devices.usedSpeaker)
             ForEach(devices.speakers, id: \.id) { Text($0.name).tag($0.id) }
         }
-        Picker(L("Camera"), selection: Binding(get: { devices.usedCamera ?? "" }, set: { devices.camera = $0 })) {
-            Text(L("As set in the system")).tag("")
-            ForEach(devices.cameras, id: \.uniqueID) { Text($0.localizedName).tag($0.uniqueID) }
+        if model.demo {
+            LabeledContent(L("Camera"), value: L("Simulated devices"))
+        } else {
+            Picker(L("Camera"), selection: Binding(get: { devices.usedCamera ?? "" }, set: { devices.camera = $0 })) {
+                Text(L("As set in the system")).tag("")
+                ForEach(devices.cameras, id: \.uniqueID) { Text($0.localizedName).tag($0.uniqueID) }
+            }
         }
     }
 

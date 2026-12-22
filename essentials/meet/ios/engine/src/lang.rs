@@ -68,8 +68,14 @@ pub struct Texts {
     pub answered: &'static str,
     pub not_answered: &'static str,
     pub declined: &'static str,
+    pub demo_title: &'static str,
+    pub demo_mic: &'static str,
+    pub demo_speaker: &'static str,
     pub demo_reply: &'static str,
     pub demo_caption: &'static str,
+    pub demo_screen: &'static str,
+    pub demo_sheet: &'static str,
+    pub demo_slides: &'static str,
     pub bad_code: &'static str,
     pub error_network: &'static str,
     pub phone: &'static str,
@@ -103,6 +109,12 @@ pub struct Texts {
 }
 
 const EN: Texts = Texts {
+    demo_title: "Meeting",
+    demo_mic: "MacBook Pro microphone",
+    demo_speaker: "MacBook Pro speakers",
+    demo_screen: "Screen 1",
+    demo_sheet: "Quarterly plan.xlsx",
+    demo_slides: "Roadmap – Presentation",
     sign_in_again: "Please sign in again.",
     forbidden: "You do not have permission for this.",
     not_found: "Not found.",
@@ -163,6 +175,12 @@ const EN: Texts = Texts {
 };
 
 const DE: Texts = Texts {
+    demo_title: "Besprechung",
+    demo_mic: "MacBook Pro-Mikrofon",
+    demo_speaker: "MacBook Pro-Lautsprecher",
+    demo_screen: "Bildschirm 1",
+    demo_sheet: "Quartalsplan.xlsx",
+    demo_slides: "Roadmap – Präsentation",
     sign_in_again: "Bitte melde dich erneut an.",
     forbidden: "Dafür fehlen dir die Rechte.",
     not_found: "Nicht gefunden.",
@@ -223,6 +241,12 @@ const DE: Texts = Texts {
 };
 
 const PL: Texts = Texts {
+    demo_title: "Spotkanie",
+    demo_mic: "Mikrofon MacBooka Pro",
+    demo_speaker: "Głośniki MacBooka Pro",
+    demo_screen: "Ekran 1",
+    demo_sheet: "Plan kwartalny.xlsx",
+    demo_slides: "Plan rozwoju – prezentacja",
     sign_in_again: "Zaloguj się ponownie.",
     forbidden: "Nie masz do tego uprawnień.",
     not_found: "Nie znaleziono.",
@@ -283,6 +307,12 @@ const PL: Texts = Texts {
 };
 
 const NB: Texts = Texts {
+    demo_title: "Møte",
+    demo_mic: "MacBook Pro-mikrofon",
+    demo_speaker: "MacBook Pro-høyttalere",
+    demo_screen: "Skjerm 1",
+    demo_sheet: "Kvartalsplan.xlsx",
+    demo_slides: "Veikart – presentasjon",
     sign_in_again: "Logg inn på nytt.",
     forbidden: "Du har ikke tillatelse til dette.",
     not_found: "Ikke funnet.",

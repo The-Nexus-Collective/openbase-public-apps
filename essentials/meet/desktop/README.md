@@ -14,21 +14,30 @@ the launcher opens Meet in its own window.
   `Platform.swift`. What only the Mac draws is in `macos/Sources/OpenMeet`, in macOS 26's look as
   Teams and Calendar have it: the window in Finder's style with the meetings in a floating glass
   sidebar, the open meeting beside it, its name and time in the toolbar, search at the toolbar's end
-  (`MainView.swift`); you and the workspaces shown (all or one alone) in a menu at the sidebar's foot
+  (`MainView.swift`). With no meeting selected the agenda shows live and upcoming calls, with
+  actions to start, schedule or join. Search accepts titles, codes with or without dashes and
+  meeting links. Calendar entries include the room instead of repeating it in the meeting list.
+  Find your account and the workspaces shown (all or one alone) in a menu at the sidebar's foot
   (`Account.swift`), and the same workspaces in the View menu under ⌃⌘0 to ⌃⌘9; the call in a window
   of its own (`CallWindow.swift`): before going in the camera's picture and the microphone, speaker,
   camera and background to use, in the call the tiles or whoever speaks large, with the controls in a
   glass bar at their foot, the time and the people and chat buttons in the toolbar, and the people or
   the chat in a panel at the side.
 - **Around the call.** Scheduling in one of the person's calendars with guests and repeats, and
-  changing it later (`Planning.swift`); inviting colleagues, co-hosts, guests by email, dialling in,
+  changing it later (`Planning.swift`). Scheduling carries the title over from New meeting, shows
+  the duration and overnight end times, and lets a series end on a date or after a number of meetings.
+  Recordings follow the workspace filter and include the recording date and size when available.
+  Other actions include inviting colleagues, co-hosts, guests by email, dialling in,
   the calls that took place (`Manage.swift`); the recordings, to play or save (`Recordings.swift`);
   how the person joins, and for admins the apps that may transcribe (`SettingsView.swift`). The
   engine asks Meet for all of it (`../ios/engine/src/manage.rs`). Apps beside a call open in the
   browser, since their panel is the workspace's.
 - **The call.** The microphone, speaker and camera picked before going in are kept for the next
   call; "As set in the system" follows the Mac's choice. The engine lists the microphones and
-  speakers (`meeting_devices`), the camera comes from AVFoundation. Closing the call's window keeps
+  speakers (`meeting_devices`), the camera comes from AVFoundation. Before joining, you can test the
+  selected speaker and start a microphone meter (`AudioCheck.swift`). The meter stops when you leave
+  the preview. Chat drafts stay with the call when you switch panels. The toolbar, floating window
+  and sidebar identify active recording and transcription. Closing the call's window keeps
   the call going: the top of the sidebar shows it with its time, the microphone and camera, a button
   that opens it again and one to leave. ⌘D mutes, ⌘E turns the camera on or off, ⌃⌘H raises the
   hand, ⇧⌘S shares the screen; ⌘N starts a new meeting, ⇧⌘N schedules one and ⌘J joins one with its
@@ -66,7 +75,15 @@ cd ../../desktop && OPENMEET_ENGINE_LIB=$PWD/../ios/engine/target/dev-arm64 swif
 ```
 
 `--demo` (or `OPENBASE_DEMO=1`) opens sample meetings of two workspaces and a sample call without
-an account. `OPENMEET_TOUR=<dir>` with `--demo` walks through the meetings, an open meeting, the new
+an account. The Mac demo simulates camera, microphone levels, sharing, captions and recording.
+The speaker test plays a real sound on the system output. Room roles, guest access, participant
+counts and recording settings carry into the sample call. Simulated recordings create no files.
+The Design review sample plays and saves locally from `macos/design-review.mp4`, bundled by
+`build.sh`. With the development engine and bindings built as above, run
+`OPENMEET_ENGINE_LIB=$PWD/../ios/engine/target/dev-arm64 swift test --package-path macos`
+from this directory to check the agenda and sample media.
+
+`OPENMEET_TOUR=<dir>` with `--demo` walks through the meetings, an open meeting, the new
 join and schedule sheets, one workspace alone, the recordings, the settings and the call (before
 going in, in it, with the chat, with the people, with who speaks large, choosing a screen, small, and
 at the top of the sidebar once its window closed), keeps a picture of each in `<dir>`,

@@ -43,22 +43,24 @@ struct RoomScreen: View {
             Section {
                 HStack(spacing: 16) {
                     VStack(alignment: .leading, spacing: 4) {
-                        if room.live {
-                            Label(L("In the call: %@", room.inCall.count.formatted()), systemImage: "dot.radiowaves.left.and.right")
+                        let active = model.meeting.flatMap { $0.roomKey == room.key && $0.running ? $0 : nil }
+                        let names = active?.people.map(\.name) ?? room.inCall.map(\.name)
+                        if room.live || active != nil {
+                            Label(L("In the call: %@", names.count.formatted()), systemImage: "dot.radiowaves.left.and.right")
                                 .font(.title3.weight(.semibold))
                                 .foregroundStyle(.green)
                         } else if let start = room.start, let end = room.end {
                             Text(whenText(start: start, end: end)).font(.title3.weight(.semibold))
                         }
-                        if !room.inCall.isEmpty {
-                            Text(room.inCall.map(\.name).formatted(.list(type: .and))).foregroundStyle(.secondary)
+                        if !names.isEmpty {
+                            Text(names.formatted(.list(type: .and))).foregroundStyle(.secondary)
                         } else {
                             Text(L("%1$@ · %2$@", room.workspaceName, room.host)).foregroundStyle(.secondary)
                         }
                     }
                     Spacer(minLength: 8)
                     Button { model.join(room.key) } label: {
-                        Label(L("Join"), systemImage: "video.fill").font(.headline).padding(.horizontal, 6)
+                        Label(model.joinLabel(room.key), systemImage: "video.fill").font(.headline).padding(.horizontal, 6)
                     }
                     .buttonStyle(.borderedProminent)
                     .buttonBorderShape(.capsule)

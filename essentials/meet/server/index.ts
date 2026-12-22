@@ -317,6 +317,8 @@ const home = defineAction(
         live: inCall > 0,
         inCall,
         hasRecording: Boolean(r.recording),
+        recordedAt: r.recordedAt ?? null,
+        recordingSize: r.recording?.size ?? null,
         link: sharedLink(r),
       }
     })

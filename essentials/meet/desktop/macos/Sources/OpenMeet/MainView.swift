@@ -70,6 +70,7 @@ struct MainView: View {
 
     var body: some View {
         @Bindable var board = board
+        let results = MeetingResults(visible: model.live + model.others, events: model.upcoming, query: board.query)
         NavigationSplitView {
             VStack(spacing: 0) {
                 if let meeting = model.meeting, !model.showsCall {
@@ -77,7 +78,7 @@ struct MainView: View {
                         .padding(.horizontal, 10)
                         .padding(.bottom, 4)
                 }
-                Sidebar()
+                Sidebar(results: results)
                 AccountButton()
                     .padding([.horizontal, .bottom], 8)
             }
@@ -86,19 +87,9 @@ struct MainView: View {
             if model.selected != nil {
                 RoomScreen()
             } else {
-                ContentUnavailableView {
-                    Label(L("No meeting selected"), systemImage: "video")
-                } description: {
-                    Text(L("Start a meeting or join one with its code."))
-                } actions: {
-                    Button(L("New meeting")) { model.showsNew = true }
-                        .buttonStyle(.borderedProminent)
-                    Button(L("Join with a code")) { model.showsJoin = true }
-                }
-                .disabled(model.workspaces.isEmpty)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .navigationTitle("Meet")
-                .navigationSubtitle(model.shownWorkspace.map(model.workspaceName) ?? (model.multipleWorkspaces ? L("All workspaces") : ""))
+                Agenda(results: results)
+                    .navigationTitle("Meet")
+                    .navigationSubtitle(model.shownWorkspace.map(model.workspaceName) ?? (model.multipleWorkspaces ? L("All workspaces") : ""))
             }
         }
         .toolbar {
@@ -124,24 +115,124 @@ struct MainView: View {
             }
         }
         .searchable(text: $board.query, placement: .toolbar, prompt: L("Search"))
-        .onChange(of: model.selected) { _, key in model.open(key) }
+        .onChange(of: board.query) {
+            if let key = model.selected, !results.contains(key) { model.selected = nil }
+        }
+        .onChange(of: model.selected) { _, key in
+            if let key, !results.contains(key) { board.query = "" }
+            model.open(key)
+        }
         .onChange(of: model.shownWorkspace) {
             if let open = model.room, model.shownWorkspace.map({ $0 != open.workspace }) ?? false { model.selected = nil }
         }
     }
 }
 
-/// The meetings of the workspace shown, or of all, that match the search: running ones, what the
-/// calendars hold next, and the person's meetings.
-struct Sidebar: View {
+/// Keep calendar occurrences distinct, but show their underlying room only once.
+struct MeetingResults {
+    let live: [MeetingRowView]
+    let upcoming: [UpcomingView]
+    let others: [MeetingRowView]
+    let roomByOccurrence: [String: MeetingRowView]
+    let searching: Bool
+
+    init(visible: [MeetingRowView], events: [UpcomingView], query: String) {
+        let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        searching = !words.isEmpty
+        let entry = words.isEmpty ? nil : meetingEntry(text: words)
+        func matches(_ title: String, _ code: String?, _ link: String?) -> Bool {
+            words.isEmpty || title.localizedStandardContains(words)
+                || (entry != nil && (entry == code || entry == link)) || link == words
+        }
+        let matching = visible.filter { matches($0.title, $0.code, $0.link) }
+        let keys = Set(matching.map(\.key))
+        let rooms = Dictionary(uniqueKeysWithValues: visible.map { ($0.key, $0) })
+        let now = Int64(Date.now.timeIntervalSince1970)
+        upcoming = events.filter { item in
+            if let key = item.meeting, rooms[key]?.live == true, item.start <= now, item.end > now, keys.contains(key) {
+                return false
+            }
+            return matches(item.title, item.code, item.url) || item.meeting.map(keys.contains) == true
+        }
+        var scheduled = Set<String>()
+        var linked = [String: MeetingRowView]()
+        for item in upcoming {
+            if let key = item.meeting, let room = rooms[key], !room.live, scheduled.insert(key).inserted {
+                linked[item.key] = room
+            }
+        }
+        roomByOccurrence = linked
+        live = matching.filter(\.live)
+        others = matching.filter { !$0.live && !scheduled.contains($0.key) }
+    }
+
+    func contains(_ key: String) -> Bool {
+        live.contains { $0.key == key } || others.contains { $0.key == key } || upcoming.contains { $0.meeting == key }
+    }
+}
+
+private struct Agenda: View {
+    @Environment(AppModel.self) private var model
+    let results: MeetingResults
+
+    var body: some View {
+        Form {
+            Section {
+                HStack {
+                    Button(L("New meeting")) { model.showsNew = true }.buttonStyle(.borderedProminent)
+                    Button(L("Schedule")) {
+                        if let space = model.shownWorkspace ?? model.workspaces.first?.id {
+                            model.planning = Planning(workspace: space)
+                        }
+                    }
+                    Button(L("Join with a code")) { model.showsJoin = true }
+                }
+                .disabled(model.workspaces.isEmpty)
+            }
+            if !results.live.isEmpty {
+                Section(L("Live now")) {
+                    ForEach(results.live, id: \.key) { row in
+                        MeetingRow(row: row)
+                    }
+                }
+            }
+            if !results.upcoming.isEmpty {
+                Section(L("Coming up")) {
+                    ForEach(results.upcoming.prefix(6), id: \.key) { event in
+                        HStack {
+                            UpcomingRow(item: event).buttonStyle(.plain)
+                            if let key = event.meeting {
+                                Button(model.joinLabel(key)) { model.join(key) }
+                            }
+                        }
+                    }
+                }
+            }
+            if results.searching && !results.others.isEmpty {
+                Section(L("Your meetings")) {
+                    ForEach(results.others, id: \.key) { row in
+                        Button { model.selected = row.key } label: { MeetingRow(row: row) }.buttonStyle(.plain)
+                    }
+                }
+            } else if results.live.isEmpty && results.upcoming.isEmpty {
+                Text(results.searching ? L("No matching meetings") : L("Start a meeting or join one with its code."))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+private struct Sidebar: View {
     @Environment(AppModel.self) private var model
     @Environment(Board.self) private var board
+    let results: MeetingResults
 
     var body: some View {
         @Bindable var model = model
-        let live = model.live.filter { board.matches($0.title) }
-        let upcoming = model.upcoming.filter { board.matches($0.title) }
-        let others = model.others.filter { board.matches($0.title) }
+        let live = results.live
+        let upcoming = results.upcoming
+        let others = results.others
         List(selection: $model.selected) {
             if !live.isEmpty {
                 Section(L("Live now")) {
@@ -150,7 +241,13 @@ struct Sidebar: View {
             }
             if !upcoming.isEmpty {
                 Section(L("Coming up")) {
-                    ForEach(upcoming, id: \.key) { UpcomingRow(item: $0).buttonStyle(.plain) }
+                    ForEach(upcoming, id: \.key) { item in
+                        if let room = results.roomByOccurrence[item.key] {
+                            MeetingRow(row: room, occurrence: item).tag(room.key)
+                        } else {
+                            UpcomingRow(item: item).buttonStyle(.plain)
+                        }
+                    }
                 }
             }
             if !others.isEmpty {
@@ -198,6 +295,10 @@ private struct SidebarCall: View {
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
+            }
+            if let capture = meeting.captureLabel {
+                Label(capture, systemImage: meeting.recording == .on ? "record.circle" : "waveform")
+                    .font(.caption.bold()).foregroundStyle(.red)
             }
             if !live {
                 Text(callState(meeting)).font(.caption).foregroundStyle(.secondary).lineLimit(2)

@@ -109,6 +109,7 @@ struct OpenMeetApp: App {
         .defaultSize(width: 1040, height: 680)
         Window(L("Recordings"), id: "recordings") {
             RecordingsWindow()
+                .environment(board)
                 .environment(model)
                 .frame(minWidth: 460, minHeight: 320)
         }
@@ -130,12 +131,6 @@ final class Board {
     var speakerView = false
     var choosesScreen = false
     @ObservationIgnored var session: UInt64?
-
-    /// Whether a meeting's title matches what the search field holds; all do while it is empty.
-    func matches(_ title: String) -> Bool {
-        let words = query.trimmingCharacters(in: .whitespaces)
-        return words.isEmpty || title.localizedStandardContains(words)
-    }
 }
 
 enum CallPanel {

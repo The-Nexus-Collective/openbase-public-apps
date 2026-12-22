@@ -17,6 +17,10 @@ pub struct RoomRow {
     pub live: bool,
     pub in_call: u32,
     pub has_recording: bool,
+    pub recorded_at: Option<String>,
+    pub recording_size: Option<u64>,
+    #[serde(skip_serializing)]
+    pub link: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]

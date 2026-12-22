@@ -41,6 +41,7 @@ extension Board {
     /// prefers in that workspace.
     func follow(_ model: AppModel) {
         if let meeting = model.meeting, meeting.session != session {
+            panel = nil
             session = meeting.session
             speakerView = model.preferences(meeting).speakerLayout
         }
@@ -274,7 +275,9 @@ private struct Controls: View {
         .confirmationDialog(L("Record the meeting?"), isPresented: $confirmsRecording, titleVisibility: .visible) {
             Button(L("Start recording")) { model.engine.meetingRecord(on: true) }
         } message: {
-            Text(L("Everyone in it sees that it is being recorded."))
+            Text(model.demo
+                ? L("This demo simulates recording and transcription. No media is saved.")
+                : L("Everyone will see that recording is on. The meeting may also be transcribed."))
         }
         .confirmationDialog(L("End the meeting for everyone?"), isPresented: $confirmsEnd, titleVisibility: .visible) {
             Button(L("End for everyone"), role: .destructive) { model.engine.meetingEndForAll() }
@@ -346,6 +349,7 @@ private struct MacPrejoin: View {
                 }
                 .formStyle(.columns)
                 .frame(maxWidth: 360)
+                AudioCheck()
                 if let capture = meeting.captureLabel {
                     Label(capture, systemImage: meeting.recording == .on ? "record.circle" : "waveform").foregroundStyle(.red).font(.callout)
                 }
@@ -387,7 +391,8 @@ private struct MacPrejoin: View {
             } else {
                 VStack(spacing: 10) {
                     Image(systemName: camera ? "video" : "video.slash").font(.system(size: 34, weight: .light))
-                    if !camera { Text(L("Your camera is off")).foregroundStyle(.secondary) }
+                    if model.demo { Text(L("Simulated devices")).foregroundStyle(.secondary) }
+                    else if !camera { Text(L("Your camera is off")).foregroundStyle(.secondary) }
                 }
                 .padding(.bottom, 54)
             }

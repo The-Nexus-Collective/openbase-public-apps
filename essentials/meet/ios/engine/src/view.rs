@@ -95,6 +95,9 @@ pub struct MeetingRowView {
     /// When it was last started or planned, for the order.
     pub recent: i64,
     pub has_recording: bool,
+    pub recorded_at: Option<i64>,
+    pub recording_size: Option<u64>,
+    pub link: Option<String>,
     /// The workspace, with several.
     pub origin: String,
 }
