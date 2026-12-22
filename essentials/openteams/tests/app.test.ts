@@ -3,7 +3,7 @@ import { strToU8, zipSync } from 'fflate'
 import { createApiTestClient, createTestClient, TEST_PAGE_SIZE, TEST_PEOPLE } from '@openbase/app-sdk/testing'
 import app from '../openbase.app'
 import { earlierPeople, importAll, peopleRows, removeAll } from '../server/slack'
-import { channelName, directKey, draftKeyOf, emojify, type HookRow, mentionsIn, mrkdwn, peopleOf, plainText, quote, reactionOf, ringOf, slackReach, urlsIn, webhookText, type BrowseRow, type ChannelDetail, type Extras, type MessageRecord, type Posted, type Sidebar, type Thread, type ImportView } from '../shared/teams'
+import { channelName, directKey, draftKeyOf, emojify, type HookRow, mentionsIn, mrkdwn, peopleOf, plainText, quote, reactionOf, ringOf, slackReach, urlsIn, webhookText, type BrowseRow, type ChannelDetail, type Extras, type MessageRecord, type Posted, type Sidebar, type Thread, type ImportView, type Webhooks } from '../shared/teams'
 
 type Failure = { status?: number; code?: string; message?: string }
 
@@ -420,6 +420,28 @@ describe('teams', () => {
     await admin().action('revokeHook', { channel: c.id, id: made.hook.id })
     expect((await hook.deliver('Nach dem Trennen')).status).toBe(404)
     expect(await colleague().action<HookRow[]>('hooks', { channel: c.id })).toEqual([])
+  })
+
+  it('[S61] the webhooks page lists the webhooks of the channels a person is in', async () => {
+    const c = await newChannel({ members: [COLLEAGUE] })
+    const { hook } = await admin().action<{ hook: HookRow }>('createHook', { channel: c.id, name: 'CI' })
+    const [mine, member, outside] = await Promise.all([admin(), colleague(), employee()].map((p) => p.action<Webhooks>('webhooks', {})))
+    expect(mine!.items.find((h) => h.id === hook.id)).toMatchObject({ name: 'CI', channel: c.id, channelName: c.name, createdBy: ADMIN, removable: true })
+    expect(mine!.channels).toContainEqual({ id: c.id, name: c.name })
+    expect(member!.items.find((h) => h.id === hook.id)).toMatchObject({ channelName: c.name, removable: false })
+    expect(member!.channels.some((x) => x.id === c.id)).toBe(false)
+    expect(outside!.items.some((h) => h.id === hook.id)).toBe(false)
+  })
+
+  it('[S62] a workspace admin disconnects the webhook of a private channel without learning its name', async () => {
+    const c = await colleague().action<{ id: string }>('createChannel', { name: unique('geheim'), public: false, members: [EMPLOYEE] })
+    const { hook, url } = await colleague().action<{ hook: HookRow; url: string }>('createHook', { channel: c.id, name: 'Alarm' })
+    const seen = await admin().action<Webhooks>('webhooks', {})
+    expect(seen.items.find((h) => h.id === hook.id)).toMatchObject({ name: 'Alarm', channelName: null, removable: true })
+    expect(seen.channels.some((x) => x.id === c.id)).toBe(false)
+    expect((await failure(employee().action('revokeHook', { channel: c.id, id: hook.id }))).status).toBe(403)
+    await admin().action('revokeHook', { channel: c.id, id: hook.id })
+    expect((await createApiTestClient({ hook: url }).deliver('Nach dem Trennen')).status).toBe(404)
   })
 
   it('an integration message in Slack blocks and mrkdwn reads as Markdown', () => {

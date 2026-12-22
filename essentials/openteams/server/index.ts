@@ -43,6 +43,8 @@ import {
   type Sidebar,
   type Thread,
   urlsIn,
+  type WebhookRow,
+  type Webhooks,
   webhookText,
 } from '../shared/teams'
 import { systemText, type SystemEvent } from '../shared/system'
@@ -1353,16 +1355,49 @@ const createHook = defineAction(
   },
 )
 
+const webhooks = defineAction(
+  app,
+  { description: 'Lists the integrations of all channels the person is in, and for workspace admins those of every channel, with the channels the person may connect one to', effect: 'read', input: {} },
+  async (_input, ctx): Promise<Webhooks> => {
+    const me = ctx.user.id
+    const [all, own, admin, shared] = await Promise.all([
+      ctx.hooks.list(),
+      ctx.db.collection('memberships').list({ where: { person: me }, limit: LIMIT }) as unknown as Promise<Membership[]>,
+      workspaceAdmin(ctx),
+      ctx.db.collection('channels').list({ where: { kind: 'channel' }, limit: LIMIT }) as unknown as Promise<Channel[]>,
+    ])
+    const roles = new Map(own.map((m) => [m.channel, m.role]))
+    const byId = new Map(shared.map((c) => [c.id, c]))
+    const manages = (c: Channel | undefined) => Boolean(c && roles.has(c.id) && (roles.get(c.id) === 'admin' || c.owner === me))
+    const items = all.flatMap((h): WebhookRow[] => {
+      const channel = h.action === 'incoming' ? parseTarget(h.target)?.channel : undefined
+      if (!channel || (!admin && !roles.has(channel))) return []
+      const c = byId.get(channel)
+      return [{ id: h.id, name: h.name, createdBy: h.createdBy, createdAt: h.createdAt, lastUsedAt: h.lastUsedAt ?? null, channel, channelName: c?.name ?? null, removable: admin || manages(c) }]
+    })
+    const channels = shared.filter((c) => !c.archived && manages(c)).map((c) => ({ id: c.id, name: c.name ?? '' }))
+    return { items, channels: channels.sort((a, b) => a.name.localeCompare(b.name)) }
+  },
+)
+
 const revokeHook = defineAction(
   app,
-  { description: 'Disconnects an integration; its address stops working at once', effect: 'write', input: { channel: f.string({ required: true, maxLength: 64 }), id: f.string({ required: true, maxLength: 64 }) } },
+  { description: 'Disconnects an integration; its address stops working at once. For admins of the channel and of the workspace', effect: 'write', input: { channel: f.string({ required: true, maxLength: 64 }), id: f.string({ required: true, maxLength: 64 }) } },
   async (input, ctx) => {
-    const c = await channelOf(ctx, input.channel)
-    await requireAdmin(ctx, c)
-    const hook = (await hookRows(ctx, c.id)).find((h) => h.id === input.id)
+    const [c, m, admin] = await Promise.all([
+      ctx.db.collection('channels').get(input.channel).catch(() => null) as unknown as Promise<Channel | null>,
+      membershipOf(ctx, input.channel, ctx.user.id),
+      workspaceAdmin(ctx),
+    ])
+    if (!admin) {
+      if (!c) throw new OpenBaseError(404, 'not_found', 'No such channel, or it is not shared with you')
+      if (!m || (m.role !== 'admin' && c.owner !== ctx.user.id)) throw new OpenBaseError(403, 'forbidden', 'Only the admins of the channel or the workspace may do this')
+    }
+    const hook = (await hookRows(ctx, input.channel)).find((h) => h.id === input.id)
     if (!hook) throw new OpenBaseError(404, 'not_found', 'Integration not found')
     await ctx.hooks.revoke(hook.id)
-    await systemLine(ctx, c, { kind: 'hookRemoved', who: await who(ctx, ctx.user.id), name: hook.name })
+    // Only members write into a channel, so a workspace admin from outside leaves no line there.
+    if (c && m) await systemLine(ctx, c, { kind: 'hookRemoved', who: await who(ctx, ctx.user.id), name: hook.name })
     return { id: hook.id }
   },
 )
@@ -1437,6 +1472,7 @@ export default createWorker(app, {
     dismissHuddle,
     startMeeting,
     hooks,
+    webhooks,
     createHook,
     revokeHook,
     incoming,

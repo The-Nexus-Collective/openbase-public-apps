@@ -107,8 +107,26 @@ export function DetailsDialog({ channel, open, onClose }: { channel: ChannelDeta
   )
 }
 
+/** The address of a new integration, shown this once. */
+export function HookAddress({ name, url, onDone }: { name: string; url: string; onDone: () => void }) {
+  const { t } = useT()
+  return (
+    <Banner tone="success" title={`${name} · ${t('integrationUrl')}`}>
+      <Stack>
+        <Text tone="muted">{t('integrationUrlText')}</Text>
+        <TextField label={t('integrationUrl')} value={url} disabled />
+        <Stack direction="horizontal" justify="end" gap="sm">
+          <Button icon="copy" copy={url}>{t('copy')}</Button>
+          <Button variant="primary" onPress={onDone}>{t('done')}</Button>
+        </Stack>
+      </Stack>
+    </Banner>
+  )
+}
+
 function Integrations({ channel, open }: { channel: ChannelDetail; open: boolean }) {
   const { t, locale } = useT()
+  const navigate = useNavigate()
   const hooks = useReadAction<HookRow[]>(app, 'hooks', open ? { channel: channel.id } : null, { collections: ['messages'], touches: inConversation(channel.id) })
   const { name: personName } = usePeople(app, { ids: (hooks.data ?? []).map((h) => h.createdBy) })
   const create = useAction<{ url: string; hook: HookRow }>(app, 'createHook')
@@ -128,20 +146,9 @@ function Integrations({ channel, open }: { channel: ChannelDetail; open: boolean
   const items = hooks.data ?? []
   const manage = channel.admin && !channel.archived
   return (
-    <Section title={t('integrations')} description={t('integrationsText')}>
+    <Section title={t('integrations')} description={t('integrationsText')} actions={<Button variant="ghost" onPress={() => navigate('/webhooks')}>{t('webhooksAll')}</Button>}>
       <Stack>
-        {made && (
-          <Banner tone="success" title={`${made.name} · ${t('integrationUrl')}`}>
-            <Stack>
-              <Text tone="muted">{t('integrationUrlText')}</Text>
-              <TextField label={t('integrationUrl')} value={made.url} disabled />
-              <Stack direction="horizontal" justify="end" gap="sm">
-                <Button icon="copy" copy={made.url}>{t('copy')}</Button>
-                <Button variant="primary" onPress={() => setMade(null)}>{t('done')}</Button>
-              </Stack>
-            </Stack>
-          </Banner>
-        )}
+        {made && <HookAddress {...made} onDone={() => setMade(null)} />}
         {manage && (
           <Stack direction="horizontal" align="end">
             <TextField label={t('integrationName')} value={name} onChange={setName} />

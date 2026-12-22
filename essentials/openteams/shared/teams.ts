@@ -325,6 +325,11 @@ export function cardsOf(cards: LinkCards | null | undefined): LinkPreview[] {
 
 export type HookRow = { id: string; name: string; createdBy: string; createdAt: string; lastUsedAt: string | null }
 
+/** A webhook on the page of all of them; `channelName` is null when its channel is not shared with the reader. */
+export type WebhookRow = HookRow & { channel: string; channelName: string | null; removable: boolean }
+/** `channels`: where the person may connect another one. */
+export type Webhooks = { items: WebhookRow[]; channels: { id: string; name: string }[] }
+
 export const MAX_LINKS = 3
 export const MAX_REACTION_TEXT = 24
 

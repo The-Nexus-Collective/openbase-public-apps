@@ -1546,13 +1546,17 @@
       "effect": "read",
       "description": "Lists the integrations that post into a conversation; members see them"
     },
+    "webhooks": {
+      "effect": "read",
+      "description": "Lists the integrations of all channels the person is in, and for workspace admins those of every channel, with the channels the person may connect one to"
+    },
     "createHook": {
       "effect": "write",
       "description": "Connects an integration to a channel and returns its address once; other services post messages by sending to it"
     },
     "revokeHook": {
       "effect": "write",
-      "description": "Disconnects an integration; its address stops working at once"
+      "description": "Disconnects an integration; its address stops working at once. For admins of the channel and of the workspace"
     },
     "incoming": {
       "effect": "write",
@@ -1863,10 +1867,11 @@
     },
     {
       "id": "R19",
-      "text": "Channel admins connect integrations that post into their channel through a secret address shown once; the messages carry the integration's name and the person who connected it, and stop when it is disconnected or the channel is archived.",
+      "text": "Channel admins connect integrations that post into their channel through a secret address shown once; the messages carry the integration's name and the person who connected it, and stop when it is disconnected or the channel is archived. One page lists the webhooks of all channels a person is in; workspace admins see and disconnect those of every channel, without the name of a private channel they are not in.",
       "enforcedBy": [
         "createHook",
         "revokeHook",
+        "webhooks",
         "hooks",
         "incoming"
       ]
@@ -2818,6 +2823,30 @@
       "given": "a member who blocked another",
       "when": "the blocked person and a third member look for the block",
       "then": "neither gets it, so nobody learns they were blocked"
+    },
+    {
+      "id": "S61",
+      "rule": "R19",
+      "covers": [
+        "webhooks",
+        "createHook"
+      ],
+      "given": "a channel with a webhook, its admin, a member and someone outside it",
+      "when": "each opens the webhooks page",
+      "then": "the admin may disconnect it and connect another, the member only sees it, and the person outside does not"
+    },
+    {
+      "id": "S62",
+      "rule": "R19",
+      "covers": [
+        "webhooks",
+        "revokeHook",
+        "createHook"
+      ],
+      "expect": "refused",
+      "given": "a private channel with a webhook that the workspace admin is not in",
+      "when": "a member and then the workspace admin disconnect the webhook",
+      "then": "the member is refused; the admin sees it without the channel's name, and its address stops"
     }
   ],
   "answers": {},

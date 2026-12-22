@@ -8,6 +8,7 @@ import { ChannelPage, HuddlePage, ThreadPage } from './pages/channel'
 import { ActivityPage, BrowsePage, DirectPage, HomePage, NewChannelPage, SavedPage, SearchPage } from './pages/more'
 import { ImportPage, ImportsPage } from './pages/import'
 import { AppsPage } from './pages/apps'
+import { WebhooksPage } from './pages/webhooks'
 import { useActivity } from './activity'
 import { useRing } from './ring'
 import { errorText, useSidebar, useTitle } from './teams'
@@ -58,6 +59,7 @@ function useNavigation(): AppNavigation | null {
       ...(admin
         ? [
             { title: t('appsNav'), path: '/apps', icon: 'code' as const },
+            { title: t('webhooks'), path: '/webhooks', icon: 'link' as const },
             { title: t('importNav'), path: '/import', icon: 'upload' as const },
           ]
         : []),
@@ -103,6 +105,7 @@ mountApp({
     '/import': { title: 'Import from Slack', titles: titles('importTitle'), icon: 'upload', nav: false, component: ImportsPage },
     '/import/:id': { title: 'Slack import', titles: titles('slackImport'), nav: false, component: ImportPage },
     '/apps': { title: 'Slack apps', titles: titles('appsTitle'), icon: 'code', nav: false, component: AppsPage },
+    '/webhooks': { title: 'Webhooks', titles: titles('webhooks'), icon: 'link', nav: false, component: WebhooksPage },
     '/h/:id': { title: 'Huddle', titles: titles('huddle'), icon: 'mic', nav: false, component: HuddlePage },
     '/t/:id': { title: 'Thread', titles: titles('thread'), component: ThreadPage },
     '/t/:id/m/:message': { title: 'Thread', titles: titles('thread'), component: ThreadPage },

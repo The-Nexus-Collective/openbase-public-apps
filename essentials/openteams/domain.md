@@ -42,8 +42,8 @@ Chat for the workspace, like Slack: public and private channels, direct messages
   - Enforced by: post, editMessage, messages.hasLink, messages.inThread, messages.access
 - **R18** Web addresses in a message are read once in the background for a title, a short description and the site; a page that cannot be read shows no preview.
   - Enforced by: post, editMessage, messages.links
-- **R19** Channel admins connect integrations that post into their channel through a secret address shown once; the messages carry the integration's name and the person who connected it, and stop when it is disconnected or the channel is archived.
-  - Enforced by: createHook, revokeHook, hooks, incoming
+- **R19** Channel admins connect integrations that post into their channel through a secret address shown once; the messages carry the integration's name and the person who connected it, and stop when it is disconnected or the channel is archived. One page lists the webhooks of all channels a person is in; workspace admins see and disconnect those of every channel, without the name of a private channel they are not in.
+  - Enforced by: createHook, revokeHook, webhooks, hooks, incoming
 - **R20** Workspace admins make a channel one everyone in the workspace is a member of, or optional again; such a channel is public, everyone is added, people who come later join it when they open the app, and nobody leaves it, is removed from it or archives it while it stays so.
   - Enforced by: setMandatory, joinMandatory, leaveChannel, removeMember, archiveChannel, updateChannel, channels.mandatory
 - **R21** Files added to a draft wait in it, seen only by its author, until the message is sent; sending moves them to the message so each file is held once, and a draft holding files is not deleted on its own.
@@ -508,6 +508,20 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When the blocked person and a third member look for the block
 - Then neither gets it, so nobody learns they were blocked
 - Covers: block
+
+### S61 (R19)
+
+- Given a channel with a webhook, its admin, a member and someone outside it
+- When each opens the webhooks page
+- Then the admin may disconnect it and connect another, the member only sees it, and the person outside does not
+- Covers: webhooks, createHook
+
+### S62 (R19) - refused
+
+- Given a private channel with a webhook that the workspace admin is not in
+- When a member and then the workspace admin disconnect the webhook
+- Then the member is refused; the admin sees it without the channel's name, and its address stops
+- Covers: webhooks, revokeHook, createHook
 
 ## Shared data
 
