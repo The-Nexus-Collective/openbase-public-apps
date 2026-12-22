@@ -30,6 +30,10 @@ export type OpenBuildBridge = {
   /** Resolves once the workspace's server is ready, false when it could not start. */
   connect(tenant: string): Promise<boolean>
   newApp(tenant: string): Promise<{ directory: string }>
+  /** Creates a website through OpenWebsite; returns the listing row (no local folder yet). */
+  newSite(tenant: string, input: { name: string; language: string; briefing?: string }): Promise<import("./contract").BuildableSite>
+  /** Installs OpenWebsite. Only an admin of the workspace. */
+  installOpenWebsite(tenant: string): Promise<{ slug: string }>
   openApp(tenant: string, slug: string, site?: boolean): Promise<{ directory: string }>
   apps(tenant: string): Promise<AppListing>
   canDictate(tenant: string): Promise<boolean>

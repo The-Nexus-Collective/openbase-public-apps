@@ -7,6 +7,7 @@ import { IconButton } from "@opencode/ui/icon-button"
 import { Loader } from "@opencode/ui/loader"
 import { Menu } from "@opencode/ui/menu"
 import { TextInput } from "@opencode/ui/text-input"
+import { Textarea } from "@opencode/ui/textarea"
 import { Tooltip } from "@opencode/ui/tooltip"
 import { WORKSPACE_PICKER_KEY, type BridgeWorkspace } from "@opencode/gui-plugins/openbase/store"
 import { useSettingsDialog } from "@/settings/command"
@@ -197,7 +198,17 @@ function AppsPanel(props: { build: OpenBuild }) {
     choose()
   })
   const canStart = () => build().apps()?.build.canStart ?? true
+  // An older portal omits the flag; existing websites then mean OpenWebsite is installed.
+  const sitesAvailable = () => {
+    const listing = build().apps()
+    if (!listing) return false
+    return listing.sitesAvailable === true || (listing.sitesAvailable === undefined && listing.sites.length > 0)
+  }
   const home = () => layout.route().type === "home"
+  const askWebsite = () => {
+    if (sitesAvailable()) void dialog.show(() => <NewSiteDialog build={build()} onClose={() => dialog.close()} />)
+    else void dialog.show(() => <OpenWebsiteDialog build={build()} onClose={() => dialog.close()} onInstalled={() => dialog.show(() => <NewSiteDialog build={build()} onClose={() => dialog.close()} />)} />)
+  }
 
   return (
     <div data-slot="openbuild-apps" class="flex min-h-0 flex-col pe-1 pb-3" style={{ width: `${PANEL_WIDTH}px` }}>
@@ -273,14 +284,19 @@ function AppsPanel(props: { build: OpenBuild }) {
                 {buildRefusal(build().apps()?.build.reason ?? null)}
               </p>
             </Show>
-            <Show
-              when={build().entries().building.length + build().entries().published.length + build().entries().sites.length > 0}
-              fallback={<p class="px-2 py-2 text-[13px] leading-[1.5] text-v2-text-text-faint">{t("apps.empty")}</p>}
-            >
+            <Show when={build().entries().building.length + build().entries().published.length > 0} fallback={<p class="px-2 py-2 text-[13px] leading-[1.5] text-v2-text-text-faint">{t("apps.empty")}</p>}>
               <Section title={t("apps.section.building")} entries={build().entries().building} build={build()} badges />
               <Section title={t("apps.section.published")} entries={build().entries().published} build={build()} />
-              <Section title={t("apps.section.websites")} entries={build().entries().sites} build={build()} badges />
             </Show>
+            <Section
+              title={t("apps.section.websites")}
+              entries={build().entries().sites}
+              build={build()}
+              badges
+              empty={t("apps.section.websites.empty")}
+              onAdd={build().ready() ? askWebsite : undefined}
+              addLabel={t("apps.section.websites.add")}
+            />
           </Match>
         </Switch>
       </div>
@@ -308,16 +324,134 @@ function WorkspaceProblem(props: { build: OpenBuild }) {
   )
 }
 
-function Section(props: { title: string; entries: AppEntry[]; build: OpenBuild; badges?: boolean }) {
+function Section(props: { title: string; entries: AppEntry[]; build: OpenBuild; badges?: boolean; empty?: string; onAdd?: () => void; addLabel?: string }) {
   return (
-    <Show when={props.entries.length > 0}>
+    <Show when={props.entries.length > 0 || props.onAdd || props.empty}>
       <section class="mb-4">
-        <h3 class="px-2 pb-1 text-[11px] font-medium uppercase tracking-[0.06em] text-v2-text-text-faint">{props.title}</h3>
-        <ul class="flex flex-col gap-0.5">
-          <For each={props.entries}>{(entry) => <AppRow entry={entry} build={props.build} badge={props.badges} />}</For>
-        </ul>
+        <div class="flex items-center gap-0.5 px-1 pb-1">
+          <h3 class="min-w-0 flex-1 px-1 text-[11px] font-medium uppercase tracking-[0.06em] text-v2-text-text-faint">{props.title}</h3>
+          <Show when={props.onAdd && props.addLabel}>
+            {(label) => (
+              <Tooltip value={label()} placement="top">
+                <IconButton variant="ghost-muted" size="small" icon={<Icon name="plus" />} aria-label={label()} onClick={props.onAdd} />
+              </Tooltip>
+            )}
+          </Show>
+        </div>
+        <Show
+          when={props.entries.length > 0}
+          fallback={
+            <Show when={props.empty}>
+              {(empty) => <p class="px-2 py-1 text-[12.5px] leading-[1.5] text-v2-text-text-faint">{empty()}</p>}
+            </Show>
+          }
+        >
+          <ul class="flex flex-col gap-0.5">
+            <For each={props.entries}>{(entry) => <AppRow entry={entry} build={props.build} badge={props.badges} />}</For>
+          </ul>
+        </Show>
       </section>
     </Show>
+  )
+}
+
+function NewSiteDialog(props: { build: OpenBuild; onClose: () => void }) {
+  const [name, setName] = createSignal("")
+  const [briefing, setBriefing] = createSignal("")
+  const [busy, setBusy] = createSignal(false)
+  const [error, setError] = createSignal<string>()
+  const canCreate = () => name().trim().length > 0 && !busy()
+
+  const create = async () => {
+    if (!canCreate()) return
+    setBusy(true)
+    setError(undefined)
+    try {
+      await props.build.newSite({ name: name().trim(), briefing: briefing().trim() || undefined })
+      props.onClose()
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t("site.new.failed"))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Dialog size="normal" fit>
+      <DialogHeader>
+        <DialogTitleGroup title={t("site.new.title")} />
+      </DialogHeader>
+      <DialogBody>
+        <div class="flex flex-col gap-3">
+          <label class="flex flex-col gap-1.5">
+            <span class="text-[12px] font-medium text-v2-text-text-muted">{t("site.new.name")}</span>
+            <TextInput appearance="large" class="w-full" value={name()} disabled={busy()} autofocus maxlength={120} onInput={(event) => setName(event.currentTarget.value)} />
+          </label>
+          <label class="flex flex-col gap-1.5">
+            <span class="text-[12px] font-medium text-v2-text-text-muted">{t("site.new.briefing")}</span>
+            <Textarea class="min-h-[88px] w-full" value={briefing()} disabled={busy()} maxlength={8000} placeholder={t("site.new.briefing.placeholder")} onInput={(event) => setBriefing(event.currentTarget.value)} />
+          </label>
+          <Show when={error()}>{(message) => <p class="text-[13px] leading-[1.5] text-v2-state-fg-danger">{message()}</p>}</Show>
+        </div>
+      </DialogBody>
+      <DialogFooter>
+        <Button variant="ghost" disabled={busy()} onClick={props.onClose}>
+          {t("site.new.cancel")}
+        </Button>
+        <Button variant="neutral" disabled={!canCreate()} onClick={() => void create()}>
+          {t("site.new.create")}
+        </Button>
+      </DialogFooter>
+    </Dialog>
+  )
+}
+
+function OpenWebsiteDialog(props: { build: OpenBuild; onClose: () => void; onInstalled: () => void }) {
+  const [busy, setBusy] = createSignal(false)
+  const [error, setError] = createSignal<string>()
+  const admin = () => props.build.apps()?.canInstallApps === true
+
+  const install = async () => {
+    if (busy()) return
+    setBusy(true)
+    setError(undefined)
+    try {
+      await props.build.installOpenWebsite()
+      props.onClose()
+      props.onInstalled()
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t("site.openWebsite.installFailed"))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Dialog size="normal" fit>
+      <DialogHeader>
+        <DialogTitleGroup title={t("site.openWebsite.needed")} />
+      </DialogHeader>
+      <DialogBody>
+        <p class="text-[13px] leading-[1.5] text-v2-text-text-base">{t("site.openWebsite.neededText")}</p>
+        <Show when={!admin()}>
+          <p class="mt-2 text-[13px] leading-[1.5] text-v2-text-text-muted">{t("site.openWebsite.askAdmin")}</p>
+        </Show>
+        <Show when={admin()}>
+          <p class="mt-2 text-[13px] leading-[1.5] text-v2-text-text-muted">{t("site.openWebsite.addAsk")}</p>
+        </Show>
+        <Show when={error()}>{(message) => <p class="mt-2 text-[13px] leading-[1.5] text-v2-state-fg-danger">{message()}</p>}</Show>
+      </DialogBody>
+      <DialogFooter>
+        <Button variant="ghost" disabled={busy()} onClick={props.onClose}>
+          {t("site.new.cancel")}
+        </Button>
+        <Show when={admin()}>
+          <Button variant="neutral" disabled={busy()} onClick={() => void install()}>
+            {t("site.openWebsite.add")}
+          </Button>
+        </Show>
+      </DialogFooter>
+    </Dialog>
   )
 }
 

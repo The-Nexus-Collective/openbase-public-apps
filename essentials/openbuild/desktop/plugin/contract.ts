@@ -93,6 +93,10 @@ export const AppListing = Schema.Struct({
   apps: Schema.Array(BuildableApp),
   sites: Schema.Array(BuildableSite),
   drafts: Schema.Array(DraftApp),
+  /** Whether OpenWebsite is installed so OpenBuild can offer “New website”. Older portals omit it. */
+  sitesAvailable: Schema.optional(Schema.Boolean),
+  /** Whether this person may install OpenWebsite. Older portals omit it. */
+  canInstallApps: Schema.optional(Schema.Boolean),
 })
 
 export type AppListing = typeof AppListing.Type
@@ -154,6 +158,18 @@ export const OpenBase = Ipc.define({
     start: { input: Tenant },
     stop: { input: Tenant },
     newApp: { input: Tenant, output: Directory },
+    /** Creates a website through OpenWebsite; returns the listing row (no local folder yet). */
+    newSite: {
+      input: Schema.Struct({
+        tenant: Schema.NonEmptyString,
+        name: Schema.NonEmptyString,
+        language: Schema.NonEmptyString,
+        briefing: Schema.optional(Schema.String),
+      }),
+      output: BuildableSite,
+    },
+    /** Installs OpenWebsite. Only an admin of the workspace. */
+    installOpenWebsite: { input: Tenant, output: Schema.Struct({ slug: Schema.String }) },
     openFolder: { input: Tenant },
     apps: { input: Tenant, output: AppListing },
     canDictate: { input: Tenant, output: Schema.Boolean },

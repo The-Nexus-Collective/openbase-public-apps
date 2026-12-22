@@ -62,6 +62,18 @@ pub enum Command {
         #[serde(default)]
         path: Option<String>,
     },
+    /// Creates a website through OpenWebsite (name, language, optional briefing).
+    NewSite {
+        tenant: String,
+        name: String,
+        language: String,
+        #[serde(default)]
+        briefing: Option<String>,
+    },
+    /// Installs OpenWebsite in the workspace. Only an admin.
+    InstallOpenWebsite {
+        tenant: String,
+    },
     /// One website's go-live checklist from OpenWebsite.
     SiteDetail {
         tenant: String,
@@ -126,6 +138,8 @@ impl Command {
                 | Command::Icon { .. }
                 | Command::OpenApp { .. }
                 | Command::Manage { .. }
+                | Command::NewSite { .. }
+                | Command::InstallOpenWebsite { .. }
                 | Command::SiteDetail { .. }
                 | Command::GoLive { .. }
                 | Command::Rollback { .. }
@@ -244,6 +258,16 @@ mod tests {
         assert!(!r.command.is_slow());
         let r: Request = serde_json::from_str(r#"{"id":10,"op":"siteSubjects","tenant":"t1","slug":"reabc","commits":["72aa166"]}"#).unwrap();
         assert_eq!(r.command, Command::SiteSubjects { tenant: "t1".into(), slug: "reabc".into(), commits: vec!["72aa166".into()] });
+        assert!(r.command.is_slow());
+    }
+
+    #[test]
+    fn website_commands_read_as_the_plugin_writes_them() {
+        let r: Request = serde_json::from_str(r#"{"id":11,"op":"newSite","tenant":"t1","name":"Nordlicht","language":"de"}"#).unwrap();
+        assert_eq!(r.command, Command::NewSite { tenant: "t1".into(), name: "Nordlicht".into(), language: "de".into(), briefing: None });
+        assert!(r.command.is_slow());
+        let r: Request = serde_json::from_str(r#"{"id":12,"op":"installOpenWebsite","tenant":"t1"}"#).unwrap();
+        assert_eq!(r.command, Command::InstallOpenWebsite { tenant: "t1".into() });
         assert!(r.command.is_slow());
     }
 

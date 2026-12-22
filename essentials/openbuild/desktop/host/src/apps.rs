@@ -23,6 +23,11 @@ struct Remote {
     apps: Vec<RemoteApp>,
     #[serde(default)]
     sites: Vec<RemoteSite>,
+    /// Older portals omit this. Existing websites then mean OpenWebsite is installed.
+    #[serde(default)]
+    sites_available: Option<bool>,
+    #[serde(default)]
+    can_install_apps: bool,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -94,6 +99,8 @@ pub struct Listing {
     pub apps: Vec<App>,
     pub sites: Vec<Site>,
     pub drafts: Vec<Draft>,
+    pub sites_available: bool,
+    pub can_install_apps: bool,
 }
 
 /// What a folder of the workspace holds: an app or a website (by its slug), or a new app that has none yet.
@@ -152,7 +159,7 @@ pub fn folders(root: &Path) -> Vec<PathBuf> {
 }
 
 /// The platform's list with this computer's folders: an app's or website's folder, and the new apps.
-pub fn merge(root: &Path, build: RemoteBuild, remote: Vec<RemoteApp>, sites: Vec<RemoteSite>) -> Listing {
+pub fn merge(root: &Path, build: RemoteBuild, remote: Vec<RemoteApp>, sites: Vec<RemoteSite>, sites_available: bool, can_install_apps: bool) -> Listing {
     let mut local: HashMap<String, PathBuf> = HashMap::new();
     let mut drafts = Vec::new();
     for dir in folders(root) {
@@ -176,12 +183,33 @@ pub fn merge(root: &Path, build: RemoteBuild, remote: Vec<RemoteApp>, sites: Vec
         .collect();
     let sites =
         sites.into_iter().map(|site| Site { directory: local.get(&site.slug).map(|d| d.to_string_lossy().into_owned()), remote: site }).collect();
-    Listing { build, apps, sites, drafts }
+    Listing { build, apps, sites, drafts, sites_available, can_install_apps }
 }
 
 pub fn list(desktop: &Desktop, tenant: &str, root: &Path) -> Result<Listing, openbase_desktop::ApiError> {
     let remote: Remote = desktop.call(tenant, |api, token| api.get_json("/api/openbuild/apps", token))?;
-    Ok(merge(root, remote.build, remote.apps, remote.sites))
+    let sites_available = remote.sites_available.unwrap_or(!remote.sites.is_empty());
+    Ok(merge(root, remote.build, remote.apps, remote.sites, sites_available, remote.can_install_apps))
+}
+
+/// Creates a website through OpenWebsite; returns the OpenBuild site listing row (slug, siteId, …).
+pub fn new_site(
+    desktop: &Desktop,
+    tenant: &str,
+    name: &str,
+    language: &str,
+    briefing: Option<&str>,
+) -> Result<serde_json::Value, openbase_desktop::ApiError> {
+    let mut body = serde_json::json!({ "name": name, "language": language });
+    if let Some(text) = briefing.filter(|s| !s.is_empty()) {
+        body["briefing"] = serde_json::json!(text);
+    }
+    desktop.call(tenant, |api, token| api.call_json("POST", "/api/openbuild/sites", token, &body))
+}
+
+/// Installs OpenWebsite for an admin. The portal refuses anyone else.
+pub fn install_openwebsite(desktop: &Desktop, tenant: &str) -> Result<serde_json::Value, openbase_desktop::ApiError> {
+    desktop.call(tenant, |api, token| api.call_json("POST", "/api/openbuild/openwebsite", token, &serde_json::json!({})))
 }
 
 pub fn manage_path(slug: &str) -> String {
@@ -441,6 +469,14 @@ mod tests {
     }
 
     #[test]
+    fn older_portals_omit_website_flags() {
+        let wire = serde_json::json!({ "build": { "canStart": true, "reason": null }, "apps": [], "sites": [] });
+        let remote: Remote = serde_json::from_value(wire).unwrap();
+        assert_eq!(remote.sites_available, None);
+        assert!(!remote.can_install_apps);
+    }
+
+    #[test]
     fn rename_permission_defaults_to_off_for_older_servers() {
         let mut wire = serde_json::to_value(remote("crm")).unwrap();
         assert_eq!(wire["canRename"], true);
@@ -457,7 +493,7 @@ mod tests {
         std::fs::create_dir_all(root.join("Neue App")).unwrap();
         std::fs::create_dir_all(root.join(".hidden")).unwrap();
         let build = RemoteBuild { can_start: true, reason: None };
-        let out = merge(&root, build, vec![remote("crm"), remote("lager")], vec![]);
+        let out = merge(&root, build, vec![remote("crm"), remote("lager")], vec![], false, false);
         assert_eq!(out.apps[0].directory.as_deref(), Some(crm.to_string_lossy().as_ref()));
         assert_eq!(out.apps[0].manage_path, "/apps/crm/build");
         assert_eq!(out.apps[1].directory, None);
@@ -483,7 +519,7 @@ mod tests {
             live_url: None,
             manage_path: "/apps/openwebsite/sites/s1".into(),
         };
-        let out = merge(&root, RemoteBuild { can_start: true, reason: None }, vec![], vec![site]);
+        let out = merge(&root, RemoteBuild { can_start: true, reason: None }, vec![], vec![site], true, false);
         assert_eq!(out.sites[0].directory.as_deref(), Some(dir.to_string_lossy().as_ref()));
         assert_eq!(out.sites[0].remote.slug, "reabc");
         assert_eq!(read_project(&dir), Some(("reabc".into(), "acme".into(), true)));

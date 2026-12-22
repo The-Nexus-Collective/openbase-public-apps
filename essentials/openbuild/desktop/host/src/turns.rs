@@ -87,6 +87,41 @@ pub fn refusal(e: &ApiError) -> String {
     }
 }
 
+/// Why creating a website or installing OpenWebsite failed, in the person's language.
+pub fn site_refusal(e: &ApiError) -> String {
+    match e {
+        ApiError::NotFound => t(
+            "OpenWebsite is not available in this workspace, or creating websites is not enabled on the server yet.",
+            "OpenWebsite nie jest dostępne w tej przestrzeni roboczej, albo tworzenie witryn nie jest jeszcze włączone na serwerze.",
+            "OpenWebsite ist in diesem Workspace nicht verfügbar, oder das Anlegen von Websites ist auf dem Server noch nicht freigeschaltet.",
+            "OpenWebsite er ikke tilgjengelig i dette arbeidsområdet, eller oppretting av nettsteder er ikke aktivert på serveren ennå.",
+        )
+        .to_string(),
+        ApiError::Forbidden => t(
+            "Only an admin of this workspace can add OpenWebsite.",
+            "Tylko administrator tej przestrzeni roboczej może dodać OpenWebsite.",
+            "Nur ein Admin dieses Workspace kann OpenWebsite hinzufügen.",
+            "Bare en administrator i dette arbeidsområdet kan legge til OpenWebsite.",
+        )
+        .to_string(),
+        ApiError::Status(_, msg) if msg == "store_disabled" => t(
+            "The App Store is switched off in this workspace.",
+            "App Store jest wyłączony w tej przestrzeni roboczej.",
+            "Der App Store ist in diesem Workspace ausgeschaltet.",
+            "App Store er slått av i dette arbeidsområdet.",
+        )
+        .to_string(),
+        ApiError::Status(_, msg) if msg == "listing_not_allowed" => t(
+            "This workspace's App Store does not offer OpenWebsite.",
+            "App Store tej przestrzeni roboczej nie oferuje OpenWebsite.",
+            "Der App Store dieses Workspace bietet OpenWebsite nicht an.",
+            "App Store i dette arbeidsområdet tilbyr ikke OpenWebsite.",
+        )
+        .to_string(),
+        other => refusal(other),
+    }
+}
+
 /// What the turn builds: an ordinary app, or a website repository (`siteSlug`).
 #[derive(Debug, Clone, Copy)]
 pub enum Target<'a> {

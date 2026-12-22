@@ -296,6 +296,10 @@ impl Bridge {
             Command::Manage { tenant, slug, path } => {
                 apps::manage_entry(&self.desktop, &tenant, &slug, path.as_deref()).map(serde_json::Value::String).map_err(|e| turns::refusal(&e))
             }
+            Command::NewSite { tenant, name, language, briefing } => {
+                apps::new_site(&self.desktop, &tenant, &name, &language, briefing.as_deref()).map_err(|e| turns::site_refusal(&e))
+            }
+            Command::InstallOpenWebsite { tenant } => apps::install_openwebsite(&self.desktop, &tenant).map_err(|e| turns::site_refusal(&e)),
             Command::SiteDetail { tenant, slug } => apps::site_detail(&self.desktop, &tenant, &slug).map_err(|e| turns::refusal(&e)),
             Command::GoLive {
                 tenant,

@@ -26,6 +26,7 @@ import { ServerConnection } from "@/runtime/server/registry"
 import { useLayout } from "@/shell/state/layout"
 import { useTabs } from "@/shell/tabs/tabs"
 import { createProjectSessionActions } from "@/shell/tabs/project-sessions"
+import { t } from "./text"
 
 const CURRENT_KEY = "openbuild.workspace"
 const SITE_PREVIEW_KEY = "openbuild.sitePreview"
@@ -537,6 +538,50 @@ function createOpenBuild(bridge: OpenBuildBridge) {
   }
 
   /** A new app: its folder, and its first chat with the person's description, sent at once. */
+  /**
+   * A new website through OpenWebsite: create, clone, open the first chat.
+   * `briefing` is stored on the site and sent as the first message when present.
+   * Throws so the dialog can keep the form open and show the error.
+   */
+  const newSite = async (input: { name: string; briefing?: string }) => {
+    const ws = current()
+    const ctx = server()
+    const k = key()
+    if (!ws || !ctx || !k) throw new Error("Workspace not ready")
+    const language = bridge.state()?.language || "en"
+    const site = await bridge.newSite(ws.tenant, {
+      name: input.name.trim(),
+      language,
+      ...(input.briefing?.trim() ? { briefing: input.briefing.trim() } : {}),
+    })
+    refresh()
+    const { directory: dir } = await bridge.openApp(ws.tenant, site.slug, true)
+    setMade((known) => ({ ...known, [folderKey(dir)]: `site:${site.slug}` }))
+    refresh()
+    const text = input.briefing?.trim()
+    if (!text) {
+      newChat(dir)
+      return site
+    }
+    ctx.projects.touch(dir)
+    const created = ctx.data.session.create({ location: { directory: dir } })
+    await created.request
+    const tab = tabs.addSessionTab({ server: k, sessionId: created.id })
+    tabs.select(tab)
+    await ctx.data.session.prompt({ sessionID: created.id, id: SessionMessage.ID.create(), delivery: "steer", text })
+    return site
+  }
+
+  /** Installs OpenWebsite, then reloads the listing so the new-website dialog can open. */
+  const installOpenWebsite = async () => {
+    const ws = current()
+    if (!ws) throw new Error("Workspace not ready")
+    await bridge.installOpenWebsite(ws.tenant)
+    const next = await bridge.apps(ws.tenant)
+    refresh()
+    if (next.sitesAvailable !== true && !(next.sites?.length)) throw new Error(t("site.openWebsite.installFailed"))
+  }
+
   const newApp = async (description?: string) => {
     const ws = current()
     const ctx = server()
@@ -709,6 +754,8 @@ function createOpenBuild(bridge: OpenBuildBridge) {
     openChat,
     newChat,
     newApp,
+    newSite,
+    installOpenWebsite,
     home: () => navigate("/"),
   }
 }

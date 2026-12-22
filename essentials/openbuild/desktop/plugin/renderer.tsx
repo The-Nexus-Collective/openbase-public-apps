@@ -87,6 +87,8 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     signOut: () => bridge.signOut(),
     connect,
     newApp: (tenant) => bridge.newApp({ tenant }),
+    newSite: (tenant, input) => bridge.newSite({ tenant, ...input }),
+    installOpenWebsite: (tenant) => bridge.installOpenWebsite({ tenant }),
     openApp: (tenant, slug, site) => bridge.openApp({ tenant, slug, site }),
     apps: (tenant) => bridge.apps({ tenant }),
     canDictate: (tenant) => bridge.canDictate({ tenant }),
