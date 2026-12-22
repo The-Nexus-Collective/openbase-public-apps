@@ -116,6 +116,8 @@ export type EventInput = {
   /** Minutes before the start; empty for none. */
   reminders?: number[]
   video?: boolean
+  /** The person moved the event to this IANA zone; a whole series then keeps its clock time there. */
+  timeZone?: string
 }
 
 export type Suggestion = { name: string; address: string; source: 'directory' | 'contacts' }

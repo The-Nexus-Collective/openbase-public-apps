@@ -237,6 +237,14 @@ impl Engine {
         self.send(Command::Undo);
     }
 
+    pub fn can_redo(&self) -> bool {
+        self.shared.views().can_redo
+    }
+
+    pub fn redo(&self) {
+        self.send(Command::Redo);
+    }
+
     /// The person's calendar settings.
     pub fn prefs(&self) -> PrefsView {
         self.shared.views().prefs.clone().unwrap_or(PrefsView {

@@ -1,7 +1,7 @@
 //! Sample calendars of two workspaces, answered like Calendar's actions, for previews,
 //! screenshots and tests without a server. Times are around today.
 
-mod series;
+mod repeat;
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
@@ -23,7 +23,6 @@ struct State {
     records: BTreeMap<String, Vec<Value>>,
     /// Reminders and repetition by event uid, as `event` answers them.
     details: BTreeMap<String, Value>,
-    series: BTreeMap<String, series::Series>,
     next: u32,
 }
 
@@ -153,32 +152,25 @@ impl Demo {
         }
         if workspace == "acme" {
             let uid = "acme-standup".to_string();
-            let rule = "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR";
+            let rule = "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;COUNT=5";
             // The weekdays of the coming week; 1 January 1970 was a Thursday.
-            let weekdays = (0..7).filter(|d| (today / DAY + d + 3) % 7 < 5);
-            for d in weekdays {
-                let s = today + d * DAY + 7 * HOUR;
-                let rid = time::iso(s);
-                events.push(Occurrence {
-                    key: format!("acme-anna|{uid}|{rid}"),
-                    calendar: "acme-anna".into(),
-                    uid: uid.clone(),
-                    etag: "1".into(),
-                    recurrence_id: Some(rid),
-                    start: time::iso(s),
-                    end: time::iso(s + HOUR / 4),
-                    title: "Standup".into(),
-                    recurring: true,
-                    editable: true,
-                    ..Default::default()
-                });
-            }
-            details.insert(
-                uid,
-                json!({ "rrule": rule, "repeat": { "freq": "WEEKLY", "interval": 1, "byDay": ["MO", "TU", "WE", "TH", "FR"], "setpos": null, "until": null, "count": null }, "reminders": [5] }),
-            );
+            let first = (0..7).find(|d| (today / DAY + d + 3) % 7 < 5).unwrap_or_default();
+            let start = today + first * DAY + 7 * HOUR;
+            events.push(Occurrence {
+                key: format!("acme-anna|{uid}|"),
+                calendar: "acme-anna".into(),
+                uid: uid.clone(),
+                etag: "1".into(),
+                start: time::iso(start),
+                end: time::iso(start + HOUR / 4),
+                title: "Standup".into(),
+                recurring: true,
+                editable: true,
+                ..Default::default()
+            });
+            details.insert(uid, json!({ "rrule": rule, "repeat": repeat_of(rule), "reminders": [5] }));
         }
-        Demo { state: Mutex::new(State { calendars, events, records: BTreeMap::new(), details, series: BTreeMap::new(), next: 1 }) }
+        Demo { state: Mutex::new(State { calendars, events, records: BTreeMap::new(), details, next: 1 }) }
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, State> {
@@ -212,14 +204,77 @@ fn repeat_of(rule: &str) -> Value {
     })
 }
 
-impl State {
-    fn events(&mut self, input: &Value) -> Value {
-        let (from, to) = (time::seconds(&text(input, "from")), time::seconds(&text(input, "to")));
-        for series in self.series.values_mut() {
-            series.extend(&mut self.events, to);
+fn remember(detail: &mut Value, change: Value) {
+    if !detail["changes"].is_array() {
+        detail["changes"] = json!([]);
+    }
+    if let Some(changes) = detail["changes"].as_array_mut() {
+        changes.push(change);
+    }
+}
+
+fn apply(e: &mut Occurrence, event: &Value, target: &str) {
+    let uid = &e.uid;
+    e.calendar = target.to_string();
+    e.key = format!("{target}|{uid}|");
+    if let Some(v) = event.get("title").and_then(Value::as_str) {
+        e.title = v.into();
+    }
+    if let Some(v) = event.get("start").and_then(Value::as_str) {
+        e.start = v.into();
+    }
+    if let Some(v) = event.get("end").and_then(Value::as_str) {
+        e.end = v.into();
+    }
+    if let Some(v) = event.get("allDay").and_then(Value::as_bool) {
+        e.all_day = v;
+    }
+    if let Some(v) = event.get("location").and_then(Value::as_str) {
+        e.location = v.into();
+    }
+    if let Some(v) = event.get("description").and_then(Value::as_str) {
+        e.description = v.into();
+    }
+    if let Some(v) = event.get("transparent").and_then(Value::as_bool) {
+        e.transparent = v;
+    }
+    if let Some(list) = event.get("guests").and_then(Value::as_array) {
+        e.guests = list
+            .iter()
+            .map(|g| Guest {
+                address: text(g, "address"),
+                name: text(g, "name"),
+                partstat: "NEEDS-ACTION".into(),
+                optional: g.get("optional").and_then(Value::as_bool).unwrap_or(false),
+                room: false,
+            })
+            .collect();
+    }
+    if let Some(v) = event.get("video").and_then(Value::as_bool) {
+        e.conferences.retain(|c| c.label != crate::model::VIDEO_LABEL);
+        if v {
+            e.conferences.push(Conference { url: format!("https://openbase.one/meet/{uid}"), label: crate::model::VIDEO_LABEL.into() });
         }
-        let items: Vec<&Occurrence> =
-            self.events.iter().filter(|e| time::seconds(&e.start) < to && time::seconds(&e.end).max(time::seconds(&e.start) + 1) > from).collect();
+    }
+}
+
+impl State {
+    fn events(&self, input: &Value) -> Value {
+        let (from, to) = (time::seconds(&text(input, "from")), time::seconds(&text(input, "to")));
+        let mut items = Vec::new();
+        for event in &self.events {
+            let Some(detail) = self.details.get(&event.uid) else {
+                items.push(event.clone());
+                continue;
+            };
+            for segment in detail["earlier"].as_array().into_iter().flatten() {
+                if let Ok(previous) = serde_json::from_value::<Occurrence>(segment["master"].clone()) {
+                    items.extend(repeat::expand(&previous, &segment["detail"], from, to));
+                }
+            }
+            items.extend(repeat::expand(event, detail, from, to));
+        }
+        items.retain(|e| time::seconds(&e.start) < to && time::seconds(&e.end).max(time::seconds(&e.start) + 1) > from);
         json!({ "items": items, "holidays": [], "from": text(input, "from"), "to": text(input, "to") })
     }
 
@@ -245,75 +300,27 @@ impl State {
                 uid
             }
         };
-        let rid = text(input, "recurrenceId");
-        let scope = text(input, "scope");
-        let chosen =
-            self.events.iter().find(|e| e.uid == uid && (rid.is_empty() || e.recurrence_id.as_ref() == Some(&rid))).ok_or(ApiError::NotFound)?;
-        let anchor = time::seconds(&chosen.start);
-        let matches = |e: &Occurrence| {
-            e.uid == uid
-                && match scope.as_str() {
-                    "one" => e.recurrence_id.as_ref() == Some(&rid),
-                    "following" => time::seconds(e.recurrence_id.as_deref().unwrap_or(&e.start)) >= time::seconds(&rid),
-                    _ => true,
-                }
-        };
-        let mut first = None;
-        for e in self.events.iter_mut().filter(|e| matches(e)) {
-            let offset = time::seconds(&e.start) - anchor;
-            e.calendar = target.clone();
-            e.key = format!("{target}|{uid}|{}", e.recurrence_id.as_deref().unwrap_or_default());
-            if let Some(v) = event.get("title").and_then(Value::as_str) {
-                e.title = v.into();
-            }
-            let shifted = |value: &str| {
-                let seconds = time::seconds(value) + offset;
-                if value.len() == 10 { day(seconds) } else { time::iso(seconds) }
-            };
-            if let Some(v) = event.get("start").and_then(Value::as_str) {
-                e.start = shifted(v);
-            }
-            if let Some(v) = event.get("end").and_then(Value::as_str) {
-                e.end = shifted(v);
-            }
-            if let Some(v) = event.get("allDay").and_then(Value::as_bool) {
-                e.all_day = v;
-            }
-            if let Some(v) = event.get("location").and_then(Value::as_str) {
-                e.location = v.into();
-            }
-            if let Some(v) = event.get("description").and_then(Value::as_str) {
-                e.description = v.into();
-            }
-            if let Some(v) = event.get("transparent").and_then(Value::as_bool) {
-                e.transparent = v;
-            }
-            if let Some(list) = event.get("guests").and_then(Value::as_array) {
-                e.guests = list
-                    .iter()
-                    .map(|g| Guest {
-                        address: text(g, "address"),
-                        name: text(g, "name"),
-                        partstat: "NEEDS-ACTION".into(),
-                        optional: g.get("optional").and_then(Value::as_bool).unwrap_or(false),
-                        room: false,
-                    })
-                    .collect();
-            }
-            if let Some(v) = event.get("video").and_then(Value::as_bool) {
-                e.conferences.retain(|c| c.label != crate::model::VIDEO_LABEL);
-                if v {
-                    e.conferences.push(Conference { url: format!("https://openbase.one/meet/{uid}"), label: crate::model::VIDEO_LABEL.into() });
-                }
-            }
-            first.get_or_insert_with(|| e.clone());
-        }
-        let mut first = first.ok_or(ApiError::NotFound)?;
+        let master = self.events.iter_mut().find(|e| e.uid == uid).ok_or(ApiError::NotFound)?;
         let detail = self.details.entry(uid.clone()).or_insert_with(|| json!({ "reminders": [10], "rrule": null, "repeat": null }));
-        if let Some(zone) = input.get("timeZone").and_then(Value::as_str)
-            && scope != "one"
-        {
-            detail["timeZone"] = json!(zone);
+        let scoped = master.recurring && input["recurrenceId"].is_string();
+        if scoped && event.get("rrule").is_some() && input["scope"] == "following" {
+            // Keep the earlier dates in the same undo snapshot when the tail gets a new rule.
+            let mut earlier = detail["earlier"].take().as_array().cloned().unwrap_or_default();
+            let mut previous = detail.clone();
+            remember(&mut previous, json!({"removed":true,"scope":"following","recurrenceId":input["recurrenceId"]}));
+            earlier.push(json!({"master":master,"detail":previous}));
+            detail["earlier"] = Value::Array(earlier);
+        }
+        if scoped && event.get("rrule").is_none() {
+            remember(detail, input.clone());
+            if let Some(zone) = event.get("timeZone").filter(|_| input["scope"] == "all") {
+                detail["timeZone"] = zone.clone();
+            }
+        } else {
+            apply(master, &event, &target);
+            if let Some(zone) = input.get("timeZone") {
+                detail["timeZone"] = zone.clone();
+            }
         }
         if let Some(v) = event.get("reminders") {
             detail["reminders"] = v.clone();
@@ -321,19 +328,9 @@ impl State {
         if let Some(v) = event.get("rrule") {
             detail["rrule"] = v.clone();
             detail["repeat"] = v.as_str().map(repeat_of).unwrap_or(Value::Null);
-            self.events.retain(|e| !matches(e));
-            self.series.remove(&uid);
-            first.recurring = v.is_string();
-            first.recurrence_id = first.recurring.then(|| first.start.clone());
-            first.key = format!("{target}|{uid}|{}", first.recurrence_id.as_deref().unwrap_or_default());
-            if first.recurring {
-                self.series.insert(uid.clone(), series::Series::new(first.clone(), text(input, "timeZone"), detail["repeat"].clone()));
-            }
-            self.events.push(first);
-        } else if scope != "one"
-            && let Some(series) = self.series.get_mut(&uid)
-        {
-            series.update(first, detail["timeZone"].as_str());
+            master.recurring = v.is_string();
+            master.recurrence_id = None;
+            detail["changes"] = json!([]);
         }
         Ok(json!({ "calendar": target, "uid": uid, "etag": "2" }))
     }
@@ -345,7 +342,7 @@ impl State {
         if events.is_empty() {
             return Err(ApiError::NotFound);
         }
-        let ics = json!({ "events": events, "detail": self.details.get(&uid), "series": self.series.get(&uid) }).to_string();
+        let ics = json!({ "events": events, "detail": self.details.get(&uid) }).to_string();
         Ok(json!({ "ics": ics, "etag": "1" }))
     }
 
@@ -356,10 +353,6 @@ impl State {
             serde_json::from_value(kept.get("events").cloned().unwrap_or_default()).map_err(|e| ApiError::Invalid(e.to_string()))?;
         self.events.retain(|e| e.uid != uid);
         self.events.extend(events);
-        self.series.remove(&uid);
-        if let Some(series) = kept.get("series").filter(|s| !s.is_null()) {
-            self.series.insert(uid.clone(), serde_json::from_value(series.clone()).map_err(|e| ApiError::Invalid(e.to_string()))?);
-        }
         match kept.get("detail").filter(|d| !d.is_null()) {
             Some(d) => self.details.insert(uid, d.clone()),
             None => self.details.remove(&uid),
@@ -370,7 +363,7 @@ impl State {
 
 impl Backend for Demo {
     fn read(&self, name: &str, input: &Value) -> Result<Value> {
-        let mut s = self.lock();
+        let s = self.lock();
         match name {
             "overview" => Ok(json!({ "calendars": s.calendars })),
             "events" => Ok(s.events(input)),
@@ -436,16 +429,12 @@ impl Backend for Demo {
             "save" => s.save(input),
             "remove" => {
                 let (uid, rid) = (text(input, "uid"), text(input, "recurrenceId"));
-                if text(input, "scope") != "one" {
-                    s.series.remove(&uid);
-                }
-                match text(input, "scope").as_str() {
-                    "one" if !rid.is_empty() => s.events.retain(|e| !(e.uid == uid && e.recurrence_id.as_deref() == Some(rid.as_str()))),
-                    "following" if !rid.is_empty() => {
-                        let from = time::seconds(&rid);
-                        s.events.retain(|e| !(e.uid == uid && time::seconds(e.recurrence_id.as_deref().unwrap_or(&e.start)) >= from));
-                    }
-                    _ => s.events.retain(|e| e.uid != uid),
+                if !rid.is_empty() && matches!(input["scope"].as_str(), Some("one" | "following")) {
+                    let detail = s.details.get_mut(&uid).ok_or(ApiError::NotFound)?;
+                    remember(detail, json!({"removed":true, "scope": input["scope"], "recurrenceId":rid}));
+                } else {
+                    s.events.retain(|e| e.uid != uid);
+                    s.details.remove(&uid);
                 }
                 Ok(json!({ "removed": true }))
             }

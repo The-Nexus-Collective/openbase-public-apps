@@ -14,12 +14,25 @@ the launcher opens Calendar in its own window.
   month, the calendars and, at its foot as in Teams, you and the shown workspaces, whose menu
   picks all workspaces or one alone (`Account.swift`), the day and week as columns of hours (`TimeGrid.swift`), the month (`MonthGrid.swift`), the open event in the
   inspector (`Inspector.swift`) and the new-event popover (`QuickEditor.swift`).
-- **Mouse and keys.** Drag down a free column, or double-click it, to make an event in the
-  popover; in the month a day's + adds one at nine and a double click one for the whole day, and
-  the date opens the day. Drag an event to move it, or its lower edge to change its end, in quarter
-  hours; a repeating one asks which occurrences. The arrows go through the events, Return edits,
-  Delete asks to remove, ⌘D duplicates, ⌘Z undoes the last change and ⌘F searches the loaded
-  weeks.
+- **Views.** ⌘1 opens Day, ⌘2 Week, ⌘3 Month, ⌘4 Three days and ⌘5 Schedule.
+  Schedule lists 30 days from the selected date. Click a date heading to open the day or
+  a “more” count to see the day's events. The clock grid keeps local hours aligned across
+  daylight saving changes. A skipped interval is shaded and a repeated hour shares its row.
+- **Editing.** Double-click or drag in a free column to create an event. Drag an event to move
+  it or its lower edge to resize it. Times snap to the nearest quarter hour. In Month a day's
+  + starts at nine and a double-click starts an all-day event. More options keeps the guests
+  and opens the full editor, including a time zone selector for timed events. Changing the
+  zone displays the same instant in that zone; saved for all events, the series keeps its
+  clock time there. A dismissed quick draft can be resumed from
+  the sidebar until the next draft replaces it or the app quits.
+- **Keys.** Arrows select events, Return edits, Delete asks to remove and ⌘D duplicates.
+  ⌘Z restores the last change or deletion that offered Undo. ⇧⌘Z reapplies an undone edit
+  when its source is available. Redo is unavailable for deletions and moves between calendars.
+- **Search.** ⌘F searches the shown calendars by title, location, notes, guest, calendar
+  or workspace. Results show the date range. Search more dates expands the range to 280 days.
+  Use the arrows in the results to search adjacent ranges. Return opens the first match.
+  Picking a date or a view leaves the search. A range with more events than the server
+  answers at once is loaded in halves, so none is missing.
 - **Words.** `build.sh` copies the shared iPhone `Localizable.strings` and the Mac's own
   `packaging/macos/<language>.lproj/InfoPlist.strings` into the bundle for English, German, Polish
   and Norwegian. Finder shows the localized name while iOS uses the App Store name.
@@ -39,11 +52,15 @@ mkdir -p ../../desktop/macos/Sources/Calendar/Engine && cp /tmp/calendar-binding
 cd ../../desktop && CALENDAR_ENGINE_LIB=$PWD/../ios/engine/target/dev-arm64 swift run --package-path macos Calendar --demo
 ```
 
-`--demo` (or `OPENBASE_DEMO=1`) opens sample calendars of two workspaces without an account; what
-the person changes stays until the program quits. `CALENDAR_TOUR=<dir>` with `--demo` walks through
-the week, the month, the day, an open event, the editor, the account popover, one workspace
-alone and the new-event popover, keeps a picture of each in `<dir>`,
-lists them in `tour.txt` and quits. `OPENBASE_ORIGIN=http://localhost:3000` signs in at a local
+From `desktop/` with the library and bindings above, run the native tests with
+`CALENDAR_ENGINE_LIB=$PWD/../ios/engine/target/dev-arm64 swift test --package-path macos`
+and `cargo test --manifest-path ../ios/engine/Cargo.toml -p calendar-engine --lib`.
+
+`--demo` (or `OPENBASE_DEMO=1`) opens sample calendars from two workspaces. Changes last
+until the program quits. Recurring sample events expand for the requested range and
+invitation replies update the guest list. `CALENDAR_TOUR=<dir>` with `--demo` visits all
+five views, an open event, the editor, one workspace alone, the new-event popover and a
+moved event. It saves pictures in `<dir>`, lists them in `tour.txt` and quits. `OPENBASE_ORIGIN=http://localhost:3000` signs in at a local
 platform instead of openbase.one.
 
 The package, as the desktop build machines build it: `OPENBASE_DESKTOP_SDK=<repo>/desktop

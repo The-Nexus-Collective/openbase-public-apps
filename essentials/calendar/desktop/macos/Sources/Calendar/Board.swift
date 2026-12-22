@@ -4,7 +4,9 @@ import Observation
 /// How much of the calendar the window shows around the day the model keeps.
 enum Span: String, CaseIterable {
     case day
+    case threeDays
     case week
+    case schedule
     case month
 }
 
@@ -37,12 +39,29 @@ struct Drag: Equatable {
 @MainActor
 final class Board {
     var span: Span = Span(rawValue: UserDefaults.standard.string(forKey: "span") ?? "") ?? .week {
-        didSet { UserDefaults.standard.set(span.rawValue, forKey: "span") }
+        didSet {
+            UserDefaults.standard.set(span.rawValue, forKey: "span")
+            leaveSearch()
+        }
     }
     var query = ""
     var searching = false
+    /// Search loaded other dates than the view shows.
+    private var searchedRange = false
     /// The new event in the popover.
     var quick: EditorState?
+    private var initialQuick: EventDraft?
+    var recovered: EditorState?
+
+    func dismissQuick() {
+        if let quick, !quick.pendingGuest.isEmpty || quick.draft(scope: .all) != initialQuick {
+            recovered = quick
+        }
+        quick = nil
+        anchor = nil
+        initialQuick = nil
+    }
+
     var anchor: QuickAnchor?
     var sketch: Sketch?
     var drag: Drag?
@@ -52,9 +71,14 @@ final class Board {
     var pending: EditorState?
     var asksDelete = false
 
-    /// The days of the day or week view.
+    /// The consecutive dates shown outside Month.
     func days(_ model: AppModel) -> [Date] {
-        span == .day ? [model.day] : Days.week(of: model.day, from: model.prefs.weekStart)
+        switch span {
+        case .day: return [model.day]
+        case .threeDays, .schedule:
+            return (0..<(span == .threeDays ? 3 : 30)).map { Days.add($0, to: model.day) }
+        case .week, .month: return Days.week(of: model.day, from: model.prefs.weekStart)
+        }
     }
 
     /// The weeks that touch the month of the day.
@@ -78,7 +102,7 @@ final class Board {
     /// The first day shown and the day after the last, for the events to load.
     func range(_ model: AppModel) -> (from: Date, to: Date) {
         switch span {
-        case .day, .week:
+        case .day, .threeDays, .week, .schedule:
             let days = days(model)
             return (days[0], Days.add(1, to: days[days.count - 1]))
         case .month:
@@ -91,6 +115,8 @@ final class Board {
     func step(_ by: Int, _ model: AppModel) {
         switch span {
         case .day: model.go(to: Days.add(by, to: model.day))
+        case .threeDays: model.go(to: Days.add(3 * by, to: model.day))
+        case .schedule: model.go(to: Days.add(30 * by, to: model.day))
         case .week: model.go(to: Days.add(7 * by, to: model.day))
         case .month: model.go(to: Calendar.current.date(byAdding: .month, value: by, to: model.day) ?? model.day)
         }
@@ -100,6 +126,9 @@ final class Board {
         switch span {
         case .day:
             return model.day.formatted(.dateTime.weekday(.wide).day().month(.wide).year())
+        case .threeDays, .schedule:
+            let range = range(model)
+            return (range.from..<Days.add(-1, to: range.to)).formatted(.interval.day().month().year())
         case .week:
             let days = days(model)
             let first = days[0]
@@ -119,7 +148,7 @@ final class Board {
 
     /// The number of the week shown, counted from the day the person's weeks start on.
     func subtitle(_ model: AppModel) -> String {
-        guard span != .month else { return "" }
+        guard span != .month && span != .schedule else { return "" }
         var calendar = Calendar(identifier: .gregorian)
         calendar.firstWeekday = model.prefs.weekStart.weekday
         calendar.minimumDaysInFirstWeek = model.prefs.weekStart == .monday ? 4 : 1
@@ -129,26 +158,56 @@ final class Board {
     /// The shown events in the order the arrow keys go through them.
     func visibleRows(_ model: AppModel) -> [EventRow] {
         let range = range(model)
-        let from = range.from.seconds
-        let to = range.to.seconds
-        return model.events.items
-            .filter { model.shows($0) && $0.start < to && $0.end > from }
-            .sorted { $0.start != $1.start ? $0.start < $1.start : $0.key < $1.key }
+        let from = Days.key(range.from)
+        let to = Days.key(range.to)
+        return model.events.items.filter { row in
+            guard model.shows(row) else { return false }
+            return row.allDay ? row.startDay < to && row.endDay > from
+                : row.start < range.to.seconds && row.end > range.from.seconds
+        }
     }
 
-    /// The loaded events whose title or place has the words searched for.
+    var hasQuery: Bool { !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
     func results(_ model: AppModel) -> [EventRow] {
         let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !words.isEmpty else { return [] }
-        return Array(model.events.items
-            .filter { model.shows($0) && ($0.title.localizedStandardContains(words) || $0.location.localizedStandardContains(words)) }
-            .sorted { $0.start < $1.start }
-            .prefix(12))
+        return model.events.items.filter { row in
+            model.shows(row) && [row.title, row.location, row.origin, row.searchText].contains {
+                $0.localizedStandardContains(words)
+            }
+        }
+    }
+
+    /// Whoever picks a view or a date wants to see it, not the results in front of it.
+    func leaveSearch() {
+        query = ""
+        searching = false
+    }
+
+    /// The results are gone: the events around the view shown are loaded again.
+    func searchEnded(_ model: AppModel) {
+        let range = range(model)
+        model.load(from: range.from, to: range.to, exactly: searchedRange)
+        searchedRange = false
+    }
+
+    /// The engine accepts at most 300 days. Page through adjacent windows without gaps.
+    func searchRange(_ model: AppModel, offset: Int) {
+        let start: Date
+        if offset < 0 {
+            start = Days.add(-280, to: Date(seconds: model.events.from))
+        } else if offset > 0 {
+            start = Date(seconds: model.events.to)
+        } else {
+            start = Days.add(-140, to: model.day)
+        }
+        searchedRange = true
+        model.engine.setRange(from: start.seconds, to: Days.add(280, to: start).seconds)
     }
 
     func reveal(_ row: EventRow, _ model: AppModel) {
-        query = ""
-        searching = false
+        leaveSearch()
         model.go(to: firstDay(row))
         model.selected = row.key
     }
@@ -165,6 +224,7 @@ final class Board {
             state.end = end
         }
         model.selected = nil
+        initialQuick = state.draft(scope: .all)
         quick = state
         self.anchor = anchor
     }
@@ -198,12 +258,11 @@ final class Board {
         self.move = nil
         var state = EditorState(event: event)
         guard state.mode == .edit else { return }
-        let shift = TimeInterval(move.minutes * 60)
         if move.resize {
-            state.end = state.end.addingTimeInterval(shift)
+            state.end = DayAxis.shifted(state.end, days: 0, minutes: move.minutes)
         } else {
             let length = state.end.timeIntervalSince(state.start)
-            state.start = Days.add(move.days, to: state.start).addingTimeInterval(shift)
+            state.start = DayAxis.shifted(state.start, days: move.days, minutes: move.minutes)
             state.end = state.start.addingTimeInterval(length)
         }
         guard state.valid else { return }

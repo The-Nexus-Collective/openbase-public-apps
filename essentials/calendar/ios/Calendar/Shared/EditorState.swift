@@ -29,6 +29,7 @@ struct EditorState: Identifiable {
     var zone = TimeZone.current
     var start: Date
     var end: Date
+    var pendingGuest = ""
     var guests: [GuestDraft] = []
     var rule: RepeatRule? {
         didSet { repeatTouched = true }
@@ -51,6 +52,7 @@ struct EditorState: Identifiable {
         var reminders: [UInt32] = []
         var video = false
         var transparent = false
+        var zone = TimeZone.current
     }
 
     private struct Defaults {
@@ -89,11 +91,11 @@ struct EditorState: Identifiable {
         key = mode == .duplicate ? nil : row.key
         workspace = row.workspace
         calendar = row.calendar
+        zone = event.timeZone.flatMap(TimeZone.init(identifier:)) ?? .current
         title = row.title
         location = row.location
         notes = event.description
         allDay = row.allDay
-        if !row.allDay, let name = event.timeZone, let savedZone = TimeZone(identifier: name) { zone = savedZone }
         if row.allDay, let first = Days.date(row.startDay), let after = Days.date(row.endDay) {
             start = first
             end = max(first, Days.add(-1, to: after))
@@ -109,19 +111,11 @@ struct EditorState: Identifiable {
         recurring = mode != .duplicate && row.recurring
         hadGuests = mode != .duplicate && !guests.isEmpty
         defaults = Defaults()
-        original = Original(guests: guests, rrule: event.rrule, reminders: reminders, video: video, transparent: transparent)
+        original = Original(guests: guests, rrule: event.rrule, reminders: reminders, video: video, transparent: transparent, zone: zone)
         repeatTouched = false
     }
 
     var isNew: Bool { key == nil }
-
-    /// Repeat presets use the calendar date where the event takes place.
-    var repeatDay: Date {
-        guard !allDay else { return start }
-        var calendar = Calendar.current
-        calendar.timeZone = zone
-        return Calendar.current.date(from: calendar.dateComponents([.year, .month, .day], from: start)) ?? start
-    }
 
     var valid: Bool { allDay ? Days.key(end) >= Days.key(start) : end > start }
 
@@ -149,35 +143,72 @@ struct EditorState: Identifiable {
         return true
     }
 
+    /// Return, Add and More options must all consume the same pending address.
+    mutating func commitGuest(calendars: [CalendarView]) -> Bool {
+        guard !pendingGuest.isEmpty else { return true }
+        let guest = GuestDraft(address: pendingGuest, name: "", optional: false)
+        guard invite(guest, calendars: calendars) else { return false }
+        pendingGuest = ""
+        return true
+    }
+
+    /// Only edits to the start field shift the end. Mode changes set both endpoints.
+    mutating func moveStart(to date: Date) {
+        if allDay {
+            let days = Calendar.current.dateComponents([.day], from: start, to: end).day ?? 0
+            end = Days.add(days, to: date)
+        } else {
+            end = date.addingTimeInterval(end.timeIntervalSince(start))
+        }
+        start = date
+    }
+
+    /// Date-only fields use the device calendar. Time fields display the chosen zone.
+    private func localDay(_ date: Date) -> Date {
+        var calendar = Calendar.current
+        calendar.timeZone = zone
+        let components = calendar.dateComponents([.year, .month, .day], from: date)
+        return Calendar.current.date(from: components) ?? Days.start(of: date)
+    }
+
+    var repeatDay: Date { allDay ? start : localDay(start) }
+
     private struct Timing {
         let start: Date
         let end: Date
         let reminders: [UInt32]
         let transparent: Bool
     }
+    /// What the event had before All day was last switched, for switching back.
     private var otherTiming: Timing?
-
-    mutating func moveStart(to date: Date) {
-        end = end.addingTimeInterval(date.timeIntervalSince(start))
-        start = date
-    }
 
     private mutating func allDayChanged() {
         let current = Timing(start: start, end: end, reminders: reminders, transparent: transparent)
         defer { otherTiming = current }
+        var zoned = Calendar.current
+        zoned.timeZone = zone
         if let prior = otherTiming {
-            let days = Calendar.current.dateComponents([.day], from: Days.start(of: prior.start), to: Days.start(of: start)).day ?? 0
-            start = Days.add(days, to: prior.start)
-            end = Days.add(days, to: prior.end)
+            let from = allDay ? prior.start : localDay(prior.start)
+            let to = allDay ? localDay(start) : start
+            let days = Calendar.current.dateComponents([.day], from: from, to: to).day ?? 0
+            if allDay {
+                start = Days.add(days, to: prior.start)
+                end = Days.add(days, to: prior.end)
+            } else {
+                start = zoned.date(byAdding: .day, value: days, to: prior.start) ?? prior.start
+                end = start.addingTimeInterval(prior.end.timeIntervalSince(prior.start))
+            }
             reminders = prior.reminders
             transparent = prior.transparent
         } else if allDay {
-            start = Days.start(of: start)
-            end = max(start, Days.start(of: end.addingTimeInterval(-1)))
+            start = localDay(start)
+            end = max(start, localDay(end.addingTimeInterval(-1)))
             reminders = defaults.reminder == nil ? [] : [1440]
             if isNew { transparent = true }
         } else {
-            start = Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: start) ?? start
+            var parts = Calendar.current.dateComponents([.year, .month, .day], from: start)
+            parts.hour = 9
+            start = zoned.date(from: parts) ?? start
             end = start.addingTimeInterval(TimeInterval(defaults.duration) * 60)
             reminders = defaults.reminder.map { [$0] } ?? []
             if isNew { transparent = false }
@@ -204,7 +235,8 @@ struct EditorState: Identifiable {
             video: fresh || video != original.video ? video : nil,
             transparent: fresh || transparent != original.transparent ? transparent : nil,
             scope: repeatChanged && scope == .one ? .all : scope,
-            timeZone: zone.identifier
+            timeZone: zone.identifier,
+            zoneChanged: !isNew && !allDay && zone.identifier != original.zone.identifier
         )
     }
 }

@@ -19,7 +19,7 @@ private struct QuickForm: View {
     @Environment(AppModel.self) private var model
     @Environment(Board.self) private var board
     @State private var draft: EditorState
-    @State private var guest = ""
+    @State private var invalidGuest = false
     @FocusState private var titleFocused: Bool
 
     private static let timedReminders: [UInt32] = [0, 5, 10, 15, 30, 60, 120, 1440]
@@ -55,10 +55,14 @@ private struct QuickForm: View {
                         .textFieldStyle(.plain)
                         .font(.system(size: 20, weight: .semibold))
                         .focused($titleFocused)
+                        .onSubmit(add)
                     calendarMenu
                 }
                 Divider()
                 whenRow
+                if !state.valid {
+                    Text(L("End must be after start.")).foregroundStyle(.red)
+                }
                 HStack(spacing: 8) {
                     Image(systemName: "repeat").foregroundStyle(.secondary).frame(width: 16)
                     repeatPicker.frame(maxWidth: .infinity, alignment: .leading)
@@ -69,14 +73,33 @@ private struct QuickForm: View {
                 HStack(spacing: 10) {
                     Image(systemName: "person.badge.plus").foregroundStyle(.secondary).frame(width: 16)
                     VStack(alignment: .leading, spacing: 4) {
-                        TextField(L("Add guests by email"), text: $guest)
+                        TextField(L("Add guests by email"), text: edit.pendingGuest)
                             .textFieldStyle(.plain)
-                            .onSubmit(invite)
+                            .onSubmit { _ = commitGuest() }
+                            .onChange(of: draft.pendingGuest) { invalidGuest = false }
+                        if invalidGuest {
+                            Text(L("Enter a valid email address.")).foregroundStyle(.red)
+                        }
                         if !state.guests.isEmpty {
-                            Text(state.guests.map { $0.name.isEmpty ? $0.address : $0.name }.joined(separator: ", "))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(2)
+                            ScrollView(.horizontal) {
+                                HStack {
+                                    ForEach(state.guests, id: \.address) { person in
+                                        Button {
+                                            edit.wrappedValue.guests.removeAll { $0.address == person.address }
+                                        } label: {
+                                            HStack(spacing: 4) {
+                                                Text(person.address)
+                                                Image(systemName: "xmark.circle.fill")
+                                            }
+                                            .font(.caption)
+                                            .padding(.horizontal, 7).padding(.vertical, 3)
+                                            .background(.quaternary, in: Capsule())
+                                        }
+                                        .buttonStyle(.plain)
+                                        .accessibilityLabel(L("Remove") + " " + person.address)
+                                    }
+                                }
+                            }.fixedSize(horizontal: false, vertical: true)
                         }
                     }
                 }
@@ -97,15 +120,15 @@ private struct QuickForm: View {
             Divider()
             HStack(spacing: 8) {
                 Button(L("More options …")) {
+                    guard commitGuest() else { return }
                     board.quick = draft
                     board.moreOptions(model)
                 }
-                    .buttonStyle(.link)
-                    .font(.callout)
+                .buttonStyle(.link)
+                .font(.callout)
                 Spacer()
                 Button(L("Cancel")) {
-                    board.quick = nil
-                    board.anchor = nil
+                    board.dismissQuick()
                 }
                 .keyboardShortcut(.cancelAction)
                 Button(L("Add"), action: add)
@@ -140,7 +163,9 @@ private struct QuickForm: View {
             }
         } label: {
             Label {
-                Text(current?.name ?? L("Calendar"))
+                Text(current.map { model.multipleWorkspaces && $0.name != model.workspaceName($0.workspace)
+                    ? L("%1$@ · %2$@", $0.name, model.workspaceName($0.workspace)) : $0.name } ?? L("Calendar"))
+                    .lineLimit(1)
             } icon: {
                 Platform.swatch(current?.color ?? "#039BE5", picked: false)
             }
@@ -153,12 +178,9 @@ private struct QuickForm: View {
     private var whenRow: some View {
         HStack(spacing: 8) {
             Image(systemName: "calendar").foregroundStyle(.secondary).frame(width: 16)
-            DatePicker(L("Starts"), selection: edit.start, displayedComponents: state.allDay ? .date : [.date, .hourAndMinute])
+            DatePicker(L("Starts"), selection: Binding(get: { state.start }, set: { date in edit.wrappedValue.moveStart(to: date) }), displayedComponents: state.allDay ? .date : [.date, .hourAndMinute])
                 .labelsHidden()
                 .datePickerStyle(.field)
-                .onChange(of: state.start) { old, new in
-                    edit.wrappedValue.end = state.end.addingTimeInterval(new.timeIntervalSince(old))
-                }
             Text("→").foregroundStyle(.secondary)
             DatePicker(L("Ends"), selection: edit.end, in: state.start..., displayedComponents: state.allDay ? .date : .hourAndMinute)
                 .labelsHidden()
@@ -203,13 +225,14 @@ private struct QuickForm: View {
         .accessibilityLabel(L("Reminder"))
     }
 
-    private func invite() {
-        if edit.wrappedValue.invite(GuestDraft(address: guest, name: "", optional: false), calendars: model.engine.writable()) { guest = "" }
+    private func commitGuest() -> Bool {
+        guard !draft.pendingGuest.isEmpty else { return true }
+        invalidGuest = !edit.wrappedValue.commitGuest(calendars: model.engine.writable())
+        return !invalidGuest
     }
 
     private func add() {
-        if !guest.isEmpty { invite() }
-        guard state.valid else { return }
+        guard state.valid, commitGuest() else { return }
         board.quick = draft
         board.addQuick(model)
     }

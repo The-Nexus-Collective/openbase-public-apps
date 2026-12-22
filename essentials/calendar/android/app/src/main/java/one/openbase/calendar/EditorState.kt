@@ -56,6 +56,7 @@ class EditorState private constructor(
         val reminders: List<Int> = emptyList(),
         val video: Boolean = false,
         val transparent: Boolean = false,
+        val zone: ZoneId = Days.zone,
     )
 
     private data class Defaults(val duration: Int = 60, val reminder: Int? = 10, val video: Boolean = true)
@@ -197,6 +198,7 @@ class EditorState private constructor(
             transparent = if (fresh || transparent != original.transparent) transparent else null,
             scope = if (repeatChanged && scope == Scope.ONE) Scope.ALL else scope,
             timeZone = zone.id,
+            zoneChanged = !fresh && !allDay && zone != original.zone,
         )
     }
 
@@ -242,7 +244,7 @@ class EditorState private constructor(
                 recurring = mode != Mode.DUPLICATE && row.recurring,
                 hadGuests = mode != Mode.DUPLICATE && guests.isNotEmpty(),
                 defaults = Defaults(),
-                original = Original(guests, event.rrule, reminders, event.ownVideo, row.transparent),
+                original = Original(guests, event.rrule, reminders, event.ownVideo, row.transparent, savedZone ?: Days.zone),
                 startOffset = if (row.allDay) null else Instant.ofEpochSecond(row.start).atZone(Days.zone).offset,
                 endOffset = if (row.allDay) null else Instant.ofEpochSecond(row.end).atZone(Days.zone).offset,
             ).apply {

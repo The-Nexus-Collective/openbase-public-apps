@@ -44,9 +44,14 @@ struct CalendarApp: App {
                 }
                 .keyboardShortcut("z")
                 Button(L("Redo")) {
-                    NSApp.sendAction(Selector(("redo:")), to: nil, from: nil)
+                    if NSApp.keyWindow?.firstResponder is NSText {
+                        NSApp.sendAction(Selector(("redo:")), to: nil, from: nil)
+                    } else if ready {
+                        model.engine.redo()
+                    }
                 }
                 .keyboardShortcut("z", modifiers: [.command, .shift])
+                .disabled(!model.canRedo && !board.searching && model.editing == nil && board.quick == nil)
             }
             CommandGroup(after: .textEditing) {
                 Button(L("Search")) { board.searching = true }
@@ -62,6 +67,13 @@ struct CalendarApp: App {
                     .disabled(!ready)
                 Button(L("Month")) { board.span = .month }
                     .keyboardShortcut("3")
+                    .disabled(!ready)
+                Divider()
+                Button(L("Three days")) { board.span = .threeDays }
+                    .keyboardShortcut("4")
+                    .disabled(!ready)
+                Button(L("Schedule")) { board.span = .schedule }
+                    .keyboardShortcut("5")
                     .disabled(!ready)
                 Divider()
                 Button(L("Today")) { model.go(to: .now) }

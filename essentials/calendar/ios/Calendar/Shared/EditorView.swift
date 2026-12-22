@@ -6,17 +6,30 @@ struct EditorView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var state: EditorState
-    @State private var guest = ""
     @State private var guestError: String?
+    @State private var asksDiscard = false
+    private let initial: EventDraft
+    private let fromQuickEditor: Bool
     @State private var asksScope = false
     @State private var customRepeat = false
     @FocusState private var typingGuest: Bool
+
+    #if os(macOS)
+    private static let zones = Set(TimeZone.knownTimeZoneIdentifiers.compactMap(TimeZone.init(identifier:)) + [.current, .gmt])
+        .sorted { $0.identifier.localizedStandardCompare($1.identifier) == .orderedAscending }
+    #endif
 
     private static let timedReminders: [UInt32] = [0, 5, 10, 15, 30, 60, 120, 1440, 2880, 10080]
     private static let allDayReminders: [UInt32] = [0, 1440, 2880, 10080]
 
     init(state: EditorState) {
         _state = State(initialValue: state)
+        initial = state.draft(scope: .all)
+        fromQuickEditor = state.mode == .new && (!state.title.isEmpty || !state.location.isEmpty || !state.guests.isEmpty)
+    }
+
+    private var changed: Bool {
+        fromQuickEditor || !state.pendingGuest.isEmpty || state.draft(scope: .all) != initial
     }
 
     private var readOnly: Bool { state.mode == .reminders }
@@ -41,12 +54,13 @@ struct EditorView: View {
             .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(L("Cancel")) { dismiss() }
+                    Button(L("Cancel")) {
+                        if changed { asksDiscard = true } else { dismiss() }
+                    }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(state.isNew ? L("Add") : L("Save")) {
-                        if !guest.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                           !add(GuestDraft(address: guest, name: "", optional: false)) { return }
+                        if !commitGuest() { return }
                         if state.recurring && !readOnly { asksScope = true } else { model.save(state, scope: .all) }
                     }
                     .disabled(!state.valid)
@@ -60,6 +74,10 @@ struct EditorView: View {
                 Button(L("All events")) { model.save(state, scope: .all) }
                 Button(L("Cancel"), role: .cancel) {}
             }
+            .confirmationDialog(L("Discard changes?"), isPresented: $asksDiscard, titleVisibility: .visible) {
+                Button(L("Discard"), role: .destructive) { dismiss() }
+                Button(L("Cancel"), role: .cancel) {}
+            }
             .sheet(isPresented: $customRepeat) {
                 CustomRepeatView(rule: state.rule ?? RepeatRule(frequency: .weekly, byDay: [RepeatRule.code(of: state.repeatDay)]), start: state.repeatDay) {
                     state.rule = $0
@@ -69,7 +87,7 @@ struct EditorView: View {
         }
         .sheetSize(width: 520, height: 640)
         .disabled(model.saving)
-        .interactiveDismissDisabled(model.saving || (state.isNew && !state.title.isEmpty))
+        .interactiveDismissDisabled(model.saving || changed)
         .safeAreaInset(edge: .top) {
             if model.saving { ProgressView() }
             if let error = model.saveError {
@@ -99,11 +117,19 @@ struct EditorView: View {
                            displayedComponents: state.allDay ? .date : [.date, .hourAndMinute])
                 DatePicker(L("Ends"), selection: $state.end, in: state.start..., displayedComponents: state.allDay ? .date : [.date, .hourAndMinute])
                 if !state.allDay {
+                    #if os(macOS)
+                    Picker(L("Time zone"), selection: $state.zone) {
+                        ForEach(Self.zones, id: \.self) { zone in
+                            Text(zone.identifier.replacingOccurrences(of: "_", with: " ")).tag(zone)
+                        }
+                    }
+                    #else
                     NavigationLink {
                         ZoneList(zone: $state.zone)
                     } label: {
                         LabeledContent(L("Time zone"), value: state.zone.identifier.replacingOccurrences(of: "_", with: " "))
                     }
+                    #endif
                 }
                 if !state.valid { Text(L("End must be after start.")).foregroundStyle(.red) }
                 repeatPicker
@@ -230,17 +256,17 @@ struct EditorView: View {
                     }
             }
             if !readOnly {
-                TextField(L("Add guest"), text: $guest)
+                TextField(L("Add guest"), text: $state.pendingGuest)
                     .addressField()
                     .id("guest")
                     .focused($typingGuest)
-                    .onSubmit { add(GuestDraft(address: guest, name: "", optional: false)) }
-                    .onChange(of: guest) { _, query in
+                    .onSubmit { _ = commitGuest() }
+                    .onChange(of: state.pendingGuest) { _, query in
                         guestError = nil
                         model.engine.suggest(workspace: state.workspace, query: query)
                     }
                 if let guestError { Text(guestError).font(.callout).foregroundStyle(.red) }
-                if typingGuest && !guest.isEmpty {
+                if typingGuest && !state.pendingGuest.isEmpty {
                     ForEach(model.suggestions.filter { s in !state.guests.contains { $0.address == s.address } }, id: \.address) { person in
                         Button {
                             add(GuestDraft(address: person.address, name: person.name, optional: false))
@@ -313,6 +339,11 @@ struct EditorView: View {
         return L("%1$@ · %2$@", calendar.name, model.workspaceName(calendar.workspace))
     }
 
+    private func commitGuest() -> Bool {
+        guard !state.pendingGuest.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return true }
+        return add(GuestDraft(address: state.pendingGuest, name: "", optional: false))
+    }
+
     @discardableResult
     private func add(_ draft: GuestDraft) -> Bool {
         guard calendars.contains(where: { $0.workspace == state.workspace && $0.canSend }) else {
@@ -326,7 +357,7 @@ struct EditorView: View {
             return false
         }
         guestError = nil
-        guest = ""
+        state.pendingGuest = ""
         return true
     }
 }
@@ -507,6 +538,7 @@ struct CustomRepeatView: View {
     private var weekdayOrder: [Int] { [1, 2, 3, 4, 5, 6, 0] }
 }
 
+#if os(iOS)
 private struct ZoneList: View {
     @Binding var zone: TimeZone
     @Environment(\.dismiss) private var dismiss
@@ -528,3 +560,4 @@ private struct ZoneList: View {
         .searchable(text: $query)
     }
 }
+#endif

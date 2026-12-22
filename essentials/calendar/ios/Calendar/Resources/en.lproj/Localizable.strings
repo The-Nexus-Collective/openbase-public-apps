@@ -179,6 +179,16 @@
 "on day %@" = "on day %@";
 "or call" = "or call";
 "until %@" = "until %@";
+"Clocks move forward. This time is skipped." = "Clocks move forward. This time is skipped.";
+"Demo · Changes reset when you quit." = "Demo · Changes reset when you quit.";
+"Discard changes?" = "Discard changes?";
+"Discard" = "Discard";
+"Double-click or drag to create an event." = "Double-click or drag to create an event.";
+"Drag to move. Drag the bottom edge to resize." = "Drag to move. Drag the bottom edge to resize.";
+"Resume draft" = "Resume draft";
+"Schedule" = "Schedule";
+"Search more dates" = "Search more dates";
+"Three days" = "Three days";
 "3 days" = "3 days";
 "Guests available at %@" = "Guests available at %@";
 "End must be after start." = "End must be after start.";

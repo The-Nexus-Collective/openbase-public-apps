@@ -50,5 +50,6 @@ let package = Package(
                 .linkedLibrary("c++"),
             ]
         ),
+        .testTarget(name: "CalendarTests", dependencies: ["Calendar"], linkerSettings: [.unsafeFlags(["-L", engineLib])]),
     ]
 )

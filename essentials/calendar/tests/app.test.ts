@@ -72,6 +72,23 @@ describe('calendar', () => {
     expect(swapped).toContain(`UID:${r.split!.uid}`)
   })
 
+  it('[S3c] a series moved to another zone keeps its clock time there, with its skipped day', () => {
+    const at = '2026-10-19T07:00:00.000Z'
+    const skipped = removeOccurrences(weekly(), '2026-11-02T08:00:00.000Z', 'one')!
+    const moved = { start: at, end: '2026-10-19T07:30:00.000Z', timeZone: 'America/New_York' }
+    const r = editEvent(skipped, moved, { scope: 'all', recurrenceId: at, occurrence: occurrence(at), timeZone: 'America/New_York', organizer: ORGANIZER, newUid })
+    expect(r.ics).toMatch(/DTSTART;TZID=America\/New_York:20261019T030000/)
+    expect(nextStart(r.ics, new Date('2026-10-20T00:00:00Z'))?.start).toBe('2026-10-26T07:00:00.000Z')
+    expect(nextStart(r.ics, new Date('2026-10-27T00:00:00Z'))?.start).toBe('2026-11-09T08:00:00.000Z')
+  })
+
+  it('[S3d] a series edited from a device in another zone stays in its own', () => {
+    const at = '2026-10-19T07:00:00.000Z'
+    const r = editEvent(weekly(), { start: '2026-10-19T08:00:00.000Z', end: '2026-10-19T08:30:00.000Z' }, { scope: 'all', recurrenceId: at, occurrence: occurrence(at), timeZone: 'America/New_York', organizer: ORGANIZER, newUid })
+    expect(r.ics).toMatch(/DTSTART;TZID=Europe\/Berlin:20261019T100000/)
+    expect(nextStart(r.ics, new Date('2026-10-26T00:00:00Z'))?.start).toBe('2026-10-26T09:00:00.000Z')
+  })
+
   it('[S4] deleting one occurrence skips it, deleting the first one and following removes all', () => {
     const at = '2026-10-26T08:00:00.000Z'
     const one = removeOccurrences(weekly(), at, 'one')!

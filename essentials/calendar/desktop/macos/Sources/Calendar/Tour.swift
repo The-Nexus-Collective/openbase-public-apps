@@ -29,6 +29,10 @@ enum Tour {
         await wait { model.account.phase == .ready && !model.events.loading && !model.events.items.isEmpty }
         board.span = .week
         await shoot("01-week")
+        board.span = .threeDays
+        await shoot("01-three-days")
+        board.span = .schedule
+        await shoot("01-schedule")
         board.span = .month
         await shoot("02-month")
         board.span = .day

@@ -19,6 +19,14 @@ struct MacRoot: View {
         }
         .notice(model, bottom: 24)
         .sheet(item: $model.editing) { EditorView(state: $0).environment(model) }
+        .onChange(of: model.account.phase) { _, phase in
+            if phase != .ready {
+                board.quick = nil
+                board.recovered = nil
+                board.query = ""
+                model.editing = nil
+            }
+        }
         .task { Tour.start(model: model, board: board) }
     }
 }
@@ -35,22 +43,46 @@ struct MainView: View {
         NavigationSplitView {
             VStack(spacing: 0) {
                 Sidebar()
+                if let draft = board.recovered {
+                    HStack {
+                        Button {
+                            board.recovered = nil
+                            model.editing = draft
+                        } label: {
+                            Label(L("Resume draft"), systemImage: "square.and.pencil")
+                        }
+                        .help(draft.title)
+                        Spacer()
+                        Button { board.recovered = nil } label: {
+                            Image(systemName: "xmark.circle")
+                        }
+                        .accessibilityLabel(L("Discard"))
+                    }
+                    .buttonStyle(.borderless)
+                    .padding()
+                }
                 AccountButton()
                     .padding([.horizontal, .bottom], 8)
             }
             .navigationSplitViewColumnWidth(min: 270, ideal: 290, max: 380)
         } detail: {
             Group {
-                switch board.span {
-                case .day, .week:
-                    TimeGrid(days: board.days(model))
-                case .month:
-                    MonthGrid(weeks: board.weeks(model), month: Calendar.current.component(.month, from: model.day))
+                if board.hasQuery {
+                    SearchResults()
+                } else {
+                    switch board.span {
+                    case .day, .week, .threeDays:
+                        TimeGrid(days: board.days(model))
+                    case .schedule:
+                        Schedule()
+                    case .month:
+                        MonthGrid(weeks: board.weeks(model), month: Calendar.current.component(.month, from: model.day))
+                    }
                 }
             }
             .background(Look.canvas)
             .overlay {
-                if let error = model.events.error, model.events.items.isEmpty {
+                if let error = model.events.error, nothingShown {
                     ContentUnavailableView(L("Could not load the events."), systemImage: "exclamationmark.triangle", description: Text(error))
                 }
             }
@@ -72,14 +104,10 @@ struct MainView: View {
         .navigationSubtitle(board.subtitle(model))
         .toolbar {
             ToolbarItem(placement: .principal) {
-                Picker(L("View"), selection: $board.span) {
-                    Text(L("Day")).tag(Span.day)
-                    Text(L("Week")).tag(Span.week)
-                    Text(L("Month")).tag(Span.month)
+                ViewThatFits(in: .horizontal) {
+                    spanPicker.pickerStyle(.segmented).fixedSize()
+                    spanPicker.pickerStyle(.menu).fixedSize()
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
             }
             ToolbarItemGroup(placement: .primaryAction) {
                 if model.events.loading {
@@ -97,22 +125,14 @@ struct MainView: View {
             }
         }
         .searchable(text: $board.query, isPresented: $board.searching, placement: .toolbar, prompt: L("Search"))
-        .searchSuggestions {
-            let found = board.results(model)
-            if found.isEmpty && !board.query.trimmingCharacters(in: .whitespaces).isEmpty {
-                Text(L("No events found")).foregroundStyle(.secondary)
-            }
-            ForEach(found, id: \.key) { row in
-                Button {
-                    board.reveal(row, model)
-                } label: {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(row.title)
-                        Text(dateText(row) + " · " + timeText(row)).font(.caption).foregroundStyle(.secondary)
-                    }
-                }
+        .onChange(of: board.hasQuery) { _, active in
+            if active {
+                model.selected = nil
+            } else {
+                board.searchEnded(model)
             }
         }
+        .onChange(of: model.scrolls) { board.leaveSearch() }
         .onSubmit(of: .search) {
             if let first = board.results(model).first { board.reveal(first, model) }
         }
@@ -137,14 +157,31 @@ struct MainView: View {
         .onChange(of: model.event?.row.key) { board.applyMove(model) }
         .onChange(of: model.shownWorkspace) { model.selected = nil }
         .onChange(of: board.span) {
-            board.quick = nil
-            board.anchor = nil
+            board.dismissQuick()
         }
         .onAppear { gridFocused = true }
         .task(id: rangeKey) {
             let range = board.range(model)
             model.load(from: range.from, to: range.to)
         }
+    }
+
+    /// The lists stand empty when their dates did not load; the grids only when nothing did.
+    private var nothingShown: Bool {
+        if board.hasQuery { return board.results(model).isEmpty }
+        return board.span == .schedule ? board.visibleRows(model).isEmpty : model.events.items.isEmpty
+    }
+
+    private var spanPicker: some View {
+        @Bindable var board = board
+        return Picker(L("View"), selection: $board.span) {
+            Text(L("Day")).tag(Span.day)
+            Text(L("Three days")).tag(Span.threeDays)
+            Text(L("Week")).tag(Span.week)
+            Text(L("Month")).tag(Span.month)
+            Text(L("Schedule")).tag(Span.schedule)
+        }
+        .labelsHidden()
     }
 
     private var rangeKey: String {
@@ -155,6 +192,7 @@ struct MainView: View {
     /// The arrows go through the shown events, Return edits the selected one, Delete asks to
     /// remove it and Escape lets it go.
     private func key(_ key: KeyEquivalent) -> Bool {
+        guard !board.hasQuery, board.quick == nil else { return false }
         let event = model.event.flatMap { $0.row.key == model.selected ? $0 : nil }
         switch key {
         case .upArrow, .downArrow, .leftArrow, .rightArrow:
@@ -193,6 +231,12 @@ struct Sidebar: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 MiniMonth()
+                if model.demo {
+                    Label(L("Demo · Changes reset when you quit."), systemImage: "info.circle")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 6)
+                }
                 VStack(alignment: .leading, spacing: 1) {
                     ForEach(sections, id: \.workspace) { section in
                         if sections.count > 1 {
@@ -250,6 +294,9 @@ private struct SidebarCalendar: View {
     var body: some View {
         let color = Color(hex: calendar.color)
         Button {
+            if !calendar.hidden, model.event?.row.workspace == calendar.workspace, model.event?.row.calendar == calendar.id {
+                model.selected = nil
+            }
             model.engine.setHidden(workspace: calendar.workspace, calendar: calendar.id, hidden: !calendar.hidden)
         } label: {
             HStack(spacing: 9) {

@@ -267,6 +267,8 @@ function setTimes(root: ICAL.Component, c: ICAL.Component, start: string, end: s
   c.removeAllProperties('duration')
 }
 
+const movesTime = (input: EditInput) => input.start !== undefined || input.end !== undefined || input.allDay !== undefined || input.timeZone !== undefined
+
 /** Writes the fields of `input` that are set onto the component. */
 function apply(root: ICAL.Component, c: ICAL.Component, input: EditInput, ctx: { timeZone: string; organizer: Organizer; master: boolean; defaults: { start: string; end: string; allDay: boolean } }) {
   if (input.title !== undefined) setText(c, 'summary', input.title.trim())
@@ -275,7 +277,7 @@ function apply(root: ICAL.Component, c: ICAL.Component, input: EditInput, ctx: {
   const description = input.description !== undefined ? input.description : descriptionWithout(c)
   if (input.description !== undefined || input.conferences !== undefined) setConferences(c, conferences, description)
   if (input.transparent !== undefined) setText(c, 'transp', input.transparent ? 'TRANSPARENT' : 'OPAQUE')
-  if (input.start !== undefined || input.end !== undefined || input.allDay !== undefined) {
+  if (movesTime(input)) {
     const allDay = input.allDay ?? ctx.defaults.allDay
     setTimes(root, c, input.start ?? ctx.defaults.start, input.end ?? ctx.defaults.end, allDay, ctx.timeZone)
   }
@@ -284,7 +286,7 @@ function apply(root: ICAL.Component, c: ICAL.Component, input: EditInput, ctx: {
   if (input.reminders !== undefined) setReminders(c, input.reminders, str(c, 'summary'))
 }
 
-const SCHEDULING = ['start', 'end', 'allDay', 'rrule', 'location', 'title', 'guests', 'description'] as const
+const SCHEDULING = ['start', 'end', 'allDay', 'rrule', 'location', 'title', 'guests', 'description', 'timeZone'] as const
 
 function bumps(input: EditInput): boolean {
   return SCHEDULING.some((k) => input[k] !== undefined) || input.conferences !== undefined
@@ -311,20 +313,19 @@ function shiftWall(t: ICAL.Time, deltaMs: number, zone: ICAL.Timezone | null): I
     n.day += Math.round(deltaMs / 86_400_000)
     return n
   }
-  if (!zone) return ICAL.Time.fromJSDate(new Date(t.toJSDate().getTime() + deltaMs), true)
   const w: Wall = { year: t.year, month: t.month, day: t.day, hour: t.hour, minute: t.minute, second: t.second }
   const shifted = new Date(Date.UTC(w.year, w.month - 1, w.day, w.hour, w.minute, w.second) + deltaMs)
+  if (!zone) return ICAL.Time.fromJSDate(shifted, true)
   return new ICAL.Time({ year: shifted.getUTCFullYear(), month: shifted.getUTCMonth() + 1, day: shifted.getUTCDate(), hour: shifted.getUTCHours(), minute: shifted.getUTCMinutes(), second: 0, isDate: false }, zone)
 }
 
 const DAY_CODES = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA']
 
-/** Wall-clock difference between two instants as the zone sees them. */
-function wallDelta(from: string, to: string, zone: ICAL.Timezone | null): number {
-  if (!zone) return new Date(to).getTime() - new Date(from).getTime()
-  const a = wallOf(new Date(from), zone.tzid)
-  const b = wallOf(new Date(to), zone.tzid)
-  return Date.UTC(b.year, b.month - 1, b.day, b.hour, b.minute) - Date.UTC(a.year, a.month - 1, a.day, a.hour, a.minute)
+/** The clock time of an instant in the zone, as milliseconds to compare with others. */
+function wallClock(instant: string, zone: ICAL.Timezone | null): number {
+  if (!zone) return new Date(instant).getTime()
+  const w = wallOf(new Date(instant), zone.tzid)
+  return Date.UTC(w.year, w.month - 1, w.day, w.hour, w.minute)
 }
 
 function zoneOf(t: ICAL.Time): ICAL.Timezone | null {
@@ -360,8 +361,11 @@ function shiftSeries(root: ICAL.Component, master: ICAL.Component, occurrence: {
     master.removeAllProperties('duration')
     return
   }
-  const zone = zoneOf(start)
-  const delta = allDay ? Math.round((Date.parse(newStart.slice(0, 10)) - Date.parse(occurrence.start.slice(0, 10))) / 86_400_000) * 86_400_000 : wallDelta(occurrence.start, newStart, zone)
+  // The zone sent with every save is the device's; only `input.timeZone` is one the person chose.
+  const before = zoneOf(start)
+  const zone = !allDay && input.timeZone ? zoneFor(root, input.timeZone) : before
+  const rezoned = zone?.tzid !== before?.tzid
+  const delta = allDay ? Math.round((Date.parse(newStart.slice(0, 10)) - Date.parse(occurrence.start.slice(0, 10))) / 86_400_000) * 86_400_000 : wallClock(newStart, zone) - wallClock(occurrence.start, before)
   const length = allDay ? Math.max(1, Math.round((Date.parse(newEnd.slice(0, 10)) - Date.parse(newStart.slice(0, 10)) ) / 86_400_000)) : new Date(newEnd).getTime() - new Date(newStart).getTime()
   const s = shiftWall(start, delta, zone)
   setTime(master, 'dtstart', s)
@@ -374,17 +378,17 @@ function shiftSeries(root: ICAL.Component, master: ICAL.Component, occurrence: {
     setTime(master, 'dtend', zone ? e.convertToZone(zone) : e)
   }
   master.removeAllProperties('duration')
-  if (delta !== 0) {
+  if (delta !== 0 || rezoned) {
     const exdates = master.getAllProperties('exdate').flatMap((p) => p.getValues().filter((v): v is ICAL.Time => v instanceof ICAL.Time))
     master.removeAllProperties('exdate')
-    for (const x of exdates) setTime(master, 'exdate', shiftWall(x, delta, zoneOf(x)), true)
+    for (const x of exdates) setTime(master, 'exdate', rezoned && !x.isDate ? shiftWall(x.convertToZone(before ?? ICAL.Timezone.utcTimezone), delta, zone) : shiftWall(x, delta, zoneOf(x)), true)
     for (const o of events(root).filter((c) => c !== master)) root.removeSubcomponent(o)
     const rule = master.getFirstPropertyValue('rrule')
     if (input.rrule === undefined && rule instanceof ICAL.Recur && rule.freq === 'WEEKLY') {
       const days = rule.parts.BYDAY as string[] | undefined
-      const before = DAY_CODES[start.dayOfWeek() - 1]
+      const from = DAY_CODES[start.dayOfWeek() - 1]
       const after = DAY_CODES[s.dayOfWeek() - 1]
-      if (days?.length === 1 && days[0] === before && before !== after) {
+      if (days?.length === 1 && days[0] === from && from !== after) {
         rule.parts.BYDAY = [after!]
         master.removeAllProperties('rrule')
         master.addPropertyWithValue('rrule', rule)
@@ -454,9 +458,9 @@ export function editEvent(
   if (!master || !recurring || !ctx.recurrenceId || ctx.scope === 'all' || (ctx.scope === 'following' && isFirst(master, ctx.recurrenceId))) {
     const target = master ?? (ctx.recurrenceId ? overrideOf(root, ctx.recurrenceId) : events(root)[0]) ?? events(root)[0]
     if (!target) throw new IcsError('The event holds nothing to change')
-    if (master && recurring && ctx.recurrenceId && (input.start !== undefined || input.end !== undefined || input.allDay !== undefined)) {
+    if (master && recurring && ctx.recurrenceId && movesTime(input)) {
       shiftSeries(root, master, ctx.occurrence, input, ctx.timeZone)
-      apply(root, master, { ...input, start: undefined, end: undefined, allDay: undefined }, { ...ctx, master: true, defaults: ctx.occurrence })
+      apply(root, master, { ...input, start: undefined, end: undefined, allDay: undefined, timeZone: undefined }, { ...ctx, master: true, defaults: ctx.occurrence })
     } else {
       apply(root, target, input, { ...ctx, master: target === master, defaults: ctx.occurrence })
     }

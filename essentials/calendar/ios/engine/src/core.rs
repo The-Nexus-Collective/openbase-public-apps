@@ -3,7 +3,7 @@
 //! threads that call the server; after each the views that changed are computed again and the
 //! app is told which.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -60,6 +60,7 @@ pub enum Command {
     SetPrefs(PrefsPatch),
     FreeBusy(String, Vec<String>, i64, i64, Option<String>),
     Undo,
+    Redo,
     JoinMeeting(String),
     Open(String),
     Close,
@@ -79,6 +80,8 @@ pub struct Snapshot {
     calendar: String,
     uid: String,
     ics: String,
+    /// Deleting a whole event leaves no source to capture when undoing it.
+    reversible: bool,
 }
 
 /// What a change reports when it is done.
@@ -101,7 +104,7 @@ pub enum Done {
     Overview(String, Result<Loaded, ApiError>),
     Events { tenant: String, generation: u64, result: Result<EventsPage, ApiError> },
     Detail { key: String, result: Box<Result<EventDetail, ApiError>> },
-    Changed { epoch: u64, tenant: String, result: Result<Value, ApiError>, outcome: Outcome, before: Option<Snapshot> },
+    Changed { epoch: u64, tenant: String, result: Result<Value, ApiError>, outcome: Outcome, before: Option<Snapshot>, undoing: bool },
     Busy(u64, Option<String>, Vec<AvailabilityView>),
     Joined { tenant: String, title: String, fallback: Option<String>, result: Result<Option<String>, ApiError> },
     Pref { tenant: String, result: Result<Value, ApiError> },
@@ -117,6 +120,7 @@ pub enum Input {
 
 #[derive(Default)]
 pub struct Views {
+    pub can_redo: bool,
     pub account: Option<AccountView>,
     pub calendars: Option<CalendarsView>,
     pub events: Option<EventsView>,
@@ -165,6 +169,8 @@ struct Space {
     holidays: Vec<crate::model::Holiday>,
     /// Occurrences outside the range, opened from a notification.
     extra: Vec<Occurrence>,
+    /// The range `events` was loaded for; none while they come from the cache.
+    loaded: Option<(i64, i64)>,
     loading: bool,
     error: Option<String>,
     generation: u64,
@@ -201,6 +207,25 @@ struct Opening {
     error: Option<String>,
 }
 
+/// The most events Calendar answers for one range; it leaves out the latest beyond that.
+const EVENTS_PER_ANSWER: usize = 1000;
+
+/// Every event between two times: a range too full for one answer is asked for in halves.
+fn events_between(backend: &dyn Backend, from: i64, to: i64) -> Result<EventsPage, ApiError> {
+    let answer = backend.read("events", &json!({ "from": time::iso(from), "to": time::iso(to) }))?;
+    let page: EventsPage = serde_json::from_value(answer).map_err(|e| ApiError::Invalid(e.to_string()))?;
+    if page.items.len() < EVENTS_PER_ANSWER || to - from <= DAY {
+        return Ok(page);
+    }
+    let middle = from + (to - from) / 2;
+    let mut page = events_between(backend, from, middle)?;
+    let late = events_between(backend, middle, to)?;
+    let known: HashSet<String> = page.items.iter().map(|e| e.key.clone()).collect();
+    page.items.extend(late.items.into_iter().filter(|e| !known.contains(&e.key)));
+    page.holidays.extend(late.holidays);
+    Ok(page)
+}
+
 pub struct Core {
     shared: Arc<Shared>,
     inbox: Sender<Input>,
@@ -218,6 +243,7 @@ pub struct Core {
     save_attempt: Option<SaveAttempt>,
     /// The last change, to undo it.
     undo: Option<Snapshot>,
+    redo: Option<Snapshot>,
     suggestions: Vec<SuggestionView>,
     asked: u64,
     suggestion_request: Option<String>,
@@ -282,6 +308,7 @@ impl Core {
             save_result: None,
             save_attempt: None,
             undo: None,
+            redo: None,
             suggestions: Vec::new(),
             asked: 0,
             suggestion_request: None,
@@ -380,6 +407,7 @@ impl Core {
         self.spaces.clear();
         self.open = None;
         self.undo = None;
+        self.redo = None;
         self.handoff = None;
         self.store.forget_all();
         self.dirty |= ACCOUNT | CALENDARS | EVENTS | EVENT | PREFS | SUGGESTIONS | AVAILABILITY;
@@ -415,6 +443,7 @@ impl Core {
                         events: page.items,
                         holidays: page.holidays,
                         extra: Vec::new(),
+                        loaded: None,
                         loading: false,
                         error: None,
                         generation: 0,
@@ -464,9 +493,7 @@ impl Core {
         let (backend, tenant, generation) = (Arc::clone(&space.backend), tenant.to_string(), space.generation);
         self.dirty |= EVENTS;
         self.job("events", move || {
-            let result = backend
-                .read("events", &json!({ "from": time::iso(from), "to": time::iso(to) }))
-                .and_then(|v| serde_json::from_value::<EventsPage>(v).map_err(|e| ApiError::Invalid(e.to_string())));
+            let result = events_between(backend.as_ref(), from, to);
             Done::Events { tenant, generation, result }
         });
     }
@@ -518,7 +545,8 @@ impl Core {
             Command::Color(workspace, calendar, color) => self.calendar_pref(&workspace, &calendar, json!({ "color": color })),
             Command::SetPrefs(patch) => self.set_prefs(&patch),
             Command::FreeBusy(workspace, addresses, from, to, request) => self.free_busy(&workspace, addresses, from, to, request),
-            Command::Undo => self.undo(),
+            Command::Undo => self.restore(false),
+            Command::Redo => self.restore(true),
             Command::JoinMeeting(key) => self.join_meeting(&key),
             Command::Open(key) => self.open(&key),
             Command::Close => {
@@ -660,6 +688,11 @@ impl Core {
 
     /// The person's display choice for one calendar (hidden, colour); the browser follows.
     fn calendar_pref(&mut self, workspace: &str, calendar: &str, patch: Value) {
+        if patch.get("hidden") == Some(&Value::Bool(true))
+            && self.open.as_ref().is_some_and(|o| o.workspace == workspace && o.occurrence.calendar == calendar)
+        {
+            self.open = None;
+        }
         let Some(space) = self.space_mut(workspace) else { return };
         let backend = Arc::clone(&space.backend);
         let existing = space.pref(calendar).map(|p| p.id.clone());
@@ -880,10 +913,11 @@ impl Core {
                     .ok()
                     .and_then(|v| serde_json::from_value::<Source>(v).ok())?
                     .ics;
-                Some(Snapshot { tenant: tenant.clone(), calendar, uid, ics })
+                Some(Snapshot { tenant: tenant.clone(), calendar, uid, ics, reversible: name != "remove" && input.get("moveTo").is_none() })
             });
-            let result = backend.action(name, &input, Some(&key));
-            Done::Changed { epoch, tenant, result, outcome, before }
+            let action = if matches!(name, "undo" | "redo") { "restore" } else { name };
+            let result = backend.action(action, &input, Some(&key));
+            Done::Changed { epoch, tenant, result, outcome, before, undoing: name == "undo" }
         });
     }
 
@@ -960,6 +994,9 @@ impl Core {
         }
         if o.recurring {
             input["scope"] = json!(draft.scope.wire());
+            if draft.zone_changed && draft.scope != Scope::One {
+                input["event"]["timeZone"] = json!(draft.time_zone);
+            }
             if let Some(rid) = &o.recurrence_id {
                 input["recurrenceId"] = json!(rid);
             }
@@ -1003,13 +1040,16 @@ impl Core {
         self.change(&workspace, "remove", input, Outcome { ok: t.removed, failed: t.not_removed, reopen: None, request: None }, undo_of);
     }
 
-    /// Puts the event of the last change back as it was.
-    fn undo(&mut self) {
+    /// Capture the other side of a reversible edit before restoring its source.
+    fn restore(&mut self, redo: bool) {
         let t = lang::t();
-        let Some(before) = self.undo.take() else { return };
-        let reopen = self.open.as_ref().filter(|o| o.occurrence.uid == before.uid).map(|o| o.key.clone());
+        let snapshot = if redo { self.redo.take() } else { self.undo.take() };
+        let Some(before) = snapshot else { return };
+        let reopen = self.open.as_ref().filter(|o| o.workspace == before.tenant && o.occurrence.uid == before.uid).map(|o| o.key.clone());
         let input = json!({ "calendar": before.calendar, "uid": before.uid, "ics": before.ics });
-        self.change(&before.tenant, "restore", input, Outcome { ok: t.undone, failed: t.not_undone, reopen, request: None }, None);
+        let capture = before.reversible.then_some((before.calendar, before.uid));
+        let (action, ok, failed) = if redo { ("redo", t.saved, t.not_saved) } else { ("undo", t.undone, t.not_undone) };
+        self.change(&before.tenant, action, input, Outcome { ok, failed, reopen, request: None }, capture);
     }
 
     /// Gets the person into the event's video meeting (an invited colleague is let in first)
@@ -1135,7 +1175,7 @@ impl Core {
                     self.dirty |= EVENT;
                 }
             }
-            Done::Changed { epoch, tenant, result, outcome, before } => {
+            Done::Changed { epoch, tenant, result, outcome, before, undoing } => {
                 if epoch != self.account_epoch.load(Ordering::Relaxed) {
                     return;
                 }
@@ -1150,7 +1190,13 @@ impl Core {
                 }
                 match result {
                     Ok(_) => {
-                        self.undo = before;
+                        if undoing {
+                            self.redo = before;
+                            self.undo = None;
+                        } else {
+                            self.undo = before;
+                            self.redo = None;
+                        }
                         self.notice = Some(NoticeView { text: outcome.ok.into(), undo: self.undo.is_some() });
                         self.dirty |= NOTICE;
                     }
@@ -1250,6 +1296,7 @@ impl Core {
     }
 
     fn events_done(&mut self, tenant: &str, generation: u64, result: Result<EventsPage, ApiError>) {
+        let range = (self.from, self.to);
         let Some(at) = self.spaces.iter().position(|s| s.id == tenant) else { return };
         let space = &mut self.spaces[at];
         if space.generation != generation {
@@ -1259,6 +1306,7 @@ impl Core {
         match result {
             Ok(page) => {
                 space.error = None;
+                space.loaded = Some(range);
                 space.events = page.items;
                 space.holidays = page.holidays;
                 let kept = serde_json::to_string(&EventsPage { items: space.events.clone(), holidays: space.holidays.clone() }).unwrap_or_default();
@@ -1306,6 +1354,7 @@ impl Core {
                 views.event = self.event_view();
                 topics.push(Topic::Event);
             }
+            views.can_redo = self.redo.is_some();
             if dirty & NOTICE != 0 {
                 views.notice = self.notice.take();
                 if self.save_result.is_some() {
@@ -1396,7 +1445,15 @@ impl Core {
         // A calendar named like its workspace says both on its own.
         let origin = if self.several() && calendar_name != space.name { format!("{calendar_name} · {}", space.name) } else { calendar_name.clone() };
         let (start, end) = (time::seconds(&e.start), time::seconds(&e.end));
+        let mut search_text = e.description.clone();
+        for guest in &e.guests {
+            search_text.push('\n');
+            search_text.push_str(&guest.name);
+            search_text.push('\n');
+            search_text.push_str(&guest.address);
+        }
         EventRow {
+            search_text,
             key: row_key(&space.id, &e.key),
             workspace: space.id.clone(),
             calendar: e.calendar.clone(),
@@ -1438,7 +1495,8 @@ impl Core {
                     holidays.push(HolidayView { day: h.date.clone(), name: h.name.clone() });
                 }
             }
-            if space.events.is_empty() && error.is_none() {
+            // Events kept from another range say nothing about this one.
+            if error.is_none() && !space.loaded.is_some_and(|(from, to)| from <= self.from && to >= self.to) {
                 error = space.error.clone();
             }
         }
@@ -1516,4 +1574,70 @@ pub fn percent_decode(s: &str) -> String {
         }
     }
     String::from_utf8_lossy(&out).into_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A calendar with an event every hour, answering as many as the server does.
+    struct Full;
+
+    impl Backend for Full {
+        fn read(&self, _: &str, input: &Value) -> Result<Value, ApiError> {
+            let at = |key: &str| time::seconds(input[key].as_str().unwrap_or_default());
+            let hours = (at("from").div_euclid(3600)..at("to").div_euclid(3600)).take(EVENTS_PER_ANSWER);
+            let items: Vec<Occurrence> = hours
+                .map(|h| Occurrence { key: h.to_string(), start: time::iso(h * 3600), end: time::iso((h + 1) * 3600), ..Default::default() })
+                .collect();
+            Ok(json!({ "items": items, "holidays": [] }))
+        }
+        fn action(&self, _: &str, _: &Value, _: Option<&str>) -> Result<Value, ApiError> {
+            Err(ApiError::NotFound)
+        }
+        fn list(&self, _: &str) -> Result<Vec<Value>, ApiError> {
+            Err(ApiError::NotFound)
+        }
+        fn insert(&self, _: &str, _: &Value) -> Result<Value, ApiError> {
+            Err(ApiError::NotFound)
+        }
+        fn update(&self, _: &str, _: &str, _: &Value) -> Result<Value, ApiError> {
+            Err(ApiError::NotFound)
+        }
+        fn me(&self) -> Result<String, ApiError> {
+            Err(ApiError::NotFound)
+        }
+        fn register_device(&self, _: &Value) -> Result<(), ApiError> {
+            Err(ApiError::NotFound)
+        }
+    }
+
+    #[test]
+    fn a_range_too_full_for_one_answer_loses_no_event() {
+        let page = events_between(&Full, 0, 100 * DAY).unwrap();
+        let keys: HashSet<&str> = page.items.iter().map(|e| e.key.as_str()).collect();
+        assert_eq!((page.items.len(), keys.len()), (2400, 2400));
+    }
+
+    #[test]
+    fn a_range_that_did_not_load_says_so_beside_events_of_another() {
+        let (inbox, _rx) = std::sync::mpsc::channel();
+        let config = Config { data_dir: String::new(), demo: true, origin: None };
+        let mut core = Core::start(&config, inbox, Arc::new(Shared::new()));
+        let id = core.ids().remove(0);
+        let answer = |core: &mut Core, result| {
+            let generation = core.space(&id).unwrap().generation;
+            core.events_done(&id, generation, result);
+        };
+        let page = EventsPage {
+            items: vec![Occurrence { start: time::iso(core.from), end: time::iso(core.from + 60), ..Default::default() }],
+            ..Default::default()
+        };
+        answer(&mut core, Ok(page));
+        answer(&mut core, Err(ApiError::Network("offline".into())));
+        assert!(core.events_view().error.is_none(), "a failed refresh leaves the loaded events standing");
+        core.range(core.to, core.to + 30 * DAY);
+        answer(&mut core, Err(ApiError::Network("offline".into())));
+        assert!(core.events_view().error.is_some());
+    }
 }

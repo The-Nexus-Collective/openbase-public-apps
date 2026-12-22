@@ -65,7 +65,16 @@ struct TimeGrid: View {
             HStack(spacing: 0) {
                 Spacer().frame(width: Self.gutter, height: 0)
                 ForEach(days, id: \.self) { day in
-                    DayHead(day: day, holiday: model.holiday(on: day))
+                    Button {
+                        model.go(to: day)
+                        board.span = .day
+                    } label: {
+                        DayHead(day: day, holiday: model.holiday(on: day))
+                            .frame(maxWidth: .infinity)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help(day.formatted(date: .complete, time: .omitted))
                         .frame(maxWidth: .infinity)
                 }
             }
@@ -91,9 +100,7 @@ struct TimeGrid: View {
                     if hidden.contains(where: { $0 > 0 }) {
                         HStack(spacing: 0) {
                             ForEach(hidden.indices, id: \.self) { index in
-                                Text(hidden[index] > 0 ? L("+%@ more", String(hidden[index])) : "")
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
+                                MoreEvents(day: days[index], count: hidden[index])
                                     .padding(.leading, 4)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                             }
@@ -122,8 +129,7 @@ struct TimeGrid: View {
 
     /// The hour as the person's language writes a time: 08:00, or 8:00 AM.
     static func hourText(_ hour: Int) -> String {
-        let day = Days.start(of: .now)
-        let time = Calendar.current.date(byAdding: .hour, value: hour, to: day) ?? day
+        let time = Calendar.current.date(bySettingHour: hour, minute: 0, second: 0, of: Date(timeIntervalSinceReferenceDate: 0)) ?? .now
         return time.formatted(date: .omitted, time: .shortened)
     }
 }
@@ -166,6 +172,7 @@ struct DayColumn: View {
     let count: Int
 
     private var key: String { Days.key(day) }
+    private var axis: DayAxis { DayAxis(day) }
 
     var body: some View {
         GeometryReader { geo in
@@ -174,19 +181,26 @@ struct DayColumn: View {
                 HourLines()
                     .background(shade)
                     .contentShape(Rectangle())
+                    .help(L("Double-click or drag to create an event."))
                     .gesture(sketching)
                     .onTapGesture(count: 2) { at in
-                        let start = time(at: at.y, rounding: .down, step: 30)
+                        let start = time(at: at.y)
                         let length = CGFloat(model.prefs.duration) / 60 * TimeGrid.hour
                         board.newEvent(model, start: start, anchor: QuickAnchor(day: key, top: y(of: start), height: length))
                     }
                     .onTapGesture { model.selected = nil }
+                if let gap = axis.gap {
+                    Rectangle().fill(.secondary.opacity(0.13))
+                        .frame(height: (gap.upperBound - gap.lowerBound) * TimeGrid.hour / 60)
+                        .offset(y: gap.lowerBound * TimeGrid.hour / 60)
+                        .help(L("Clocks move forward. This time is skipped."))
+                }
                 ForEach(placed(), id: \.row.key) { item in
                     block(item, width: width)
                 }
                 if let sketch = board.sketch, sketch.day == key {
-                    let start = time(at: min(sketch.from, sketch.to), rounding: .down)
-                    let end = max(time(at: max(sketch.from, sketch.to), rounding: .up), start.addingTimeInterval(TimeInterval(TimeGrid.step * 60)))
+                    let start = time(at: min(sketch.from, sketch.to))
+                    let end = max(time(at: max(sketch.from, sketch.to), ending: true), start.addingTimeInterval(TimeInterval(TimeGrid.step * 60)))
                     NewBlock(title: "", start: start, end: end, dashed: true)
                         .frame(width: width - 6, height: y(of: end) - y(of: start))
                         .offset(x: 1, y: y(of: start))
@@ -218,7 +232,7 @@ struct DayColumn: View {
     private var quickShown: Binding<Bool> {
         Binding(
             get: { board.quick != nil && board.anchor?.day == key && board.span != .month },
-            set: { if !$0 { board.quick = nil; board.anchor = nil } }
+            set: { if !$0 { board.dismissQuick() } }
         )
     }
 
@@ -248,6 +262,7 @@ struct DayColumn: View {
                 y: item.top + (resizing ? 0 : shift)
             )
             .onTapGesture { model.selected = row.key }
+            .accessibilityAction { model.selected = row.key }
             .gesture(dragging(row, width: width, resize: false), including: row.editable ? .all : .subviews)
     }
 
@@ -271,20 +286,19 @@ struct DayColumn: View {
             }
             .onEnded { value in
                 board.sketch = nil
-                let start = time(at: min(value.startLocation.y, value.location.y), rounding: .down)
-                let end = max(time(at: max(value.startLocation.y, value.location.y), rounding: .up), start.addingTimeInterval(TimeInterval(TimeGrid.step * 60)))
+                let start = time(at: min(value.startLocation.y, value.location.y))
+                let end = max(time(at: max(value.startLocation.y, value.location.y), ending: true), start.addingTimeInterval(TimeInterval(TimeGrid.step * 60)))
                 board.newEvent(model, start: start, end: end, anchor: QuickAnchor(day: key, top: y(of: start), height: y(of: end) - y(of: start)))
             }
     }
 
     /// The time at a height in the column, to the step.
-    private func time(at y: CGFloat, rounding: FloatingPointRoundingRule, step: Int = TimeGrid.step) -> Date {
-        let minutes = max(0, min(24 * 60, Int((y / TimeGrid.hour * 60 / CGFloat(step)).rounded(rounding)) * step))
-        return Calendar.current.date(byAdding: .minute, value: minutes, to: day) ?? day
+    private func time(at y: CGFloat, ending: Bool = false) -> Date {
+        axis.snapped(y / TimeGrid.hour * 60, ending: ending)
     }
 
     private func y(of time: Date) -> CGFloat {
-        CGFloat(time.timeIntervalSince(day)) / 3600 * TimeGrid.hour
+        axis.position(time) / 60 * TimeGrid.hour
     }
 
     private struct Placed {
@@ -304,8 +318,8 @@ struct DayColumn: View {
         var items = rows.map { row -> Placed in
             let from = max(row.start, start)
             let to = max(min(row.end, end), from + 15 * 60)
-            let top = CGFloat(from - start) / 3600 * TimeGrid.hour
-            return Placed(row: row, top: top, height: max(CGFloat(to - from) / 3600 * TimeGrid.hour, 18), end: to)
+            let top = y(of: Date(seconds: from))
+            return Placed(row: row, top: top, height: max(y(of: Date(seconds: to)) - top, 18), end: to)
         }
         items.sort { $0.top != $1.top ? $0.top < $1.top : $0.height > $1.height }
         var group: [Int] = []
@@ -348,6 +362,13 @@ private struct HourLines: View {
 /// The time now: a red label in the hours, a red line across today and a faint one across the
 /// other days.
 private struct NowLine: View {
+    private func labelPosition(_ y: CGFloat) -> CGFloat {
+        let hour = (y / TimeGrid.hour).rounded() * TimeGrid.hour
+        let distance = y - hour
+        guard abs(distance) < 15 else { return y }
+        return hour + (distance < 0 ? -15 : 15)
+    }
+
     let days: [Date]
 
     var body: some View {
@@ -357,7 +378,7 @@ private struct NowLine: View {
                 GeometryReader { geo in
                     let span = geo.size.width - TimeGrid.gutter
                     let column = span / CGFloat(days.count)
-                    let y = CGFloat(now.timeIntervalSince(days[index])) / 3600 * TimeGrid.hour
+                    let y = DayAxis(now).position(now) / 60 * TimeGrid.hour
                     Rectangle()
                         .fill(Color.red.opacity(0.35))
                         .frame(width: span, height: 1)
@@ -374,7 +395,7 @@ private struct NowLine: View {
                         .frame(height: 16)
                         .background(Color.red, in: RoundedRectangle(cornerRadius: 4))
                         .fixedSize()
-                        .position(x: TimeGrid.gutter / 2, y: y)
+                        .position(x: TimeGrid.gutter / 2, y: labelPosition(y))
                 }
             }
         }
@@ -457,9 +478,8 @@ struct EventBlock: View {
         .shadow(color: selected ? tint.base.opacity(0.35) : .clear, radius: 6, y: 3)
         .opacity(row.response == "DECLINED" || row.cancelled ? 0.5 : 1)
         .contentShape(Rectangle())
-        .help(row.title + "\n" + timeText(row))
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
+        .help(row.title + "\n" + timeText(row) + (row.editable ? "\n" + L("Drag to move. Drag the bottom edge to resize.") : ""))
+        .eventAccessibility(row)
     }
 }
 
@@ -534,7 +554,7 @@ struct AllDayChip: View {
         .contentShape(Rectangle())
         .onTapGesture { model.selected = row.key }
         .help(row.title + "\n" + timeText(row))
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
+        .eventAccessibility(row)
+        .accessibilityAction { model.selected = row.key }
     }
 }

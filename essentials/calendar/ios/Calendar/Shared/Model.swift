@@ -27,6 +27,7 @@ final class AppModel {
     var availabilityRequest: String?
     var prefs: PrefsView
     var notice: NoticeView?
+    var canRedo = false
     @ObservationIgnored private var noticeSerial = 0
 
     /// The day the agenda shows first.
@@ -89,6 +90,7 @@ final class AppModel {
         for topic in topics {
             switch topic {
             case .account:
+                canRedo = engine.canRedo()
                 let wasReady = account.phase == .ready
                 assign(\.account, engine.account())
                 #if os(iOS)
@@ -107,6 +109,7 @@ final class AppModel {
                 if selected != now?.row.key { selected = now?.row.key }
                 presentMoveIfReady()
             case .notice:
+                canRedo = engine.canRedo()
                 let message = engine.takeNotice()
                 if let result = engine.takeSaveResult(), result.request == pendingSave {
                     pendingSave = nil
@@ -172,9 +175,10 @@ final class AppModel {
         }
     }
 
-    /// Makes sure the events from one day to another are loaded, with some weeks around them.
-    func load(from: Date, to: Date) {
-        if from < Date(seconds: events.from) || to > Date(seconds: events.to) {
+    /// Makes sure the events from one day to another are loaded, with some weeks around them;
+    /// `exactly` also lets go of a longer range.
+    func load(from: Date, to: Date, exactly: Bool = false) {
+        if exactly || from < Date(seconds: events.from) || to > Date(seconds: events.to) {
             engine.setRange(from: Days.add(-14, to: from).seconds, to: Days.add(28, to: to).seconds)
         }
     }
@@ -254,7 +258,8 @@ final class AppModel {
             return nil
         }
         let hour = Calendar.current.component(.hour, from: .now)
-        let start = time ?? Calendar.current.date(byAdding: .hour, value: Days.key(day) == Days.key(.now) ? hour + 1 : 9, to: day) ?? day
+        let next = Days.key(day) == Days.key(.now) ? hour + 1 : 9
+        let start = time ?? (next == 24 ? Days.add(1, to: day) : Calendar.current.date(bySettingHour: next, minute: 0, second: 0, of: day) ?? day)
         return EditorState(new: calendar, start: start, prefs: prefs)
     }
 

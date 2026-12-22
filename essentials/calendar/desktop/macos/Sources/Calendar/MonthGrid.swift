@@ -101,7 +101,7 @@ private struct MonthCell: View {
                 Spacer(minLength: 0)
                 if hover {
                     Button {
-                        let start = Calendar.current.date(byAdding: .hour, value: 9, to: day) ?? day
+                        let start = DayAxis(day).date(at: 540)
                         board.newEvent(model, start: start, anchor: QuickAnchor(day: key))
                     } label: {
                         Image(systemName: "plus")
@@ -123,9 +123,7 @@ private struct MonthCell: View {
                 MonthLine(row: row)
             }
             if more > 0 {
-                Text(L("+%@ more", String(more)))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                MoreEvents(day: day, count: more)
                     .padding(.leading, 4)
             }
             Spacer(minLength: 0)
@@ -140,12 +138,12 @@ private struct MonthCell: View {
         .contentShape(Rectangle())
         .onHover { hover = $0 }
         .onTapGesture(count: 2) {
-            board.newEvent(model, start: day, allDay: true, anchor: QuickAnchor(day: key))
+            board.newEvent(model, start: DayAxis(day).date(at: 540), allDay: true, anchor: QuickAnchor(day: key))
         }
         .onTapGesture { model.selected = nil }
         .popover(isPresented: Binding(
             get: { board.quick != nil && board.anchor?.day == key && board.span == .month },
-            set: { if !$0 { board.quick = nil; board.anchor = nil } }
+            set: { if !$0 { board.dismissQuick() } }
         ), arrowEdge: .trailing) {
             QuickEditor()
         }
@@ -183,5 +181,7 @@ private struct MonthLine: View {
         .contentShape(Rectangle())
         .onTapGesture { model.selected = row.key }
         .help(row.title + "\n" + timeText(row))
+        .eventAccessibility(row)
+        .accessibilityAction { model.selected = row.key }
     }
 }

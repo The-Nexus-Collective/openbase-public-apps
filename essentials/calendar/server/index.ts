@@ -59,11 +59,12 @@ function timeOrDate(value: unknown, allDay: boolean, what: string): string {
 function eventInput(raw: unknown, isNew: boolean): EventInput {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new OpenBaseError(400, 'invalid', 'event must be an object')
   const r = raw as Record<string, unknown>
-  const known = new Set(['title', 'start', 'end', 'allDay', 'location', 'description', 'transparent', 'guests', 'rrule', 'reminders', 'video'])
+  const known = new Set(['title', 'start', 'end', 'allDay', 'location', 'description', 'transparent', 'guests', 'rrule', 'reminders', 'video', 'timeZone'])
   const extra = Object.keys(r).filter((k) => !known.has(k))
   if (extra.length) throw new OpenBaseError(400, 'invalid', `Unknown event fields: ${extra.join(', ')}`)
   const out: EventInput = {}
   if (r.title !== undefined) out.title = text(r.title, 1000, 'title') ?? ''
+  if (r.timeZone !== undefined) out.timeZone = timeZoneOf(r.timeZone)
   if (r.location !== undefined) out.location = text(r.location, 1000, 'location') ?? ''
   if (r.description !== undefined) out.description = text(r.description, 20_000, 'description') ?? ''
   for (const k of ['allDay', 'transparent', 'video'] as const) {
@@ -380,7 +381,7 @@ const save = defineAction(
     input: {
       calendar: f.string({ required: true, maxLength: 200, description: 'Calendar id from the overview' }),
       uid: f.string({ maxLength: 300, description: 'The event to change; without it a new event' }),
-      event: f.json({ required: true, description: 'Fields to set: title, start, end (ISO times, or dates with allDay; end exclusive), allDay, location, description, transparent, guests [{address, name, optional}], rrule (null removes), reminders (minutes before), video' }),
+      event: f.json({ required: true, description: 'Fields to set: title, start, end (ISO times, or dates with allDay; end exclusive), allDay, location, description, transparent, guests [{address, name, optional}], rrule (null removes), reminders (minutes before), video, timeZone (only to move the event to another zone)' }),
       scope: f.enum(['one', 'following', 'all'] as const, { description: 'For a series: only this occurrence, this and the following, or all' }),
       recurrenceId: f.string({ maxLength: 40, description: 'The occurrence of a series being changed, as listed by events' }),
       occurrence: f.json({ description: 'Start, end and allDay of that occurrence as listed by events' }),
@@ -392,7 +393,7 @@ const save = defineAction(
   async (input, ctx) => {
     const isNew = !input.uid
     const change = eventInput(input.event, isNew)
-    const timeZone = timeZoneOf(input.timeZone)
+    const timeZone = change.timeZone ?? timeZoneOf(input.timeZone)
     const calendar = await calendarOf(ctx, input.calendar)
     try {
       if (isNew) {

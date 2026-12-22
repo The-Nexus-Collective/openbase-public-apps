@@ -179,6 +179,16 @@
 "on day %@" = "den %@.";
 "or call" = "eller ring";
 "until %@" = "til %@";
+"Clocks move forward. This time is skipped." = "Klokken stilles frem. Dette tidspunktet hoppes over.";
+"Demo · Changes reset when you quit." = "Demo · Endringene forsvinner når du avslutter.";
+"Discard changes?" = "Forkaste endringene?";
+"Discard" = "Forkast";
+"Double-click or drag to create an event." = "Dobbeltklikk eller dra for å opprette en hendelse.";
+"Drag to move. Drag the bottom edge to resize." = "Dra for å flytte. Dra i nedre kant for å endre varigheten.";
+"Resume draft" = "Fortsett med utkast";
+"Schedule" = "Agenda";
+"Search more dates" = "Søk i flere datoer";
+"Three days" = "Tre dager";
 "3 days" = "3 dager";
 "Guests available at %@" = "Gjester ledige %@";
 "End must be after start." = "Slutt må være etter start.";

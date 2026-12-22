@@ -90,6 +90,7 @@ fn an_invitation_is_answered_and_an_event_created_changed_and_deleted() {
         transparent: None,
         scope: Scope::All,
         time_zone: "Europe/Berlin".into(),
+        zone_changed: false,
     };
     engine.save(draft.clone());
     until("created", || find(&engine, "Kick-off").is_some());
@@ -131,6 +132,7 @@ fn draft_of(engine: &Engine, title: &str) -> EventDraft {
         transparent: None,
         scope: Scope::All,
         time_zone: "Europe/Berlin".into(),
+        zone_changed: false,
     }
 }
 
@@ -374,4 +376,78 @@ fn a_meeting_of_meet_with_only_its_guest_link_goes_to_meet_by_that_link() {
     assert_eq!(older.meet_link().map(|(c, by)| (c.url.as_str(), by)), Some((guest, guest.to_string())));
     let shared = Occurrence { conferences: vec![Conference { url: guest.into(), label: "Guest link".into() }], ..Default::default() };
     assert!(shared.meet_link().is_none(), "a guest link someone pasted is opened as it is");
+}
+
+struct Changes(std::sync::mpsc::Sender<()>);
+
+impl Listener for Changes {
+    fn changed(&self, _: Vec<Topic>) {
+        let _ = self.0.send(());
+    }
+}
+
+fn observe(engine: &Engine) -> impl Fn(&dyn Fn() -> bool) {
+    let (tx, rx) = std::sync::mpsc::channel();
+    engine.listen(Box::new(Changes(tx)));
+    move |ready| {
+        while !ready() {
+            rx.recv().unwrap();
+        }
+    }
+}
+
+#[test]
+fn redo_reapplies_the_resized_event() {
+    let engine = demo();
+    let settle = observe(&engine);
+    settle(&|| find(&engine, "Budget review").is_some());
+    let row = find(&engine, "Budget review").unwrap();
+    let draft = EventDraft {
+        key: Some(row.key),
+        start: crate::time::iso(row.start),
+        end: crate::time::iso(row.end + 1800),
+        ..draft_of(&engine, "Budget review")
+    };
+    let ends_at = |end| find(&engine, "Budget review").is_some_and(|e| e.end == end);
+    engine.save(draft);
+    settle(&|| ends_at(row.end + 1800));
+    engine.undo();
+    settle(&|| ends_at(row.end));
+    assert!(engine.can_redo());
+    engine.redo();
+    settle(&|| ends_at(row.end + 1800));
+    assert!(!engine.can_redo());
+}
+
+#[test]
+fn a_whole_series_moves_to_the_zone_chosen_for_it() {
+    let engine = demo();
+    until("the events", || !engine.events().loading && !engine.events().items.is_empty());
+    let row = engine.events().items.into_iter().find(|e| e.recurring && e.editable && !e.all_day).unwrap();
+    engine.save(EventDraft {
+        key: Some(row.key.clone()),
+        calendar: row.calendar.clone(),
+        workspace: row.workspace.clone(),
+        start: crate::time::iso(row.start),
+        end: crate::time::iso(row.end),
+        reminders: None,
+        time_zone: "America/New_York".into(),
+        zone_changed: true,
+        ..draft_of(&engine, &row.title)
+    });
+    engine.open(row.key);
+    until("the new zone", || engine.event().is_some_and(|e| e.time_zone.as_deref() == Some("America/New_York")));
+}
+
+#[test]
+fn hiding_a_calendar_closes_its_inspector() {
+    let engine = demo();
+    let settle = observe(&engine);
+    settle(&|| find(&engine, "Workshop").is_some());
+    let row = find(&engine, "Workshop").unwrap();
+    engine.open(row.key);
+    settle(&|| engine.event().is_some());
+    engine.set_hidden(row.workspace, row.calendar, true);
+    settle(&|| find(&engine, "Workshop").is_none());
+    assert!(engine.event().is_none());
 }

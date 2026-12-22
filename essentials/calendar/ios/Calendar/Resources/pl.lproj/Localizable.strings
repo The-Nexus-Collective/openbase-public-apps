@@ -179,6 +179,16 @@
 "on day %@" = "%@. dnia";
 "or call" = "lub zadzwoń:";
 "until %@" = "do %@";
+"Clocks move forward. This time is skipped." = "Zmiana czasu na letni. Ta godzina jest pomijana.";
+"Demo · Changes reset when you quit." = "Demo · Zmiany znikną po zamknięciu aplikacji.";
+"Discard changes?" = "Odrzucić zmiany?";
+"Discard" = "Odrzuć";
+"Double-click or drag to create an event." = "Kliknij dwukrotnie lub przeciągnij, aby utworzyć wydarzenie.";
+"Drag to move. Drag the bottom edge to resize." = "Przeciągnij, aby przenieść. Przeciągnij dolną krawędź, aby zmienić czas trwania.";
+"Resume draft" = "Wznów edycję";
+"Schedule" = "Harmonogram";
+"Search more dates" = "Przeszukaj więcej dat";
+"Three days" = "Trzy dni";
 "3 days" = "3 dni";
 "Guests available at %@" = "Goście dostępni o %@";
 "End must be after start." = "Koniec musi być później niż początek.";

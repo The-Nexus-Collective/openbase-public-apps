@@ -70,6 +70,8 @@ pub struct CalendarsView {
 /// One occurrence as the lists draw it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, uniffi::Record)]
 pub struct EventRow {
+    /// Visible occurrence fields for local search without fetching each detail.
+    pub search_text: String,
     /// Unique across workspaces and occurrences.
     pub key: String,
     pub workspace: String,
@@ -243,6 +245,9 @@ pub struct EventDraft {
     pub scope: Scope,
     /// The IANA time zone the person plans in.
     pub time_zone: String,
+    /// The person moved the event to `time_zone`; otherwise a series keeps the zone it has.
+    #[uniffi(default = false)]
+    pub zone_changed: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, uniffi::Record)]

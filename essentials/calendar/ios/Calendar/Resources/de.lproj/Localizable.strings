@@ -179,6 +179,16 @@
 "on day %@" = "am %@.";
 "or call" = "oder anrufen:";
 "until %@" = "bis %@";
+"Clocks move forward. This time is skipped." = "Die Uhr wird vorgestellt. Diese Zeit entfällt.";
+"Demo · Changes reset when you quit." = "Demo · Änderungen gehen beim Beenden verloren.";
+"Discard changes?" = "Änderungen verwerfen?";
+"Discard" = "Verwerfen";
+"Double-click or drag to create an event." = "Doppelklicken oder ziehen, um einen Termin zu erstellen.";
+"Drag to move. Drag the bottom edge to resize." = "Zum Verschieben ziehen. Am unteren Rand die Dauer ändern.";
+"Resume draft" = "Entwurf fortsetzen";
+"Schedule" = "Terminübersicht";
+"Search more dates" = "Weitere Zeiträume durchsuchen";
+"Three days" = "Drei Tage";
 "3 days" = "3 Tage";
 "Guests available at %@" = "Gäste verfügbar um %@";
 "End must be after start." = "Das Ende muss nach dem Beginn liegen.";
