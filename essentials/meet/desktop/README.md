@@ -16,15 +16,30 @@ the launcher opens Meet in its own window.
   sidebar, the open meeting beside it, its name and time in the toolbar, search at the toolbar's end
   (`MainView.swift`); you and the workspaces shown (all or one alone) in a menu at the sidebar's foot
   (`Account.swift`), and the same workspaces in the View menu under ⌃⌘0 to ⌃⌘9; the call in a window
-  of its own (`CallWindow.swift`): before going in the camera's picture and the microphone, speaker
-  and camera to use, in the call the tiles with the controls in a glass bar at their foot, the time
-  and the people and chat buttons in the toolbar, and the people or the chat in a panel at the side.
+  of its own (`CallWindow.swift`): before going in the camera's picture and the microphone, speaker,
+  camera and background to use, in the call the tiles or whoever speaks large, with the controls in a
+  glass bar at their foot, the time and the people and chat buttons in the toolbar, and the people or
+  the chat in a panel at the side.
+- **Around the call.** Scheduling in one of the person's calendars with guests and repeats, and
+  changing it later (`Planning.swift`); inviting colleagues, co-hosts, guests by email, dialling in,
+  the calls that took place (`Manage.swift`); the recordings, to play or save (`Recordings.swift`);
+  how the person joins, and for admins the apps that may transcribe (`SettingsView.swift`). The
+  engine asks Meet for all of it (`../ios/engine/src/manage.rs`). Apps beside a call open in the
+  browser, since their panel is the workspace's.
 - **The call.** The microphone, speaker and camera picked before going in are kept for the next
   call; "As set in the system" follows the Mac's choice. The engine lists the microphones and
   speakers (`meeting_devices`), the camera comes from AVFoundation. Closing the call's window keeps
   the call going: the top of the sidebar shows it with its time, the microphone and camera, a button
   that opens it again and one to leave. ⌘D mutes, ⌘E turns the camera on or off, ⌃⌘H raises the
-  hand; ⌘N starts a new meeting and ⌘J joins one with its code.
+  hand, ⇧⌘S shares the screen; ⌘N starts a new meeting, ⇧⌘N schedules one and ⌘J joins one with its
+  code. Devices change during the call too (`Devices.swift`).
+- **Sharing, captions, backgrounds.** A screen or a window is picked from its picture
+  (`ScreenChooser.swift`); the first time the Mac asks for the right to record the screen. Captions are
+  the Mac's own speech recognition, on the Mac where it can (`Captions.swift`): each speaker's program
+  writes their lines, and only while someone wants them. The blur or picture behind the person is put
+  in before a frame leaves the Mac (`Backdrop.swift`); when the person cannot be told from the room,
+  the whole frame is covered. While the call's window is out of sight a small one stays over other
+  programs (`MiniCall.swift`).
 - **The look.** SwiftPM writes the SDK version as 14.0 into the program, and macOS then draws it in
   the look before Liquid Glass. `Package.swift` passes the linker the installed SDK's version
   (`-platform_version macos 14.0 <sdk>`); `vtool -show-build` on the binary shows it.
@@ -50,8 +65,9 @@ cd ../../desktop && OPENMEET_ENGINE_LIB=$PWD/../ios/engine/target/dev-arm64 swif
 
 `--demo` (or `OPENBASE_DEMO=1`) opens sample meetings of two workspaces and a sample call without
 an account. `OPENMEET_TOUR=<dir>` with `--demo` walks through the meetings, an open meeting, the new
-and join sheets, one workspace alone and the call (before going in, in it, with the chat, with the
-people, and at the top of the sidebar once its window closed), keeps a picture of each in `<dir>`,
+join and schedule sheets, one workspace alone, the recordings, the settings and the call (before
+going in, in it, with the chat, with the people, with who speaks large, choosing a screen, small, and
+at the top of the sidebar once its window closed), keeps a picture of each in `<dir>`,
 lists them in `tour.txt` and quits. With the right to record the screen (System Settings, Privacy &
 Security) the pictures are the screen's, glass included; without it the windows draw themselves
 and the glass comes out white. `OPENBASE_ORIGIN=http://localhost:3000` signs in at a
@@ -68,15 +84,19 @@ from `uniffi-bindgen-cs` (`windows/Engine`, written by `build.sh`, not kept), an
 code, in Windows 11's look.
 
 - **What it draws.** The main window on Mica with search in the title bar (`MainWindow.cs`); the
-  pane at the left with a new meeting and joining with a code, a running call whose window is
+  pane at the left with a new meeting, joining with a code, scheduling and the recordings, a running
+  call whose window is
   closed (its time, the microphone and camera, opening it again and leaving), the meetings and the
   calendars' video meetings by day, and you with the shown workspaces at its foot (`Sidebar.cs`);
   the open meeting beside it with going in, its link, guest link and code, who asks to come in,
-  the hosts' settings and its people (`RoomPane.cs`); the new-meeting, join and confirm dialogs
-  (`Dialogs.cs`). The call has a dark window of its own (`CallWindow.cs`): before going in the
-  camera's picture and the microphone, speaker and camera to use; in the call the tiles, the
-  shared screen large, the controls in a panel at the foot (microphone, camera, sharing a screen or
-  a window, the hand, reactions, devices, the moderators' recording and ending, leaving), and the
+  the hosts' settings, its people and what is left of its earlier calls (`RoomPane.cs`); the
+  new-meeting, join and confirm dialogs (`Dialogs.cs`), scheduling (`Planning.cs`), inviting, mailing
+  guests and the history (`Manage.cs`), the recordings (`Recordings.cs`) and the settings
+  (`Settings.cs`). The call has a dark window of its own (`CallWindow.cs`): before going in the
+  camera's picture and the microphone, speaker, camera and background to use; in the call the tiles,
+  the shared screen or whoever speaks large, the captions, the controls in a panel at the foot (microphone, camera, sharing a screen or
+  a window, the hand, reactions, devices, captions and layout, the moderators' recording and ending,
+  leaving), and the
   people or the chat in a panel at the side, opened from the title bar. `Model.cs` is the Mac's
   `Model.swift` in C#; the camera is Windows' own (`Media.cs`) and goes to the engine as frames.
 - **The call.** Closing the call's window before going in cancels it; after that it keeps the call
@@ -84,7 +104,12 @@ code, in Windows 11's look.
   speaker picked in the call stays when the engine joins again after a lost connection; "As set in
   the system" switches to the one Windows uses for calls. A shared screen shows large as the engine
   stages it (the newest), as on every other client.
-- **Keys.** As on the Mac, with Ctrl for ⌘: Ctrl+N, Ctrl+J, Ctrl+F, Ctrl+R or F5, Ctrl+Shift+0 to 9
+- **Captions, backgrounds, the small window.** As on the Mac. Captions are Windows' speech
+  recognition (`Captions.cs`), which needs online speech recognition turned on in Windows Settings;
+  the background tells the person from the room with MediaPipe's selfie segmentation on ONNX Runtime
+  (`Backdrop.cs`), which `build.sh` downloads pinned by its hash; the small window shows while the
+  call's window is minimised or closed (`MiniCall.cs`).
+- **Keys.** As on the Mac, with Ctrl for ⌘: Ctrl+N, Ctrl+Shift+N, Ctrl+J, Ctrl+F, Ctrl+R or F5, Ctrl+Shift+0 to 9
   for the workspaces; Ctrl+D mutes, Ctrl+E turns the camera on or off, Ctrl+Shift+H raises the hand.
   The arrows, Enter and Esc go through the meetings while no field has the keys.
 - **Words.** The iPhone app's `Localizable.strings`, copied beside the program

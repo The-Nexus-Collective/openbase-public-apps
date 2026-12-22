@@ -49,8 +49,12 @@ internal sealed partial class MainWindow : Window
     private int noticeSerial;
     private bool closing;
 
+    /// The window the system's file dialogs belong to.
+    public static nint Handle { get; private set; }
+
     public MainWindow()
     {
+        Handle = WinRT.Interop.WindowNative.GetWindowHandle(this);
         Title = L("Meet");
         model = new Model(DispatcherQueue);
         dialogs = new Dialogs(root);
@@ -358,17 +362,30 @@ internal sealed partial class MainWindow : Window
         call.Front();
     }
 
-    private void Say(string text)
+    /// Tells the person something; after a deleted meeting with a way to take that back.
+    private void Say(string text, string? removed)
     {
-        if (call?.Say(text) == true) return;
+        if (removed == null && call?.Say(text) == true) return;
         var serial = ++noticeSerial;
         notice.Message = text;
+        notice.ActionButton = removed == null ? null : Undo(removed);
         notice.IsOpen = true;
         DispatcherQueue.TryEnqueue(async () =>
         {
-            await Task.Delay(4000);
+            await Task.Delay(removed == null ? 4000 : 8000);
             if (serial == noticeSerial) notice.IsOpen = false;
         });
+    }
+
+    private Button Undo(string removed)
+    {
+        var undo = new Button { Content = L("Undo") };
+        undo.Click += (_, _) =>
+        {
+            notice.IsOpen = false;
+            model.Engine.Restore(removed);
+        };
+        return undo;
     }
 
     /// The search box takes clicks; the rest of the title bar moves the window.
@@ -388,6 +405,7 @@ internal sealed partial class MainWindow : Window
     private void Keys()
     {
         Accelerator(VirtualKey.N, VirtualKeyModifiers.Control, () => _ = dialogs.NewMeeting(model));
+        Accelerator(VirtualKey.N, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, () => _ = dialogs.Plan(model));
         Accelerator(VirtualKey.J, VirtualKeyModifiers.Control, () => _ = dialogs.Join(model));
         Accelerator(VirtualKey.F, VirtualKeyModifiers.Control, () => search.Focus(FocusState.Programmatic));
         Accelerator(VirtualKey.R, VirtualKeyModifiers.Control, () => model.Engine.Refresh());

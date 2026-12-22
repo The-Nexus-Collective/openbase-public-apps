@@ -79,6 +79,14 @@ if [ "$target" = windows-x64 ]; then
   rm -rf "${here:?}/windows/Engine"
   mkdir -p "$here/windows/Engine"
   (cd "$engine" && uniffi-bindgen-cs --library "$dll" --out-dir "$here/windows/Engine")
+  # The background finds the person with MediaPipe's selfie segmentation, pinned by hash, as in Teams.
+  segmentation="$here/windows/selfie-segmentation.onnx"
+  segmentation_sha=7a0adcfdb1715d3b0ff0f61486d8a181c33f4a208343a5abfccbc6540e872d24
+  if ! echo "$segmentation_sha  $segmentation" | sha256sum -c --status 2>/dev/null; then
+    curl -fsSL --retry 4 -o "$segmentation" \
+      https://huggingface.co/onnx-community/mediapipe_selfie_segmentation_landscape/resolve/2497d5bec26c626c7b3c4edc6e1fefc21b64f6c3/onnx/model.onnx
+    echo "$segmentation_sha  $segmentation" | sha256sum -c -
+  fi
   publish="$stage/app"
   dotnet publish "$(cygpath -w "$here/windows/Meet.csproj")" -c Release -r win-x64 --self-contained \
     -p:Version="$numeric" -p:EngineDll="$(cygpath -w "$dll")" -o "$(cygpath -w "$publish")"
@@ -92,9 +100,10 @@ if [ "$target" = windows-x64 ]; then
   licenses "$publish" "$triple"
   cat >>"$publish/THIRD-PARTY-LICENSES.txt" <<'EOF'
 
-The Windows app also ships the .NET runtime (MIT, https://github.com/dotnet/runtime) and the
-Windows App SDK with WinUI 3 (MIT, https://github.com/microsoft/WindowsAppSDK), under their terms.
-Meetings use LiveKit's Rust SDK (Apache-2.0, https://github.com/livekit/rust-sdks) and WebRTC
+The Windows app also ships the .NET runtime (MIT, https://github.com/dotnet/runtime), the
+Windows App SDK with WinUI 3 (MIT, https://github.com/microsoft/WindowsAppSDK), ONNX Runtime
+(MIT, https://github.com/microsoft/onnxruntime) and MediaPipe's selfie segmentation model
+(Apache-2.0, https://github.com/google-ai-edge/mediapipe), under their terms. Meetings use LiveKit's Rust SDK (Apache-2.0, https://github.com/livekit/rust-sdks) and WebRTC
 (BSD-3-Clause, https://webrtc.googlesource.com/src), which the engine links.
 EOF
   if command -v wix >/dev/null; then

@@ -41,8 +41,15 @@ final class CallAudio {
 @MainActor
 final class Camera {
     static let shared = Camera()
-    /// The camera the person picked before going in (the Mac); nil is the system's choice.
-    var deviceID: String?
+    /// The camera the person picked (the Mac); nil is the system's choice. A call switches at once.
+    var deviceID: String? {
+        didSet {
+            guard deviceID != oldValue, let running = capture else { return }
+            running.stop()
+            capture = nil
+            start(running.engine)
+        }
+    }
     private var capture: Capture?
     private var asked = false
 
@@ -84,10 +91,13 @@ final class Camera {
 /// The capture session on its own queue; frames go to the engine as they come, at most fifteen a
 /// second.
 private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
-    private let engine: Engine
+    let engine: Engine
     private let deviceID: String?
     private let session = AVCaptureSession()
     private let queue = DispatchQueue(label: "openmeet.camera")
+    #if os(macOS)
+    private let backdrop = BackdropFilter()
+    #endif
     private var last = CMTime.zero
     private var rotation: AVCaptureDevice.RotationCoordinator?
     private var turning: NSKeyValueObservation?
@@ -156,8 +166,13 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         let time = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
-        guard CMTimeGetSeconds(CMTimeSubtract(time, last)) >= 1.0 / 15, let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        guard CMTimeGetSeconds(CMTimeSubtract(time, last)) >= 1.0 / 15, let camera = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         last = time
+        #if os(macOS)
+        let buffer = backdrop.apply(to: camera)
+        #else
+        let buffer = camera
+        #endif
         CVPixelBufferLockBaseAddress(buffer, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
         guard let base = CVPixelBufferGetBaseAddress(buffer) else { return }

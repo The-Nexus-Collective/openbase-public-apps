@@ -1,6 +1,7 @@
 import AVFoundation
 import AppKit
 import SwiftUI
+import VideoToolbox
 
 /// The call in a window of its own, dark as in Teams: before going in, while waiting to be
 /// let in, and in it with everyone's video, the controls in a glass bar under them and the people
@@ -29,16 +30,21 @@ struct CallWindow: View {
         .onChange(of: model.showsCall) { _, shows in
             if !shows { dismissWindow(id: "call") }
         }
-        .onChange(of: model.meeting?.phase, initial: true) { board.follow(model.meeting) }
+        .onChange(of: model.meeting?.phase, initial: true) { board.follow(model) }
         .onDisappear { if model.showsCall { model.showsCall = false } }
     }
 }
 
 extension Board {
     /// Notes when the person got into the call, for the time the call window and the sidebar
-    /// show; forgets it once the call is over.
-    func follow(_ meeting: MeetingView?) {
-        switch meeting?.phase {
+    /// show, and forgets it once the call is over. A new call starts in the layout the person
+    /// prefers in that workspace.
+    func follow(_ model: AppModel) {
+        if let meeting = model.meeting, meeting.session != session {
+            session = meeting.session
+            speakerView = model.preferences(meeting).speakerLayout
+        }
+        switch model.meeting?.phase {
         case .live?, .reconnecting?:
             if inCallSince == nil { inCallSince = .now }
         default:
@@ -67,8 +73,12 @@ private struct CallContent: View {
                             .background(Color.orange.opacity(0.85), in: Capsule())
                             .padding(.top, 4)
                     }
-                    Stage(meeting: meeting)
+                    Stage(meeting: meeting, speaker: board.speakerView)
                         .overlay(alignment: .bottomLeading) { Reactions(reactions: meeting.reactions) }
+                        .overlay(alignment: .bottom) {
+                            // Above the strip of people where the stage has one.
+                            CaptionLines(lines: meeting.lines).padding(16).padding(.bottom, meeting.stage != nil || board.speakerView && meeting.people.count > 1 ? 120 : 0)
+                        }
                     Controls(meeting: meeting)
                         .padding(.top, 4)
                         .padding(.bottom, 16)
@@ -82,6 +92,30 @@ private struct CallContent: View {
             .toolbar { CallToolbar(meeting: meeting) }
         default:
             Waiting(meeting: meeting)
+        }
+    }
+}
+
+/// What was said last, over the foot of the stage.
+private struct CaptionLines: View {
+    let lines: [CaptionView]
+
+    var body: some View {
+        if !lines.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(Array(lines.suffix(3).enumerated()), id: \.offset) { _, line in
+                    (Text(line.name).fontWeight(.semibold) + Text(verbatim: "  ") + Text(line.text))
+                        .opacity(line.finalText ? 1 : 0.85)
+                }
+            }
+            .font(.system(size: 17))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .frame(maxWidth: 760, alignment: .leading)
+            .background(.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .accessibilityElement(children: .combine)
+            .allowsHitTesting(false)
         }
     }
 }
@@ -155,13 +189,18 @@ private struct SidePanel: View {
     }
 }
 
-/// The person's microphone, camera, hand, reactions and the host's menu, then leaving, in one
-/// glass bar.
+/// The person's microphone, camera, screen, hand and reactions, the devices and further choices,
+/// then leaving, in one glass bar.
 private struct Controls: View {
     @Environment(AppModel.self) private var model
+    @Environment(Board.self) private var board
     let meeting: MeetingView
+    @State private var confirmsRecording = false
+    @State private var confirmsEnd = false
+    @AppStorage(Captions.languageKey) private var language = ""
 
     var body: some View {
+        @Bindable var board = board
         HStack(spacing: 8) {
             round(meeting.microphone ? "mic.fill" : "mic.slash.fill", meeting.microphone ? L("Mute") : L("Unmute"), tint: meeting.microphone ? nil : .red) {
                 model.engine.meetingMicrophone(on: !meeting.microphone)
@@ -169,39 +208,49 @@ private struct Controls: View {
             round(meeting.camera ? "video.fill" : "video.slash.fill", meeting.camera ? L("Turn camera off") : L("Turn camera on"), tint: meeting.camera ? nil : .red) {
                 model.engine.meetingCamera(on: !meeting.camera)
             }
+            Button { shareOrStop() } label: {
+                MonitorUpIcon(size: 20).modifier(Round(tint: meeting.screen ? .green : nil))
+            }
+            .buttonStyle(Springy())
+            .help(meeting.screen ? L("Stop sharing") : L("Share screen"))
+            .accessibilityLabel(meeting.screen ? L("Stop sharing") : L("Share screen"))
             round(meeting.hand ? "hand.raised.fill" : "hand.raised", meeting.hand ? L("Lower hand") : L("Raise hand"), tint: meeting.hand ? .yellow : nil) {
                 model.engine.meetingHand(raised: !meeting.hand)
             }
-            Menu {
+            menu("face.smiling", L("React")) {
                 ForEach(meetingReactions(), id: \.self) { emoji in
                     Button(emoji) { model.engine.meetingReact(emoji: emoji) }
                 }
-            } label: {
-                circle("face.smiling", tint: nil)
             }
-            .menuStyle(.button)
-            .buttonStyle(.plain)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .help(L("React"))
-            .accessibilityLabel(L("React"))
-            if meeting.moderator {
-                Menu {
+            menu("slider.horizontal.3", L("Devices")) {
+                DevicePickers(inCall: true)
+                Divider()
+                BackdropPicker()
+            }
+            menu("ellipsis", L("More")) {
+                Button(meeting.captions ? L("Turn off captions") : L("Turn on captions"), systemImage: "captions.bubble") {
+                    model.engine.meetingCaptions(on: !meeting.captions)
+                }
+                Picker(L("Spoken language"), systemImage: "globe", selection: $language) {
+                    Text(L("As set in the system")).tag("")
+                    ForEach(Captions.languages, id: \.id) { Text($0.name).tag($0.id) }
+                }
+                Divider()
+                Picker(L("Layout"), systemImage: "rectangle.grid.2x2", selection: $board.speakerView) {
+                    Text(L("Tiles")).tag(false)
+                    Text(L("Speaker view")).tag(true)
+                }
+                // The small window comes by itself once this one is out of sight.
+                Button(L("Picture-in-picture"), systemImage: "pip.enter") { model.showsCall = false }
+                if meeting.moderator {
+                    Divider()
                     if meeting.recording != .off {
-                        Button(meeting.recording == .on ? L("Stop recording") : L("Start recording")) {
-                            model.engine.meetingRecord(on: meeting.recording != .on)
+                        Button(meeting.recording == .on ? L("Stop recording") : L("Start recording"), systemImage: "record.circle") {
+                            if meeting.recording == .on { model.engine.meetingRecord(on: false) } else { confirmsRecording = true }
                         }
                     }
-                    Button(L("End for everyone"), role: .destructive) { model.engine.meetingEndForAll() }
-                } label: {
-                    circle("ellipsis", tint: nil)
+                    Button(L("End for everyone"), systemImage: "phone.down", role: .destructive) { confirmsEnd = true }
                 }
-                .menuStyle(.button)
-                .buttonStyle(.plain)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .help(L("More"))
-                .accessibilityLabel(L("More"))
             }
             Divider()
                 .frame(height: 26)
@@ -220,22 +269,53 @@ private struct Controls: View {
         .padding(7)
         .glass(in: Capsule())
         .shadow(color: .black.opacity(0.35), radius: 14, y: 6)
+        .task { Devices.shared.load(model.engine) }
+        .sheet(isPresented: $board.choosesScreen) { ScreenChooser().environment(model) }
+        .confirmationDialog(L("Record the meeting?"), isPresented: $confirmsRecording, titleVisibility: .visible) {
+            Button(L("Start recording")) { model.engine.meetingRecord(on: true) }
+        } message: {
+            Text(L("Everyone in it sees that it is being recorded."))
+        }
+        .confirmationDialog(L("End the meeting for everyone?"), isPresented: $confirmsEnd, titleVisibility: .visible) {
+            Button(L("End for everyone"), role: .destructive) { model.engine.meetingEndForAll() }
+        } message: {
+            Text(L("Everyone in it is disconnected."))
+        }
     }
 
-    private func circle(_ symbol: String, tint: Color?) -> some View {
-        Image(systemName: symbol)
+    private func shareOrStop() {
+        if meeting.screen { model.engine.meetingStopScreen() } else { board.choosesScreen = true }
+    }
+
+    private func round(_ symbol: String, _ label: String, tint: Color?, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) { Image(systemName: symbol).modifier(Round(tint: tint)) }
+            .buttonStyle(Springy())
+            .help(label)
+            .accessibilityLabel(label)
+    }
+
+    private func menu(_ symbol: String, _ label: String, @ViewBuilder _ content: () -> some View) -> some View {
+        Menu(content: content) { Image(systemName: symbol).modifier(Round(tint: nil)) }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help(label)
+            .accessibilityLabel(label)
+    }
+}
+
+/// A round control of the call's bar, coloured while what it switches is off or on.
+private struct Round: ViewModifier {
+    let tint: Color?
+
+    func body(content: Content) -> some View {
+        content
             .font(.title3)
             .frame(width: 44, height: 44)
             .background(tint ?? Color.white.opacity(0.14), in: Circle())
             .foregroundStyle(tint == nil ? Color.primary : tint == .yellow ? Color.black : Color.white)
             .contentShape(Circle())
-    }
-
-    private func round(_ symbol: String, _ label: String, tint: Color?, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) { circle(symbol, tint: tint) }
-            .buttonStyle(Springy())
-            .help(label)
-            .accessibilityLabel(label)
     }
 }
 
@@ -246,12 +326,7 @@ private struct MacPrejoin: View {
     let meeting: MeetingView
     @State private var microphone = true
     @State private var camera = true
-    @State private var devices = MeetingDevices(microphones: [], speakers: [])
-    @State private var cameras: [AVCaptureDevice] = []
     @State private var cameraAllowed = AVCaptureDevice.authorizationStatus(for: .video) == .authorized
-    @AppStorage("microphoneDevice") private var microphoneDevice = ""
-    @AppStorage("speakerDevice") private var speakerDevice = ""
-    @AppStorage("cameraDevice") private var cameraDevice = ""
 
     var body: some View {
         HStack(spacing: 36) {
@@ -266,18 +341,8 @@ private struct MacPrejoin: View {
                         .lineLimit(2)
                 }
                 Form {
-                    Picker(L("Microphone"), selection: $microphoneDevice) {
-                        Text(L("As set in the system")).tag("")
-                        ForEach(devices.microphones, id: \.id) { Text($0.name).tag($0.id) }
-                    }
-                    Picker(L("Speaker"), selection: $speakerDevice) {
-                        Text(L("As set in the system")).tag("")
-                        ForEach(devices.speakers, id: \.id) { Text($0.name).tag($0.id) }
-                    }
-                    Picker(L("Camera"), selection: $cameraDevice) {
-                        Text(L("As set in the system")).tag("")
-                        ForEach(cameras, id: \.uniqueID) { Text($0.localizedName).tag($0.uniqueID) }
-                    }
+                    DevicePickers()
+                    BackdropPicker()
                 }
                 .formStyle(.columns)
                 .frame(maxWidth: 360)
@@ -303,8 +368,10 @@ private struct MacPrejoin: View {
         .padding(40)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .task {
-            devices = model.engine.meetingDevices()
-            cameras = AVCaptureDevice.DiscoverySession(deviceTypes: [.builtInWideAngleCamera, .external, .continuityCamera], mediaType: .video, position: .unspecified).devices
+            let wanted = model.preferences(meeting)
+            microphone = wanted.microphone
+            camera = wanted.camera
+            Devices.shared.load(model.engine)
             if !cameraAllowed && !model.demo && AVCaptureDevice.authorizationStatus(for: .video) == .notDetermined {
                 cameraAllowed = await AVCaptureDevice.requestAccess(for: .video)
             }
@@ -315,7 +382,7 @@ private struct MacPrejoin: View {
         ZStack {
             RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color(white: 0.16))
             if camera && cameraAllowed && !model.demo {
-                CameraPreview(deviceID: known(cameraDevice, in: cameras.map(\.uniqueID)))
+                CameraPreview(deviceID: Devices.shared.usedCamera)
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             } else {
                 VStack(spacing: 10) {
@@ -351,22 +418,11 @@ private struct MacPrejoin: View {
     }
 
     private func join() {
-        Camera.shared.deviceID = known(cameraDevice, in: cameras.map(\.uniqueID))
-        model.enterCall(
-            microphone: microphone,
-            camera: camera,
-            microphoneDevice: known(microphoneDevice, in: devices.microphones.map(\.id)),
-            speakerDevice: known(speakerDevice, in: devices.speakers.map(\.id))
-        )
-    }
-
-    /// A device kept from an earlier call, if it is still there; otherwise the system's.
-    private func known(_ id: String, in ids: [String]) -> String? {
-        ids.contains(id) ? id : nil
+        model.enterCall(microphone: microphone, camera: camera, devices: .shared)
     }
 }
 
-/// The camera as it sees the person, mirrored, before they go in.
+/// The camera as the others will see the person, with the chosen background, mirrored.
 private struct CameraPreview: NSViewRepresentable {
     let deviceID: String?
 
@@ -377,17 +433,22 @@ private struct CameraPreview: NSViewRepresentable {
     static func dismantleNSView(_ view: PreviewView, coordinator: ()) { view.stop() }
 }
 
-final class PreviewView: NSView {
+final class PreviewView: NSView, AVCaptureVideoDataOutputSampleBufferDelegate {
     private let session = AVCaptureSession()
+    private let output = AVCaptureVideoDataOutput()
     private let queue = DispatchQueue(label: "openmeet.preview")
+    private let backdrop = BackdropFilter()
     private var shown: String??
 
     override init(frame: NSRect) {
         super.init(frame: frame)
-        let layer = AVCaptureVideoPreviewLayer(session: session)
-        layer.videoGravity = .resizeAspectFill
-        self.layer = layer
         wantsLayer = true
+        layer?.contentsGravity = .resizeAspectFill
+        layer?.masksToBounds = true
+        output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
+        output.alwaysDiscardsLateVideoFrames = true
+        output.setSampleBufferDelegate(self, queue: queue)
+        if session.canAddOutput(output) { session.addOutput(output) }
     }
 
     required init?(coder: NSCoder) { nil }
@@ -402,8 +463,9 @@ final class PreviewView: NSView {
         if let device, let input = try? AVCaptureDeviceInput(device: device), session.canAddInput(input) {
             session.addInput(input)
         }
+        session.sessionPreset = session.canSetSessionPreset(.hd1280x720) ? .hd1280x720 : .high
         session.commitConfiguration()
-        if let connection = (layer as? AVCaptureVideoPreviewLayer)?.connection, connection.isVideoMirroringSupported {
+        if let connection = output.connection(with: .video), connection.isVideoMirroringSupported {
             connection.automaticallyAdjustsVideoMirroring = false
             connection.isVideoMirrored = true
         }
@@ -413,6 +475,19 @@ final class PreviewView: NSView {
     func stop() {
         let session = session
         queue.async { session.stopRunning() }
+    }
+
+    nonisolated func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
+        guard let camera = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        var picture: CGImage?
+        VTCreateCGImageFromCVPixelBuffer(backdrop.apply(to: camera), options: nil, imageOut: &picture)
+        guard let picture else { return }
+        DispatchQueue.main.async { [weak self] in
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            self?.layer?.contents = picture
+            CATransaction.commit()
+        }
     }
 }
 

@@ -149,12 +149,20 @@ struct RoomScreen: View {
                         }
                     }
                 }
+                #if os(macOS)
+                OutsideRows(room: room)
+                #else
                 if let dialIn = room.dialIn { DialInRows(dialIn: dialIn) }
+                #endif
             }
+            #if os(macOS)
+            PeopleSection(room: room)
+            AfterwardsSection(room: room)
+            #else
             Section {
                 person(room.host, L("Host"))
-                ForEach(room.cohosts, id: \.self) { person($0, L("Co-host")) }
-                ForEach(room.members, id: \.self) { person($0, nil) }
+                ForEach(room.cohosts, id: \.id) { person($0.name, L("Co-host")) }
+                ForEach(room.members, id: \.id) { person($0.name, nil) }
             } header: {
                 Text(L("People"))
             } footer: {
@@ -162,6 +170,7 @@ struct RoomScreen: View {
                     Text(L("Everyone in %@ may join", room.workspaceName))
                 }
             }
+            #endif
             if !room.notes.isEmpty {
                 Section(L("Notes")) { Text(room.notes) }
             }
@@ -178,10 +187,15 @@ struct RoomScreen: View {
             if room.canEdit {
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
+                        if room.start != nil {
+                            Button(L("Edit event")) { model.planning = Planning(workspace: room.workspace, key: room.key) }
+                        }
                         if room.live {
                             Button(L("End for everyone"), role: .destructive) { confirmsEnd = true }
                         }
-                        Button(L("Delete meeting"), role: .destructive) { confirmsRemove = true }
+                        if room.role != .member {
+                            Button(L("Delete meeting"), role: .destructive) { confirmsRemove = true }
+                        }
                     } label: {
                         Label(L("More"), systemImage: "ellipsis")
                     }
@@ -193,10 +207,12 @@ struct RoomScreen: View {
         .confirmationDialog(L("Delete this meeting?"), isPresented: $confirmsRemove, titleVisibility: .visible) {
             Button(L("Delete"), role: .destructive) { model.engine.remove(key: room.key) }
         } message: {
-            Text(L("Its links stop working."))
+            Text(room.planned ? L("The event is cancelled in the calendar and everyone invited is told. This cannot be undone.") : L("Its links stop working."))
         }
         .confirmationDialog(L("End the meeting for everyone?"), isPresented: $confirmsEnd, titleVisibility: .visible) {
             Button(L("End for everyone"), role: .destructive) { model.engine.end(key: room.key) }
+        } message: {
+            Text(L("Everyone in it is disconnected."))
         }
     }
 
@@ -257,9 +273,11 @@ struct RoomScreen: View {
         model.engine.update(key: room.key, change: change)
     }
 
+    #if os(iOS)
     private func person(_ name: String, _ role: String?) -> some View {
         LabeledContent(name, value: role ?? "")
     }
+    #endif
 }
 
 /// The phone numbers and the PIN to dial in by phone.

@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use openbase_desktop::meet::{Admission, MeetTarget, MeetTicket};
-use openbase_desktop::{ApiError, AppClient, Desktop};
+use openbase_desktop::{ApiError, AppClient, AppPerson, Desktop};
 use serde_json::{Value, json};
 
 pub type Result<T> = std::result::Result<T, ApiError>;
@@ -33,6 +33,14 @@ pub trait Backend: Send + Sync {
     /// Calendar's `join` action: the record of an event's video meeting, once the person may join
     /// it; none while an invited colleague is being let in.
     fn calendar_join(&self, calendar: &str, uid: &str, key: &str) -> Result<Option<String>>;
+    /// Colleagues by a part of their name.
+    fn people(&self, query: &str, limit: u32) -> Result<Vec<AppPerson>>;
+    /// How the person goes into calls: their one record of the app's `prefs`, none before they
+    /// chose anything.
+    fn prefs(&self, me: &str) -> Result<Option<Value>>;
+    fn save_prefs(&self, me: &str, prefs: &Value) -> Result<()>;
+    /// An address that serves one file of the app for a while, without the person's token.
+    fn file_link(&self, id: &str) -> Result<String>;
 }
 
 pub struct Server {
@@ -80,6 +88,35 @@ impl Backend for Server {
         let calendar_app = AppClient::new(Arc::clone(&self.desktop), &self.tenant, CALENDAR);
         let joined = calendar_app.action("join", &json!({ "calendar": calendar, "uid": uid }), Some(key))?;
         Ok(joined.get("id").and_then(Value::as_str).map(str::to_string))
+    }
+
+    fn people(&self, query: &str, limit: u32) -> Result<Vec<AppPerson>> {
+        self.client.people(&[], Some(query), limit)
+    }
+
+    fn prefs(&self, me: &str) -> Result<Option<Value>> {
+        Ok(self.client.list("prefs", &json!({ "person": me }), 1)?.into_iter().next())
+    }
+
+    fn save_prefs(&self, me: &str, prefs: &Value) -> Result<()> {
+        match self.prefs(me)?.as_ref().and_then(|p| p["id"].as_str()) {
+            Some(id) => self.client.call("PATCH", &format!("data/prefs/{id}"), Some(prefs))?,
+            None => {
+                let mut record = prefs.clone();
+                record["person"] = json!(me);
+                self.client.call("POST", "data/prefs", Some(&record))?
+            }
+        };
+        Ok(())
+    }
+
+    fn file_link(&self, id: &str) -> Result<String> {
+        let link = self.client.call("GET", &format!("_files/link?id={id}"), None)?;
+        let url = link["url"].as_str().filter(|u| !u.is_empty()).ok_or_else(|| ApiError::Invalid("no file link".into()))?;
+        match url.strip_prefix("api/") {
+            Some(path) => Ok(format!("{}{path}", self.client.upload_session(false)?.api_base())),
+            None => Ok(url.to_string()),
+        }
     }
 }
 

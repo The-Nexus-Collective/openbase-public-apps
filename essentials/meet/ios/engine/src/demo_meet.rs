@@ -9,7 +9,7 @@ use openbase_desktop::meet::{Admission, DialIn, Guest, MeetTarget, MeetTicket};
 use serde_json::{Value, json};
 
 use crate::backend::Result;
-use crate::meet::{CHAT_TOPIC, HAND, ROLE};
+use crate::meet::{CAPTIONS_TOPIC, CHAT_TOPIC, HAND, ROLE};
 use crate::meet_room::{Connector, DeviceView, JoinMedia, OnEvent, Room, RoomEnd, RoomEvent, RoomPerson, RoomState, ScreenSourceView, VideoFrame};
 
 const OWN: &str = "u:p-anna~demo0001";
@@ -307,11 +307,15 @@ impl Room for DemoRoom {
     }
 
     fn send(&self, topic: &str, payload: Vec<u8>, _reliable: bool) {
+        let on = Arc::clone(&self.on);
+        let asked: Value = serde_json::from_slice(&payload).unwrap_or(Value::Null);
+        if topic == CAPTIONS_TOPIC && asked["on"] == json!(true) {
+            let line = json!({ "t": "line", "text": "Die Zahlen für das Quartal sind fertig, ich schicke sie heute noch rum.", "final": true });
+            on(RoomEvent::Data { topic: CAPTIONS_TOPIC.into(), from: "u:p-ben~demo0002".into(), payload: line.to_string().into_bytes() });
+        }
         if topic != CHAT_TOPIC {
             return;
         }
-        let on = Arc::clone(&self.on);
-        let asked: Value = serde_json::from_slice(&payload).unwrap_or(Value::Null);
         let id = format!("{}-reply", asked["id"].as_str().unwrap_or("demo"));
         let _ = std::thread::Builder::new().name("openmeet-demo-meet".into()).spawn(move || {
             std::thread::sleep(Duration::from_millis(1200));

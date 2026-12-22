@@ -146,6 +146,8 @@ pub struct MeetingView {
     /// from a change of this one.
     pub session: u64,
     pub workspace: String,
+    /// The workspace's id, for its preferences in [`crate::view::WorkspaceView`].
+    pub workspace_id: String,
     pub title: String,
     pub phase: MeetingPhase,
     /// Why the meeting ended for the person, when it did not end by leaving.
@@ -968,6 +970,7 @@ impl Meeting {
         MeetingView {
             session: self.session,
             workspace: self.workspace.clone(),
+            workspace_id: self.tenant.clone(),
             title: self.title.clone(),
             phase: self.phase,
             ended: self.ended.clone(),

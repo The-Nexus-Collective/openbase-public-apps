@@ -1,7 +1,7 @@
 //! What the app draws: the engine computes these and the app reads them after
 //! [`crate::Listener::changed`] named them. The call itself is [`crate::meet::MeetingView`].
 
-pub use crate::meet::DialInView;
+pub use crate::meet::{DialInView, ParticipantKind};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum Phase {
@@ -27,6 +27,24 @@ pub struct WorkspaceView {
     pub id: String,
     pub name: String,
     pub state: SpaceState,
+    pub preferences: JoinPreferences,
+}
+
+/// How the person goes into the calls of a workspace, on every device.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct JoinPreferences {
+    pub camera: bool,
+    pub microphone: bool,
+    /// Straight into the call, without the page before it.
+    pub skip_preview: bool,
+    /// Whoever speaks large instead of everyone the same size.
+    pub speaker_layout: bool,
+}
+
+impl Default for JoinPreferences {
+    fn default() -> JoinPreferences {
+        JoinPreferences { camera: true, microphone: true, skip_preview: false, speaker_layout: false }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -130,6 +148,21 @@ pub struct InCallView {
     pub camera: bool,
 }
 
+/// A colleague of the workspace.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct RoomPersonView {
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct RecordingView {
+    /// The file's name, to save it under.
+    pub name: String,
+    pub size: u64,
+    pub at: Option<i64>,
+}
+
 /// One meeting with its people, settings and links.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct RoomView {
@@ -142,8 +175,8 @@ pub struct RoomView {
     /// The person may change it: a host or co-host.
     pub can_edit: bool,
     pub host: String,
-    pub cohosts: Vec<String>,
-    pub members: Vec<String>,
+    pub cohosts: Vec<RoomPersonView>,
+    pub members: Vec<RoomPersonView>,
     /// Colleagues asking to join; only hosts see them.
     pub requests: Vec<RequestView>,
     /// Everyone in the workspace joins with the code without asking.
@@ -164,6 +197,14 @@ pub struct RoomView {
     pub in_call: Vec<InCallView>,
     pub recording_now: bool,
     pub has_recording: bool,
+    /// The latest recording, for [`crate::Engine::recording_link`].
+    pub recording: Option<RecordingView>,
+    /// In a calendar: it can be changed there, and deleting it cancels the event.
+    pub planned: bool,
+    /// Until when the guest link works.
+    pub guest_link_until: Option<i64>,
+    /// Apps of the workspace show beside this meeting, in the browser.
+    pub addons: bool,
     pub loading: bool,
     pub error: Option<String>,
 }
@@ -176,6 +217,98 @@ pub struct RoomChange {
     pub lobby: Option<bool>,
     pub guests: Option<bool>,
     pub recordable: Option<bool>,
+}
+
+/// How often a planned meeting takes place.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, uniffi::Enum)]
+pub enum Repeat {
+    #[default]
+    Once,
+    Daily,
+    /// Monday to Friday.
+    Weekdays,
+    /// Every week on the day it starts.
+    Weekly,
+    Monthly,
+    /// By a rule another calendar made ([`MeetingPlan::rule`]), left as it is.
+    Kept,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct PlanGuest {
+    pub address: String,
+    pub name: String,
+}
+
+/// A meeting for the calendar, as the person fills it in.
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct MeetingPlan {
+    pub title: String,
+    pub start: i64,
+    pub end: i64,
+    pub calendar: String,
+    pub guests: Vec<PlanGuest>,
+    pub repeat: Repeat,
+    pub rule: Option<String>,
+    pub notes: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct CalendarView {
+    pub id: String,
+    pub label: String,
+    /// Guests can be invited from it.
+    pub can_send: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PlanDraft {
+    /// None: the person has no calendar to plan in.
+    pub calendars: Vec<CalendarView>,
+    pub plan: MeetingPlan,
+}
+
+/// Someone to invite to a planned meeting.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct InviteeView {
+    pub name: String,
+    pub address: String,
+    /// From the workspace rather than the person's contacts.
+    pub colleague: bool,
+}
+
+/// One call that took place in a meeting.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PastMeetingView {
+    pub id: String,
+    pub started: i64,
+    /// None while it runs.
+    pub ended: Option<i64>,
+    /// The most people at once.
+    pub peak: u32,
+    pub people: Vec<PastPersonView>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PastPersonView {
+    pub name: String,
+    pub kind: ParticipantKind,
+    pub joined: i64,
+    /// None while they are still in.
+    pub left: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct TranscriberView {
+    pub id: String,
+    pub name: String,
+    pub allowed: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct TranscribersView {
+    pub apps: Vec<TranscriberView>,
+    pub sound_days: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]

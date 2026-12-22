@@ -45,6 +45,7 @@ internal sealed record Picture(byte[] Bgra, int Width, int Height, ulong Serial)
 internal sealed class Camera
 {
     private readonly object gate = new();
+    private BackdropFilter? filter;
     private MediaCapture? capture;
     private MediaFrameReader? reader;
     private Picture? latest;
@@ -198,6 +199,7 @@ internal sealed class Camera
             int width = source.PixelWidth, height = source.PixelHeight;
             var pixels = new byte[width * height * 4];
             source.CopyToBuffer(pixels.AsBuffer());
+            if (Backdrop.Current is { } look) (filter ??= new BackdropFilter()).Apply(look, pixels, width, height);
             Push?.Invoke((uint)width, (uint)height, (uint)width * 4, pixels);
             lock (gate)
             {

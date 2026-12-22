@@ -22,6 +22,7 @@ mod core;
 mod demo;
 mod demo_meet;
 mod lang;
+mod manage;
 pub mod meet;
 pub mod meet_room;
 mod model;
@@ -40,7 +41,7 @@ use crate::core::{Command, Input, Meet, Shared};
 use crate::meet::{Act, JoinChoice, MeetingView, REACTIONS};
 use crate::meet_room::{MeetingDevices, ScreenSourceView, VideoFrame};
 pub use crate::secrets::{SecretRead, SecretStore, use_secret_store};
-use crate::view::{AccountView, EnterView, HomeView, Phase, RoomChange, RoomView};
+use crate::view::{AccountView, EnterView, HomeView, JoinPreferences, Phase, RoomChange, RoomView};
 
 uniffi::setup_scaffolding!();
 
@@ -223,6 +224,12 @@ impl Engine {
         self.shared.views().notice.take()
     }
 
+    /// The meeting that notice said is deleted, when [`Engine::restore`] can bring it back; taken
+    /// by reading it.
+    pub fn take_removed(&self) -> Option<String> {
+        self.shared.views().removed.take()
+    }
+
     /// Pull to refresh.
     pub fn refresh(&self) {
         self.send(Command::Refresh);
@@ -270,6 +277,35 @@ impl Engine {
     /// Hosts: deletes the meeting; its links stop working.
     pub fn remove(&self, key: String) {
         self.send(Command::Remove(key));
+    }
+
+    /// Hosts: brings back a meeting just deleted, with a new guest link.
+    pub fn restore(&self, key: String) {
+        self.send(Command::Restore(key));
+    }
+
+    /// Hosts: invites colleagues by their ids; they come in without asking and are told.
+    pub fn invite(&self, key: String, people: Vec<String>) {
+        self.send(Command::Invite(key, people));
+    }
+
+    pub fn uninvite(&self, key: String, person: String) {
+        self.send(Command::Uninvite(key, person));
+    }
+
+    /// Hosts: a colleague may let people in, mute, record and end the meeting, or no longer.
+    pub fn set_cohost(&self, key: String, person: String, on: bool) {
+        self.send(Command::Cohost { key, person, on });
+    }
+
+    /// Hosts: opens or closes dial-in by phone; `renew` gives it a new PIN.
+    pub fn dial_in(&self, key: String, open: bool, renew: bool) {
+        self.send(Command::DialIn { key, open, renew });
+    }
+
+    /// How the person goes into the calls of a workspace ([`crate::view::WorkspaceView`]).
+    pub fn save_preferences(&self, workspace: String, preferences: JoinPreferences) {
+        self.send(Command::SavePreferences(workspace, preferences));
     }
 
     /// Ends a running meeting for everyone in it.
@@ -391,6 +427,22 @@ impl Engine {
     /// Moderators: mutes someone's `microphone`, `camera` or `screen`.
     pub fn meeting_mute(&self, identity: String, source: String) {
         self.act(Act::Mute(identity, source));
+    }
+
+    /// Moderators: takes down someone else's raised hand.
+    pub fn meeting_lower_hand(&self, identity: String) {
+        self.act(Act::LowerHand(identity));
+    }
+
+    /// Live captions of what everyone says, for this person.
+    pub fn meeting_captions(&self, on: bool) {
+        self.act(Act::Captions(on));
+    }
+
+    /// What the person says, as the app's speech recognition hears it while
+    /// [`MeetingView::listen`] is set: whole so far, and final once the sentence ended.
+    pub fn meeting_caption(&self, text: String, final_text: bool) {
+        self.send(Command::Meet(Meet::Caption(text, final_text)));
     }
 
     pub fn meeting_remove(&self, identity: String) {

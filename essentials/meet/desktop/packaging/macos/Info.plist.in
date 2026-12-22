@@ -50,6 +50,8 @@
   <string>Meet uses the camera so others in a meeting see you.</string>
   <key>NSMicrophoneUsageDescription</key>
   <string>Meet uses the microphone so others in a meeting hear you.</string>
+  <key>NSSpeechRecognitionUsageDescription</key>
+  <string>For captions in meetings, what you say is turned into text on this Mac.</string>
   <key>NSHighResolutionCapable</key>
   <true/>
   <key>NSHumanReadableCopyright</key>

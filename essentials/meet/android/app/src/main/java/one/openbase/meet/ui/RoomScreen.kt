@@ -219,8 +219,8 @@ private fun People(model: AppModel, room: RoomView) {
     SectionTitle(stringResource(R.string.people))
     Person(room.host, stringResource(R.string.host))
     val cohost = stringResource(R.string.cohost)
-    for (name in room.cohosts) Person(name, cohost)
-    for (name in room.members) Person(name, null)
+    for (person in room.cohosts) Person(person.name, cohost)
+    for (person in room.members) Person(person.name, null)
     if (room.openToWorkspace) SectionNote(stringResource(R.string.everyone_in_may_join, room.workspaceName))
 }
 

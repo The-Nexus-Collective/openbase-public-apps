@@ -6,9 +6,9 @@ using Windows.System;
 
 namespace MeetApp;
 
-/// The questions a window asks: a new meeting, joining with a code, and whether a meeting goes
-/// or ends for everyone. One dialog at a time, as WinUI allows.
-internal sealed class Dialogs(FrameworkElement root)
+/// The questions a window asks: a new meeting, joining with a code, planning one, its people and
+/// recordings, and whether a meeting goes or ends for everyone. One dialog at a time, as WinUI allows.
+internal sealed partial class Dialogs(FrameworkElement root)
 {
     private bool open;
 
@@ -30,6 +30,77 @@ internal sealed class Dialogs(FrameworkElement root)
             open = false;
         }
     }
+
+    /// Asks before something that others notice or that cannot be taken back.
+    public async Task<bool> Confirm(string question, string? consequence, string yes)
+    {
+        var dialog = new ContentDialog
+        {
+            Title = question,
+            Content = consequence == null ? null : Ui.Label(consequence, 14, Ui.Secondary, wrap: true),
+            PrimaryButtonText = yes,
+            CloseButtonText = L("Cancel"),
+            DefaultButton = ContentDialogButton.Close,
+        };
+        return await Show(dialog) == ContentDialogResult.Primary;
+    }
+
+    /// Something to fill in that the server may refuse: it closes once `save` went through, else
+    /// it stays open and says why.
+    private async Task Ask(string title, FrameworkElement form, string yes, TextBlock problem, Func<Task<string?>> save, Action<ContentDialog>? opened = null)
+    {
+        var dialog = new ContentDialog
+        {
+            Title = title,
+            Content = new ScrollViewer { Content = form, MaxHeight = 560, Padding = new Thickness(0, 0, 16, 0) },
+            PrimaryButtonText = yes,
+            CloseButtonText = L("Cancel"),
+            DefaultButton = ContentDialogButton.Primary,
+        };
+        dialog.Resources["ContentDialogMaxWidth"] = 600.0;
+        dialog.PrimaryButtonClick += async (_, e) =>
+        {
+            var wait = e.GetDeferral();
+            dialog.IsPrimaryButtonEnabled = false;
+            var why = await save();
+            e.Cancel = why != null;
+            Tell(problem, why);
+            dialog.IsPrimaryButtonEnabled = true;
+            wait.Complete();
+        };
+        opened?.Invoke(dialog);
+        await Show(dialog);
+    }
+
+    /// Something to read, or to change on the spot.
+    private Task Sheet(string title, FrameworkElement content, Action<ContentDialog>? opened = null)
+    {
+        var dialog = new ContentDialog
+        {
+            Title = title,
+            Content = new ScrollViewer { Content = content, MaxHeight = 560, Padding = new Thickness(0, 0, 16, 0) },
+            CloseButtonText = L("Done"),
+            DefaultButton = ContentDialogButton.Close,
+        };
+        dialog.Resources["ContentDialogMaxWidth"] = 640.0;
+        opened?.Invoke(dialog);
+        return Show(dialog);
+    }
+
+    private static TextBlock Problem()
+    {
+        var text = Ui.Label("", 14, Ui.Critical, wrap: true);
+        text.Visibility = Visibility.Collapsed;
+        return text;
+    }
+
+    private static void Tell(TextBlock problem, string? why)
+    {
+        problem.Text = why ?? "";
+        problem.Visibility = why == null ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private static ProgressRing Loading() => new() { IsActive = true, Width = 28, Height = 28, Margin = new Thickness(0, 24, 0, 24) };
 
     /// The workspaces to pick from when there are several; none with one.
     private static ComboBox? Workspaces(Model model)
@@ -56,6 +127,9 @@ internal sealed class Dialogs(FrameworkElement root)
         var spaces = Workspaces(model);
         if (spaces != null) panel.Children.Add(spaces);
         panel.Children.Add(Ui.Label(L("You host it. Colleagues join with the link or the code."), 12, Ui.Secondary, wrap: true));
+        var plans = false;
+        var plan = new HyperlinkButton { Content = L("Schedule in the calendar"), Padding = new Thickness(0) };
+        panel.Children.Add(plan);
         var dialog = new ContentDialog
         {
             Title = L("New meeting"),
@@ -66,8 +140,15 @@ internal sealed class Dialogs(FrameworkElement root)
             DefaultButton = ContentDialogButton.Primary,
         };
         title.Loaded += (_, _) => title.Focus(FocusState.Programmatic);
+        plan.Click += (_, _) =>
+        {
+            plans = true;
+            dialog.Hide();
+        };
         var answer = await Show(dialog);
-        if (answer == ContentDialogResult.None || Picked(model, spaces) is not string workspace) return;
+        if (Picked(model, spaces) is not string workspace) return;
+        if (plans) await Plan(model, workspace, null, title.Text.Trim());
+        if (answer == ContentDialogResult.None) return;
         model.Engine.Create(workspace, title.Text.Trim(), answer == ContentDialogResult.Primary);
     }
 
@@ -111,27 +192,13 @@ internal sealed class Dialogs(FrameworkElement root)
     /// Asks before the meeting goes; its links stop working.
     public async Task Delete(Model model, RoomView room)
     {
-        var dialog = new ContentDialog
-        {
-            Title = L("Delete this meeting?"),
-            Content = Ui.Label(L("Its links stop working."), 14, Ui.Secondary, wrap: true),
-            PrimaryButtonText = L("Delete"),
-            CloseButtonText = L("Cancel"),
-            DefaultButton = ContentDialogButton.Close,
-        };
-        if (await Show(dialog) == ContentDialogResult.Primary) model.Engine.Remove(room.Key);
+        var consequence = room.Planned ? L("The event is cancelled in the calendar and everyone invited is told. This cannot be undone.") : L("Its links stop working.");
+        if (await Confirm(L("Delete this meeting?"), consequence, L("Delete"))) model.Engine.Remove(room.Key);
     }
 
     /// Asks before a running meeting ends for everyone in it.
     public async Task End(Model model, RoomView room)
     {
-        var dialog = new ContentDialog
-        {
-            Title = L("End the meeting for everyone?"),
-            PrimaryButtonText = L("End for everyone"),
-            CloseButtonText = L("Cancel"),
-            DefaultButton = ContentDialogButton.Close,
-        };
-        if (await Show(dialog) == ContentDialogResult.Primary) model.Engine.End(room.Key);
+        if (await Confirm(L("End the meeting for everyone?"), L("Everyone in it is disconnected."), L("End for everyone"))) model.Engine.End(room.Key);
     }
 }

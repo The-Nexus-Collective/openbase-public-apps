@@ -26,6 +26,11 @@ struct OpenMeetApp: App {
                 Button(L("New meeting")) { model.showsNew = true }
                     .keyboardShortcut("n")
                     .disabled(!ready || model.workspaces.isEmpty)
+                Button(L("Schedule a meeting")) {
+                    if let space = model.shownWorkspace ?? model.workspaces.first?.id { model.planning = Planning(workspace: space) }
+                }
+                .keyboardShortcut("n", modifiers: [.command, .shift])
+                .disabled(!ready || model.workspaces.isEmpty)
                 Button(L("Join with a code")) { model.showsJoin = true }
                     .keyboardShortcut("j")
                     .disabled(!ready || model.workspaces.isEmpty)
@@ -72,6 +77,22 @@ struct OpenMeetApp: App {
                 }
                 .keyboardShortcut("h", modifiers: [.command, .control])
                 .disabled(inCall == nil)
+                Button(inCall?.screen == true ? L("Stop sharing") : L("Share screen")) {
+                    if inCall?.screen == true {
+                        model.engine.meetingStopScreen()
+                    } else {
+                        CallDesk.shared.front()
+                        board.choosesScreen = true
+                    }
+                }
+                .keyboardShortcut("s", modifiers: [.command, .shift])
+                .disabled(inCall == nil)
+                Button(inCall?.captions == true ? L("Turn off captions") : L("Turn on captions")) {
+                    if let inCall { model.engine.meetingCaptions(on: !inCall.captions) }
+                }
+                .disabled(inCall == nil)
+                Toggle(L("Speaker view"), isOn: $board.speakerView)
+                    .disabled(inCall == nil)
                 Divider()
                 Button(L("Show the call")) { model.showsCall = true }
                     .disabled(model.meeting == nil)
@@ -86,17 +107,29 @@ struct OpenMeetApp: App {
                 .frame(minWidth: 640, minHeight: 440)
         }
         .defaultSize(width: 1040, height: 680)
+        Window(L("Recordings"), id: "recordings") {
+            RecordingsWindow()
+                .environment(model)
+                .frame(minWidth: 460, minHeight: 320)
+        }
+        .defaultSize(width: 560, height: 480)
+        Settings { SettingsView().environment(model) }
     }
 }
 
 /// What the windows share beyond the engine's views: the search over the meetings, the call's
-/// side panel (kept here so the tour can open it) and since when the person is in the call.
+/// side panel and screen chooser (kept here so the menu bar and the tour can open them), its
+/// layout, and since when the person is in the call.
 @Observable
 @MainActor
 final class Board {
     var query = ""
     var panel: CallPanel?
     var inCallSince: Date?
+    /// Whoever speaks large in the call; a call starts in the layout the person prefers.
+    var speakerView = false
+    var choosesScreen = false
+    @ObservationIgnored var session: UInt64?
 
     /// Whether a meeting's title matches what the search field holds; all do while it is empty.
     func matches(_ title: String) -> Bool {

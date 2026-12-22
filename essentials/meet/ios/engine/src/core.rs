@@ -18,11 +18,11 @@ use crate::backend::{Backend, CALENDAR, SLUG, Server};
 use crate::demo::Demo;
 use crate::meet::{Act, JoinChoice, LiveRoom, MeetInput, Meeting, MeetingView, Start};
 use crate::meet_room::Connector;
-use crate::model::{Created, Entered, Home, RoomDetail};
+use crate::model::{Created, Entered, Home, Prefs, RoomDetail};
 use crate::store::Store;
 use crate::view::{
-    AccountView, DialInView, EnterState, EnterView, HomeView, InCallView, MeetingRowView, Phase, RequestView, Role, RoomChange, RoomView, SpaceState,
-    UpcomingView, WorkspaceView,
+    AccountView, DialInView, EnterState, EnterView, HomeView, InCallView, JoinPreferences, MeetingRowView, Phase, RecordingView, RequestView, Role,
+    RoomChange, RoomPersonView, RoomView, SpaceState, UpcomingView, WorkspaceView,
 };
 use crate::{Config, Listener, Topic, lang, time};
 
@@ -79,6 +79,26 @@ pub enum Command {
     GuestLink(String),
     Update(String, RoomChange),
     Remove(String),
+    Restore(String),
+    Invite(String, Vec<String>),
+    Uninvite(String, String),
+    Cohost {
+        key: String,
+        person: String,
+        on: bool,
+    },
+    DialIn {
+        key: String,
+        open: bool,
+        renew: bool,
+    },
+    SavePreferences(String, JoinPreferences),
+    /// Something the app waited for in [`crate::manage`] changed a meeting.
+    Settled {
+        key: String,
+        open: bool,
+        notice: String,
+    },
     End(String),
     Meet(Meet),
     OpenPush(String, String),
@@ -93,6 +113,8 @@ pub enum Meet {
     Start(String),
     Begin(JoinChoice),
     Act(Act),
+    /// What the person says, and whether the sentence ended.
+    Caption(String, bool),
     AskAgain,
     Leave,
 }
@@ -102,6 +124,14 @@ pub enum Meet {
 pub enum After {
     Reload,
     Close,
+    Open,
+}
+
+/// One workspace's meetings, and what else was not known of it yet.
+pub struct Loaded {
+    home: Home,
+    me: Option<String>,
+    preferences: Option<JoinPreferences>,
 }
 
 pub enum Done {
@@ -109,14 +139,14 @@ pub enum Done {
     Workspaces(Result<Vec<Workspace>, ApiError>),
     Home {
         tenant: String,
-        result: Result<(Home, Option<String>), ApiError>,
+        result: Result<Loaded, ApiError>,
     },
+    Preferences(String, JoinPreferences, Result<(), ApiError>),
     Room {
         key: String,
         result: Box<Result<RoomDetail, ApiError>>,
     },
     Changed {
-        tenant: String,
         key: String,
         result: Result<Value, ApiError>,
         ok: &'static str,
@@ -157,6 +187,8 @@ pub struct Views {
     pub room: Option<RoomView>,
     pub meeting: Option<MeetingView>,
     pub notice: Option<String>,
+    /// The meeting the notice says is deleted, while it can come back.
+    pub removed: Option<String>,
     pub entering: Option<EnterView>,
 }
 
@@ -167,11 +199,21 @@ pub struct Shared {
     pub room: LiveRoom,
     /// How calls join their rooms here; none where they open in the browser.
     pub connector: Option<Arc<dyn Connector>>,
+    /// Each workspace's Meet, for the calls of [`crate::manage`] the app waits for.
+    backends: Mutex<HashMap<String, Arc<dyn Backend>>>,
 }
 
 impl Shared {
     pub fn new(connector: Option<Arc<dyn Connector>>) -> Shared {
-        Shared { views: Mutex::new(Views::default()), sign_in: Mutex::new(None), room: Arc::default(), connector }
+        Shared { views: Mutex::new(Views::default()), sign_in: Mutex::new(None), room: Arc::default(), connector, backends: Mutex::default() }
+    }
+
+    pub fn backend(&self, workspace: &str) -> Option<Arc<dyn Backend>> {
+        self.backends.lock().unwrap_or_else(PoisonError::into_inner).get(workspace).cloned()
+    }
+
+    fn keep_backends(&self, spaces: &[Space]) {
+        *self.backends.lock().unwrap_or_else(PoisonError::into_inner) = spaces.iter().map(|s| (s.id.clone(), Arc::clone(&s.backend))).collect();
     }
 
     pub fn views(&self) -> MutexGuard<'_, Views> {
@@ -191,6 +233,11 @@ struct Space {
     state: SpaceState,
     home: Home,
     me: Option<String>,
+    preferences: JoinPreferences,
+    /// The preferences are the server's; read again after the app was away.
+    preferences_known: bool,
+    /// A change is on its way: what loads meanwhile may be older than it.
+    preferences_saving: bool,
     loading: bool,
     error: Option<String>,
 }
@@ -230,6 +277,7 @@ pub struct Core {
     /// A link that came before the workspaces were known.
     pending_link: Option<MeetLink>,
     notice: Option<String>,
+    removed: Option<String>,
     push: Option<Value>,
     /// Registrations and their removal at sign-out go one after the other.
     push_requests: Arc<Mutex<()>>,
@@ -254,8 +302,19 @@ pub fn row_key(workspace: &str, id: &str) -> String {
     format!("{workspace}#{id}")
 }
 
-fn split_key(key: &str) -> Option<(&str, &str)> {
+pub fn split_key(key: &str) -> Option<(&str, &str)> {
     key.split_once('#')
+}
+
+/// How the person goes into calls as the server has it; none when it did not answer.
+fn preferences_of(backend: &dyn Backend, me: &str) -> Option<JoinPreferences> {
+    let kept: Prefs = backend.prefs(me).ok()?.and_then(|p| serde_json::from_value(p).ok()).unwrap_or_default();
+    Some(JoinPreferences {
+        camera: kept.camera != Some(false),
+        microphone: kept.microphone != Some(false),
+        skip_preview: kept.skip_preview == Some(true),
+        speaker_layout: kept.layout.as_deref() == Some("speaker"),
+    })
 }
 
 fn seconds(at: &Option<String>) -> Option<i64> {
@@ -289,6 +348,7 @@ impl Core {
             meetings: 0,
             pending_link: None,
             notice: None,
+            removed: None,
             push: None,
             push_requests: Arc::new(Mutex::new(())),
             account_epoch: Arc::new(AtomicU64::new(0)),
@@ -347,6 +407,7 @@ impl Core {
 
     fn say(&mut self, text: impl Into<String>) {
         self.notice = Some(text.into());
+        self.removed = None;
         self.dirty |= NOTICE;
     }
 
@@ -390,6 +451,7 @@ impl Core {
         self.meeting = None;
         self.phase = Phase::SignedOut;
         self.spaces.clear();
+        self.shared.keep_backends(&self.spaces);
         self.open = None;
         self.entering = None;
         self.store.forget_all();
@@ -420,12 +482,16 @@ impl Core {
                         state: SpaceState::Loading,
                         home,
                         me: None,
+                        preferences: JoinPreferences::default(),
+                        preferences_known: false,
+                        preferences_saving: false,
                         loading: false,
                         error: None,
                     });
                 }
             }
         }
+        self.shared.keep_backends(&self.spaces);
         for id in &fresh {
             self.load(id);
             if let Some(device) = self.push.clone() {
@@ -444,13 +510,17 @@ impl Core {
             return;
         }
         space.loading = true;
-        let (backend, tenant, known) = (Arc::clone(&space.backend), tenant.to_string(), space.me.clone());
+        let (backend, tenant, known, preferences_known) = (Arc::clone(&space.backend), tenant.to_string(), space.me.clone(), space.preferences_known);
         self.dirty |= HOME;
         self.job("home", move || {
             let result = backend
                 .read("home", &json!({}))
                 .and_then(|v| serde_json::from_value::<Home>(v).map_err(|e| ApiError::Invalid(e.to_string())))
-                .map(|home| (home, known.or_else(|| backend.me().ok())));
+                .map(|home| {
+                    let me = known.or_else(|| backend.me().ok());
+                    let preferences = me.as_deref().filter(|_| !preferences_known).and_then(|me| preferences_of(&*backend, me));
+                    Loaded { home, me, preferences }
+                });
             Done::Home { tenant, result }
         });
     }
@@ -556,6 +626,28 @@ impl Core {
                 let t = lang::t();
                 self.change(&key, "remove", json!({}), t.removed, t.not_removed, After::Close);
             }
+            Command::Restore(key) => {
+                let t = lang::t();
+                self.change(&key, "restore", json!({}), t.restored, t.not_restored, After::Open);
+            }
+            Command::Invite(key, people) => {
+                let t = lang::t();
+                self.change(&key, "invite", json!({ "people": people }), t.invited, t.not_invited, After::Reload);
+            }
+            Command::Uninvite(key, person) => {
+                let t = lang::t();
+                self.change(&key, "uninvite", json!({ "person": person }), t.uninvited, t.not_changed, After::Reload);
+            }
+            Command::Cohost { key, person, on } => self.set_cohost(&key, person, on),
+            Command::DialIn { key, open, renew } => {
+                let t = lang::t();
+                self.change(&key, "dialIn", json!({ "open": open, "renew": renew }), t.changed, t.not_changed, After::Reload);
+            }
+            Command::SavePreferences(workspace, preferences) => self.save_preferences(workspace, preferences),
+            Command::Settled { key, open, notice } => {
+                self.say(notice);
+                self.changed(&key, open);
+            }
             Command::End(key) => {
                 let t = lang::t();
                 self.change(&key, "end", json!({}), t.ended, t.not_ended, After::Reload);
@@ -621,6 +713,9 @@ impl Core {
         }
         if let Some(m) = &mut self.meeting {
             m.wake(time::now());
+        }
+        for space in &mut self.spaces {
+            space.preferences_known = false;
         }
         if self.phase == Phase::Ready {
             self.refresh();
@@ -830,12 +925,68 @@ impl Core {
         let Some((tenant, id)) = split_key(key) else { return };
         let Some(backend) = self.space(tenant).map(|s| Arc::clone(&s.backend)) else { return };
         input["id"] = json!(id);
-        let (tenant, key) = (tenant.to_string(), key.to_string());
+        let key = key.to_string();
         let once = format!("ios-{}-{}", name, openbase_desktop::signin::random_hex(8));
         self.job(name, move || {
-            let result = backend.action(name, &input, Some(&once));
-            Done::Changed { tenant, key, result, ok, failed, after }
+            let result = backend.action(name, &input, Some(&once)).map_err(|e| match e {
+                ApiError::Status(503, _) if name == "dialIn" => ApiError::Status(503, lang::t().no_phone_line.into()),
+                e => e,
+            });
+            Done::Changed { key, result, ok, failed, after }
         });
+    }
+
+    /// Loads a meeting's workspace again, and the meeting where it shows or is to open.
+    fn changed(&mut self, key: &str, open: bool) {
+        let Some((tenant, _)) = split_key(key) else { return };
+        self.load(tenant);
+        if open {
+            self.open(key);
+        } else if self.open.as_ref().is_some_and(|o| o.key == key) {
+            self.room(key);
+        }
+    }
+
+    fn set_cohost(&mut self, key: &str, person: String, on: bool) {
+        let Some(detail) = self.open.as_ref().filter(|o| o.key == key).and_then(|o| o.detail.as_ref()) else { return };
+        let mut cohosts: Vec<String> = detail.cohosts.iter().map(|p| p.id.clone()).filter(|id| *id != person).collect();
+        if on {
+            cohosts.push(person);
+        }
+        let t = lang::t();
+        self.change(key, "update", json!({ "cohosts": cohosts }), t.changed, t.not_changed, After::Reload);
+    }
+
+    fn save_preferences(&mut self, workspace: String, preferences: JoinPreferences) {
+        let Some(space) = self.spaces.iter_mut().find(|s| s.id == workspace) else { return };
+        space.preferences = preferences;
+        self.dirty |= ACCOUNT;
+        if std::mem::replace(&mut space.preferences_saving, true) {
+            return;
+        }
+        let (backend, known) = (Arc::clone(&space.backend), space.me.clone());
+        let record = json!({
+            "camera": preferences.camera, "microphone": preferences.microphone, "skipPreview": preferences.skip_preview,
+            "layout": if preferences.speaker_layout { "speaker" } else { "grid" },
+        });
+        self.job("preferences", move || {
+            let result = known.map_or_else(|| backend.me(), Ok).and_then(|me| backend.save_prefs(&me, &record));
+            Done::Preferences(workspace, preferences, result)
+        });
+    }
+
+    /// One save at a time: what the person changed meanwhile goes after it.
+    fn preferences_saved(&mut self, workspace: String, saved: JoinPreferences, result: Result<(), ApiError>) {
+        let Some(space) = self.spaces.iter_mut().find(|s| s.id == workspace) else { return };
+        space.preferences_saving = false;
+        space.preferences_known = result.is_ok();
+        let wanted = space.preferences;
+        if let Err(e) = result {
+            self.say(lang::fill(lang::t().not_changed, &lang::error(&e)));
+            self.load(&workspace);
+        } else if wanted != saved {
+            self.save_preferences(workspace, wanted);
+        }
     }
 
     fn update(&mut self, key: &str, change: RoomChange) {
@@ -972,6 +1123,7 @@ impl Core {
         match meet {
             Meet::Begin(choice) => m.begin(choice, now),
             Meet::Act(act) => m.act(act, now),
+            Meet::Caption(text, final_text) => m.caption(&text, final_text, now),
             Meet::AskAgain => m.ask_again(now),
             Meet::Leave => m.leave(),
             Meet::Start(_) => {}
@@ -1073,6 +1225,7 @@ impl Core {
             }
             Done::AccountLanguage(..) => {}
             Done::Home { tenant, result } => self.home_done(&tenant, result),
+            Done::Preferences(tenant, saved, result) => self.preferences_saved(tenant, saved, result),
             Done::Room { key, result } => {
                 let Some(open) = self.open.as_mut().filter(|o| o.key == key) else { return };
                 open.loading = false;
@@ -1088,22 +1241,15 @@ impl Core {
                 }
                 self.dirty |= ROOM;
             }
-            Done::Changed { tenant, key, result, ok, failed, after } => {
+            Done::Changed { key, result, ok, failed, after } => {
+                let open = after == After::Open && result.is_ok();
                 match result {
-                    Ok(_) => {
-                        self.say(ok);
-                        if after == After::Close && self.open.as_ref().is_some_and(|o| o.key == key) {
-                            self.open = None;
-                            self.dirty |= ROOM;
-                        }
-                    }
+                    Ok(answer) if after == After::Close => self.removed(&key, &answer, ok),
+                    Ok(_) => self.say(ok),
                     Err(ApiError::Unauthorized) => self.check_signed_in(),
                     Err(e) => self.say(lang::fill(failed, &lang::error(&e))),
                 }
-                self.load(&tenant);
-                if self.open.as_ref().is_some_and(|o| o.key == key) {
-                    self.room(&key);
-                }
+                self.changed(&key, open);
             }
             Done::Created { tenant, join, result } => match result {
                 Ok(created) => {
@@ -1123,6 +1269,20 @@ impl Core {
         }
     }
 
+    /// A meeting went: it can come back, unless its event was cancelled for everyone invited.
+    fn removed(&mut self, key: &str, answer: &Value, ok: &str) {
+        if answer["cancelled"] == json!(true) {
+            self.say(lang::t().removed_cancelled);
+        } else {
+            self.say(ok);
+            self.removed = Some(key.to_string());
+        }
+        if self.open.as_ref().is_some_and(|o| o.key == key) {
+            self.open = None;
+            self.dirty |= ROOM;
+        }
+    }
+
     fn check_signed_in(&mut self) {
         if let Acct::Server(desktop) = &self.account
             && !desktop.signed_in()
@@ -1131,12 +1291,16 @@ impl Core {
         }
     }
 
-    fn home_done(&mut self, tenant: &str, result: Result<(Home, Option<String>), ApiError>) {
+    fn home_done(&mut self, tenant: &str, result: Result<Loaded, ApiError>) {
         let Some(at) = self.spaces.iter().position(|s| s.id == tenant) else { return };
         let space = &mut self.spaces[at];
         space.loading = false;
         match result {
-            Ok((home, me)) => {
+            Ok(Loaded { home, me, preferences }) => {
+                if let Some(preferences) = preferences.filter(|_| !space.preferences_known && !space.preferences_saving) {
+                    space.preferences = preferences;
+                    space.preferences_known = true;
+                }
                 space.state = SpaceState::Ready;
                 space.error = None;
                 space.home = home;
@@ -1189,6 +1353,7 @@ impl Core {
             }
             if dirty & NOTICE != 0 {
                 views.notice = self.notice.take();
+                views.removed = self.removed.take();
                 topics.push(Topic::Notice);
             }
             if dirty & ENTERING != 0 {
@@ -1213,7 +1378,11 @@ impl Core {
             phase: self.phase,
             name,
             email,
-            workspaces: self.spaces.iter().map(|s| WorkspaceView { id: s.id.clone(), name: s.name.clone(), state: s.state }).collect(),
+            workspaces: self
+                .spaces
+                .iter()
+                .map(|s| WorkspaceView { id: s.id.clone(), name: s.name.clone(), state: s.state, preferences: s.preferences })
+                .collect(),
             problem: self.problem.clone(),
             language: self.language.clone(),
         }
@@ -1279,7 +1448,8 @@ impl Core {
         let open = self.open.as_ref()?;
         let space = self.space(&open.workspace)?;
         let row = space.home.rooms.iter().find(|r| r.id == open.id);
-        let names = |people: &[crate::model::Person]| people.iter().map(|p| p.name.clone()).collect::<Vec<_>>();
+        let names =
+            |people: &[crate::model::Person]| people.iter().map(|p| RoomPersonView { id: p.id.clone(), name: p.name.clone() }).collect::<Vec<_>>();
         let base = RoomView {
             key: open.key.clone(),
             workspace: space.id.clone(),
@@ -1306,6 +1476,10 @@ impl Core {
             in_call: Vec::new(),
             recording_now: false,
             has_recording: row.is_some_and(|r| r.has_recording),
+            recording: None,
+            planned: false,
+            guest_link_until: None,
+            addons: false,
             loading: open.loading && open.detail.is_none(),
             error: open.error.clone(),
         };
@@ -1348,6 +1522,10 @@ impl Core {
                 .collect(),
             recording_now: d.recording_now,
             has_recording: d.recording.is_some(),
+            recording: d.recording.as_ref().map(|r| RecordingView { name: r.file.name.clone(), size: r.file.size, at: seconds(&r.at) }),
+            planned: [&d.calendar, &d.uid].iter().all(|part| part.as_deref().is_some_and(|p| !p.is_empty())),
+            guest_link_until: seconds(&d.guest_expires),
+            addons: d.addons,
             ..base
         })
     }

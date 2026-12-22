@@ -19,7 +19,8 @@ namespace MeetApp;
 /// waiting to be let in, and in it with everyone's video, the controls in a panel at the foot and
 /// the people or the chat at the side. The meeting's name, how long the call runs and the panels
 /// are in the title bar. Closing the window keeps the call going; the main window then shows it
-/// at the top of its pane. Closing it before going in cancels the preview.
+/// at the top of its pane, and a small window stays over other programs. Closing it before going in
+/// cancels the preview.
 internal sealed partial class CallWindow : Window
 {
     public static readonly Color Back = Color.FromArgb(255, 0x1C, 0x1C, 0x1C);
@@ -35,6 +36,10 @@ internal sealed partial class CallWindow : Window
     private readonly Model model;
     private readonly Camera camera = new();
     private readonly Dialogs dialogs;
+    private readonly Captions captions;
+    private MiniCall? mini;
+    /// Closed by the person: it stays away until the call's window was in sight again.
+    private bool miniDismissed;
     private readonly Grid root = new() { RequestedTheme = ElementTheme.Dark };
     private readonly Grid titleBar = new() { Height = 48 };
     private readonly Grid content = new();
@@ -46,7 +51,7 @@ internal sealed partial class CallWindow : Window
     private readonly ToggleButton chatToggle = new() { Height = 32 };
     private readonly InfoBar notice = new() { IsClosable = true, Severity = InfoBarSeverity.Informational, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(24, 24, 24, 110) };
     private string shown = "";
-    private ulong sessionShown;
+    private ulong? sessionShown;
     private MeetingView? view;
     private string? panel;
     private bool shutting;
@@ -70,6 +75,9 @@ internal sealed partial class CallWindow : Window
     {
         this.model = model;
         dialogs = new Dialogs(root);
+        captions = new Captions(model.Engine);
+        // Read before the camera's first frame, so it already has the background the person chose.
+        _ = Backdrop.Choice;
         Title = L("Meeting");
         ExtendsContentIntoTitleBar = true;
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
@@ -86,6 +94,18 @@ internal sealed partial class CallWindow : Window
         AppWindow.TitleBar.ButtonHoverForegroundColor = Colors.White;
         AppWindow.TitleBar.ButtonHoverBackgroundColor = Color.FromArgb(30, 255, 255, 255);
 
+        captionBox = new Border
+        {
+            Background = new SolidColorBrush(Color.FromArgb(184, 0, 0, 0)),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(16, 10, 16, 10),
+            MaxWidth = 760,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            IsHitTestVisible = false,
+            Visibility = Visibility.Collapsed,
+            Child = captionLines,
+        };
         root.Background = new SolidColorBrush(Back);
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(48) });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -112,8 +132,14 @@ internal sealed partial class CallWindow : Window
             Hide();
             if (view?.Phase == MeetingPhase.Prejoin && !model.Closed) Engine.LeaveMeeting();
         };
+        AppWindow.Changed += (_, e) =>
+        {
+            if (e.DidPresenterChange || e.DidVisibilityChange || e.DidSizeChange) FollowMini();
+        };
         Closed += (_, _) =>
         {
+            captions.Listen(false, _ => { });
+            CloseMini();
             camera.Push = null;
             _ = camera.Stop();
         };
@@ -141,6 +167,42 @@ internal sealed partial class CallWindow : Window
         if (panel == "chat" && !model.Closed) Engine.MeetingChatOpen(true);
         if (view != null) FollowCamera(view);
         Shown?.Invoke(true);
+    }
+
+    // The small window over other programs
+
+    private bool InSight => AppWindow.IsVisible && AppWindow.Presenter is not OverlappedPresenter { State: OverlappedPresenterState.Minimized };
+
+    /// The small window stands in while the call goes on and its window is minimised or closed.
+    private void FollowMini()
+    {
+        if (shutting) return;
+        if (InSight) miniDismissed = false;
+        if (view == null || !IsIn || InSight)
+        {
+            CloseMini();
+            return;
+        }
+        if (mini == null && !miniDismissed)
+        {
+            var made = new MiniCall(model, camera, Front);
+            made.Closed += (_, _) =>
+            {
+                if (mini != made) return;
+                mini = null;
+                miniDismissed = true;
+            };
+            mini = made;
+            made.Activate();
+        }
+        mini?.Show(view);
+    }
+
+    private void CloseMini()
+    {
+        var gone = mini;
+        mini = null;
+        gone?.Close();
     }
 
     private void Hide()
@@ -265,7 +327,16 @@ internal sealed partial class CallWindow : Window
             MeetingPhase.Live or MeetingPhase.Reconnecting => "live",
             _ => "waiting",
         };
-        if (group != shown || v.Session != sessionShown)
+        var begins = v.Session != sessionShown;
+        if (begins)
+        {
+            var wanted = model.Preferences(v);
+            microphoneChoice = wanted.Microphone;
+            cameraChoice = wanted.Camera;
+            cameraProblem = false;
+            speakerView = wanted.SpeakerLayout;
+        }
+        if (group != shown || begins)
         {
             shown = group;
             sessionShown = v.Session;
@@ -291,7 +362,17 @@ internal sealed partial class CallWindow : Window
         if (group == "waiting") UpdateWaiting(v);
         if (group == "live") UpdateLive(v);
         FollowCamera(v);
+        FollowCaptions(v);
+        FollowMini();
+        if (begins && group == "prejoin" && model.Preferences(v).SkipPreview) Join();
     }
+
+    private void FollowCaptions(MeetingView v) => captions.Listen(IsIn && v.Listen && v.Microphone && !model.Demo, why =>
+    {
+        if (model.Closed) return;
+        model.Say(why);
+        Engine.MeetingCaptions(false);
+    });
 
     /// Takes an element out of the tree it was in, so a pane built again can hold it.
     private static T Free<T>(T e) where T : FrameworkElement
@@ -445,6 +526,7 @@ internal sealed partial class CallWindow : Window
         side.Children.Add(microphones);
         side.Children.Add(speakers);
         side.Children.Add(cameraBox);
+        side.Children.Add(BackdropBox());
         if (Texts.CaptureLabel(v) is string capture) side.Children.Add(new TextBlock { Text = capture, Foreground = captureText.Foreground, FontWeight = FontWeights.SemiBold });
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(0, 6, 0, 0) };
         var join = Ui.Filled(L("Join now"), Ui.Action, Join);
@@ -468,6 +550,42 @@ internal sealed partial class CallWindow : Window
             Devices(microphones, devices.Microphones.Select(d => (d.Id, d.Name)).ToArray(), "microphone", null);
             Devices(speakers, devices.Speakers.Select(d => (d.Id, d.Name)).ToArray(), "speaker", null);
             Devices(cameraBox, cameras, "camera", RestartCamera);
+        }
+    }
+
+    /// What shows behind the person, by its name; the last one picks a picture of their own.
+    private static (string Id, string Name)[] Backdrops =>
+    [
+        ("", L("No effect")), (Backdrop.Slight, L("Slight blur")), (Backdrop.Strong, L("Blur")),
+        .. Backdrop.Pictures, (Backdrop.Own, L("Your own picture …")),
+    ];
+
+    private async Task ChooseBackdrop(string id)
+    {
+        if (id == Backdrop.Own) await Backdrop.Pick(WinRT.Interop.WindowNative.GetWindowHandle(this));
+        else Backdrop.Choose(id);
+    }
+
+    private ComboBox BackdropBox()
+    {
+        var box = Choice(L("Background"));
+        var all = Backdrops;
+        foreach (var b in all) box.Items.Add(b.Name);
+        var setting = false;
+        Mark();
+        box.SelectionChanged += async (_, _) =>
+        {
+            if (setting || box.SelectedIndex < 0) return;
+            await ChooseBackdrop(all[box.SelectedIndex].Id);
+            Mark();
+        };
+        return box;
+
+        void Mark()
+        {
+            setting = true;
+            box.SelectedIndex = Array.FindIndex(all, b => b.Id == Backdrop.Choice);
+            setting = false;
         }
     }
 
@@ -550,6 +668,9 @@ internal sealed partial class CallWindow : Window
     private readonly Border side = new() { Width = 320, Background = new SolidColorBrush(PanelColor), CornerRadius = new CornerRadius(8), Margin = new Thickness(0, 8, 8, 8) };
     private readonly Dictionary<string, Tile> tiles = [];
     private VideoSurface? screenVideo;
+    private bool speakerView;
+    private readonly StackPanel captionLines = new() { Spacing = 4 };
+    private readonly Border captionBox;
     private string arrangement = "";
     private string reactionsShown = "";
     private ControlButton micButton = null!, camButton = null!, shareButton = null!, handButton = null!, moreButton = null!;
@@ -567,6 +688,7 @@ internal sealed partial class CallWindow : Window
         var middle = new Grid();
         middle.Children.Add(Free(stage));
         middle.Children.Add(Free(reactions));
+        middle.Children.Add(Free(captionBox));
         Grid.SetRow(middle, 1);
         main.Children.Add(middle);
         var bar = ControlBar();
@@ -681,23 +803,82 @@ internal sealed partial class CallWindow : Window
             if ((id ?? SystemDevice(MediaDevice.GetDefaultAudioRenderId(AudioDeviceRole.Communications), speakers)) is string use && !model.Closed) Engine.MeetingUseSpeaker(use);
         });
         Section(L("Camera"), cameras, "camera", _ => RestartCamera());
+        var behind = new MenuFlyoutSubItem { Text = L("Background") };
+        foreach (var (id, name) in Backdrops)
+        {
+            var item = new RadioMenuFlyoutItem { Text = name, GroupName = "backdrop", IsChecked = id == Backdrop.Choice };
+            item.Click += (_, _) => _ = ChooseBackdrop(id);
+            behind.Items.Add(item);
+        }
+        menu.Items.Add(new MenuFlyoutSeparator());
+        menu.Items.Add(behind);
         _ = Refresh();
         return menu;
 
         async Task Refresh() => cameras = await Camera.Devices();
     }
 
-    /// The moderators' menu: the recording and ending the call for everyone.
+    /// The captions, how the call is laid out and the small window; for moderators also the
+    /// recording and ending the call for everyone.
     private MenuFlyout MoreMenu(MeetingView v)
     {
         var menu = new MenuFlyout();
+        menu.Items.Add(Ui.Item(v.Captions ? L("Turn off captions") : L("Turn on captions"), () => Engine.MeetingCaptions(!v.Captions), "\uE7F0"));
+        var spoken = new MenuFlyoutSubItem { Text = L("Spoken language"), Icon = Ui.Icon("\uE774") };
+        var languages = Captions.Languages();
+        var chosen = Known(Captions.Language, languages.Select(l => l.Id)) ?? "";
+        foreach (var (id, name) in languages.Prepend(("", L("As set in the system"))))
+        {
+            var item = new RadioMenuFlyoutItem { Text = name, GroupName = "language", IsChecked = id == chosen };
+            item.Click += (_, _) =>
+            {
+                Captions.Language = id;
+                if (view != null) FollowCaptions(view);
+            };
+            spoken.Items.Add(item);
+        }
+        menu.Items.Add(spoken);
+        menu.Items.Add(new MenuFlyoutSeparator());
+        var layout = new MenuFlyoutSubItem { Text = L("Layout"), Icon = Ui.Icon("\uF0E2") };
+        foreach (var (speaker, name) in new[] { (false, L("Tiles")), (true, L("Speaker view")) })
+        {
+            var item = new RadioMenuFlyoutItem { Text = name, GroupName = "layout", IsChecked = speakerView == speaker };
+            item.Click += (_, _) =>
+            {
+                speakerView = speaker;
+                if (view != null && shown == "live") UpdateLive(view);
+            };
+            layout.Items.Add(item);
+        }
+        menu.Items.Add(layout);
+        // The small window comes by itself once this one is out of sight.
+        menu.Items.Add(Ui.Item(L("Picture-in-picture"), Hide, "\uE73F"));
+        if (!v.Moderator) return menu;
+        menu.Items.Add(new MenuFlyoutSeparator());
         if (v.Recording != Recording.Off)
         {
             var on = v.Recording == Recording.On;
-            menu.Items.Add(Ui.Item(on ? L("Stop recording") : L("Start recording"), () => Engine.MeetingRecord(!on), "\uE7C8"));
+            menu.Items.Add(Ui.Item(on ? L("Stop recording") : L("Start recording"), () => _ = Record(!on), "\uE7C8"));
         }
-        menu.Items.Add(Ui.Item(L("End for everyone"), () => Engine.MeetingEndForAll(), "\uE778"));
+        menu.Items.Add(Ui.Item(L("End for everyone"), () => _ = End(), "\uE778"));
         return menu;
+    }
+
+    /// Asks before a recording starts; stopping one needs no question.
+    private async Task Record(bool on)
+    {
+        if (on && !await dialogs.Confirm(L("Record the meeting?"), L("Everyone in it sees that it is being recorded."), L("Start recording"))) return;
+        if (!model.Closed) Engine.MeetingRecord(on);
+    }
+
+    private async Task End()
+    {
+        if (await dialogs.Confirm(L("End the meeting for everyone?"), L("Everyone in it is disconnected."), L("End for everyone")) && !model.Closed) Engine.MeetingEndForAll();
+    }
+
+    private async Task Remove(MeetingPersonView p)
+    {
+        if (await dialogs.Confirm(L("Remove %@ from the meeting?", p.Name), null, L("Remove")) && !model.Closed) Engine.MeetingRemove(p.Identity);
     }
 
     private async Task ToggleScreen()
@@ -755,6 +936,7 @@ internal sealed partial class CallWindow : Window
             });
         }
         UpdateStage(v);
+        UpdateCaptions(v);
         UpdateBar(v);
         UpdatePanel(v);
         UpdateReactions(v);
@@ -767,7 +949,25 @@ internal sealed partial class CallWindow : Window
         shareButton.Set(v.Screen ? ControlButton.State.Active : ControlButton.State.On, v.Screen ? L("Stop sharing") : L("Share screen"));
         shareButton.Visibility = model.CallsHere ? Visibility.Visible : Visibility.Collapsed;
         handButton.Set(v.Hand ? ControlButton.State.Raised : ControlButton.State.On, v.Hand ? L("Lower hand") : L("Raise hand"), updateLabel: true);
-        moreButton.Visibility = v.Moderator ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// Whom to show when only one fits: who spoke last, else someone other than the person.
+    public static MeetingPersonView? Featured(MeetingView v) =>
+        v.People.FirstOrDefault(p => p.Identity == v.Speaker) ?? v.People.FirstOrDefault(p => !p.Own) ?? v.People.FirstOrDefault();
+
+    /// What was said last, over the foot of the stage and above the strip of people where it has one.
+    private void UpdateCaptions(MeetingView v)
+    {
+        captionLines.Children.Clear();
+        foreach (var line in v.Lines.TakeLast(3))
+        {
+            var text = new TextBlock { FontSize = 17, Foreground = White, TextWrapping = TextWrapping.Wrap, Opacity = line.FinalText ? 1 : 0.85 };
+            text.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = line.Name + "  ", FontWeight = FontWeights.SemiBold });
+            text.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = line.Text });
+            captionLines.Children.Add(text);
+        }
+        captionBox.Visibility = v.Lines.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        captionBox.Margin = new Thickness(16, 0, 16, stage.RowDefinitions.Count > 0 ? 136 : 16);
     }
 
     private void UpdateStage(MeetingView v)
@@ -785,16 +985,17 @@ internal sealed partial class CallWindow : Window
             tile.Update(p, v.Moderator, p.Identity == v.Speaker && people.Length > 1 || p.Speaking);
         }
         var sharer = v.Stage is string staged ? people.FirstOrDefault(p => p.Screen == staged) : null;
-        var key = $"{sharer?.Screen}|{string.Join(",", people.Select(p => p.Identity))}";
+        var large = sharer == null && speakerView && people.Length > 1 ? Featured(v) : null;
+        var key = $"{sharer?.Screen}|{large?.Identity}|{string.Join(",", people.Select(p => p.Identity))}";
         if (key == arrangement || menusOpen > 0) return;
         arrangement = key;
         foreach (var t in tiles.Values) Free(t);
         if (screenVideo != null) Free(screenVideo);
         stage.Children.Clear();
         stage.RowDefinitions.Clear();
-        if (sharer?.Screen is not string screen)
+        if (sharer == null && screenVideo != null) screenVideo.Source = null;
+        if (sharer == null && large == null)
         {
-            if (screenVideo != null) screenVideo.Source = null;
             var grid = new TileGrid();
             foreach (var p in people)
             {
@@ -808,14 +1009,24 @@ internal sealed partial class CallWindow : Window
         }
         stage.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         stage.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        screenVideo ??= new VideoSurface(model, camera) { Fit = true };
-        screenVideo.Source = new VideoSource.Remote(screen);
-        var host = new Grid { Background = new SolidColorBrush(Colors.Black), CornerRadius = new CornerRadius(8) };
-        host.Children.Add(screenVideo);
-        host.Children.Add(Tile.Chip(sharer.Own ? L("You are sharing your screen") : L("%@ is sharing the screen", sharer.Name), false));
-        stage.Children.Add(host);
+        if (sharer?.Screen is string screen)
+        {
+            screenVideo ??= new VideoSurface(model, camera) { Fit = true };
+            screenVideo.Source = new VideoSource.Remote(screen);
+            var host = new Grid { Background = new SolidColorBrush(Colors.Black), CornerRadius = new CornerRadius(8) };
+            host.Children.Add(screenVideo);
+            host.Children.Add(Tile.Chip(sharer.Own ? L("You are sharing your screen") : L("%@ is sharing the screen", sharer.Name), false));
+            stage.Children.Add(host);
+        }
+        else if (large != null)
+        {
+            var t = tiles[large.Identity];
+            t.Width = double.NaN;
+            t.Height = double.NaN;
+            stage.Children.Add(t);
+        }
         var strip = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 8, 0, 0) };
-        foreach (var p in people)
+        foreach (var p in people.Where(p => p.Identity != large?.Identity))
         {
             var t = tiles[p.Identity];
             t.Width = 200;
@@ -1090,12 +1301,14 @@ internal sealed partial class CallWindow : Window
         return row;
     }
 
-    /// What a moderator may do with someone else: mute them, or remove them from the call.
+    /// What a moderator may do with someone else: lower their hand, mute them, or remove them
+    /// from the call.
     private List<MenuFlyoutItemBase> Moderation(MeetingPersonView p)
     {
         var items = new List<MenuFlyoutItemBase>();
+        if (p.Hand) items.Add(Ui.Item(L("Lower hand"), () => Engine.MeetingLowerHand(p.Identity), "\uE74B"));
         if (p.Microphone) items.Add(Ui.Item(L("Mute"), () => Engine.MeetingMute(p.Identity, "microphone"), "\uE720"));
-        items.Add(Ui.Item(L("Remove"), () => Engine.MeetingRemove(p.Identity), "\uE711"));
+        items.Add(Ui.Item(L("Remove"), () => _ = Remove(p), "\uE711"));
         return items;
     }
 
@@ -1175,7 +1388,7 @@ internal sealed partial class Tile : Grid
         hand.Visibility = p.Hand ? Visibility.Visible : Visibility.Collapsed;
         ring.BorderBrush = speaking ? new SolidColorBrush(CallWindow.Ring) : new SolidColorBrush(Colors.Transparent);
         ContextFlyout = moderator && !p.Own ? menu : null;
-        if (ContextFlyout != null && !menu.IsOpen && (before?.Microphone != p.Microphone || menu.Items.Count == 0))
+        if (ContextFlyout != null && !menu.IsOpen && (before?.Microphone != p.Microphone || before?.Hand != p.Hand || menu.Items.Count == 0))
         {
             menu.Items.Clear();
             foreach (var item in actions(p)) menu.Items.Add(item);

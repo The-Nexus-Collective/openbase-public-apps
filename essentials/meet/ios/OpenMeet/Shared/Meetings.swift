@@ -114,6 +114,12 @@ struct NewMeetingSheet: View {
                 Section {
                     Button { create(join: true) } label: { Label(L("Start now"), systemImage: "video.fill") }
                     Button { create(join: false) } label: { Label(L("Create for later"), systemImage: "link") }
+                    #if os(macOS)
+                    Button {
+                        dismiss()
+                        model.planning = Planning(workspace: workspace)
+                    } label: { Label(L("Schedule in the calendar"), systemImage: "calendar.badge.plus") }
+                    #endif
                 } footer: {
                     Text(L("You host it. Colleagues join with the link or the code."))
                 }
@@ -126,7 +132,7 @@ struct NewMeetingSheet: View {
             .onAppear { if workspace.isEmpty { workspace = model.shownWorkspace ?? model.workspaces.first?.id ?? "" } }
         }
         .presentationDetents([.medium, .large])
-        .sheetSize(width: 420, height: 320)
+        .sheetSize(width: 420, height: 350)
     }
 
     private func create(join: Bool) {

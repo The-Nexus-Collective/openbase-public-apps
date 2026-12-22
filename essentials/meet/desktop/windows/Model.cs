@@ -32,7 +32,8 @@ internal sealed class Model
     public event Action? SelectionChanged;
     /// The call window should show.
     public event Action? CallRequested;
-    public event Action<string>? Notice;
+    /// Something to tell the person, with the meeting just deleted when that can be undone.
+    public event Action<string, string?>? Notice;
 
     private readonly Bridge bridge;
     private string? selected;
@@ -91,13 +92,37 @@ internal sealed class Model
                     if (Meeting != null && before == null) CallRequested?.Invoke();
                     break;
                 case Topic.Notice:
-                    if (Engine.TakeNotice() is string text) Notice?.Invoke(text);
+                    if (Engine.TakeNotice() is string text) Notice?.Invoke(text, Engine.TakeRemoved());
                     break;
             }
         }
     }
 
-    public void Say(string text) => Notice?.Invoke(text);
+    public void Say(string text) => Notice?.Invoke(text, null);
+
+    /// The engine's calls that wait for the server, off the UI thread: the answer, or why it was
+    /// refused in words the person can read.
+    public async Task<(T? Answer, string? Problem)> Ask<T>(Func<Engine, T> work)
+    {
+        try
+        {
+            return (await Task.Run(() => work(Engine)), null);
+        }
+        catch (Exception e) when (e is Failed or ObjectDisposedException)
+        {
+            return (default, e.Message);
+        }
+    }
+
+    public async Task<string?> Do(Action<Engine> work) => (await Ask(engine =>
+    {
+        work(engine);
+        return true;
+    })).Problem;
+
+    /// How the person goes into the calls of this meeting's workspace.
+    public JoinPreferences Preferences(MeetingView meeting) =>
+        Account.Workspaces.FirstOrDefault(w => w.Id == meeting.WorkspaceId)?.Preferences ?? new JoinPreferences(true, true, false, false);
 
     // Meetings
 

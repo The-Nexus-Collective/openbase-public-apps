@@ -1,4 +1,5 @@
-/* The texts iOS shows when Meet asks for the camera and the microphone. */
+/* The texts the system shows when Meet asks for the camera, the microphone and, on the Mac, speech recognition. */
 
 "NSCameraUsageDescription" = "Meet verwendet die Kamera, damit andere dich im Meeting sehen.";
 "NSMicrophoneUsageDescription" = "Meet verwendet das Mikrofon, damit andere dich im Meeting hören.";
+"NSSpeechRecognitionUsageDescription" = "Für Untertitel in Besprechungen wird dein Gesprochenes auf diesem Mac in Text umgewandelt.";

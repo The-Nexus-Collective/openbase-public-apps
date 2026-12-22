@@ -11,6 +11,7 @@ namespace MeetApp;
 internal sealed class Sidebar
 {
     private readonly Model model;
+    private readonly Dialogs dialogs;
     private readonly Grid callHost = new() { Margin = new Thickness(12, 0, 12, 8) };
     private readonly StackPanel list = new() { Padding = new Thickness(8, 0, 8, 12) };
     private readonly Grid empty = new() { Padding = new Thickness(24) };
@@ -37,6 +38,7 @@ internal sealed class Sidebar
     public Sidebar(Model model, Dialogs dialogs)
     {
         this.model = model;
+        this.dialogs = dialogs;
         View.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         View.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         View.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -54,6 +56,19 @@ internal sealed class Sidebar
         ToolTipService.SetToolTip(join, L("Join with a code"));
         top.Children.Add(create);
         top.Children.Add(join);
+        var more = new Grid { ColumnSpacing = 8 };
+        more.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        more.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var plan = Ui.TextButton("\uE787", L("Schedule"), () => _ = dialogs.Plan(model));
+        var recordings = Ui.TextButton("\uE8B2", L("Recordings"), () => _ = dialogs.Recordings(model));
+        ToolTipService.SetToolTip(plan, L("Schedule a meeting"));
+        ToolTipService.SetToolTip(recordings, L("Recordings"));
+        plan.HorizontalAlignment = HorizontalAlignment.Stretch;
+        recordings.HorizontalAlignment = HorizontalAlignment.Stretch;
+        Grid.SetColumn(recordings, 1);
+        more.Children.Add(plan);
+        more.Children.Add(recordings);
+        top.Children.Add(more);
         View.Children.Add(top);
 
         Grid.SetRow(callHost, 1);
@@ -382,11 +397,12 @@ internal sealed class Sidebar
             if (menu.Items.Count > 0) menu.Items.Add(new MenuFlyoutSeparator());
             foreach (var w in unavailable) menu.Items.Add(new MenuFlyoutItem { Text = w.Name, Icon = Ui.Icon("\uE7BA"), IsEnabled = false });
         }
+        if (menu.Items.Count > 0) menu.Items.Add(new MenuFlyoutSeparator());
+        menu.Items.Add(Ui.Item(L("Settings …"), () => _ = dialogs.Settings(model), "\uE713"));
         if (!model.Demo)
         {
-            if (menu.Items.Count > 0) menu.Items.Add(new MenuFlyoutSeparator());
             menu.Items.Add(Ui.Item(L("Sign out"), () => model.Engine.SignOut(), "\uF3B1"));
         }
-        account.Flyout = menu.Items.Count > 0 ? menu : null;
+        account.Flyout = menu;
     }
 }

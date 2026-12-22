@@ -27,6 +27,8 @@ final class AppModel {
     var entering: EnterView?
     var meeting: MeetingView?
     var notice: String?
+    /// The meeting the notice says is deleted, while it can still come back.
+    var removed: String?
     @ObservationIgnored private var noticeSerial = 0
 
     /// The meeting open in the detail.
@@ -34,6 +36,9 @@ final class AppModel {
     var showsCall = false
     var showsNew = false
     var showsJoin = false
+    #if os(macOS)
+    var planning: Planning?
+    #endif
     /// The workspace whose meetings show alone; nil shows those of every workspace. Only the
     /// Mac's rail sets it.
     var onlyWorkspace: String? = UserDefaults.standard.string(forKey: "workspace") {
@@ -83,12 +88,15 @@ final class AppModel {
                 if let now, let before, now.handsRaised > before.handsRaised { HandSound.play() }
                 #if os(iOS)
                 CallAudio.shared.follow(now)
+                #else
+                CallDesk.shared.follow(now, model: self)
                 #endif
                 Camera.shared.follow(now, engine: engine)
                 if now != nil && !had { showsCall = true }
                 if now == nil { showsCall = false }
             case .notice:
-                if let text = engine.takeNotice() { say(text) }
+                let removed = engine.takeRemoved()
+                if let text = engine.takeNotice() { say(text, removed: removed) }
             }
         }
     }
@@ -97,12 +105,16 @@ final class AppModel {
         if self[keyPath: key] != value { self[keyPath: key] = value }
     }
 
-    func say(_ text: String) {
+    func say(_ text: String, removed: String? = nil) {
         noticeSerial += 1
         let serial = noticeSerial
-        withAnimation(.snappy) { notice = text }
+        withAnimation(.snappy) {
+            notice = text
+            self.removed = removed
+        }
         Task { @MainActor in
-            try? await Task.sleep(for: .seconds(4))
+            // Long enough to reach the button that brings a deleted meeting back.
+            try? await Task.sleep(for: .seconds(removed == nil ? 4 : 8))
             if self.noticeSerial == serial { withAnimation(.snappy) { self.notice = nil } }
         }
     }

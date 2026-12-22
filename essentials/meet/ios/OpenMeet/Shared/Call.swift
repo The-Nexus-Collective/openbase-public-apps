@@ -169,6 +169,8 @@ struct Waiting: View {
 /// window in as many columns as makes them largest.
 struct Stage: View {
     let meeting: MeetingView
+    /// Whoever spoke last large, the others in a strip. A shared screen is large either way.
+    var speaker = false
 
     #if os(iOS)
     private static let ratio: CGFloat = 0.75
@@ -191,19 +193,26 @@ struct Stage: View {
                     .frame(maxHeight: .infinity)
                     .clipShape(RoundedRectangle(cornerRadius: Tile.corner, style: .continuous))
                     .accessibilityLabel(L("%@ is sharing the screen", sharing.name))
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: Self.gap) {
-                        ForEach(meeting.people, id: \.identity) { Tile(person: $0).frame(width: Self.strip.width, height: Self.strip.height) }
-                    }
-                }
-                .frame(height: Self.strip.height)
-                .padding(.bottom, Self.controls)
+                strip(meeting.people)
+            } else if speaker, meeting.people.count > 1, let large = meeting.featured {
+                Tile(person: large).frame(maxWidth: .infinity, maxHeight: .infinity)
+                strip(meeting.people.filter { $0.identity != large.identity })
             } else {
                 grid
             }
         }
         .padding([.horizontal, .top], Self.gap)
         .padding(.bottom, Self.controls == 0 ? Self.gap : 0)
+    }
+
+    private func strip(_ people: [MeetingPersonView]) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: Self.gap) {
+                ForEach(people, id: \.identity) { Tile(person: $0).frame(width: Self.strip.width, height: Self.strip.height) }
+            }
+        }
+        .frame(height: Self.strip.height)
+        .padding(.bottom, Self.controls)
     }
 
     #if os(iOS)
@@ -247,6 +256,13 @@ struct Stage: View {
         return best
     }
     #endif
+}
+
+extension MeetingView {
+    /// Whom to show when only one fits: who spoke last, else someone other than the person.
+    var featured: MeetingPersonView? {
+        people.first { $0.identity == speaker } ?? people.first { !$0.own } ?? people.first
+    }
 }
 
 /// Someone in the call: their camera or their initials, their name, a muted mark and a raised
@@ -328,6 +344,7 @@ struct Reactions: View {
 struct PeopleList: View {
     @Environment(AppModel.self) private var model
     let meeting: MeetingView
+    @State private var removing: MeetingPersonView?
 
     var body: some View {
         List {
@@ -371,7 +388,10 @@ struct PeopleList: View {
                     }
                     .swipeActions {
                         if meeting.moderator && !person.own {
-                            Button(L("Remove"), role: .destructive) { model.engine.meetingRemove(identity: person.identity) }
+                            Button(L("Remove"), role: .destructive) { removing = person }
+                            if person.hand {
+                                Button(L("Lower hand")) { model.engine.meetingLowerHand(identity: person.identity) }
+                            }
                             if person.microphone {
                                 Button(L("Mute")) { model.engine.meetingMute(identity: person.identity, source: "microphone") }.tint(.orange)
                             }
@@ -382,7 +402,10 @@ struct PeopleList: View {
                             if person.microphone {
                                 Button(L("Mute")) { model.engine.meetingMute(identity: person.identity, source: "microphone") }
                             }
-                            Button(L("Remove"), role: .destructive) { model.engine.meetingRemove(identity: person.identity) }
+                            if person.hand {
+                                Button(L("Lower hand")) { model.engine.meetingLowerHand(identity: person.identity) }
+                            }
+                            Button(L("Remove"), role: .destructive) { removing = person }
                         }
                     }
                 }
@@ -408,6 +431,14 @@ struct PeopleList: View {
                     DialInRows(dialIn: dialIn)
                 }
             }
+        }
+        .confirmationDialog(
+            L("Remove %@ from the meeting?", removing?.name ?? ""),
+            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+            titleVisibility: .visible,
+            presenting: removing
+        ) { person in
+            Button(L("Remove"), role: .destructive) { model.engine.meetingRemove(identity: person.identity) }
         }
     }
 }

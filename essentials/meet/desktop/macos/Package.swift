@@ -53,7 +53,7 @@ let package = Package(
             ] + [
                 "Foundation", "AVFoundation", "AppKit", "AudioToolbox", "CoreAudio", "CoreGraphics", "CoreMedia",
                 "CoreVideo", "IOKit", "IOSurface", "Metal", "MetalKit", "OpenGL", "QuartzCore", "ScreenCaptureKit",
-                "VideoToolbox",
+                "Speech", "VideoToolbox", "Vision", "AVKit", "CoreImage",
             ].map { LinkerSetting.linkedFramework($0) } + [LinkerSetting.linkedLibrary("c++")]
         ),
     ]

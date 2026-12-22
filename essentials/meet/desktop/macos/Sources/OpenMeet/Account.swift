@@ -30,8 +30,9 @@ struct AccountButton: View {
                 }
                 .disabled(true)
             }
+            Divider()
+            SettingsLink { Text(L("Settings …")) }
             if !model.demo {
-                Divider()
                 Button(L("Sign out")) { model.engine.signOut() }
             }
         } label: {

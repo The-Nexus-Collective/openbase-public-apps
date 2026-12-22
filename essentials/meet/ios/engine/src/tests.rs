@@ -2,8 +2,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use crate::core::{code_from, code_link, entry_from, percent_decode, room_link};
+use crate::manage::{Failed, mail_addresses, repeat_of, rule_of};
 use crate::meet::{JoinChoice, MeetingPhase};
-use crate::view::{EnterState, Phase, Role, RoomChange};
+use crate::view::{EnterState, JoinPreferences, MeetingPlan, Phase, PlanGuest, Repeat, Role, RoomChange, RoomView};
 use crate::{Config, Engine, Listener, Topic};
 
 struct Ear;
@@ -228,4 +229,168 @@ fn an_android_device_registers_for_firebase_and_an_iphone_for_apple() {
         (Some("apns"), Some("denied"), Some(crate::backend::SLUG))
     );
     assert!(iphone.get("token").is_none());
+}
+
+fn opened(engine: &Engine, key: &str) -> RoomView {
+    engine.open(key.into());
+    until("the meeting", || engine.room().is_some_and(|r| r.key == key && !r.loading));
+    engine.room().unwrap()
+}
+
+#[test]
+fn a_meeting_is_planned_in_the_usual_calendar_and_opens() {
+    let engine = demo();
+    loaded(&engine);
+    let draft = engine.plan_draft("acme".into(), None).unwrap();
+    assert_eq!((draft.plan.calendar.as_str(), draft.calendars[0].label.as_str()), ("cal-work", "Work · anna@acme.example"));
+    assert_eq!((draft.plan.start % 1_800, draft.plan.end - draft.plan.start), (0, 1_800));
+    let guests = vec![PlanGuest { address: "ben@example.org".into(), name: String::new() }];
+    let plan = MeetingPlan { title: " Budget ".into(), guests, repeat: Repeat::Weekly, ..draft.plan };
+    let key = engine.plan("acme".into(), None, plan.clone()).unwrap();
+    until("opened", || engine.room().is_some_and(|r| r.key == key && r.title == "Budget" && r.planned));
+    let again = engine.plan_draft("acme".into(), Some(key)).unwrap().plan;
+    assert_eq!((again.start, again.repeat, again.guests), (plan.start, Repeat::Weekly, plan.guests));
+}
+
+#[test]
+fn a_plan_without_a_title_or_ending_first_is_refused_in_words() {
+    let engine = demo();
+    loaded(&engine);
+    let plan = engine.plan_draft("acme".into(), None).unwrap().plan;
+    let t = crate::lang::t();
+    assert_eq!(engine.plan("acme".into(), None, plan.clone()), Err(Failed::Refused(t.plan_needs_title.into())));
+    let backwards = MeetingPlan { title: "Budget".into(), end: plan.start, ..plan };
+    assert_eq!(engine.plan("acme".into(), None, backwards), Err(Failed::Refused(t.plan_ends_first.into())));
+}
+
+#[test]
+fn a_repetition_another_calendar_made_stays_as_it_is() {
+    let rule = "FREQ=WEEKLY;INTERVAL=2;BYDAY=MO";
+    assert_eq!(repeat_of(Some(rule), 0), Repeat::Kept);
+    let kept = MeetingPlan { repeat: Repeat::Kept, rule: Some(rule.into()), ..MeetingPlan::default() };
+    assert_eq!(rule_of(&kept).as_deref(), Some(rule));
+    for repeat in [Repeat::Once, Repeat::Daily, Repeat::Weekdays, Repeat::Weekly, Repeat::Monthly] {
+        let plan = MeetingPlan { repeat, start: 1_800_000_000, ..MeetingPlan::default() };
+        assert_eq!(repeat_of(rule_of(&plan).as_deref(), plan.start), repeat);
+    }
+}
+
+#[test]
+fn a_host_invites_makes_a_cohost_and_takes_an_invitation_back() {
+    let engine = demo();
+    loaded(&engine);
+    let key = opened(&engine, "acme#acme-standup").key;
+    let nora = engine.find_people("acme".into(), "nora".into()).unwrap().remove(0);
+    let has = |list: &[crate::view::RoomPersonView]| list.iter().any(|p| p.id == nora.id);
+    engine.invite(key.clone(), vec![nora.id.clone()]);
+    until("invited", || engine.room().is_some_and(|r| has(&r.members)));
+    engine.set_cohost(key.clone(), nora.id.clone(), true);
+    until("co-host", || engine.room().is_some_and(|r| has(&r.cohosts) && !has(&r.members)));
+    engine.set_cohost(key.clone(), nora.id.clone(), false);
+    until("no co-host", || engine.room().is_some_and(|r| r.cohosts.is_empty()));
+    engine.uninvite(key, "p-lea".into());
+    until("taken back", || engine.room().is_some_and(|r| r.members.iter().all(|p| p.id != "p-lea")));
+}
+
+#[test]
+fn dialling_in_closes_and_opens_with_a_new_pin() {
+    let engine = demo();
+    loaded(&engine);
+    let room = opened(&engine, "acme#acme-standup");
+    let pin = room.dial_in.unwrap().pin;
+    engine.dial_in(room.key.clone(), false, false);
+    until("closed", || engine.room().is_some_and(|r| r.dial_in.is_none()));
+    engine.dial_in(room.key, true, true);
+    until("a new PIN", || engine.room().is_some_and(|r| r.dial_in.is_some_and(|d| d.pin != pin)));
+}
+
+#[test]
+fn guests_are_mailed_and_what_is_no_address_is_named() {
+    let engine = demo();
+    loaded(&engine);
+    assert_eq!(mail_addresses("Ben@example.org, eva@example.com;ben@example.org".into()).unwrap(), ["ben@example.org", "eva@example.com"]);
+    let key = "acme#acme-standup".to_string();
+    let refused = engine.mail_guests(key.clone(), "ben@example.org, eva@".into(), String::new());
+    assert_eq!(refused, Err(Failed::Refused(crate::lang::fill(crate::lang::t().bad_address, "eva@"))));
+    engine.mail_guests(key, "ben@example.org eva@example.com".into(), "See you".into()).unwrap();
+    until("told", || engine.take_notice().is_some_and(|n| n == crate::lang::fill(crate::lang::t().mailed, "2")));
+}
+
+#[test]
+fn past_calls_list_everyone_once() {
+    let engine = demo();
+    loaded(&engine);
+    let past = engine.past_meetings("acme#acme-standup".into()).unwrap();
+    let names: Vec<&str> = past[0].people.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(names, ["Anna Berg", "Mia Keller", "Guest", "Phone"]);
+    let mia = &past[0].people[1];
+    assert_eq!((mia.joined - past[0].started, mia.left.unwrap() - past[0].started), (60, 2_400), "both visits as one");
+}
+
+#[test]
+fn a_deleted_meeting_comes_back_unless_its_event_was_cancelled() {
+    let engine = demo();
+    loaded(&engine);
+    engine.remove("acme#acme-standup".into());
+    let mut gone = None;
+    until("deleted", || {
+        gone = engine.take_removed();
+        gone.is_some()
+    });
+    engine.restore(gone.unwrap());
+    until("back", || engine.room().is_some_and(|r| r.title == "Daily stand-up"));
+    engine.remove("nordlicht#nordlicht-weekly".into());
+    until("cancelled", || engine.take_notice().is_some_and(|n| n == crate::lang::t().removed_cancelled));
+    assert_eq!(engine.take_removed(), None);
+}
+
+#[test]
+fn a_recording_plays_from_a_link() {
+    let engine = demo();
+    loaded(&engine);
+    let room = opened(&engine, "acme#acme-design");
+    assert_eq!(room.recording.unwrap().name, "Design review.mp4");
+    assert!(engine.recording_link(room.key).unwrap().starts_with("https://"));
+    assert!(engine.recording_link("acme#acme-standup".into()).is_err(), "nothing was recorded there");
+}
+
+#[test]
+fn preferences_are_kept_on_the_server_for_each_workspace() {
+    let engine = demo();
+    loaded(&engine);
+    let of = |id: &str| engine.account().workspaces.into_iter().find(|w| w.id == id).unwrap().preferences;
+    assert_eq!(of("acme"), JoinPreferences::default());
+    let mine = JoinPreferences { camera: false, speaker_layout: true, ..JoinPreferences::default() };
+    engine.save_preferences("acme".into(), mine);
+    until("saved", || of("acme") == mine);
+    engine.wake();
+    until("read again", || !engine.home().loading && of("acme") == mine);
+    assert_eq!(of("nordlicht"), JoinPreferences::default());
+}
+
+#[test]
+fn only_admins_choose_who_transcribes() {
+    let engine = demo();
+    loaded(&engine);
+    let before = engine.transcribers("acme".into()).unwrap();
+    assert_eq!(before.apps.iter().map(|a| a.allowed).collect::<Vec<_>>(), [true, false], "only apps that ask or may");
+    engine.allow_transcriber("acme".into(), "app-notes".into(), true).unwrap();
+    engine.keep_sound("acme".into(), 90).unwrap();
+    let after = engine.transcribers("acme".into()).unwrap();
+    assert!(after.apps[1].allowed && after.sound_days == 90);
+    assert!(engine.transcribers("nordlicht".into()).is_err());
+}
+
+#[test]
+fn captions_ask_the_app_to_listen_and_show_what_it_heard() {
+    let engine = demo();
+    loaded(&engine);
+    engine.start_meeting("acme#acme-standup".into());
+    until("before going in", || engine.meeting().is_some_and(|m| m.phase == MeetingPhase::Prejoin && m.workspace_id == "acme"));
+    engine.join_meeting(JoinChoice { microphone: true, camera: false, microphone_device: None, speaker_device: None });
+    until("live", || engine.meeting().is_some_and(|m| m.phase == MeetingPhase::Live && !m.listen));
+    engine.meeting_captions(true);
+    until("listening", || engine.meeting().is_some_and(|m| m.captions && m.listen));
+    engine.meeting_caption("Good morning".into(), true);
+    until("the line", || engine.meeting().is_some_and(|m| m.lines.iter().any(|l| l.text == "Good morning")));
 }

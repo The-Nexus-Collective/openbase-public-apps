@@ -110,6 +110,7 @@ internal sealed class RoomPane
         }
         content.Children.Add(cards);
         content.Children.Add(People(room));
+        content.Children.Add(Afterwards(room));
         if (room.Notes.Length > 0) content.Children.Add(Section(L("Notes"), new TextBlock { Text = room.Notes, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true }));
     }
 
@@ -135,8 +136,10 @@ internal sealed class RoomPane
         if (!room.CanEdit) return;
         var menu = new MenuFlyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight };
         if (room.Live) menu.Items.Add(Ui.Item(L("End for everyone"), () => _ = dialogs.End(model, room), "\uE778"));
-        menu.Items.Add(Ui.Item(L("Delete meeting"), () => _ = dialogs.Delete(model, room), "\uE74D"));
+        if (room.Start != null) menu.Items.Add(Ui.Item(L("Edit event"), () => _ = dialogs.Plan(model, room.Workspace, room.Key), "\uE787"));
+        if (room.Role != Role.Member) menu.Items.Add(Ui.Item(L("Delete meeting"), () => _ = dialogs.Delete(model, room), "\uE74D"));
         more.Flyout = menu;
+        if (menu.Items.Count == 0) more.Visibility = Visibility.Collapsed;
     }
 
     private static Border Card(string heading, out StackPanel body)
@@ -221,6 +224,7 @@ internal sealed class RoomPane
                 buttons.Children.Add(Ui.TextButton("\uE72C", make, () => model.Engine.NewGuestLink(room.Key)));
             }
         }
+        if (room.CanEdit && room.GuestLink != null) buttons.Children.Add(Ui.TextButton("\uE715", L("Invite by email …"), () => _ = dialogs.MailGuests(model, room)));
         if (buttons.Children.Count > 0) body.Children.Add(buttons);
         var code = new Grid { ColumnSpacing = 8 };
         code.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -234,7 +238,32 @@ internal sealed class RoomPane
         Grid.SetColumn(codeButton, 1);
         code.Children.Add(codeButton);
         body.Children.Add(code);
-        if (room.DialIn is DialInView dial) Dial(body, dial);
+        if (room.CanEdit)
+        {
+            var phone = new ToggleSwitch { Header = L("Dial-in by phone"), IsOn = room.DialIn != null };
+            phone.Toggled += (_, _) =>
+            {
+                if (phone.IsOn != (room.DialIn != null)) model.Engine.DialIn(room.Key, phone.IsOn, false);
+            };
+            body.Children.Add(phone);
+            body.Children.Add(Ui.Label(L("Callers dial a number and type the PIN; they join without the waiting room."), 12, Ui.Secondary, wrap: true));
+        }
+        if (room.DialIn is DialInView dial)
+        {
+            Dial(body, dial);
+            if (room.CanEdit) body.Children.Add(Ui.TextButton("\uE72C", L("New PIN"), () => model.Engine.DialIn(room.Key, true, true)));
+        }
+        return card;
+    }
+
+    /// What is left of the meeting's earlier calls: its recording, and who was in when.
+    private Border Afterwards(RoomView room)
+    {
+        var card = Card(L("Earlier"), out var body);
+        if (room.Recording is RecordingView recording) body.Children.Add(Recordings.Row(model, room.Key, room.Title.Length > 0 ? room.Title : room.Code, null, recording, null));
+        body.Children.Add(Ui.TextButton("\uE81C", L("History"), () => _ = dialogs.History(model, room)));
+        // The panel these apps have beside the call is the workspace's, in the browser.
+        if (room.Addons) body.Children.Add(Ui.TextButton("\uEA86", L("Apps in this meeting"), () => Ui.Open(room.Link)));
         return card;
     }
 
@@ -285,36 +314,59 @@ internal sealed class RoomPane
         }
     }
 
-    /// Who belongs to the meeting, in two columns: the host, the co-hosts and the invited.
+    /// Who belongs to the meeting, in two columns: the host, the co-hosts and the invited. The
+    /// hosts change who helps them; they and the co-hosts invite and take invitations back.
     private Border People(RoomView room)
     {
         var card = Card(L("People"), out var body);
-        var people = new List<(string Name, string? Role)>();
-        if (room.Host.Length > 0) people.Add((room.Host, L("Host")));
-        people.AddRange(room.Cohosts.Select(c => (c, (string?)L("Co-host"))));
-        people.AddRange(room.Members.Select(m => (m, (string?)null)));
+        var people = new List<(string Name, string? Role, RoomPersonView? Person)>();
+        if (room.Host.Length > 0) people.Add((room.Host, L("Host"), null));
+        people.AddRange(room.Cohosts.Select(c => (c.Name, (string?)L("Co-host"), (RoomPersonView?)c)));
+        people.AddRange(room.Members.Select(m => (m.Name, (string?)null, (RoomPersonView?)m)));
         var grid = new Grid { ColumnSpacing = 16, RowSpacing = 10 };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         for (var i = 0; i < people.Count; i++)
         {
             if (i % 2 == 0) grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var (name, role) = people[i];
+            var (name, role, person) = people[i];
             var row = new Grid { ColumnSpacing = 10 };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.Children.Add(Ui.Badge(Ui.InitialsOf(name), Ui.ColorOf(name), 32));
             var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             words.Children.Add(Ui.Label(name));
             if (role != null) words.Children.Add(Ui.Label(role, 12, Ui.Secondary));
             Grid.SetColumn(words, 1);
             row.Children.Add(words);
+            if (room.CanEdit && person != null)
+            {
+                var actions = Ui.IconButton("\uE712", L("More"), () => { }, 12);
+                actions.Flyout = PersonMenu(room, person, role != null);
+                Grid.SetColumn(actions, 2);
+                row.Children.Add(actions);
+            }
             Grid.SetRow(row, i / 2);
             Grid.SetColumn(row, i % 2);
             grid.Children.Add(row);
         }
         body.Children.Add(grid);
+        if (room.CanEdit) body.Children.Add(Ui.TextButton("\uE8FA", L("Invite colleagues …"), () => _ = dialogs.Invite(model, room)));
         if (room.OpenToWorkspace) body.Children.Add(Ui.Label(L("Everyone in %@ may join", room.WorkspaceName), 12, Ui.Secondary, wrap: true));
         return card;
+    }
+
+    private MenuFlyout PersonMenu(RoomView room, RoomPersonView person, bool cohost)
+    {
+        var menu = new MenuFlyout();
+        if (cohost)
+        {
+            menu.Items.Add(Ui.Item(L("Remove as co-host"), () => model.Engine.SetCohost(room.Key, person.Id, false)));
+            return menu;
+        }
+        if (room.Role != Role.Member) menu.Items.Add(Ui.Item(L("Make co-host"), () => model.Engine.SetCohost(room.Key, person.Id, true)));
+        menu.Items.Add(Ui.Item(L("Remove invitation"), () => model.Engine.Uninvite(room.Key, person.Id)));
+        return menu;
     }
 }

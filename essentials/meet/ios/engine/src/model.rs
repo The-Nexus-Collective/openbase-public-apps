@@ -111,7 +111,36 @@ pub struct RoomDetail {
     pub in_call: Vec<InCall>,
     pub recording_now: bool,
     pub dial_in: Option<DialIn>,
-    pub recording: Option<serde_json::Value>,
+    pub recording: Option<Recording>,
+    pub calendar: Option<String>,
+    pub uid: Option<String>,
+    pub guest_expires: Option<String>,
+    pub addons: bool,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Recording {
+    pub file: RecordedFile,
+    pub at: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct RecordedFile {
+    pub id: String,
+    pub name: String,
+    pub size: u64,
+}
+
+/// The person's record in the app's `prefs`; a field they never set is absent.
+#[derive(Debug, Clone, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Prefs {
+    pub camera: Option<bool>,
+    pub microphone: Option<bool>,
+    pub layout: Option<String>,
+    pub skip_preview: Option<bool>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, PartialEq)]

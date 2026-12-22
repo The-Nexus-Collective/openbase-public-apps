@@ -20,9 +20,18 @@ struct MacRoot: View {
         }
         .overlay(alignment: .bottom) {
             if let notice = model.notice {
-                Text(notice)
+                HStack(spacing: 14) {
+                    Text(notice).multilineTextAlignment(.center)
+                    if let removed = model.removed {
+                        Button(L("Undo")) {
+                            model.engine.restore(key: removed)
+                            model.notice = nil
+                        }
+                        .buttonStyle(.link)
+                        .fontWeight(.semibold)
+                    }
+                }
                     .font(.callout)
-                    .multilineTextAlignment(.center)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 10)
                     .background(.regularMaterial, in: Capsule())
@@ -34,6 +43,7 @@ struct MacRoot: View {
         }
         .sheet(isPresented: $model.showsNew) { NewMeetingSheet().environment(model) }
         .sheet(isPresented: $model.showsJoin) { JoinSheet().environment(model) }
+        .sheet(item: $model.planning) { PlanSheet(planning: $0).environment(model) }
         .sheet(isPresented: entering) {
             if let entering = model.entering { EnteringSheet(entering: entering).environment(model) }
         }
@@ -41,8 +51,8 @@ struct MacRoot: View {
         .onChange(of: model.showsCall) { _, shows in
             if shows { openWindow(id: "call") }
         }
-        .onChange(of: model.meeting?.phase, initial: true) { board.follow(model.meeting) }
-        .task { Tour.start(model: model, board: board) }
+        .onChange(of: model.meeting?.phase, initial: true) { board.follow(model) }
+        .task { Tour.start(model: model, board: board, openWindow: openWindow) }
     }
 
     private var entering: Binding<Bool> {
@@ -56,6 +66,7 @@ struct MacRoot: View {
 struct MainView: View {
     @Environment(AppModel.self) private var model
     @Environment(Board.self) private var board
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         @Bindable var board = board
@@ -95,6 +106,11 @@ struct MainView: View {
                 if model.home.loading {
                     ProgressView().controlSize(.small)
                 }
+                Button { openWindow(id: "recordings") } label: {
+                    Label(L("Recordings"), systemImage: "film")
+                }
+                .help(L("Recordings"))
+                .disabled(model.workspaces.isEmpty)
                 Button { model.showsJoin = true } label: {
                     Label(L("Join with a code"), systemImage: "keyboard")
                 }

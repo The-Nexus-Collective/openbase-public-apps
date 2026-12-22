@@ -74,6 +74,21 @@ internal static class Texts
             : N(t.Minutes) + separator + seconds;
     }
 
+    /// "1 h 20 min", as the person's language writes it.
+    public static string Length(long seconds)
+    {
+        var minutes = Math.Max(1, seconds / 60);
+        if (minutes < 60) return L("%@ min", N(minutes));
+        return minutes % 60 == 0 ? L("%@ h", N(minutes / 60)) : L("%1$@ h %2$@ min", N(minutes / 60), N(minutes % 60));
+    }
+
+    /// The size of a file in megabytes, or gigabytes from a thousand on.
+    public static string Size(ulong bytes)
+    {
+        var megabytes = bytes / 1e6;
+        return megabytes < 1000 ? megabytes.ToString("N1", Culture) + " MB" : (megabytes / 1000).ToString("N1", Culture) + " GB";
+    }
+
     /// Names joined as a list: Ana, Ben, Cleo.
     public static string Names(IEnumerable<string> names) => names.DefaultIfEmpty("").Aggregate((a, b) => L("%1$@, %2$@", a, b));
 }

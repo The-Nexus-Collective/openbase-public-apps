@@ -3,8 +3,8 @@
 
 use std::sync::Mutex;
 
-use openbase_desktop::ApiError;
 use openbase_desktop::meet::{Admission, MeetTarget, MeetTicket};
+use openbase_desktop::{ApiError, AppPerson};
 use serde_json::{Value, json};
 
 use crate::backend::{Backend, Result};
@@ -28,10 +28,46 @@ struct Room {
     recordable: bool,
     guest_link: u32,
     requests: Vec<(String, String, &'static str)>,
+    cohosts: Vec<&'static str>,
+    members: Vec<&'static str>,
+    /// The PIN of the dial-in, while it is open.
+    pin: Option<u32>,
+    end: Option<i64>,
+    notes: String,
+    /// The guests and the repetition of a planned meeting's event.
+    event: Option<(Value, Value)>,
+}
+
+/// The colleagues of the sample workspaces.
+const PEOPLE: [(&str, &str); 7] = [
+    ("p-anna", "Anna Berg"),
+    ("p-mia", "Mia Keller"),
+    ("p-jonas", "Jonas Weber"),
+    ("p-lea", "Lea Wolf"),
+    ("p-tom", "Tom Berger"),
+    ("p-nora", "Nora Lindqvist"),
+    ("p-emil", "Emil Novak"),
+];
+
+fn colleague(id: &str) -> Option<(&'static str, &'static str)> {
+    PEOPLE.into_iter().find(|p| p.0 == id)
+}
+
+fn listed(ids: &[&'static str]) -> Vec<Value> {
+    ids.iter().filter_map(|id| colleague(id)).map(|(id, name)| json!({ "id": id, "name": name })).collect()
+}
+
+/// The colleagues named in an action's list of ids.
+fn chosen(ids: &Value) -> Vec<&'static str> {
+    ids.as_array().into_iter().flatten().filter_map(|id| colleague(id.as_str()?).map(|p| p.0)).collect()
 }
 
 struct State {
     rooms: Vec<Room>,
+    removed: Vec<Room>,
+    prefs: Option<Value>,
+    transcribers: Vec<&'static str>,
+    sound_days: u64,
     asked: Vec<String>,
     next: u32,
 }
@@ -56,6 +92,12 @@ fn room(id: &str, title: &str, code: &str, role: &'static str, start: Option<i64
         recordable: true,
         guest_link: 1,
         requests: Vec::new(),
+        cohosts: if role == "cohost" { vec!["p-anna"] } else { Vec::new() },
+        members: vec!["p-lea", "p-tom"],
+        pin: Some(402_117),
+        end: start.map(|s| s + HOUR),
+        notes: if id == "acme-design" { "The new onboarding screens.".into() } else { String::new() },
+        event: start.map(|_| (json!([{ "address": "lea@acme.example", "name": "Lea Wolf" }]), json!("FREQ=MONTHLY"))),
     }
 }
 
@@ -77,7 +119,18 @@ impl Demo {
         } else {
             vec![room("nordlicht-weekly", "Weekly sync", "ghi-jkmn-opq", "host", Some(today + DAY + 9 * HOUR), now - 2 * DAY, 0)]
         };
-        Demo { workspace: workspace.into(), state: Mutex::new(State { rooms, asked: Vec::new(), next: 1 }) }
+        Demo {
+            workspace: workspace.into(),
+            state: Mutex::new(State {
+                rooms,
+                removed: Vec::new(),
+                prefs: None,
+                transcribers: vec!["app-coach"],
+                sound_days: 30,
+                asked: Vec::new(),
+                next: 1,
+            }),
+        }
     }
 
     fn state(&self) -> std::sync::MutexGuard<'_, State> {
@@ -91,7 +144,7 @@ impl Demo {
     fn row(r: &Room) -> Value {
         json!({
             "id": r.id, "title": r.title, "code": r.code, "role": r.role,
-            "start": r.start.map(time::iso), "end": r.start.map(|s| time::iso(s + HOUR)),
+            "start": r.start.map(time::iso), "end": r.end.map(time::iso),
             "lastUsed": time::iso(r.last_used), "createdAt": time::iso(r.last_used - DAY),
             "live": r.in_call > 0, "inCall": r.in_call, "hasRecording": r.id == "acme-design",
         })
@@ -102,26 +155,29 @@ impl Demo {
         let can_edit = r.role != "member";
         json!({
             "id": r.id, "title": r.title, "code": r.code, "role": r.role, "canEdit": can_edit, "moderator": can_edit,
-            "host": { "id": "p-host", "name": if r.role == "host" { "Anna Berg" } else { "Mia Keller" } },
-            "cohosts": if r.role == "cohost" { json!([{ "id": "p-anna", "name": "Anna Berg" }]) } else { json!([]) },
-            "members": [{ "id": "p-lea", "name": "Lea Wolf" }, { "id": "p-tom", "name": "Tom Berger" }],
+            "host": listed(&[if r.role == "host" { "p-anna" } else { "p-mia" }]).pop(),
+            "cohosts": listed(&r.cohosts),
+            "members": listed(&r.members),
             "requests": if can_edit {
                 r.requests.iter().map(|(id, name, status)| json!({ "id": id, "person": { "id": format!("p-{id}"), "name": name }, "status": status, "since": time::iso(r.last_used) })).collect::<Vec<_>>()
             } else { Vec::new() },
             "access": r.access, "lobby": r.lobby, "guests": r.guests, "recordable": r.recordable,
-            "start": r.start.map(time::iso), "end": r.start.map(|s| time::iso(s + HOUR)), "calendar": null, "uid": null,
-            "notes": if r.id == "acme-design" { "The new onboarding screens." } else { "" },
+            "start": r.start.map(time::iso), "end": r.end.map(time::iso),
+            "calendar": r.event.as_ref().map(|_| "cal-work"), "uid": r.event.as_ref().map(|_| format!("uid-{}", r.id)),
+            "notes": r.notes,
             "link": self.link(r),
             "guestUrl": r.guests.then(|| format!("https://{}.openbase.one/m/g/{}-{}", self.workspace, r.id, r.guest_link)),
-            "guestExpires": null,
+            "guestExpires": r.guests.then(|| time::iso(r.last_used + 90 * DAY)), "addons": r.id == "acme-standup",
             "live": r.in_call > 0,
             "inCall": people.iter().take(r.in_call as usize).enumerate().map(|(i, name)| json!({
                 "identity": format!("u:p{i}~demo"), "kind": "member", "id": format!("p{i}"), "name": name, "role": "participant",
                 "joinedAt": time::iso(r.last_used), "microphone": i != 1, "camera": i == 0, "screen": false, "hand": false,
             })).collect::<Vec<_>>(),
             "recordingNow": false,
-            "dialIn": { "numbers": ["+49 30 5683 7012"], "pin": "402 117" },
-            "recording": null,
+            "dialIn": r.pin.map(|pin| json!({ "numbers": ["+49 30 5683 7012"], "pin": format!("{} {}", pin / 1000, pin % 1000) })),
+            "recording": (r.id == "acme-design").then(|| json!({
+                "file": { "id": "file-1", "name": "Design review.mp4", "size": 48_234_496, "contentType": "video/mp4" }, "at": time::iso(r.last_used),
+            })),
         })
     }
 
@@ -137,6 +193,75 @@ impl Demo {
         }
         f(r);
         Ok(())
+    }
+
+    fn history(r: &Room) -> Value {
+        let start = r.last_used - DAY;
+        let visit = |kind: &str, name: &str, joined: i64, left: i64| json!({ "kind": kind, "name": name, "joinedAt": time::iso(start + joined * 60), "leftAt": time::iso(start + left * 60) });
+        json!({ "items": [
+            { "id": "s-2", "startedAt": time::iso(start), "endedAt": time::iso(start + 42 * 60), "peak": 4, "people": [
+                visit("member", "Anna Berg", 0, 42), visit("member", "Mia Keller", 1, 12), visit("member", "Mia Keller", 14, 40), visit("guest", "", 3, 42),
+                visit("phone", "", 5, 30),
+            ] },
+            { "id": "s-1", "startedAt": time::iso(start - 7 * DAY), "endedAt": time::iso(start - 7 * DAY + 65 * 60), "peak": 2, "people": [] },
+        ] })
+    }
+
+    fn plan(&self, input: &Value) -> Result<Value> {
+        let id = match input["id"].as_str() {
+            Some(id) => id.to_string(),
+            None => self.create(input)["id"].as_str().unwrap_or_default().to_string(),
+        };
+        let at = |field: &str| input[field].as_str().map(time::seconds);
+        self.change(&id, |r| {
+            r.title = input["title"].as_str().unwrap_or_default().into();
+            r.start = at("start");
+            r.end = at("end");
+            r.notes = input["notes"].as_str().unwrap_or_default().into();
+            r.event = Some((input["attendees"].clone(), input["rrule"].clone()));
+        })?;
+        Ok(json!({ "id": id, "uid": format!("uid-{id}") }))
+    }
+
+    fn create(&self, input: &Value) -> Value {
+        let mut state = self.state();
+        let n = state.next;
+        state.next += 1;
+        let id = format!("{}-new-{n}", self.workspace);
+        let letter = |k: u32| char::from(b'a' + ((n / k) % 26) as u8);
+        let code = format!("new-mtng-{}{}{}", letter(676), letter(26), letter(1));
+        let title = input["title"].as_str().filter(|t| !t.trim().is_empty()).unwrap_or("Meeting").trim().to_string();
+        state.rooms.insert(0, room(&id, &title, &code, "host", None, time::now() as i64, 0));
+        json!({ "id": id, "code": code })
+    }
+
+    /// Who belongs to a meeting, how to phone in, and bringing a deleted one back.
+    fn people_action(&self, name: &str, id: &str, input: &Value) -> Result<Value> {
+        match name {
+            "invite" => {
+                let people = chosen(&input["people"]);
+                self.change(id, |r| r.members.extend(people.iter().filter(|p| !r.members.contains(p)).copied().collect::<Vec<_>>()))?;
+                Ok(json!({ "added": people.len() }))
+            }
+            "uninvite" => {
+                self.change(id, |r| r.members.retain(|p| input["person"] != json!(p)))?;
+                Ok(json!({ "removed": 1 }))
+            }
+            "dialIn" => {
+                let open = input["open"] == json!(true);
+                self.change(id, |r| r.pin = open.then(|| if input["renew"] == json!(true) { 583_264 } else { r.pin.unwrap_or(402_117) }))?;
+                Ok(json!({ "numbers": [], "pin": null }))
+            }
+            "sendInvites" => Ok(json!({ "sent": input["addresses"].as_array().map_or(0, Vec::len), "suppressed": [] })),
+            "restore" => {
+                let mut state = self.state();
+                let at = state.removed.iter().position(|r| r.id == id).ok_or(ApiError::NotFound)?;
+                let back = state.removed.remove(at);
+                state.rooms.push(back);
+                Ok(json!({ "id": id }))
+            }
+            _ => Err(ApiError::NotFound),
+        }
     }
 
     fn enter(&self, input: &Value) -> Result<Value> {
@@ -179,6 +304,30 @@ impl Backend for Demo {
                 Ok(json!({ "rooms": rooms, "upcoming": upcoming, "calendar": true }))
             }
             "room" => self.find(input["id"].as_str().unwrap_or_default()).map(|r| self.detail(&r)),
+            "history" => self.find(input["id"].as_str().unwrap_or_default()).map(|r| Demo::history(&r)),
+            "calendars" => Ok(json!({ "items": [
+                { "id": "cal-work", "name": "Work", "accountName": "anna@acme.example", "canSend": true, "isDefault": true, "own": true },
+                { "id": "cal-team", "name": "Holidays", "accountName": "Team", "canSend": false, "isDefault": false, "own": false },
+            ] })),
+            "planned" => {
+                let (attendees, rrule) = self.find(input["id"].as_str().unwrap_or_default())?.event.ok_or(ApiError::NotFound)?;
+                Ok(json!({ "calendar": "cal-work", "attendees": attendees, "rrule": rrule }))
+            }
+            "suggest" => {
+                let wanted = input["query"].as_str().unwrap_or_default().to_lowercase();
+                let found = PEOPLE.iter().filter(|p| p.1.to_lowercase().contains(&wanted));
+                let mail = |name: &str| format!("{}@acme.example", name.split(' ').next().unwrap_or_default().to_lowercase());
+                Ok(json!({ "items": found.map(|p| json!({ "name": p.1, "address": mail(p.1), "source": "directory" })).collect::<Vec<_>>() }))
+            }
+            "transcribers" if self.workspace == "acme" => {
+                let state = self.state();
+                let app =
+                    |id: &str, name: &str, asks: bool| json!({ "id": id, "name": name, "asks": asks, "allowed": state.transcribers.contains(&id) });
+                Ok(
+                    json!({ "items": [app("app-coach", "Sales Coach", true), app("app-notes", "Meeting notes", true), app("app-shop", "Shop", false)], "soundDays": state.sound_days }),
+                )
+            }
+            "transcribers" => Err(ApiError::Forbidden),
             _ => Err(ApiError::NotFound),
         }
     }
@@ -186,16 +335,20 @@ impl Backend for Demo {
     fn action(&self, name: &str, input: &Value, _key: Option<&str>) -> Result<Value> {
         let id = input["id"].as_str().unwrap_or_default().to_string();
         match name {
-            "create" => {
+            "create" => Ok(self.create(input)),
+            "plan" => self.plan(input),
+            "allowTranscriber" => {
+                let app = if input["app"] == json!("app-coach") { "app-coach" } else { "app-notes" };
                 let mut state = self.state();
-                let n = state.next;
-                state.next += 1;
-                let id = format!("{}-new-{n}", self.workspace);
-                let letter = |k: u32| char::from(b'a' + ((n / k) % 26) as u8);
-                let code = format!("new-mtng-{}{}{}", letter(676), letter(26), letter(1));
-                let title = input["title"].as_str().filter(|t| !t.trim().is_empty()).unwrap_or("Meeting").trim().to_string();
-                state.rooms.insert(0, room(&id, &title, &code, "host", None, time::now() as i64, 0));
-                Ok(json!({ "id": id, "code": code }))
+                state.transcribers.retain(|a| *a != app);
+                if input["allowed"] == json!(true) {
+                    state.transcribers.push(app);
+                }
+                Ok(json!({ "ok": true }))
+            }
+            "saveCaptureSettings" => {
+                self.state().sound_days = input["soundDays"].as_u64().unwrap_or_default();
+                Ok(json!({ "ok": true }))
             }
             "enter" => self.enter(input),
             "answer" => {
@@ -233,6 +386,10 @@ impl Backend for Demo {
                     if let Some(b) = input["recordable"].as_bool() {
                         r.recordable = b;
                     }
+                    if input["cohosts"].is_array() {
+                        r.cohosts = chosen(&input["cohosts"]);
+                        r.members.retain(|p| !r.cohosts.contains(p));
+                    }
                 })?;
                 Ok(json!({ "id": id }))
             }
@@ -246,10 +403,14 @@ impl Backend for Demo {
             }
             "remove" => {
                 self.change(&id, |_| {})?;
-                self.state().rooms.retain(|r| r.id != id);
-                Ok(json!({ "deleted": true, "cancelled": false }))
+                let mut state = self.state();
+                let at = state.rooms.iter().position(|r| r.id == id).ok_or(ApiError::NotFound)?;
+                let gone = state.rooms.remove(at);
+                let cancelled = gone.event.is_some();
+                state.removed.push(gone);
+                Ok(json!({ "deleted": true, "cancelled": cancelled }))
             }
-            _ => Err(ApiError::NotFound),
+            other => self.people_action(other, &id, input),
         }
     }
 
@@ -275,6 +436,25 @@ impl Backend for Demo {
 
     fn calendar_join(&self, _calendar: &str, uid: &str, _key: &str) -> Result<Option<String>> {
         Ok(Some(format!("call-{uid}")))
+    }
+
+    fn people(&self, query: &str, limit: u32) -> Result<Vec<AppPerson>> {
+        let wanted = query.to_lowercase();
+        let found = PEOPLE.iter().filter(|p| p.1.to_lowercase().contains(&wanted)).take(limit as usize);
+        Ok(found.map(|p| AppPerson { id: p.0.into(), name: p.1.into(), ..AppPerson::default() }).collect())
+    }
+
+    fn prefs(&self, _me: &str) -> Result<Option<Value>> {
+        Ok(self.state().prefs.clone())
+    }
+
+    fn save_prefs(&self, _me: &str, prefs: &Value) -> Result<()> {
+        self.state().prefs = Some(prefs.clone());
+        Ok(())
+    }
+
+    fn file_link(&self, id: &str) -> Result<String> {
+        Ok(format!("https://meet.example.com/{id}.mp4"))
     }
 }
 
@@ -313,6 +493,22 @@ impl Backend for Bare {
     }
 
     fn calendar_join(&self, _calendar: &str, _uid: &str, _key: &str) -> Result<Option<String>> {
+        Err(ApiError::NotFound)
+    }
+
+    fn people(&self, _query: &str, _limit: u32) -> Result<Vec<AppPerson>> {
+        Err(ApiError::NotFound)
+    }
+
+    fn prefs(&self, _me: &str) -> Result<Option<Value>> {
+        Err(ApiError::NotFound)
+    }
+
+    fn save_prefs(&self, _me: &str, _prefs: &Value) -> Result<()> {
+        Err(ApiError::NotFound)
+    }
+
+    fn file_link(&self, _id: &str) -> Result<String> {
         Err(ApiError::NotFound)
     }
 }
