@@ -1726,8 +1726,9 @@ async function importStep(ctx: Ctx, id: string): Promise<{ state: ReturnType<typ
       const { made, done } = await createStep(ctx, held, plan)
       return { state: importState(await save({ made, phase: done ? 'filling' : 'creating' })), ran: true }
     }
-    const { filled, done } = await fillStep(ctx, held, plan, budget)
-    return { state: importState(await save({ filled, phase: done ? 'done' : 'filling' })), ran: true }
+    const { filled, done, left } = await fillStep(ctx, held, plan, budget)
+    const skipped = left.length ? { skipped: [...new Set([...(held.skipped ?? []), ...left])].slice(0, 20) } : {}
+    return { state: importState(await save({ filled, phase: done ? 'done' : 'filling', ...skipped })), ran: true }
   } catch (err) {
     const { error, resumable } = failureOf(err)
     return { state: importState(await save({ phase: 'failed', error, failedIn: resumable ? held.phase : null })), ran: true }

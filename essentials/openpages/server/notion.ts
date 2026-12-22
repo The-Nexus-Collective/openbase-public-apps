@@ -612,9 +612,15 @@ async function filledBody(ctx: Ctx, page: PageState, item: Planned, plan: Plan, 
   return bodyFits(swapped) ? swapped : fitBody(swapped)
 }
 
+async function confluenceFile(ctx: Ctx, source: ConfluenceSource, path: string, name: string) {
+  const answer = await confluenceRequest(ctx, source, path)
+  const location = answer.headers.location ?? answer.headers.Location
+  return answer.status >= 300 && answer.status < 400 && location ? await ctx.http.download({ url: location, collection: 'assets', field: 'file', name }) : null
+}
+
 const escapeHtml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
-async function filledConfluence(ctx: Ctx, source: ConfluenceSource, page: PageState, item: Planned, claims: Map<string, Claim>, until: number): Promise<string> {
+async function filledConfluence(ctx: Ctx, source: ConfluenceSource, page: PageState, item: Planned, claims: Map<string, Claim>, until: number, left: string[]): Promise<string> {
   const id = item.md!.slice(CONFLUENCE_ITEM.length)
   const data = await confluenceJson<{ title: string; body?: { export_view?: { value?: string } } }>(ctx, source, `/wiki/rest/api/content/${id}?expand=body.export_view`)
   const html = `<html><head><title>${escapeHtml(data.title)}</title></head><body><div id="main-content">${data.body?.export_view?.value ?? ''}</div></body></html>`
@@ -642,9 +648,11 @@ async function filledConfluence(ctx: Ctx, source: ConfluenceSource, page: PageSt
         swaps.set(all, text)
         continue
       }
-      const answer = await confluenceRequest(ctx, source, path)
-      const location = answer.headers.location ?? answer.headers.Location
-      const stored = answer.status >= 300 && answer.status < 400 && location ? await ctx.http.download({ url: location, collection: 'assets', field: 'file', name }) : null
+      const stored = await confluenceFile(ctx, source, path, name).catch((err: unknown) => {
+        console.error('openpages: a Confluence file could not be brought in', path, err)
+        left.push(name)
+        return null
+      })
       if (!stored?.file) {
         swaps.set(all, text || name)
         continue
@@ -661,7 +669,7 @@ async function filledConfluence(ctx: Ctx, source: ConfluenceSource, page: PageSt
 
 export const budgetOf = (record: ImportRecord): Budget => ({ bytes: record.unpacked ?? 0, input: record.read ?? 0 })
 
-export async function fillStep(ctx: Ctx, record: ImportRecord, plan: Plan, budget: Budget): Promise<{ filled: number; done: boolean }> {
+export async function fillStep(ctx: Ctx, record: ImportRecord, plan: Plan, budget: Budget): Promise<{ filled: number; done: boolean; left: string[] }> {
   const [claims, more] = await Promise.all([claimsOf(ctx, record.id), plan.parts ? partsOf(ctx, record) : Promise.resolve([])])
   const filledCount = () => [...claims.values()].filter((c) => c.filled).length
   const files = [record.archive!, ...more]
@@ -690,13 +698,14 @@ export async function fillStep(ctx: Ctx, record: ImportRecord, plan: Plan, budge
   // A page whose body fails stops the step after the pages before it are saved, as their bytes already count.
   const filled: { at: Claim; page: PageState | null; body: string }[] = []
   let stopped: { reason: unknown } | null = null
+  const left: string[] = []
   const started = Date.now()
   const until = started + FILL_STEP_MS
   for (const [i, item] of batch.entries()) {
     if (Date.now() > until) break
     const page = pages[i] ?? null
     try {
-      const body = page && page.status === 'active' ? (record.source?.kind === 'confluence' ? await filledConfluence(ctx, record.source, page, item, claims, until) : await filledBody(ctx, page, item, plan, locate, budget, claims, until)) : ''
+      const body = page && page.status === 'active' ? (record.source?.kind === 'confluence' ? await filledConfluence(ctx, record.source, page, item, claims, until, left) : await filledBody(ctx, page, item, plan, locate, budget, claims, until)) : ''
       filled.push({ at: claims.get(item.key)!, page, body })
     } catch (err) {
       if (!(err instanceof OutOfTime)) stopped = { reason: err }
@@ -719,7 +728,7 @@ export async function fillStep(ctx: Ctx, record: ImportRecord, plan: Plan, budge
   }
   if (stopped) throw stopped.reason
   if (failed) throw failed.reason
-  return { filled: filledCount(), done: todo.length <= saved }
+  return { filled: filledCount(), done: todo.length <= saved, left }
 }
 
 export async function holdLease(ctx: Ctx, record: ImportRecord): Promise<ImportRecord | null> {

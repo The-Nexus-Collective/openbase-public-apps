@@ -31,4 +31,20 @@ describe('importing from Confluence', () => {
     expect(String(space!.body)).toContain(`[[${String(guide!.slug)}|the guide]]`)
     expect(String(space!.body)).toMatch(/!\[d\]\(file:[^)]+\)/)
   })
+
+  it('[S917] leaves out a Confluence file it cannot fetch and goes on with the space', async () => {
+    await client.action('confluenceSpaces', { site: SITE })
+    await Promise.all([client.http.decide(SITE, 'approved'), client.http.decide(MEDIA, 'approved')])
+    await client.http.script([
+      answer(`${SITE}/wiki/api/v2/spaces?keys=DOCS`, { results: [{ id: '2', name: 'Docs', homepageId: '20' }] }),
+      answer(`${SITE}/wiki/api/v2/spaces/2/pages?limit=250&status=current`, { results: [{ id: '20', title: 'Docs Home', parentId: null, position: 0 }] }),
+      answer(`${SITE}/wiki/rest/api/content/20?expand=body.export_view`, { title: 'Docs Home', body: { export_view: { value: '<p>See <img src="/wiki/download/attachments/20/broken.png?version=1" alt="shot"></p>' } } }),
+    ], { reset: true })
+    const account = (await client.action<Spaces>('confluenceSpaces', {})).connections.find((c) => c.site === SITE)!.id
+    const started = await client.action<{ id: string }>('startImport', { asSpace: true, confluence: { account, space: 'DOCS' } })
+    await settleImport(client, started.id)
+    const record = await client.collection('imports').get(started.id)
+    const space = await client.collection('pages').get(record!.parent!)
+    expect([record?.phase, record?.skipped, String(space!.body).trim()]).toEqual(['done', ['broken.png'], 'See shot'])
+  })
 })

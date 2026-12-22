@@ -844,7 +844,7 @@ export const imports = defineCollection({
     running: f.datetime({ label: 'Step started', description: 'When the step under way started; one step runs at a time.' }),
     unpacked: f.number({ integer: true, min: 0, label: 'Bytes unpacked', description: 'What the steps bringing in text and files unpacked so far; the import stops past the cap.' }),
     read: f.number({ integer: true, min: 0, label: 'Bytes read', description: 'How much of the archive those steps read so far.' }),
-    skipped: f.json<string[]>({ label: 'Files left out', description: 'Up to twenty paths left out: held twice (the first of each was taken) or too large to bring in.' }),
+    skipped: f.json<string[]>({ label: 'Files left out', description: 'Up to twenty paths left out: held twice (the first of each was taken), too large to bring in, or a Confluence file that could not be fetched.' }),
     total: f.number({ integer: true, min: 0, label: 'Pages in the archive' }),
     made: f.number({ integer: true, min: 0, label: 'Pages made' }),
     filled: f.number({ integer: true, min: 0, label: 'Pages filled' }),
