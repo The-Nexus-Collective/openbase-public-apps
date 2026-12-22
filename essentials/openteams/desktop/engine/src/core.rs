@@ -109,8 +109,9 @@ pub enum Command {
     Retry(String),
     Discard(String),
     React(String, String),
+    PauseDemo(bool),
     Act(&'static str, Value),
-    Search(String, bool),
+    Search(String, bool, Value, Option<String>),
     /// Opens what a notification of the activity points to.
     OpenNotice(String),
     /// Marks all the person's notifications here read.
@@ -202,6 +203,8 @@ pub struct Views {
     pub found: Vec<PersonView>,
     /// Everyone known in the workspace in front, by id: for their profile.
     pub profiles: HashMap<String, ProfileView>,
+    /// See `SidebarView::opened`.
+    opened: u32,
     pub notice: Option<String>,
     /// From every workspace, until the program takes them.
     pub alerts: Vec<AlertView>,
@@ -402,7 +405,8 @@ impl Core {
             Account::Demo => {
                 self.phase = Phase::Ready;
                 self.person = Some("Anna Becker".into());
-                self.workspaces = vec![(demo::WORKSPACE.into(), demo::WORKSPACE_NAME.into()), (demo::BARE.into(), demo::BARE_NAME.into())];
+                self.workspaces =
+                    vec![(demo::WORKSPACE.into(), demo::WORKSPACE_NAME.into()), (demo::BARE.into(), crate::sample_words::sample().bare.into())];
                 self.start_all();
                 self.show(demo::WORKSPACE);
             }
@@ -914,7 +918,11 @@ impl Core {
                 self.dirty |= ACCOUNT;
             }
             self.dirty |= space.dirty & RING;
+            let opened = std::mem::take(&mut space.opened);
             if in_front {
+                if opened {
+                    self.shared.views().opened += 1;
+                }
                 self.dirty |= space.dirty;
                 notices.extend(space.notice.take());
                 urls.extend(space.opened_url.take());
@@ -1286,8 +1294,9 @@ fn on_space(space: &mut Space, command: Command, now: f64) {
         Command::Retry(key) => space.retry(&key, now),
         Command::Discard(key) => space.discard(&key),
         Command::React(id, emoji) => space.react(&id, &emoji),
+        Command::PauseDemo(paused) => space.backend().pause_demo(paused),
         Command::Act(name, input) => space.act(name, input),
-        Command::Search(query, here) => space.run_search(&query, here),
+        Command::Search(query, here, filter, since) => space.run_search(&query, here, filter, since),
         Command::OpenNotice(id) => {
             space.open_notice(&id);
             space.assistant_make_room(false);
@@ -1348,6 +1357,7 @@ fn fill(v: &mut Views, space: &Space, dirty: u16) -> u16 {
             can_go_back: space.history.can_go_back(),
             can_go_forward: space.history.can_go_forward(),
             showing: space.showing,
+            opened: v.opened,
             ..view::sidebar(&ctx, &space.name, space.open.as_deref().filter(|_| space.showing == Showing::Conversation))
         };
         put(&mut v.sidebar, sidebar, SIDEBAR, &mut changed);

@@ -249,4 +249,26 @@
     <string name="block">Blockieren</string>
     <string name="unblock">Nicht mehr blockieren</string>
     <string name="blocked_detail">Blockiert: Du siehst ihre Nachrichten nicht und wirst nicht benachrichtigt.</string>
+    <string name="pause_demo">Demo-Aktivität pausieren</string>
+    <string name="also_send_to_conversation">Auch in die Unterhaltung senden</string>
+    <string name="schedule_meeting">Besprechung planen</string>
+    <string name="schedule">Planen</string>
+    <string name="meeting_title">Titel der Besprechung</string>
+    <string name="starts">Beginn</string>
+    <string name="ends">Ende</string>
+    <string name="filters">Filter</string>
+    <string name="filters_active">Filter aktiv</string>
+    <string name="all_conversations">Alle Unterhaltungen</string>
+    <string name="sender">Absender</string>
+    <string name="has_attachments">Mit Anhängen</string>
+    <string name="since">Seit</string>
+    <string name="clear_filters">Filter löschen</string>
+    <string name="self_name">%1$s (%2$s)</string>
+    <string name="record_voice">Sprachnachricht aufnehmen</string>
+    <string name="record_video">Video aufnehmen</string>
+    <string name="clip_unavailable">Aufnahme nicht verfügbar. Prüfe die Berechtigungen und beende laufende Anrufe.</string>
+    <string name="clip_error">Aufnahme konnte nicht gespeichert werden. Versuche es erneut.</string>
+    <string name="clip_play">Aufnahme abspielen</string>
+    <string name="clip_recording">Aufnahme läuft…</string>
+    <string name="clip_start">Aufnahme starten</string>
 </resources>

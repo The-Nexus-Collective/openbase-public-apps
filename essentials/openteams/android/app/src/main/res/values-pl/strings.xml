@@ -267,4 +267,26 @@
     <string name="block">Zablokuj</string>
     <string name="unblock">Odblokuj</string>
     <string name="blocked_detail">Zablokowano: nie widzisz wiadomości tej osoby i nie dostajesz od niej powiadomień.</string>
+    <string name="pause_demo">Wstrzymaj aktywność w demo</string>
+    <string name="also_send_to_conversation">Wyślij też do rozmowy</string>
+    <string name="schedule_meeting">Zaplanuj spotkanie</string>
+    <string name="schedule">Zaplanuj</string>
+    <string name="meeting_title">Tytuł spotkania</string>
+    <string name="starts">Początek</string>
+    <string name="ends">Koniec</string>
+    <string name="filters">Filtry</string>
+    <string name="filters_active">Aktywne filtry</string>
+    <string name="all_conversations">Wszystkie rozmowy</string>
+    <string name="sender">Nadawca</string>
+    <string name="has_attachments">Z załącznikami</string>
+    <string name="since">Od</string>
+    <string name="clear_filters">Wyczyść filtry</string>
+    <string name="self_name">%1$s (%2$s)</string>
+    <string name="record_voice">Nagraj wiadomość głosową</string>
+    <string name="record_video">Nagraj film</string>
+    <string name="clip_unavailable">Nagrywanie niedostępne. Sprawdź uprawnienia urządzenia i zakończ trwające połączenia.</string>
+    <string name="clip_error">Nie udało się zapisać nagrania. Spróbuj ponownie.</string>
+    <string name="clip_play">Odtwórz nagranie</string>
+    <string name="clip_recording">Nagrywanie…</string>
+    <string name="clip_start">Rozpocznij nagrywanie</string>
 </resources>

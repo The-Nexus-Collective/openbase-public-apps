@@ -1011,3 +1011,40 @@ fn an_android_device_registers_for_firebase_and_an_iphone_for_apple() {
     let iphone = crate::push_body(device(Some("c")), "apns", "ios");
     assert_eq!((iphone["kind"].as_str(), iphone["callToken"].as_str(), iphone["app"].as_str()), (Some("apns"), Some("c"), Some(crate::APP)));
 }
+
+#[test]
+fn the_phone_follows_each_direct_open_even_when_the_selection_is_unchanged() {
+    let (engine, rx) = demo();
+    let sidebar = until(&engine, &rx, "sidebar", |e| Some(e.sidebar()).filter(|s| s.loaded));
+    let own = sidebar.direct.iter().find(|r| r.person.as_ref().is_some_and(|p| p.id == demo::ME)).unwrap();
+    // The selection comes in the same view as the count, so a phone never sees one without the other.
+    let opened = |n: u32| until(&engine, &rx, "the opened conversation", |e| Some(e.sidebar()).filter(|s| s.opened >= n)).selected;
+    engine.open_direct(vec![demo::ME.into()]);
+    assert_eq!(opened(1).as_deref(), Some(own.id.as_str()));
+    engine.open_direct(vec!["p-emil".into(), "p-chris".into()]);
+    let first = opened(2);
+    assert!(first.is_some() && first.as_ref() != Some(&own.id));
+    engine.open_direct(vec!["p-chris".into(), "p-emil".into()]);
+    assert_eq!(opened(3), first);
+}
+
+#[test]
+fn an_open_search_drops_a_deleted_result() {
+    let (engine, rx) = demo();
+    until(&engine, &rx, "ready", |e| e.conversation().filter(|c| c.fresh));
+    engine.send_message(false, "unique715".into(), false);
+    let id = until(&engine, &rx, "delivered", |e| {
+        e.conversation()?
+            .messages
+            .into_iter()
+            .find(|m| m.delivery == Delivery::Delivered && m.spans.iter().any(|s| s.text == "unique715"))
+            .map(|m| m.id)
+    });
+    engine.search("unique715".into(), false);
+    until(&engine, &rx, "one hit", |e| (e.search_results().total == 1).then_some(()));
+    engine.delete(id);
+    until(&engine, &rx, "removed", |e| {
+        let s = e.search_results();
+        (!s.busy && s.total == 0 && s.hits.is_empty()).then_some(())
+    });
+}

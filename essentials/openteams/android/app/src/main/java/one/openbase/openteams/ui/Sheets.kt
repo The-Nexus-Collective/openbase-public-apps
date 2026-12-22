@@ -1,6 +1,7 @@
 package one.openbase.openteams.ui
 
 import android.text.format.DateFormat
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.background
@@ -76,6 +77,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZonedDateTime
 import java.util.Calendar
 import kotlinx.coroutines.delay
 import one.openbase.openteams.AppModel
@@ -123,19 +127,29 @@ fun SearchScreen(model: AppModel) {
     var query by rememberSaveable { mutableStateOf("") }
     val focus = remember { FocusRequester() }
     val trimmed = query.trim()
-    LaunchedEffect(query) {
+    var author by remember { mutableStateOf<PersonView?>(null) }
+    var files by rememberSaveable { mutableStateOf(false) }
+    var since by rememberSaveable { mutableStateOf<Long?>(null) }
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val channel = model.searchChannel
+    val filtered = channel != null || author != null || files || since != null
+    LaunchedEffect(query, channel, author, files, since) {
         delay(220)
-        model.engine.search(query, false)
-        if (trimmed.isNotEmpty()) {
+        model.engine.searchMessages(query, channel, author?.id, files, since?.let { Instant.ofEpochMilli(it).toString() })
+        if (trimmed.isNotEmpty() && !filtered) {
             model.engine.findPeople(trimmed)
             model.engine.browse(trimmed)
         }
     }
     LaunchedEffect(Unit) { if (query.isEmpty()) focus.requestFocus() }
-    val conversations = if (trimmed.isEmpty()) emptyList() else model.rows.filter { it.title.contains(trimmed, ignoreCase = true) }.take(5)
+    val conversations = if (trimmed.isEmpty() || filtered) emptyList() else model.rows.filter { it.title.contains(trimmed, ignoreCase = true) }.take(5)
+    val shown = conversations.mapNotNull { it.person?.id }.toSet()
     val me = model.account.person?.id
-    val people = if (trimmed.isEmpty()) emptyList() else model.found.filter { it.id != me }.take(5)
-    TitledList(stringResource(R.string.search)) {
+    val people = if (trimmed.isEmpty() || filtered) emptyList() else model.found.filter { it.id != me && it.id !in shown }.take(5)
+    val scope = model.rows.firstOrNull { it.id == channel }?.title
+    TitledList(scope ?: stringResource(R.string.search), actions = {
+        TextButton(onClick = { expanded = true }) { Text(stringResource(if (filtered) R.string.filters_active else R.string.filters)) }
+    }) {
         Column(Modifier.fillMaxSize()) {
             OutlinedTextField(
                 value = query,
@@ -147,6 +161,13 @@ fun SearchScreen(model: AppModel) {
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).focusRequester(focus),
             )
+            if (expanded) SearchFilters(model, author, files, since) { person, attachments, date ->
+                author = person
+                files = attachments
+                since = date
+                expanded = false
+                if (trimmed.isNotEmpty() && model.searchChannel == null && person == null && !attachments && date == null) model.engine.findPeople(trimmed)
+            }
             if (model.search.busy) Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) }
             if (trimmed.isEmpty()) {
                 Empty(stringResource(R.string.search), stringResource(R.string.search_detail))
@@ -200,7 +221,10 @@ private fun SectionTitle(title: String) {
 
 @Composable
 private fun HitRow(hit: HitView, open: () -> Unit) {
-    val thread = stringResource(R.string.thread)
+    val place = listOfNotNull(
+        hit.channelTitle.takeUnless { it == hit.author.name },
+        if (hit.thread != null) stringResource(R.string.thread) else null,
+    ).joinToString(" · ")
     Row(Modifier.fillMaxWidth().clickable(onClick = open).padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Avatar(hit.author, 32.dp)
         Column(Modifier.weight(1f)) {
@@ -208,13 +232,110 @@ private fun HitRow(hit: HitView, open: () -> Unit) {
                 Text(hit.author.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 Text(hit.`when`, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Text(
-                if (hit.thread != null) "${hit.channelTitle} · $thread" else hit.channelTitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
+            if (place.isNotEmpty()) {
+                Text(place, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            }
             Text(rich(hit.spans), maxLines = 3, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun SearchFilters(
+    model: AppModel,
+    author: PersonView?,
+    files: Boolean,
+    since: Long?,
+    close: (PersonView?, Boolean, Long?) -> Unit,
+) {
+    var channel by remember { mutableStateOf(model.searchChannel) }
+    var person by remember { mutableStateOf(author) }
+    var attachments by remember { mutableStateOf(files) }
+    var date by remember { mutableStateOf(since) }
+    var picking by remember { mutableStateOf(false) }
+    var channels by remember { mutableStateOf(false) }
+    if (picking) {
+        FormSheet(stringResource(R.string.sender), { picking = false }, full = true) {
+            PeoplePicker(model, emptyList(), emptySet(), allowSelf = true) { person = it.firstOrNull(); picking = false }
+        }
+        return
+    }
+    FormSheet(stringResource(R.string.filters), { close(author, files, since) }, stringResource(R.string.done), onAction = {
+        model.searchChannel = channel
+        close(person, attachments, date)
+    }) {
+        Column(Modifier.padding(horizontal = 16.dp).verticalScroll(rememberScrollState())) {
+            Box {
+                TextButton(onClick = { channels = true }) {
+                    Text(model.rows.firstOrNull { it.id == channel }?.title ?: stringResource(R.string.all_conversations))
+                }
+                DropdownMenu(channels, onDismissRequest = { channels = false }) {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.all_conversations)) }, onClick = { channel = null; channels = false })
+                    for (row in model.rows) DropdownMenuItem(text = { Text(row.title) }, onClick = { channel = row.id; channels = false })
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { picking = true }) { Text(person?.name ?: stringResource(R.string.sender)) }
+                if (person != null) IconButton(onClick = { person = null }) { Icon(Icons.Filled.Close, stringResource(R.string.clear)) }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.has_attachments), Modifier.weight(1f))
+                Switch(attachments, onCheckedChange = { attachments = it })
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.since), Modifier.weight(1f))
+                Switch(date != null, onCheckedChange = { date = if (it) java.time.LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() else null })
+            }
+            date?.let { day ->
+                DateButton(Instant.ofEpochMilli(day).atZone(ZoneId.systemDefault())) { date = it.toLocalDate().atStartOfDay(it.zone).toInstant().toEpochMilli() }
+            }
+            TextButton(onClick = { channel = null; person = null; date = null; attachments = false }) { Text(stringResource(R.string.clear_filters)) }
+        }
+    }
+}
+
+@Composable
+private fun DateButton(at: ZonedDateTime, change: (ZonedDateTime) -> Unit) {
+    val context = LocalContext.current
+    OutlinedButton(onClick = {
+        android.app.DatePickerDialog(context, { _, year, month, day ->
+            change(at.with(java.time.LocalDate.of(year, month + 1, day)))
+        }, at.year, at.monthValue - 1, at.dayOfMonth).show()
+    }) { Text(DateFormat.getDateFormat(context).format(java.util.Date.from(at.toInstant()))) }
+}
+
+@Composable
+private fun MeetingTime(label: String, at: ZonedDateTime, change: (ZonedDateTime) -> Unit) {
+    val context = LocalContext.current
+    Text(label)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        DateButton(at, change)
+        OutlinedButton(onClick = {
+            android.app.TimePickerDialog(context, { _, hour, minute ->
+                change(at.withHour(hour).withMinute(minute))
+            }, at.hour, at.minute, DateFormat.is24HourFormat(context)).show()
+        }) { Text(DateFormat.getTimeFormat(context).format(java.util.Date.from(at.toInstant()))) }
+    }
+}
+
+@Composable
+fun ScheduleMeeting(model: AppModel, conv: ConversationView, close: () -> Unit) {
+    var title by remember { mutableStateOf("") }
+    var start by remember { mutableStateOf(ZonedDateTime.now().plusHours(1).withSecond(0).withNano(0)) }
+    var end by remember { mutableStateOf(start.plusMinutes(30)) }
+    val valid = title.length <= 200 && start.isAfter(ZonedDateTime.now()) && end.isAfter(start)
+    FormSheet(stringResource(R.string.schedule_meeting), close, stringResource(R.string.schedule), enabled = valid, onAction = {
+        model.engine.scheduleMeeting(conv.channel, title, start.toInstant().toString(), end.toInstant().toString())
+        close()
+    }) {
+        Column(Modifier.padding(horizontal = 16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(title, { title = it }, label = { Text(stringResource(R.string.meeting_title)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            MeetingTime(stringResource(R.string.starts), start) { next ->
+                end = next.plusMinutes(java.time.Duration.between(start, end).toMinutes().coerceAtLeast(1))
+                start = next
+            }
+            MeetingTime(stringResource(R.string.ends), end) { end = it }
+            Text(stringResource(R.string.start_meeting_detail))
         }
     }
 }
@@ -251,17 +372,22 @@ fun NewDirectSheet(model: AppModel, close: () -> Unit) {
         model.openDirect(chosen.map { it.id })
         close()
     }) {
-        PeoplePicker(model, chosen, emptySet()) { chosen = it }
+        PeoplePicker(model, chosen, emptySet(), allowSelf = true) { chosen = it }
     }
 }
 
 /** Picks colleagues by name, the chosen ones on top. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun PeoplePicker(model: AppModel, chosen: List<PersonView>, excluded: Set<String>, change: (List<PersonView>) -> Unit) {
+fun PeoplePicker(model: AppModel, chosen: List<PersonView>, excluded: Set<String>, allowSelf: Boolean = false, change: (List<PersonView>) -> Unit) {
     var query by remember { mutableStateOf("") }
     LaunchedEffect(query) { model.engine.findPeople(query) }
-    val offered = model.found.filter { it.id !in excluded }
+    val me = model.account.person
+    val you = stringResource(R.string.you)
+    val own = listOfNotNull(me).filter {
+        allowSelf && chosen.all { p -> p.id == it.id } && (it.name.contains(query, true) || you.contains(query, true))
+    }
+    val offered = if (chosen.any { it.id == me?.id }) own else own + model.found.filter { it.id != me?.id && it.id !in excluded }
     Column {
         if (chosen.isNotEmpty()) {
             FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -296,7 +422,7 @@ fun PeoplePicker(model: AppModel, chosen: List<PersonView>, excluded: Set<String
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     AvatarWithPresence(person, 36.dp, 12.dp)
-                    Text(person.name, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(if (person.id == me?.id) stringResource(R.string.self_name, person.name, you) else person.name, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Icon(
                         if (picked) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
                         contentDescription = null,
@@ -359,8 +485,9 @@ fun MembersSheet(model: AppModel, conv: ConversationView, close: () -> Unit) {
         }
         return
     }
-    FormSheet(conv.heading, close, full = true) {
+    FormSheet(stringResource(R.string.members), close, full = true) {
         LazyColumn {
+            item { SelectionContainer { Text(conv.heading, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(16.dp)) } }
             if (conv.topic.isNotEmpty()) {
                 item { SectionTitle(stringResource(R.string.topic)) }
                 item { Text(conv.topic, modifier = Modifier.padding(horizontal = 16.dp)) }

@@ -152,7 +152,12 @@ struct PhoneLayout: View {
         .onChange(of: homePath) { _, _ in pathChanged() }
         .onChange(of: directPath) { _, _ in pathChanged() }
         .onChange(of: activityPath) { _, _ in pathChanged() }
-        .onChange(of: tab) { _, _ in showFront() }
+        .onDisappear { model.searching = false }
+        .onChange(of: tab) { _, tab in
+            model.searching = tab == .search
+            if model.searching { model.banner = nil }
+            showFront()
+        }
         .onReceive(NotificationCenter.default.publisher(for: .tourSheet)) { note in
             if (note.object as? String) == Sheet.search.rawValue {
                 tab = .search
@@ -363,14 +368,17 @@ struct HomeList: View {
         .overlay {
             if !model.sidebar.loaded && model.sidebar.sections.isEmpty { ProgressView() }
         }
-        .overlay(alignment: .bottomTrailing) { ComposeButton(sheet: $sheet) }
+        .contentMargins(.bottom, 24, for: .scrollContent)
         .refreshable { model.engine.wake() }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) { WorkspaceButton(drawer: $drawer, title: title) }
             ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) }
-            ToolbarItem(placement: .topBarTrailing) { YouMenu() }
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                ComposeButton(sheet: $sheet)
+                YouMenu()
+            }
         }
         .animation(.snappy(duration: 0.2), value: model.sidebar.sections)
     }
@@ -448,24 +456,22 @@ private struct QuickTiles: View {
         let mentioned = model.rows.filter { $0.mentions > 0 }
         let mentions = mentioned.reduce(0) { $0 + Int($1.mentions) }
         let replies = model.sidebar.unreadThreads
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 10) {
-                Tile(icon: "tray.full", title: L("Catch up"), detail: unread.isEmpty ? L("All read") : L("%@ new", String(unread.count)), lit: !unread.isEmpty) {
-                    model.catchingUp = true
-                }
-                Tile(icon: "bubble.left.and.text.bubble.right", title: L("Threads"), detail: replies == 0 ? L("All read") : L("%@ new", String(replies)), lit: replies > 0) {
-                    open(AppModel.threadsRoute)
-                }
-                Tile(icon: "at", title: L("Mentions"), detail: mentions == 0 ? L("None new") : L("%@ new", String(mentions)), lit: mentions > 0) {
-                    if let first = mentioned.first { open(first.id) }
-                }
-                Tile(icon: "bookmark", title: L("Saved"), detail: L("For later"), lit: false) { open(AppModel.savedRoute) }
-                Tile(icon: "number", title: L("Channels"), detail: L("Browse"), lit: false) { sheet = .browse }
-                Tile(icon: "person.2", title: L("People"), detail: L("New message"), lit: false) { sheet = .newDirect }
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 8)], spacing: 8) {
+            Tile(icon: "tray.full", title: L("Catch up"), detail: unread.isEmpty ? L("All read") : L("%@ new", String(unread.count)), lit: !unread.isEmpty) {
+                model.catchingUp = true
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
+            Tile(icon: "bubble.left.and.text.bubble.right", title: L("Threads"), detail: replies == 0 ? L("All read") : L("%@ new", String(replies)), lit: replies > 0) {
+                open(AppModel.threadsRoute)
+            }
+            Tile(icon: "at", title: L("Mentions"), detail: mentions == 0 ? L("None new") : L("%@ new", String(mentions)), lit: mentions > 0) {
+                if let first = mentioned.first { open(first.id) }
+            }
+            Tile(icon: "bookmark", title: L("Saved"), detail: L("For later"), lit: false) { open(AppModel.savedRoute) }
+            Tile(icon: "number", title: L("Channels"), detail: L("Browse"), lit: false) { sheet = .browse }
+            Tile(icon: "person.2", title: L("People"), detail: L("New message"), lit: false) { sheet = .newDirect }
         }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
     }
 }
 
@@ -475,7 +481,6 @@ private struct Tile: View {
     let detail: String
     let lit: Bool
     let action: () -> Void
-    @ScaledMetric(relativeTo: .subheadline) private var width: CGFloat = 112
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -495,9 +500,10 @@ private struct Tile: View {
                     Text(detail).font(.footnote).foregroundStyle(.secondary)
                 }
             }
-            .lineLimit(1)
-            .frame(width: width, alignment: .leading)
-            .padding(12)
+            .lineLimit(2)
+            .minimumScaleFactor(0.85)
+            .frame(maxWidth: .infinity, minHeight: 62, alignment: .leading)
+            .padding(9)
             .background(shape.fill(Color(uiColor: .secondarySystemBackground)))
             .overlay(shape.strokeBorder(Color.primary.opacity(0.12)))
         }
@@ -533,14 +539,8 @@ private struct ComposeButton: View {
             Button { sheet = .browse } label: { Label(L("Browse channels"), systemImage: "list.bullet") }
         } label: {
             Image(systemName: "plus")
-                .font(.system(size: 24, weight: .regular))
-                .foregroundStyle(Color.primary)
-                .frame(width: 58, height: 58)
-                .composeBackground()
         }
         .accessibilityLabel(L("New"))
-        .padding(.trailing, 18)
-        .padding(.bottom, 18)
     }
 }
 
@@ -596,6 +596,9 @@ struct YouMenu: View {
                 }
             }
             AppearancePicker()
+            if model.demo {
+                Toggle(L("Pause demo activity"), isOn: Binding(get: { model.demoPaused }, set: { model.demoPaused = $0 }))
+            }
             if !model.demo {
                 if model.account.workspaces.count > 1, let current = model.account.workspaces.first(where: { $0.id == model.account.current }) {
                     Button(role: .destructive) { model.engine.signOutOf(workspace: current.id) } label: {
@@ -1101,18 +1104,5 @@ private struct DrawerAction: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(RowPress())
-    }
-}
-
-private extension View {
-    /// The compose button floats like the tab bar beside it: clear glass where the system has it.
-    @ViewBuilder func composeBackground() -> some View {
-        if #available(iOS 26, *) {
-            glassEffect(.regular.interactive(), in: Circle())
-        } else {
-            background(.regularMaterial, in: Circle())
-                .overlay(Circle().strokeBorder(Color.primary.opacity(0.12)))
-                .shadow(color: .black.opacity(0.2), radius: 10, y: 4)
-        }
     }
 }

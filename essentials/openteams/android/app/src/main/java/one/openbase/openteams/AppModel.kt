@@ -120,6 +120,24 @@ class AppModel(context: Context, val demo: Boolean) {
 
     var tab by mutableStateOf(Tab.HOME); private set
     var stacks by mutableStateOf(mapOf<Tab, List<Route>>()); private set
+    var demoPaused by mutableStateOf(false)
+        private set
+
+    fun toggleDemo() {
+        demoPaused = !demoPaused
+        engine.pauseDemo(demoPaused)
+    }
+
+    var searchChannel by mutableStateOf<String?>(null)
+    var searchOrigin by mutableStateOf<Tab?>(null)
+        private set
+
+    fun searchIn(channel: String) {
+        searchOrigin = tab
+        searchChannel = channel
+        choose(Tab.SEARCH)
+    }
+
     /** A conversation opened from outside the lists is the next one the engine selects. */
     private var awaitingOpen = false
     private var noticeSerial = 0
@@ -164,10 +182,10 @@ class AppModel(context: Context, val demo: Boolean) {
                     if (account.phase != Phase.READY) catchingUp = false
                 }
                 Topic.SIDEBAR -> {
-                    val before = sidebar.selected
+                    val before = sidebar
                     sidebar = engine.sidebar()
                     val now = sidebar.selected
-                    if (awaitingOpen && now != null && now != before) {
+                    if (now != null && (sidebar.opened > before.opened || awaitingOpen && now != before.selected)) {
                         awaitingOpen = false
                         follow(now)
                     }
@@ -209,6 +227,12 @@ class AppModel(context: Context, val demo: Boolean) {
 
     fun choose(next: Tab) {
         tab = next
+        if (next == Tab.SEARCH) {
+            banner = null
+        } else {
+            searchChannel = null
+            searchOrigin = null
+        }
         showFront()
     }
 
@@ -232,13 +256,13 @@ class AppModel(context: Context, val demo: Boolean) {
     /** Opens a conversation from a list of the tab in front. */
     fun open(channel: String) {
         if (sidebar.selected != channel || conversation?.channel != channel) engine.open(channel)
-        if (tab == Tab.SEARCH) tab = Tab.HOME
+        if (tab == Tab.SEARCH) choose(searchOrigin ?: Tab.HOME)
         set(tab, listOf(Route.Conversation(channel)))
     }
 
     /** Shows a conversation the engine opened (a banner, a hit, a new direct message). */
     fun follow(channel: String) {
-        if (tab == Tab.SEARCH) tab = Tab.HOME
+        if (tab == Tab.SEARCH) choose(searchOrigin ?: Tab.HOME)
         if ((stack.lastOrNull() as? Route.Conversation)?.channel != channel) set(tab, listOf(Route.Conversation(channel)))
     }
 
@@ -249,6 +273,10 @@ class AppModel(context: Context, val demo: Boolean) {
 
     /** Back from what the tab in front shows: the thread first, then the screen on top. */
     fun back(): Boolean {
+        if (tab == Tab.SEARCH) searchOrigin?.let {
+            choose(it)
+            return true
+        }
         val top = stack.lastOrNull() ?: return false
         if ((top is Route.Conversation || top is Route.Listing) && thread != null) {
             engine.closeThread()
@@ -262,7 +290,7 @@ class AppModel(context: Context, val demo: Boolean) {
     val assistantInMain: Boolean get() = assistant.place == AssistantPlace.CHAT || assistant.place == AssistantPlace.ALL
 
     private fun pushAssistant() {
-        if (tab == Tab.SEARCH) tab = Tab.DIRECT
+        if (tab == Tab.SEARCH) choose(Tab.DIRECT)
         if (stack.lastOrNull() != Route.Assistant) set(tab, stack + Route.Assistant)
     }
 
@@ -330,12 +358,10 @@ class AppModel(context: Context, val demo: Boolean) {
     }
 
     fun openDirect(people: List<String>) {
-        awaitingOpen = true
         engine.openDirect(people)
     }
 
     fun createChannel(name: String, topic: String, public: Boolean) {
-        awaitingOpen = true
         engine.createChannel(name, topic, public)
     }
 
@@ -348,6 +374,7 @@ class AppModel(context: Context, val demo: Boolean) {
     }
 
     private fun show(alert: AlertView) {
+        if (call.open || call.view != null || tab == Tab.SEARCH || catchingUp || ring != null) return
         val serial = ++bannerSerial
         banner = alert
         main.postDelayed({ if (bannerSerial == serial) banner = null }, 4000)

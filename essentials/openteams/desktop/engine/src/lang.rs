@@ -15,7 +15,7 @@ pub enum Lang {
     Nb,
 }
 
-/// The tests read in German, the language the sample workspace is written in.
+/// The tests use the German sample workspace.
 static CURRENT: AtomicU8 = AtomicU8::new(if cfg!(test) { 1 } else { 0 });
 
 impl Lang {
@@ -138,6 +138,8 @@ pub struct Texts {
     pub notifies_everyone: &'static str,
     pub notifies_online: &'static str,
     /// Someone's role in the workspace, on their profile.
+    pub last_admin: &'static str,
+    pub meeting_title: &'static str,
     pub admin: &'static str,
     pub manager: &'static str,
     pub member: &'static str,
@@ -231,6 +233,8 @@ static EN: Texts = Texts {
     date: "{weekday}, {month} {day}",
     date_with_year: "{weekday}, {month} {day}, {year}",
     day_and_time: "{day}, {time}",
+    last_admin: "Make another member an admin before leaving this channel.",
+    meeting_title: "Meeting",
     you: "You",
     online: "Online",
     away: "Away",
@@ -332,6 +336,8 @@ static DE: Texts = Texts {
     date: "{weekday}, {day}. {month}",
     date_with_year: "{weekday}, {day}. {month} {year}",
     day_and_time: "{day}, {time} Uhr",
+    last_admin: "Ernenne vor dem Verlassen ein anderes Mitglied zum Admin.",
+    meeting_title: "Besprechung",
     you: "Du",
     online: "Online",
     away: "Abwesend",
@@ -433,6 +439,8 @@ static PL: Texts = Texts {
     date: "{weekday}, {day} {month}",
     date_with_year: "{weekday}, {day} {month} {year}",
     day_and_time: "{day}, {time}",
+    last_admin: "Zanim opuścisz kanał, nadaj innej osobie rolę administratora.",
+    meeting_title: "Spotkanie",
     you: "Ty",
     online: "Online",
     away: "Zaraz wracam",
@@ -534,6 +542,8 @@ static NB: Texts = Texts {
     date: "{weekday} {day}. {month}",
     date_with_year: "{weekday} {day}. {month} {year}",
     day_and_time: "{day} kl. {time}",
+    last_admin: "Gjør et annet medlem til administrator før du forlater kanalen.",
+    meeting_title: "Møte",
     you: "Du",
     online: "Pålogget",
     away: "Borte",

@@ -52,6 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import one.openbase.openteams.AppModel
 import one.openbase.openteams.R
+import one.openbase.openteams.Tab
 import uniffi.openteams_engine.AlertView
 import uniffi.openteams_engine.Phase
 import uniffi.openteams_engine.RingView
@@ -83,7 +84,9 @@ fun Root(model: AppModel) {
                     }
                     // Catch up covers the banners, as a screen over the app: opening one would
                     // take the conversation Catch up is showing.
-                    val banner = model.banner?.takeIf { !catchingUp }
+                    val banner = model.banner?.takeIf {
+                        !catchingUp && model.call.view == null && !model.call.open && model.tab != Tab.SEARCH && ring == null
+                    }
                     AnimatedVisibility(banner != null, enter = slideInVertically() + fadeIn(), exit = slideOutVertically() + fadeOut()) {
                         if (banner != null) AlertBanner(model, banner)
                     }

@@ -1,3 +1,4 @@
+import AVFoundation
 import PhotosUI
 import SwiftUI
 import UIKit
@@ -8,7 +9,7 @@ import UniformTypeIdentifiers
 /// and emoji after `:` and two letters of their name,
 /// carries attached photos and files, and keeps an unsent draft per conversation. A hardware
 /// keyboard's Return sends, Shift-Return starts a new line.
-final class ComposerView: UIView, UITextViewDelegate, PHPickerViewControllerDelegate, UIDocumentPickerDelegate {
+final class ComposerView: UIView, UITextViewDelegate, PHPickerViewControllerDelegate, UIDocumentPickerDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
     var sent: (() -> Void)?
     var edit: (() -> Void)?
 
@@ -16,6 +17,7 @@ final class ComposerView: UIView, UITextViewDelegate, PHPickerViewControllerDele
     private let thread: Bool
     private var conv: ConversationView?
     private var draftKey: String?
+    private var filming: String?
 
     private let background = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterial))
     private let stack = UIStackView()
@@ -145,6 +147,8 @@ final class ComposerView: UIView, UITextViewDelegate, PHPickerViewControllerDele
         attach.showsMenuAsPrimaryAction = true
         attach.menu = UIMenu(children: [
             UIAction(title: L("Photos and videos"), image: UIImage(systemName: "photo.on.rectangle")) { [weak self] _ in self?.pickPhotos() },
+            UIAction(title: L("Record voice message"), image: UIImage(systemName: "mic")) { [weak self] _ in self?.record(video: false) },
+            UIAction(title: L("Record video"), image: UIImage(systemName: "video")) { [weak self] _ in self?.record(video: true) },
             UIAction(title: L("Files"), image: UIImage(systemName: "folder")) { [weak self] _ in self?.pickFiles() },
             UIAction(title: L("Mention someone"), image: UIImage(systemName: "at")) { [weak self] _ in self?.insertAt() },
         ])
@@ -247,6 +251,9 @@ final class ComposerView: UIView, UITextViewDelegate, PHPickerViewControllerDele
             restoreDraft()
         }
         self.conv = conv
+        if thread {
+            also.configuration?.title = conv.direct ? L("Also send to conversation") : L("Also send to channel")
+        }
         input.placeholder = conv.placeholder
         let member = conv.member || thread
         field.isHidden = !member
@@ -708,6 +715,56 @@ final class ComposerView: UIView, UITextViewDelegate, PHPickerViewControllerDele
             responder = next
         }
         return nil
+    }
+
+    private func record(video: Bool) {
+        guard let key = draftKey, editing == nil else { return }
+        let unavailable = L("Recording unavailable. Check device permissions and end any active call.")
+        guard model.call.view == nil, !model.call.open else { model.say(unavailable); return }
+        if !video {
+            let voice = VoiceRecording(model: model) { [weak self] url in
+                self?.attachClip(url, name: L("Voice message"), to: key)
+            }
+            let sheet = UIHostingController(rootView: voice)
+            sheet.sheetPresentationController?.detents = [.medium(), .large()]
+            presenter?.present(sheet, animated: true)
+            return
+        }
+        guard UIImagePickerController.isSourceTypeAvailable(.camera),
+              UIImagePickerController.availableMediaTypes(for: .camera)?.contains(UTType.movie.identifier) == true
+        else { model.say(unavailable); return }
+        Task { [weak self] in
+            let camera = await AVCaptureDevice.requestAccess(for: .video)
+            let microphone = camera ? await AVAudioApplication.requestRecordPermission() : false
+            guard let self, draftKey == key, window != nil else { return }
+            guard microphone, model.call.view == nil, !model.call.open else { model.say(unavailable); return }
+            let picker = UIImagePickerController()
+            picker.sourceType = .camera
+            picker.mediaTypes = [UTType.movie.identifier]
+            picker.cameraCaptureMode = .video
+            picker.videoQuality = .typeMedium
+            picker.delegate = self
+            filming = key
+            presenter?.present(picker, animated: true)
+        }
+    }
+
+    func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+        filming = nil
+        picker.dismiss(animated: true)
+    }
+
+    func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+        defer { imagePickerControllerDidCancel(picker) }
+        guard let key = filming, let url = info[.mediaURL] as? URL else { return }
+        attachClip(url, name: L("Video clip"), to: key)
+    }
+
+    private func attachClip(_ url: URL, name: String, to key: String) {
+        guard key == draftKey, editing == nil,
+              let file = Host.adopt(url, name: name + "." + url.pathExtension, demo: model.demo)
+        else { model.say(L("Couldn’t save the recording. Try again.")); return }
+        add([file])
     }
 
     private func pickPhotos() {

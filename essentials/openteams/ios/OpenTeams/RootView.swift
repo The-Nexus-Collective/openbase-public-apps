@@ -33,7 +33,7 @@ struct RootView: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
                     .zIndex(3)
             }
-            if let banner = model.banner {
+            if let banner = model.banner, call.view == nil, !call.open, model.ring == nil, !model.searching {
                 AlertBanner(alert: banner)
                     .padding(.horizontal, 12)
                     .transition(.move(edge: .top).combined(with: .opacity))

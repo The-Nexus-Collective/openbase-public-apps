@@ -18,6 +18,7 @@ use crate::transfer::UploadJob;
 pub type Result<T> = std::result::Result<T, ApiError>;
 
 pub trait Backend: Send + Sync {
+    fn pause_demo(&self, _paused: bool) {}
     fn me(&self) -> Result<String>;
     fn action(&self, name: &str, input: &Value, key: Option<&str>) -> Result<Value>;
     /// An action the app declares with `effect: 'read'`; it may go twice.
@@ -30,7 +31,7 @@ pub trait Backend: Send + Sync {
     fn presence(&self, conn: &str, collection: &str, id: &str, state: PresenceState) -> Result<PresenceSnapshot>;
     /// Follows the live changes from `cursor` until `on` answers false or the stream ends.
     fn live(&self, cursor: Option<u64>, on: &mut dyn FnMut(LiveEvent) -> bool) -> Result<()>;
-    fn search(&self, query: &str, filter: &Value, limit: u32) -> Result<Found>;
+    fn search(&self, query: &str, filter: &Value, since: Option<&str>, limit: u32) -> Result<Found>;
     /// The person's notifications from the app, newest first, only unread ones with `unread`.
     fn notices(&self, unread: bool, limit: u32) -> Result<Notices>;
     /// Marks notifications read on every device: `{ ids }`, `{ group }` or `{ all: true }`.
@@ -255,13 +256,13 @@ impl Backend for Server {
 
     /// The app's word search, which [`AppClient`] does not offer: one app session for the call,
     /// as the person, so only what they may read is found.
-    fn search(&self, query: &str, filter: &Value, limit: u32) -> Result<Found> {
+    fn search(&self, query: &str, filter: &Value, since: Option<&str>, limit: u32) -> Result<Found> {
         let session = self.desktop.call(&self.tenant, |api, token| api.app_session(token, SLUG))?;
         if session.token.is_empty() {
             return Err(ApiError::Invalid("app session without token".into()));
         }
         let agent = openbase_desktop::agent().timeout_connect(Duration::from_secs(15)).timeout_read(Duration::from_secs(30)).build();
-        let url = format!("{}{}", session.api_base(), search_path(query, filter, limit));
+        let url = format!("{}{}", session.api_base(), search_path(query, filter, since, limit));
         match agent.get(&url).set("authorization", &format!("Bearer {}", session.token)).set("accept", "application/json").call() {
             Ok(res) => res.into_json::<Found>().map_err(|e| ApiError::Invalid(e.to_string())),
             Err(ureq::Error::Status(code, res)) => Err(match code {
@@ -280,11 +281,14 @@ impl Backend for Server {
 }
 
 /// The search's address under the app's routes, as the SDK's client writes it.
-pub fn search_path(query: &str, filter: &Value, limit: u32) -> String {
+pub fn search_path(query: &str, filter: &Value, since: Option<&str>, limit: u32) -> String {
     let enc = |s: &str| percent_encoding::utf8_percent_encode(s, percent_encoding::NON_ALPHANUMERIC).to_string();
     let mut path = format!("data/messages/_search?q={}&limit={limit}", enc(query));
     if filter.as_object().is_some_and(|o| !o.is_empty()) {
         path.push_str(&format!("&where={}", enc(&filter.to_string())));
+    }
+    if let Some(start) = since {
+        path.push_str(&format!("&since={}", enc(start)));
     }
     path
 }
@@ -300,8 +304,14 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn search_encodes_the_start_instant_with_its_filter() {
+        let path = search_path("x", &json!({"hasFiles":true}), Some("2026-03-04T00:00:00Z"), 40);
+        assert_eq!(path, "data/messages/_search?q=x&limit=40&where=%7B%22hasFiles%22%3Atrue%7D&since=2026%2D03%2D04T00%3A00%3A00Z");
+    }
+
+    #[test]
     fn searches_read_like_the_sdk() {
-        assert_eq!(search_path("plan b", &json!({}), 30), "data/messages/_search?q=plan%20b&limit=30");
-        assert_eq!(search_path("x", &json!({ "hasLink": true }), 5), "data/messages/_search?q=x&limit=5&where=%7B%22hasLink%22%3Atrue%7D");
+        assert_eq!(search_path("plan b", &json!({}), None, 30), "data/messages/_search?q=plan%20b&limit=30");
+        assert_eq!(search_path("x", &json!({ "hasLink": true }), None, 5), "data/messages/_search?q=x&limit=5&where=%7B%22hasLink%22%3Atrue%7D");
     }
 }

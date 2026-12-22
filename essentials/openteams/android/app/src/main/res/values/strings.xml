@@ -249,4 +249,26 @@
     <string name="block">Block</string>
     <string name="unblock">Unblock</string>
     <string name="blocked_detail">Blocked: you don\'t see their messages and get no notifications from them.</string>
+    <string name="pause_demo">Pause demo activity</string>
+    <string name="also_send_to_conversation">Also send to conversation</string>
+    <string name="schedule_meeting">Schedule meeting</string>
+    <string name="schedule">Schedule</string>
+    <string name="meeting_title">Meeting title</string>
+    <string name="starts">Starts</string>
+    <string name="ends">Ends</string>
+    <string name="filters">Filters</string>
+    <string name="filters_active">Filters active</string>
+    <string name="all_conversations">All conversations</string>
+    <string name="sender">Sender</string>
+    <string name="has_attachments">Has attachments</string>
+    <string name="since">Since</string>
+    <string name="clear_filters">Clear filters</string>
+    <string name="self_name">%1$s (%2$s)</string>
+    <string name="record_voice">Record voice message</string>
+    <string name="record_video">Record video</string>
+    <string name="clip_unavailable">Recording unavailable. Check device permissions and end any active call.</string>
+    <string name="clip_error">Couldn’t save the recording. Try again.</string>
+    <string name="clip_play">Play recording</string>
+    <string name="clip_recording">Recording…</string>
+    <string name="clip_start">Start recording</string>
 </resources>

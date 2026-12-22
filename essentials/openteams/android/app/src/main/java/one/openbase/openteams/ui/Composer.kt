@@ -33,6 +33,8 @@ import androidx.compose.material.icons.filled.FormatBold
 import androidx.compose.material.icons.filled.FormatItalic
 import androidx.compose.material.icons.filled.FormatStrikethrough
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material.icons.filled.TextFormat
 import androidx.compose.material3.Button
@@ -161,6 +163,12 @@ fun Composer(model: AppModel, conv: ConversationView, thread: Boolean) {
             if (files.isNotEmpty()) model.engine.attachFiles(thread, files)
         }
     }
+    var recording by remember(draftKey) { mutableStateOf<Clip?>(null) }
+    recording?.let { clip ->
+        androidx.compose.runtime.key(draftKey) {
+            CaptureClip(model, thread, clip) { recording = null }
+        }
+    }
     val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { adopt(it) }
     val documents = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { adopt(it) }
 
@@ -252,7 +260,7 @@ fun Composer(model: AppModel, conv: ConversationView, thread: Boolean) {
         if (thread && editing == null) {
             Row(Modifier.clickable { also = !also }.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(also, onCheckedChange = { also = it })
-                Text(stringResource(R.string.also_send_to_channel), style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(if (conv.direct) R.string.also_send_to_conversation else R.string.also_send_to_channel), style = MaterialTheme.typography.bodyMedium)
             }
         }
         if (formatting) {
@@ -273,6 +281,16 @@ fun Composer(model: AppModel, conv: ConversationView, thread: Boolean) {
                             text = { Text(stringResource(R.string.photos)) },
                             leadingIcon = { Icon(Icons.Filled.Photo, null) },
                             onClick = { attachMenu = false; photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.record_voice)) },
+                            leadingIcon = { Icon(Icons.Filled.Mic, null) },
+                            onClick = { attachMenu = false; recording = Clip.VOICE },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.record_video)) },
+                            leadingIcon = { Icon(Icons.Filled.Videocam, null) },
+                            onClick = { attachMenu = false; recording = Clip.VIDEO },
                         )
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.files)) },

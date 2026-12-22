@@ -211,7 +211,9 @@ fn parse<T: serde::de::DeserializeOwned>(v: Value) -> Result<T, ApiError> {
 #[derive(Debug, Default)]
 pub struct Search {
     pub query: String,
-    pub here: bool,
+    pub filter: Value,
+    pub since: Option<String>,
+    generation: u64,
     pub asked: String,
     pub busy: bool,
     pub found: Option<Found>,
@@ -273,6 +275,8 @@ pub struct Space {
     pub browse: Vec<BrowseRow>,
     pub found: Vec<AppPerson>,
     finding: String,
+    /// A direct message, group or channel the person asked for was just opened.
+    pub opened: bool,
     pub notice: Option<String>,
     pub opened_url: Option<String>,
     /// A meeting the person just started, for the engine to join.
@@ -386,6 +390,7 @@ impl Space {
             browse: Vec::new(),
             found: Vec::new(),
             finding: String::new(),
+            opened: false,
             notice: None,
             opened_url: None,
             started: None,
@@ -1315,11 +1320,11 @@ impl Space {
         self.act("react", json!({ "id": id, "emoji": emoji }));
     }
 
-    pub fn run_search(&mut self, query: &str, here: bool) {
+    pub fn run_search(&mut self, query: &str, here: bool, mut filter: Value, since: Option<String>) {
         let open = self.open.clone();
         let s = &mut self.search;
         s.query = query.to_string();
-        s.here = here;
+        s.error = None;
         let query = query.trim().to_string();
         self.dirty |= SEARCH;
         if query.is_empty() {
@@ -1328,19 +1333,19 @@ impl Space {
             s.asked.clear();
             return;
         }
-        let mut filter = serde_json::Map::new();
         if here && let Some(channel) = open {
-            filter.insert("channel".into(), json!(channel));
+            filter["channel"] = json!(channel);
         }
-        let filter = Value::Object(filter);
-        let asked = format!("{query}\u{1}{filter}");
+        let asked = format!("{}\u{1}{query}\u{1}{filter}\u{1}{since:?}", s.generation);
         if asked == s.asked && (s.busy || s.found.is_some()) {
             return;
         }
         s.asked = asked.clone();
         s.busy = true;
-        s.error = None;
-        self.run(move |b| Reply::Searched(asked, answer(b.search(&query, &filter, 40))));
+        s.found = None;
+        s.filter = filter.clone();
+        s.since = since.clone();
+        self.run(move |b| Reply::Searched(asked, answer(b.search(&query, &filter, since.as_deref(), 40))));
     }
 
     pub fn browse(&self, query: &str) {
@@ -1547,6 +1552,10 @@ impl Space {
             Reply::Opened(Ok(id), huddle) => {
                 self.sidebar_due = Some(now);
                 self.open_channel(&id);
+                if huddle.is_none() {
+                    self.opened = true;
+                    self.dirty |= SIDEBAR;
+                }
                 self.huddle_due = huddle.map(|devices| (id, devices));
             }
             Reply::Meeting(Ok(m)) => {
@@ -1850,6 +1859,17 @@ impl Space {
         self.dirty |= SEARCH;
     }
 
+    /// A returned page and an in-flight search can both contain the previous text.
+    fn refresh_search(&mut self, id: &str) {
+        let s = &mut self.search;
+        if !s.busy && !s.found.as_ref().is_some_and(|f| f.items.iter().any(|h| h.record.id == id)) {
+            return;
+        }
+        s.generation += 1;
+        let (query, filter, since) = (s.query.clone(), s.filter.clone(), s.since.clone());
+        self.run_search(&query, false, filter, since);
+    }
+
     fn live(&mut self, event: LiveEvent, now: f64) {
         match event {
             LiveEvent::Hello { conn, resumed, .. } => {
@@ -1878,12 +1898,22 @@ impl Space {
                             Some((m, raw)) => {
                                 self.kept(|s| s.put_messages(&self.tenant, &[(m.clone(), raw)]));
                                 self.alert_if_due(&m);
+                                if m.deleted() || m.edited == Some(true) {
+                                    self.refresh_search(&change.id);
+                                    self.sidebar_due.get_or_insert(now + SETTLE);
+                                }
                                 self.message_changed(m, now);
                             }
                             None => {
+                                self.refresh_search(&change.id);
+                                self.sidebar_due.get_or_insert(now + SETTLE);
                                 self.kept(|s| s.remove_message(&self.tenant, &change.id));
                                 for c in [self.main.as_mut(), self.thread.as_mut()].into_iter().flatten() {
+                                    let before = c.messages.len();
                                     c.messages.retain(|m| m.id != change.id);
+                                    if before != c.messages.len() {
+                                        c.extras_due = Some(now + SETTLE);
+                                    }
                                 }
                                 self.lists_changed(now + SETTLE);
                                 self.dirty |= MAIN | THREAD;

@@ -163,6 +163,9 @@ pub struct SidebarView {
     pub showing: Showing,
     /// Unread replies in the threads the person follows.
     pub unread_threads: u32,
+    /// Goes up each time a direct message, group or channel the person asked for has opened, also
+    /// when it was selected already: a phone then brings `selected` to the front.
+    pub opened: u32,
 }
 
 /// What the main pane shows: the open conversation, or in its place the threads the person
@@ -1107,7 +1110,13 @@ pub fn message(ctx: &Ctx, m: &Message, extras: &Extras, today: jiff::civil::Date
         day: None,
         unread_above: false,
         compact: false,
-        spans: if deleted { Vec::new() } else { ctx.spans(&m.text()) },
+        spans: if deleted {
+            Vec::new()
+        } else if let Some(at) = m.meeting_start.as_deref().filter(|s| !s.is_empty()) {
+            ctx.spans(&format!("{}\n{}", m.text(), time::long_time(at)))
+        } else {
+            ctx.spans(&m.text())
+        },
         reactions,
         replies: if m.parent.is_some() { 0 } else { replies },
         repliers,

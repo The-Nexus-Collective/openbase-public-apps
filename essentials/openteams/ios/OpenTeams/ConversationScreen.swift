@@ -8,6 +8,8 @@ struct ConversationScreen: View {
     @State private var members = false
     /// A meeting reaches everyone in the conversation at once, so the person confirms it first.
     @State private var meeting = false
+    @State private var scheduling = false
+    @State private var searching = false
 
     var body: some View {
         @Bindable var model = model
@@ -27,7 +29,7 @@ struct ConversationScreen: View {
             ToolbarItem(placement: .principal) {
                 if let conv { TitleView(conv: conv, me: model.account.person?.id) { members = true } }
             }
-            if !thread, let conv, conv.canHuddle, !conv.huddle.isEmpty {
+            if !thread, let conv, model.call.view == nil, conv.canHuddle, !conv.huddle.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
                     JoinHuddle(people: conv.huddle) {
                         model.engine.openHuddle(channel: conv.channel, microphoneDevice: nil, speakerDevice: nil)
@@ -36,14 +38,16 @@ struct ConversationScreen: View {
             }
             if !thread, let conv {
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    if conv.canHuddle && conv.huddle.isEmpty {
+                    if model.call.view == nil && conv.canHuddle && conv.huddle.isEmpty {
                         Button { model.engine.openHuddle(channel: conv.channel, microphoneDevice: nil, speakerDevice: nil) } label: {
                             Image(systemName: "headphones")
                         }
                         .accessibilityLabel(L("Start a huddle"))
                     }
-                    Button { meeting = true } label: { Image(systemName: "video") }
-                        .accessibilityLabel(L("Start meeting"))
+                    if model.call.view == nil {
+                        Button { meeting = true } label: { Image(systemName: "video") }
+                            .accessibilityLabel(L("Start meeting"))
+                    }
                     Menu {
                         if model.assistant.available {
                             Button { model.engine.toggleAssistantBeside() } label: {
@@ -51,6 +55,8 @@ struct ConversationScreen: View {
                             }
                             Divider()
                         }
+                        Button { searching = true } label: { Label(L("Search"), systemImage: "magnifyingglass") }
+                        Button { scheduling = true } label: { Label(L("Schedule meeting"), systemImage: "calendar.badge.plus") }
                         Button { members = true } label: { Label(L("Members"), systemImage: "person.2") }
                         if let row = model.rows.first(where: { $0.id == conv.channel }) {
                             Button { model.engine.star(channel: row.id, starred: !row.starred) } label: {
@@ -86,6 +92,12 @@ struct ConversationScreen: View {
             Button(L("Start meeting")) { model.engine.startMeeting() }
         } message: {
             Text(L("Everyone in this conversation gets a link to join."))
+        }
+        .sheet(isPresented: $searching) {
+            SearchSheet(inTab: false, initialChannel: conv?.channel).environment(model)
+        }
+        .sheet(isPresented: $scheduling) {
+            if let conv { ScheduleMeeting(conv: conv).environment(model) }
         }
         .sheet(isPresented: $members) {
             if let conv { MembersSheet(conv: conv).environment(model) }
@@ -194,6 +206,7 @@ struct MembersSheet: View {
         let me = model.account.person?.id
         NavigationStack {
             List {
+                Text(conv.heading).font(.headline).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 if !conv.topic.isEmpty {
                     Section(L("Topic")) { Text(conv.topic) }
                 }
@@ -240,7 +253,7 @@ struct MembersSheet: View {
                     }
                 }
             }
-            .navigationTitle(conv.heading)
+            .navigationTitle(L("Members"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button(L("Done")) { dismiss() } } }
         }

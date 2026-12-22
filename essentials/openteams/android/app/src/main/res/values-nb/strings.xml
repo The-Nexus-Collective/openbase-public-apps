@@ -249,4 +249,26 @@
     <string name="block">Blokker</string>
     <string name="unblock">Opphev blokkering</string>
     <string name="blocked_detail">Blokkert: du ser ikke meldingene deres og får ingen varsler fra dem.</string>
+    <string name="pause_demo">Sett demoaktivitet på pause</string>
+    <string name="also_send_to_conversation">Send også til samtalen</string>
+    <string name="schedule_meeting">Planlegg møte</string>
+    <string name="schedule">Planlegg</string>
+    <string name="meeting_title">Møtetittel</string>
+    <string name="starts">Starter</string>
+    <string name="ends">Slutter</string>
+    <string name="filters">Filtre</string>
+    <string name="filters_active">Aktive filtre</string>
+    <string name="all_conversations">Alle samtaler</string>
+    <string name="sender">Avsender</string>
+    <string name="has_attachments">Med vedlegg</string>
+    <string name="since">Siden</string>
+    <string name="clear_filters">Fjern filtre</string>
+    <string name="self_name">%1$s (%2$s)</string>
+    <string name="record_voice">Spill inn talemelding</string>
+    <string name="record_video">Ta opp video</string>
+    <string name="clip_unavailable">Opptak er ikke tilgjengelig. Sjekk tillatelser og avslutt aktive samtaler.</string>
+    <string name="clip_error">Kunne ikke lagre opptaket. Prøv igjen.</string>
+    <string name="clip_play">Spill av opptak</string>
+    <string name="clip_recording">Tar opp…</string>
+    <string name="clip_start">Start opptak</string>
 </resources>

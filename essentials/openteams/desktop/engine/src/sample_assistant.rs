@@ -9,6 +9,7 @@ use openbase_desktop::assistant::{Action, Pending, Step, Thread, ThreadInfo, Thr
 use openbase_desktop::{ApiError, ClientCall, TurnEvent, WindowContext};
 
 use crate::backend::{Result, WindowRun};
+use crate::sample_words::sample;
 
 struct Chat {
     id: String,
@@ -48,44 +49,23 @@ impl SampleAssistant {
         let chats = vec![
             Chat {
                 id: "a-review".into(),
-                title: "Design-Review vorbereiten".into(),
+                title: sample().review.into(),
                 updated: t - hour,
-                items: vec![
-                    said("1", true, "Kannst du für Donnerstag 15 Uhr das Design-Review mit Ben und Dana eintragen?"),
-                    said("2", false, "Gern. Ich habe den Termin vorbereitet; er wird angelegt, sobald du zustimmst."),
-                ],
-                pending: vec![Pending {
-                    id: "act-review".into(),
-                    summary: "Termin „Design-Review“ am Donnerstag, 15:00–16:00, mit Ben Okafor und Dana Yilmaz anlegen".into(),
-                    status: "pending".into(),
-                }],
+                items: vec![said("1", true, sample().ask), said("2", false, sample().ready)],
+                pending: vec![Pending { id: "act-review".into(), summary: sample().event.into(), status: "pending".into() }],
             },
             Chat {
                 id: "a-notes".into(),
-                title: "Release-Notes entwerfen".into(),
+                title: sample().notes.into(),
                 updated: t - 5 * hour,
-                items: vec![
-                    said("1", true, "Schreib mir einen ersten Entwurf der Release-Notes aus #produkt."),
-                    said(
-                        "2",
-                        false,
-                        "**Neu in dieser Version**\n- Schnellere Navigation, die Suche sitzt oben\n- Einstellungen mit höchstens zwei Ebenen\n- Kürzere Ladezeiten auf älteren Laptops",
-                    ),
-                ],
+                items: vec![said("1", true, sample().request), said("2", false, sample().changes)],
                 pending: Vec::new(),
             },
             Chat {
                 id: "a-a11y".into(),
-                title: "Barrierefreiheit vor dem Release".into(),
+                title: sample().access.into(),
                 updated: t - 30 * hour,
-                items: vec![
-                    said("1", true, "Was sollten wir vor dem Release zur Barrierefreiheit prüfen?"),
-                    said(
-                        "2",
-                        false,
-                        "Die drei wichtigsten Punkte:\n- Kontraste aller Texte und Schaltflächen\n- Bedienung nur mit der Tastatur\n- Beschriftungen für Bildschirmleser",
-                    ),
-                ],
+                items: vec![said("1", true, sample().check), said("2", false, sample().points)],
                 pending: Vec::new(),
             },
         ];
@@ -158,7 +138,7 @@ impl SampleAssistant {
         for c in self.chats().iter_mut() {
             if let Some(i) = c.pending.iter().position(|p| p.id == action) {
                 c.pending.remove(i);
-                let note = if approve { "Der Termin ist angelegt." } else { "Gut, ich lege den Termin nicht an." };
+                let note = if approve { sample().created } else { sample().declined };
                 let n = c.items.len() + 1;
                 c.items.push(said(&n.to_string(), false, note));
                 return if approve { "executed" } else { "rejected" }.into();
@@ -181,13 +161,15 @@ impl SampleAssistant {
         let context = window();
         let lower = text.to_lowercase();
         let wants_draft = context.tools.iter().any(|t| t.name == "write_draft")
-            && ["entwurf", "antwort", "antworte", "draft", "reply", "schreib"].iter().any(|w| lower.contains(w));
+            && ["entwurf", "antwort", "antworte", "draft", "reply", "schreib", "odpow", "napisz", "szkic", "utkast", "svar", "skriv"]
+                .iter()
+                .any(|w| lower.contains(w));
         let seen: Vec<&str> = context.state.lines().filter(|l| l.starts_with('[')).collect();
         let reply = if wants_draft {
             let step = Step {
                 call_id: "w1".into(),
                 tool: "window_write_draft".into(),
-                label: "Entwurf ins Eingabefeld gelegt".into(),
+                label: sample().draft.into(),
                 source: String::new(),
                 status: "running".into(),
             };
@@ -195,18 +177,18 @@ impl SampleAssistant {
             let call = ClientCall {
                 call_id: "w1".into(),
                 tool: "window_write_draft".into(),
-                arguments: serde_json::json!({ "text": "Danke euch! Ich habe die Punkte gesammelt und schicke bis Donnerstag eine Zusammenfassung mit den offenen Fragen." }).to_string(),
+                arguments: serde_json::json!({ "text": sample().response }).to_string(),
             };
             let results = run(&[call]);
             let status = if results.iter().any(|r| r.failed) { "failed" } else { "done" };
             on(TurnEvent::Step { step: Step { status: status.into(), ..step } });
-            "Ich habe dir eine Antwort ins Eingabefeld gelegt. Lies sie durch, passe sie an und schick sie ab, wenn sie passt.".to_string()
+            sample().done.to_string()
         } else if !seen.is_empty() {
             let points: Vec<String> =
                 seen.iter().rev().take(3).rev().filter_map(|l| l.split_once("] ").map(|(_, rest)| rest)).map(|l| format!("- {}", gist(l))).collect();
-            format!("**Kurz zusammengefasst** ({} Nachrichten gelesen):\n{}\n\nSoll ich eine Antwort entwerfen?", seen.len(), points.join("\n"))
+            sample().summary.replace("{count}", &seen.len().to_string()).replace("{points}", &points.join("\n"))
         } else {
-            "Gern. Das ist der Assistent des Beispiel-Workspaces: Öffne ihn neben einem Kanal (⌘J), dann sieht er, was dort steht, und kann Antworten entwerfen.".to_string()
+            sample().help.to_string()
         };
         for word in reply.split_inclusive(' ') {
             std::thread::sleep(self.pace);
@@ -226,7 +208,7 @@ impl SampleAssistant {
                     vec![Step {
                         call_id: "w1".into(),
                         tool: "window_write_draft".into(),
-                        label: "Entwurf ins Eingabefeld gelegt".into(),
+                        label: sample().draft.into(),
                         source: String::new(),
                         status: "done".into(),
                     }]

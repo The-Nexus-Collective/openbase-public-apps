@@ -1,2 +1,2 @@
-"NSCameraUsageDescription" = "Teams nutzt die Kamera, damit andere dich im Huddle oder in der Besprechung sehen.";
-"NSMicrophoneUsageDescription" = "Teams nutzt das Mikrofon, damit andere dich im Huddle oder in der Besprechung hören.";
+"NSCameraUsageDescription" = "Teams verwendet die Kamera für Videoanrufe und Videonachrichten.";
+"NSMicrophoneUsageDescription" = "Teams verwendet das Mikrofon für Anrufe sowie für Sprach- und Videonachrichten.";

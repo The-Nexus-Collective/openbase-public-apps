@@ -9,14 +9,22 @@ struct SearchSheet: View {
     /// The tab is in front (always, as a sheet): the tab view builds it before anyone opens it.
     var active = true
     @State private var query = ""
-    @State private var here = false
+    @State private var filters: MessageFilters
+    @State private var expanded = false
+
+    init(inTab: Bool, active: Bool = true, initialChannel: String? = nil) {
+        self.inTab = inTab
+        self.active = active
+        _filters = State(initialValue: MessageFilters(channel: initialChannel))
+    }
+
     @FocusState private var focused: Bool
 
     private var trimmed: String { query.trimmingCharacters(in: .whitespaces) }
 
     /// The person's conversations whose name matches, then public channels they are not in.
     private var conversations: [RowView] {
-        guard !trimmed.isEmpty else { return [] }
+        guard !trimmed.isEmpty, filters == MessageFilters() else { return [] }
         var seen = Set<String>()
         let mine = (model.rows + model.sidebar.direct).filter { seen.insert($0.id).inserted && $0.title.localizedStandardContains(trimmed) }
         let others = model.browse.filter { !$0.joined && !seen.contains($0.id) && $0.name.localizedStandardContains(trimmed) }.map {
@@ -27,7 +35,7 @@ struct SearchSheet: View {
 
     /// People who have no direct conversation among `conversations` yet.
     private var people: [PersonView] {
-        guard !trimmed.isEmpty else { return [] }
+        guard !trimmed.isEmpty, filters == MessageFilters() else { return [] }
         let shown = Set(conversations.compactMap { $0.person?.id })
         let me = model.account.person?.id
         return Array(model.found.filter { $0.id != me && !shown.contains($0.id) }.prefix(5))
@@ -36,10 +44,10 @@ struct SearchSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                // Only where search was opened from a conversation: the tab is reached from
-                // anywhere, and the conversation last open may be long closed.
-                if !inTab && model.conversation != nil {
-                    Toggle(L("Only in the open conversation"), isOn: $here)
+                DisclosureGroup(isExpanded: $expanded) {
+                    MessageFilterControls(filters: $filters)
+                } label: {
+                    Label(filters == MessageFilters() ? L("Filters") : L("Filters active"), systemImage: "line.3.horizontal.decrease.circle")
                 }
                 if let error = model.search.error {
                     Text(error).foregroundStyle(.secondary)
@@ -92,7 +100,8 @@ struct SearchSheet: View {
                         ForEach(model.search.hits, id: \.id) { hit in
                             Button {
                                 model.engine.reveal(message: hit.id)
-                                if inTab { model.show(channel: hit.channel) } else { dismiss() }
+                                model.show(channel: hit.channel)
+                                if !inTab { dismiss() }
                             } label: {
                                 HitRow(hit: hit)
                             }
@@ -111,9 +120,13 @@ struct SearchSheet: View {
             .searchFocused($focused)
             // Ready to type whenever it comes to the front empty; coming back to a search keeps
             // what was there, without the keyboard over it.
-            .onAppear { if active { focusIfEmpty() } }
+            .onAppear {
+                if !inTab { model.searching = true; model.banner = nil }
+                if active { focusIfEmpty() }
+            }
+            .onDisappear { if !inTab { model.searching = false } }
             .onChange(of: active) { _, now in if now { focusIfEmpty() } }
-            .navigationTitle(L("Search"))
+            .navigationTitle(model.rows.first { $0.id == filters.channel }?.title ?? L("Search"))
             .navigationBarTitleDisplayMode(inTab ? .large : .inline)
             .toolbar {
                 // The count of the messages found, at the sheet's foot; in the tab the search
@@ -128,11 +141,13 @@ struct SearchSheet: View {
                 }
             }
             .task(id: query) {
+                guard active else { return }
                 try? await Task.sleep(for: .milliseconds(220))
                 guard !Task.isCancelled else { return }
                 find()
             }
-            .onChange(of: here) { _, new in model.engine.search(query: query, here: new) }
+            .onChange(of: filters) { _, _ in find() }
+            .onChange(of: expanded) { _, open in if !open { find() } }
             .onReceive(NotificationCenter.default.publisher(for: .tourSearch)) { note in
                 query = note.object as? String ?? ""
             }
@@ -142,14 +157,15 @@ struct SearchSheet: View {
     /// The people and channel lists are shared with the sheets that pick them, so a search that
     /// comes back to the front asks again.
     private func find() {
-        model.engine.search(query: query, here: here)
-        guard !trimmed.isEmpty else { return }
+        model.engine.searchMessages(query: query, channel: filters.channel, author: filters.author?.id,
+                                    files: filters.files, since: filters.since?.ISO8601Format())
+        guard !trimmed.isEmpty, filters == MessageFilters() else { return }
         model.engine.findPeople(query: trimmed)
         model.engine.browse(query: trimmed)
     }
 
     private func focusIfEmpty() {
-        if !query.isEmpty { find() }
+        find()
         guard query.isEmpty else { return }
         // The field takes focus only once the tab or sheet is on screen.
         Task { @MainActor in
@@ -160,7 +176,8 @@ struct SearchSheet: View {
 
     private func go(to channel: String) {
         model.engine.open(channel: channel)
-        if inTab { model.show(channel: channel) } else { dismiss() }
+        model.show(channel: channel)
+        if !inTab { dismiss() }
     }
 }
 
@@ -173,10 +190,11 @@ struct HitRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(hit.author.name).font(.subheadline.weight(.semibold)).lineLimit(1)
-                    Text(hit.thread != nil ? "\(hit.channelTitle) · \(L("Thread"))" : hit.channelTitle)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                    let place = [hit.channelTitle == hit.author.name ? nil : hit.channelTitle, hit.thread == nil ? nil : L("Thread")]
+                        .compactMap { $0 }.joined(separator: " · ")
+                    if !place.isEmpty {
+                        Text(place).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
                     Spacer(minLength: 4)
                     Text(hit.when).font(.caption).foregroundStyle(.tertiary)
                 }
@@ -230,6 +248,87 @@ struct NewChannelSheet: View {
     }
 }
 
+private struct MessageFilters: Equatable {
+    var channel: String?
+    var author: PersonView?
+    var files = false
+    var since: Date?
+}
+
+private struct MessageFilterControls: View {
+    @Environment(AppModel.self) private var model
+    @Binding var filters: MessageFilters
+    @State private var sender = ""
+
+    var body: some View {
+        Picker(L("Conversation"), selection: $filters.channel) {
+            Text(L("All conversations")).tag(String?.none)
+            ForEach(model.rows, id: \.id) { row in
+                Text(row.title).tag(Optional(row.id))
+            }
+        }
+        if let author = filters.author {
+            Button { filters.author = nil } label: {
+                Label(author.name, systemImage: "xmark.circle")
+            }
+        } else {
+            TextField(L("Sender"), text: $sender)
+                .onChange(of: sender) { _, name in model.engine.findPeople(query: name) }
+            if !sender.isEmpty {
+                let me = [model.account.person].compactMap { $0 }.filter { $0.name.localizedStandardContains(sender) }
+                ForEach(me + model.found.filter { $0.id != model.account.person?.id }, id: \.id) { person in
+                    Button(person.name) { filters.author = person; sender = "" }
+                }
+            }
+        }
+        Toggle(L("Has attachments"), isOn: $filters.files)
+        Toggle(L("Since"), isOn: Binding(get: { filters.since != nil }, set: {
+            filters.since = $0 ? Calendar.current.startOfDay(for: .now) : nil
+        }))
+        if filters.since != nil {
+            DatePicker(L("Date"), selection: Binding(get: { filters.since ?? .now }, set: {
+                filters.since = Calendar.current.startOfDay(for: $0)
+            }), in: ...Date.now, displayedComponents: .date)
+        }
+        Button(L("Clear filters")) { filters = MessageFilters(); sender = "" }
+    }
+}
+
+struct ScheduleMeeting: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let conv: ConversationView
+    @State private var title = ""
+    @State private var start = Date.now.addingTimeInterval(3600)
+    @State private var end = Date.now.addingTimeInterval(5400)
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField(L("Meeting title"), text: $title)
+                DatePicker(L("Starts"), selection: $start, in: Date.now...)
+                    .onChange(of: start) { old, next in
+                        end = next.addingTimeInterval(max(60, end.timeIntervalSince(old)))
+                    }
+                DatePicker(L("Ends"), selection: $end, in: start.addingTimeInterval(60)...)
+                Text(L("Everyone in this conversation gets a link to join.")).foregroundStyle(.secondary)
+            }
+            .navigationTitle(L("Schedule meeting"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(L("Cancel")) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L("Schedule")) {
+                        model.engine.scheduleMeeting(channel: conv.channel, title: title, start: start.ISO8601Format(), end: end.ISO8601Format())
+                        dismiss()
+                    }
+                    .disabled(title.count > 200 || start <= .now || end <= start)
+                }
+            }
+        }
+    }
+}
+
 struct NewDirectSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -237,7 +336,7 @@ struct NewDirectSheet: View {
 
     var body: some View {
         NavigationStack {
-            PeoplePicker(chosen: $chosen)
+            PeoplePicker(chosen: $chosen, allowSelf: true)
                 .navigationTitle(L("Direct message"))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -259,10 +358,17 @@ struct PeoplePicker: View {
     @Environment(AppModel.self) private var model
     @Binding var chosen: [PersonView]
     var excluded: Set<String> = []
+    var allowSelf = false
     @State private var query = ""
 
     var body: some View {
-        let offered = model.found.filter { p in !excluded.contains(p.id) && !chosen.contains { $0.id == p.id } }
+        let me = model.account.person
+        let own = allowSelf && chosen.isEmpty ? [me].compactMap { $0 }.filter {
+            query.isEmpty || $0.name.localizedStandardContains(query) || L("You").localizedStandardContains(query)
+        } : []
+        let offered = chosen.contains { $0.id == me?.id } ? [] : own + model.found.filter { p in
+            p.id != me?.id && !excluded.contains(p.id) && !chosen.contains { $0.id == p.id }
+        }
         List {
             if !chosen.isEmpty {
                 Section {
@@ -296,7 +402,7 @@ struct PeoplePicker: View {
                     } label: {
                         HStack(spacing: 12) {
                             Avatar(person: p, size: 32)
-                            Text(p.name)
+                            Text(p.id == me?.id ? L("%@ (you)", p.name) : p.name)
                             Spacer()
                             if p.online { Circle().fill(Color.green).frame(width: 8, height: 8) }
                         }
@@ -307,7 +413,7 @@ struct PeoplePicker: View {
             }
         }
         .overlay {
-            if offered.isEmpty { Text(L("Nobody found")).foregroundStyle(.secondary) }
+            if offered.isEmpty && chosen.isEmpty { Text(L("Nobody found")).foregroundStyle(.secondary) }
         }
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: L("Search names"))
         .onChange(of: query) { _, q in model.engine.findPeople(query: q) }

@@ -47,6 +47,10 @@ final class AppModel {
     var catchingUp = false
     var notice: String?
     @ObservationIgnored var noticeSerial = 0
+    var searching = false
+    var demoPaused = false {
+        didSet { engine.pauseDemo(paused: demoPaused) }
+    }
     /// A message from another conversation, shown at the top while the app is in front.
     var banner: AlertView?
     @ObservationIgnored var bannerSerial = 0
@@ -107,9 +111,9 @@ final class AppModel {
                     Push.shared.start(self)
                 }
             case .sidebar:
-                let before = sidebar.selected
+                let before = sidebar
                 assign(\.sidebar, engine.sidebar())
-                if awaitingPush, let now = sidebar.selected, now != before {
+                if let now = sidebar.selected, sidebar.opened > before.opened || awaitingPush && now != before.selected {
                     awaitingPush = false
                     show(channel: now)
                 }
@@ -186,7 +190,6 @@ final class AppModel {
             engine.open(channel: row.id)
             show(channel: row.id)
         } else {
-            awaitingPush = true
             engine.openDirect(people: [person])
         }
     }
@@ -202,6 +205,7 @@ final class AppModel {
     }
 
     private func show(_ alert: AlertView) {
+        guard call.view == nil, !searching, !catchingUp, ring == nil else { return }
         bannerSerial += 1
         let serial = bannerSerial
         Haptics.tap()

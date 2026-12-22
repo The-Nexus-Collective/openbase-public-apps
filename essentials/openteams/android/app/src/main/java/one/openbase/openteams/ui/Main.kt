@@ -72,7 +72,7 @@ fun Main(model: AppModel) {
     val drawer = rememberDrawerState(androidx.compose.material3.DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val top = model.stack.lastOrNull()
-    BackHandler(enabled = top != null) { model.back() }
+    BackHandler(enabled = top != null || model.searchOrigin != null) { model.back() }
     BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }
     ModalNavigationDrawer(
         drawerState = drawer,

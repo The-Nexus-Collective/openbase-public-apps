@@ -128,7 +128,10 @@ fun ConversationScreen(model: AppModel, thread: Boolean) {
 @Composable
 private fun ConversationActions(model: AppModel, conv: ConversationView, showMembers: () -> Unit, startMeeting: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
-    if (conv.canHuddle && conv.huddle.isNotEmpty()) {
+    var schedule by remember { mutableStateOf(false) }
+    if (schedule) ScheduleMeeting(model, conv) { schedule = false }
+    val available = model.call.view == null
+    if (available && conv.canHuddle && conv.huddle.isNotEmpty()) {
         val names = conv.huddle.joinToString(", ") { it.name }
         val label = stringResource(R.string.join_huddle_with, names)
         Surface(
@@ -143,12 +146,12 @@ private fun ConversationActions(model: AppModel, conv: ConversationView, showMem
                 Text(stringResource(R.string.join), fontWeight = FontWeight.SemiBold)
             }
         }
-    } else if (conv.canHuddle) {
+    } else if (available && conv.canHuddle) {
         IconButton(onClick = { model.call.huddle { model.engine.openHuddle(conv.channel, null, null) } }) {
             Icon(Icons.Filled.Headphones, contentDescription = stringResource(R.string.start_huddle))
         }
     }
-    IconButton(onClick = startMeeting) { Icon(Icons.Filled.Videocam, contentDescription = stringResource(R.string.start_meeting)) }
+    if (available) IconButton(onClick = startMeeting) { Icon(Icons.Filled.Videocam, contentDescription = stringResource(R.string.start_meeting)) }
     Box {
         IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.more)) }
         DropdownMenu(menu, onDismissRequest = { menu = false }) {
@@ -160,6 +163,11 @@ private fun ConversationActions(model: AppModel, conv: ConversationView, showMem
                 )
                 HorizontalDivider()
             }
+            DropdownMenuItem(text = { Text(stringResource(R.string.search)) }, onClick = {
+                menu = false
+                model.searchIn(conv.channel)
+            })
+            DropdownMenuItem(text = { Text(stringResource(R.string.schedule_meeting)) }, onClick = { menu = false; schedule = true })
             DropdownMenuItem(text = { Text(stringResource(R.string.members)) }, leadingIcon = { Icon(Icons.Filled.People, null) }, onClick = { menu = false; showMembers() })
             model.rows.firstOrNull { it.id == conv.channel }?.let { row ->
                 DropdownMenuItem(

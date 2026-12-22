@@ -194,6 +194,24 @@ it needs the app installed in the workspace and says so when it is not.
 
 ## On the phone
 
+On iOS and Android, Home shows all six shortcuts, including Saved. To keep personal notes,
+open **You** in DMs or select just yourself in the recipient picker. Opening a group takes
+you straight to the conversation, including when you select the same people again.
+
+- In a conversation, use **More → Search** to start with that conversation selected. Filters
+  also let you choose a sender, a starting date and messages with attachments.
+- **More → Schedule meeting** sends the title and times to the workspace meeting app and
+  posts a join card without starting a call. The camera button starts a meeting immediately.
+- Use **+** beside the message field to record a voice message or video. Preview or discard
+  the recording, or attach it to the draft and send it with the regular send button. Recording
+  requires device permission and is unavailable while in a call.
+- During search, catch-up and calls, ordinary message banners stay out of the way. A huddle’s
+  chat opens its own thread, including in a direct conversation.
+
+In the sample workspace, **Pause demo activity** in the account menu pauses scripted calls
+and incoming messages. The sample channels, messages, statuses, bot and assistant use the
+app language (see \`engine/src/sample_words.rs\`). Meeting cards join the simulated room.
+
 The iPhone and iPad app is built for the feel of a native messenger, not of a web view:
 
 - **Warm start**: the engine boots before the first frame from the store, with the account, the

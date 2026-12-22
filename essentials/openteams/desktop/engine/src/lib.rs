@@ -30,6 +30,7 @@ pub mod meet_room;
 pub mod model;
 mod outbox;
 mod sample_assistant;
+mod sample_words;
 mod secrets;
 pub mod slack;
 mod space;
@@ -606,7 +607,22 @@ impl Engine {
 
     /// Searches the messages the person may read; `here` keeps it to the open conversation.
     pub fn search(&self, query: String, here: bool) {
-        self.send(Command::Search(query, here));
+        self.send(Command::Search(query, here, json!({}), None));
+    }
+
+    /// The phone filters the index before it takes the first page.
+    pub fn search_messages(&self, query: String, channel: Option<String>, author: Option<String>, files: bool, since: Option<String>) {
+        let mut filter = json!({});
+        if let Some(id) = channel {
+            filter["channel"] = json!(id);
+        }
+        if let Some(id) = author {
+            filter["author"] = json!(id);
+        }
+        if files {
+            filter["hasFiles"] = json!(true);
+        }
+        self.send(Command::Search(query, false, filter, since));
     }
 
     /// Opens a search hit in its conversation (or its thread), scrolled to it.
@@ -655,6 +671,16 @@ impl Engine {
 
     pub fn start_meeting(&self) {
         self.send(Command::Meeting);
+    }
+
+    /// Pause simulated incoming messages and calls during a walkthrough.
+    pub fn pause_demo(&self, paused: bool) {
+        self.send(Command::PauseDemo(paused));
+    }
+
+    /// Ask the workspace's meeting app to schedule and post without joining now.
+    pub fn schedule_meeting(&self, channel: String, title: String, start: String, end: String) {
+        self.send(Command::Act("startMeeting", json!({ "channel": channel, "title": title.trim(), "start": start, "end": end })));
     }
 
     /// Reads the person's own status in the workspace in front again, for `AccountView::status`.

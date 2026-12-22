@@ -18,6 +18,7 @@ use openbase_desktop::{TurnEvent, WindowContext};
 use crate::backend::{Backend, Result, WindowRun};
 use crate::model::{Found, Hit, Notices};
 use crate::sample_assistant::SampleAssistant;
+use crate::sample_words::sample;
 
 pub const ME: &str = "p-anna";
 pub const BUSY: &str = "c-produkt";
@@ -32,49 +33,24 @@ pub const SLACK_MESSAGE: &str = "m-deploy";
 pub const BARE: &str = "demo-bare";
 /// The sample meeting, as the meeting app of the sample workspace keeps it.
 pub const DEMO_MEETING: &str = "meeting@1:demo-meet:6c2f4e0a-1d7b-4c55-9a3e-0b8f2d61c7a4";
-pub const BARE_NAME: &str = "Ohne Teams";
 
 /// The sample people: id, name, how they are reachable, the status they set (emoji, text) and
 /// their role.
-const PEOPLE: [(&str, &str, &str, &str, &str, &str); 7] = [
-    (ME, "Anna Becker", "online", "", "", "admin"),
-    ("p-ben", "Ben Okafor", "online", "", "", "employee"),
-    ("p-chris", "Chris Lindqvist", "away", "🚆", "Im Zug nach Hamburg", "employee"),
-    ("p-dana", "Dana Yilmaz", "online", "🏢", "Heute im Büro", "manager"),
-    ("p-emil", "Emil Šimić", "online", "", "", "employee"),
-    ("p-fatma", "Fatma Kaya", "away", "🌴", "", "employee"),
-    ("p-georg", "Georg Brandt", "busy", "🗓️", "Im Kundentermin bis 15 Uhr", "employee"),
-];
+type SamplePerson = (&'static str, &'static str, &'static str, &'static str, &'static str, &'static str);
+fn people_list() -> [SamplePerson; 7] {
+    [
+        (ME, "Anna Becker", "online", "", "", "admin"),
+        ("p-ben", "Ben Okafor", "online", "", "", "employee"),
+        ("p-chris", "Chris Lindqvist", "away", "🚆", sample().train, "employee"),
+        ("p-dana", "Dana Yilmaz", "online", "🏢", sample().office, "manager"),
+        ("p-emil", "Emil Šimić", "online", "", "", "employee"),
+        ("p-fatma", "Fatma Kaya", "away", "🌴", "", "employee"),
+        ("p-georg", "Georg Brandt", "busy", "🗓️", sample().client, "employee"),
+    ]
+}
 
 /// Sample people without a picture, so the initials stay in view.
 const FACELESS: [&str; 2] = ["p-chris", "p-georg"];
-
-const LINES: [&str; 24] = [
-    "Der neue Entwurf für die Startseite ist fertig. Ich habe die Navigation vereinfacht und die Suche nach oben gezogen.",
-    "Feedback gerne bis Montag.",
-    "Sieht stark aus! Eine Frage zur mobilen Ansicht: bleibt die Suche dort auch oben, oder wandert sie in die untere Leiste?",
-    "Ich habe die Zahlen aus dem letzten Test angehängt. Kurz gesagt: die neue Navigation ist deutlich schneller gefunden worden.",
-    "Lasst uns das am Donnerstag final entscheiden.",
-    "Passt für mich. Ich bereite bis dahin die Texte vor.",
-    "Kurze Info: der Build von heute Nacht ist grün, alle Tests laufen.",
-    "Wer übernimmt die Abstimmung mit dem Vertrieb? @[Ben Okafor](person:p-ben) hättest du Zeit?",
-    "Klar, ich melde mich bis morgen Mittag.",
-    "Die Präsentation liegt jetzt im Drive: [Roadmap Q1](https://openbase.one/drive/roadmap-q1)",
-    "Ich finde, wir sollten die Einstellungen **nicht** weiter verschachteln. Zwei Ebenen reichen.",
-    "Zustimmung. Alles darüber findet niemand.",
-    "Können wir `sync` und `offline` als ein Thema behandeln? Das hängt eng zusammen.",
-    "Guter Punkt, ich lege dafür ein gemeinsames Ticket an.",
-    "Heute 15 Uhr Design-Review, der Link kommt gleich.",
-    "Danke euch allen für die schnelle Runde!",
-    "Mir ist aufgefallen, dass die Ladezeiten auf älteren Laptops spürbar länger sind. Hat das schon jemand gemessen?",
-    "Ja, wir sind bei 1,8 s auf dem ältesten Testgerät. Ziel sind unter 500 ms.",
-    "Das schaffen wir, wenn der Cache lokal liegt.",
-    "Ich schreibe die Release-Notes heute Abend.",
-    "Bitte denkt daran, die Zugänge der Praktikanten bis Freitag zu prüfen.",
-    "Erledigt ✅",
-    "Wie sieht es mit der Barrierefreiheit aus? Kontraste und Tastaturbedienung sollten wir vor dem Release testen.",
-    "Steht auf meiner Liste für morgen.",
-];
 
 /// The sample attachment: one page that says what it is.
 /// A draft of a start page as a PNG (uncompressed, so no encoder is needed): a header, a hero
@@ -121,7 +97,7 @@ fn face_png(id: &str) -> Vec<u8> {
     const SKIN: [[f32; 3]; 4] = [[241.0, 194.0, 160.0], [198.0, 134.0, 94.0], [141.0, 85.0, 54.0], [224.0, 172.0, 128.0]];
     const HAIR: [[f32; 3]; 4] = [[60.0, 40.0, 30.0], [20.0, 20.0, 24.0], [150.0, 90.0, 40.0], [190.0, 190.0, 196.0]];
     const SHIRT: [[f32; 3]; 4] = [[30.0, 41.0, 59.0], [255.0, 255.0, 255.0], [71.0, 85.0, 105.0], [15.0, 118.0, 110.0]];
-    let n = PEOPLE.iter().position(|p| p.0 == id).unwrap_or_else(|| id.bytes().map(usize::from).sum());
+    let n = people_list().iter().position(|p| p.0 == id).unwrap_or_else(|| id.bytes().map(usize::from).sum());
     let (top, bottom) = BACKDROPS[n % BACKDROPS.len()];
     let (skin, hair, shirt) = (SKIN[(n * 3 + 1) % 4], HAIR[(n * 5 + 2) % 4], SHIRT[(n * 7 + 3) % 4]);
     let k = S as f32 / 160.0;
@@ -230,6 +206,7 @@ struct World {
     saved: Vec<String>,
     /// The person's unread replies, by thread.
     unread_replies: BTreeMap<String, u32>,
+    paused: bool,
 }
 
 /// Small, fixed pseudo-random numbers, so the sample workspace is the same on every computer.
@@ -274,29 +251,20 @@ fn row(id: &str, kind: &str, name: &str, topic: &str, public: bool, people: &[&s
 
 impl World {
     fn new() -> World {
-        let everyone: Vec<&str> = PEOPLE.iter().map(|p| p.0).collect();
+        let people = people_list();
+        let lines = &sample().lines;
+        let everyone: Vec<&str> = people.iter().map(|p| p.0).collect();
         let mut channels = BTreeMap::new();
         let mut add = |row: Value, members: Vec<&'static str>, unread: u32, mentions: u32| {
             let id = row["id"].as_str().unwrap_or_default().to_string();
             channels.insert(id, Channel { row, members, admins: vec![ME], unread, mentions });
         };
-        add(row("c-allgemein", "channel", "allgemein", "Alles, was alle angeht", true, &[]), everyone.clone(), 0, 0);
-        add(
-            row(
-                BUSY,
-                "channel",
-                "produkt-und-design-entscheidungen",
-                "Roadmap, Releases und alles rund um die nächste Version – Entscheidungen landen im Kanal, nicht in Direktnachrichten",
-                true,
-                &[],
-            ),
-            everyone.clone(),
-            3,
-            0,
-        );
-        add(row("c-vertrieb", "channel", "vertrieb", "Kunden, Angebote, Termine", true, &[]), everyone.clone(), 4, 2);
-        add(row("c-gf", "channel", "geschäftsführung", "", false, &[]), vec![ME, "p-ben", "p-georg"], 1, 0);
-        add(row("c-zufall", "channel", "zufall", "Alles andere", true, &[]), everyone.clone(), 9, 0);
+        add(row("c-allgemein", "channel", sample().general, sample().general_topic, true, &[]), everyone.clone(), 0, 0);
+        add(row(BUSY, "channel", sample().product, sample().product_topic, true, &[]), everyone.clone(), 3, 0);
+        add(row("c-vertrieb", "channel", sample().sales, sample().sales_topic, true, &[]), everyone.clone(), 4, 2);
+        add(row("c-gf", "channel", sample().leadership, "", false, &[]), vec![ME, "p-ben", "p-georg"], 1, 0);
+        add(row("c-zufall", "channel", sample().random, sample().random_topic, true, &[]), everyone.clone(), 9, 0);
+        add(row("d-anna", "direct", "", "", false, &[ME]), vec![ME], 0, 0);
         add(row("d-ben", "direct", "", "", false, &["p-ben"]), vec![ME, "p-ben"], 2, 0);
         add(row("d-chris", "direct", "", "", false, &["p-chris"]), vec![ME, "p-chris"], 0, 0);
         add(row("d-dana", "direct", "", "", false, &["p-dana"]), vec![ME, "p-dana"], 0, 0);
@@ -322,14 +290,14 @@ impl World {
         let mut n = 0u64;
         for (i, created) in busy.into_iter().rev().enumerate() {
             n += 1;
-            let author = PEOPLE[dice.below(PEOPLE.len() as u64) as usize].0;
-            let text = LINES[(i + dice.below(3) as usize) % LINES.len()];
+            let author = people[dice.below(people.len() as u64) as usize].0;
+            let text = lines[(i + dice.below(3) as usize) % lines.len()];
             let id = format!("m{n:05}");
             let mut m = message(&id, BUSY, author, text, created);
             if dice.below(4) == 0 {
                 let mut r = serde_json::Map::new();
                 for _ in 0..=dice.below(3) {
-                    let who: Vec<&str> = PEOPLE.iter().filter(|_| dice.below(3) == 0).map(|p| p.0).collect();
+                    let who: Vec<&str> = people.iter().filter(|_| dice.below(3) == 0).map(|p| p.0).collect();
                     if !who.is_empty() {
                         r.insert(REACTIONS[dice.below(REACTIONS.len() as u64) as usize].into(), json!(who));
                     }
@@ -345,8 +313,8 @@ impl World {
                 let mut repliers = Vec::new();
                 for k in 0..replies {
                     n += 1;
-                    let who = PEOPLE[dice.below(PEOPLE.len() as u64) as usize].0;
-                    let mut reply = message(&format!("m{n:05}"), BUSY, who, LINES[(i + 3 + k as usize) % LINES.len()], created + (k + 1) * 90_000);
+                    let who = people[dice.below(people.len() as u64) as usize].0;
+                    let mut reply = message(&format!("m{n:05}"), BUSY, who, lines[(i + 3 + k as usize) % lines.len()], created + (k + 1) * 90_000);
                     reply["parent"] = json!(id);
                     repliers.push(who);
                     messages.push(reply);
@@ -358,7 +326,16 @@ impl World {
                 messages[root]["repliers"] = json!(repliers);
             }
         }
-        let small = [("c-allgemein", 200usize), ("c-vertrieb", 60), ("c-gf", 30), ("c-zufall", 40), ("d-ben", 25), ("d-chris", 12), ("d-dana", 8)];
+        let small = [
+            ("c-allgemein", 200usize),
+            ("c-vertrieb", 60),
+            ("c-gf", 30),
+            ("c-zufall", 40),
+            ("d-ben", 25),
+            ("d-chris", 12),
+            ("d-dana", 8),
+            ("d-anna", 1),
+        ];
         for (channel, count) in small {
             let members: Vec<&str> = channels.get(channel).map(|c| c.members.clone()).unwrap_or_default();
             let mut t = now - 20 * 60_000;
@@ -367,7 +344,7 @@ impl World {
                 n += 1;
                 t -= (5 + dice.below(400)) as i64 * 60_000;
                 let author = members[dice.below(members.len() as u64) as usize];
-                list.push(message(&format!("m{n:05}"), channel, author, LINES[(i * 7 + count) % LINES.len()], t));
+                list.push(message(&format!("m{n:05}"), channel, author, lines[(i * 7 + count) % lines.len()], t));
             }
             list.reverse();
             messages.extend(list);
@@ -382,22 +359,28 @@ impl World {
             m["hasFiles"] = json!(true);
             m["image"] = json!(true);
         }
-        let mut bot = message(SLACK_MESSAGE, "c-vertrieb", "p-ben", "Release 4.2 ist bereit. Freigeben?", now - 15 * 60_000);
+        let mut bot = message(SLACK_MESSAGE, "c-vertrieb", "p-ben", sample().release, now - 15 * 60_000);
         bot["bot"] = json!("Deploybot");
         bot["app"] = json!(SLACK_APP);
         bot["blocks"] = json!([
-            { "type": "section", "text": { "type": "mrkdwn", "text": "Release *4.2* ist bereit. Freigeben?" } },
+            { "type": "section", "text": { "type": "mrkdwn", "text": sample().release_bold } },
             { "type": "actions", "block_id": "release", "elements": [
-                { "type": "button", "action_id": "approve", "style": "primary", "value": "4.2", "text": { "type": "plain_text", "text": "Freigeben" } },
-                { "type": "static_select", "action_id": "env", "placeholder": { "type": "plain_text", "text": "Umgebung" },
-                  "options": [{ "text": { "type": "plain_text", "text": "Staging" }, "value": "staging" }, { "text": { "type": "plain_text", "text": "Produktion" }, "value": "prod" }] }
+                { "type": "button", "action_id": "approve", "style": "primary", "value": "4.2", "text": { "type": "plain_text", "text": sample().approve } },
+                { "type": "static_select", "action_id": "env", "placeholder": { "type": "plain_text", "text": sample().environment },
+                  "options": [{ "text": { "type": "plain_text", "text": sample().staging }, "value": "staging" }, { "text": { "type": "plain_text", "text": sample().production }, "value": "prod" }] }
             ] }
         ]);
         messages.push(bot);
         // The line of the huddle going on in #vertrieb, and of one that ended with Ben, as the server writes them.
         let ben = "@[Ben Okafor](person:p-ben)";
         for (id, channel, text, event, ago) in [
-            ("m-huddle-now", "c-vertrieb", format!("{ben} started a huddle"), json!({ "kind": "huddleStarted", "who": ben, "session": "s-vertrieb" }), 3),
+            (
+                "m-huddle-now",
+                "c-vertrieb",
+                format!("{ben} started a huddle"),
+                json!({ "kind": "huddleStarted", "who": ben, "session": "s-vertrieb" }),
+                3,
+            ),
             (
                 "m-huddle-ben",
                 "d-ben",
@@ -413,12 +396,8 @@ impl World {
         }
         // What was written in those huddles, in the threads of their lines.
         for (root, channel, chat) in [
-            ("m-huddle-now", "c-vertrieb", vec![("p-chris", "Ich teile gleich die Zahlen von letzter Woche.", 2)]),
-            (
-                "m-huddle-ben",
-                "d-ben",
-                vec![("p-ben", "Die Folien von eben: Seite 4 hat die neuen Preise.", 92), (ME, "Danke, ich schicke sie heute noch an Müller.", 90)],
-            ),
+            ("m-huddle-now", "c-vertrieb", vec![("p-chris", sample().numbers, 2)]),
+            ("m-huddle-ben", "d-ben", vec![("p-ben", sample().slides, 92), (ME, sample().thanks, 90)]),
         ] {
             let mut repliers = Vec::new();
             for (k, (who, text, ago)) in chat.into_iter().enumerate() {
@@ -437,6 +416,7 @@ impl World {
         }
         messages.sort_by(|a, b| a["createdAt"].as_str().cmp(&b["createdAt"].as_str()));
         let mut world = World {
+            paused: false,
             channels,
             messages,
             seq: 1,
@@ -487,8 +467,8 @@ impl World {
         let Some(c) = self.channels.get(channel) else {
             return;
         };
-        let who = PEOPLE.iter().find(|p| p.0 == author).map_or("Jemand", |p| p.1);
-        let title = if c.row["kind"] == "direct" { who.to_string() } else { format!("{who} in #{}", c.row["name"].as_str().unwrap_or_default()) };
+        let who = people_list().iter().find(|p| p.0 == author).map_or(sample().someone, |p| p.1);
+        let title = if c.row["kind"] == "direct" { who.to_string() } else { format!("{who} · #{}", c.row["name"].as_str().unwrap_or_default()) };
         self.notices.insert(
             0,
             json!({ "id": format!("n-{id}"), "title": title, "body": crate::model::plain(m["text"].as_str().unwrap_or_default()),
@@ -521,9 +501,9 @@ impl World {
         }
         (m["hasFiles"] == true).then(|| {
             json!([if image {
-                json!({ "id": format!("img-{id}"), "name": "Startseite-Entwurf.png", "size": 184_220, "contentType": "image/png" })
+                json!({ "id": format!("img-{id}"), "name": sample().image, "size": 184_220, "contentType": "image/png" })
             } else {
-                json!({ "id": format!("f-{id}"), "name": "Navigationstest-November.pdf", "size": 482_113, "contentType": "application/pdf" })
+                json!({ "id": format!("f-{id}"), "name": sample().pdf, "size": 482_113, "contentType": "application/pdf" })
             }])
         })
     }
@@ -579,15 +559,19 @@ impl World {
     /// Someone starts a huddle in the direct message with the person: it rings them, and the
     /// conversation gets its line, as the server's `huddleStarted` writes it.
     fn ring_from(&mut self, channel: &str, from: &str) {
+        if self.paused {
+            return;
+        }
         let Some(c) = self.channels.get_mut(channel) else { return };
         c.row["huddle"] = json!([from]);
-        self.next += 1;
         let session = format!("s-{channel}-{}", self.next);
         c.row["ring"] = json!({ "session": session, "from": from, "at": crate::time::now() });
-        let name = PEOPLE.iter().find(|p| p.0 == from).map_or("", |p| p.1);
+        let name = people_list().iter().find(|p| p.0 == from).map_or("", |p| p.1);
         let who = format!("@[{name}](person:{from})");
         let id = format!("m{:05}", self.next);
+        self.next += 1;
         let mut line = message(&id, channel, from, &format!("{who} started a huddle"), now_millis());
+        c.row["huddleThread"] = json!(id);
         line["kind"] = json!("system");
         line["event"] = json!({ "kind": "huddleStarted", "who": who, "session": session });
         self.messages.push(line.clone());
@@ -648,6 +632,7 @@ impl World {
         }
         if let Some(parent) = input["parent"].as_str() {
             m["parent"] = json!(parent);
+            m["alsoInChannel"] = json!(input["alsoInChannel"] == true);
             let created = m["createdAt"].clone();
             if let Some(root) = self.find(parent) {
                 root["lastReplyAt"] = created;
@@ -690,6 +675,111 @@ impl World {
             self.changed("unread", channel, Some(json!({ "channel": channel })));
         }
         m
+    }
+
+    fn edit_message(&mut self, shown: &str, text: &Value) -> Result<Value> {
+        let id = self.find(shown).ok_or(ApiError::NotFound)?["echo"].as_str().unwrap_or(shown).to_owned();
+        let mut changed = Vec::new();
+        for m in &mut self.messages {
+            if m["id"] == id || m["echo"] == id {
+                m["text"] = text.clone();
+                m["edited"] = json!(true);
+                changed.push(m["id"].as_str().unwrap_or_default().to_owned());
+            }
+        }
+        for key in changed {
+            self.touch(&key);
+        }
+        Ok(json!({}))
+    }
+
+    fn unsave(&mut self, id: &str) {
+        if let Some(at) = self.saved.iter().position(|key| key == id) {
+            self.saved.remove(at);
+            self.changed("saved", id, None);
+        }
+    }
+
+    fn remove_message(&mut self, id: &str) {
+        self.unsave(id);
+        self.messages.retain(|m| m["id"] != id);
+        self.changed("messages", id, None);
+    }
+
+    fn delete_message(&mut self, id: &str) -> Result<Value> {
+        let shown = self.find(id).ok_or(ApiError::NotFound)?.clone();
+        if let Some(reply) = shown["echo"].as_str() {
+            if let Some(m) = self.find(reply) {
+                m["alsoInChannel"] = json!(false);
+                self.touch(reply);
+            }
+        } else if let Some(copy) = self.messages.iter().find(|m| m["echo"] == id).and_then(|m| m["id"].as_str()).map(str::to_owned) {
+            self.remove_message(&copy);
+        }
+        if self.replies(id).next().is_some() {
+            self.unsave(id);
+            // Keep the thread addressable without retaining the deleted content.
+            let m = self.find(id).ok_or(ApiError::NotFound)?;
+            for key in ["files", "links", "meeting", "meetingUrl", "reactions", "mentions"] {
+                m[key] = Value::Null;
+            }
+            m["hasFiles"] = json!(false);
+            m["pinned"] = json!(false);
+            m["deleted"] = json!(true);
+            m["text"] = json!("");
+            self.touch(id);
+        } else {
+            self.remove_message(id);
+        }
+        if let Some(parent) = shown["parent"].as_str() {
+            let last = self.replies(parent).next_back().map(|m| m["createdAt"].clone());
+            let mut authors = Vec::new();
+            for reply in self.replies(parent) {
+                if !authors.contains(&reply["author"]) {
+                    authors.push(reply["author"].clone());
+                }
+            }
+            if let Some(root) = self.find(parent) {
+                root["lastReplyAt"] = last.unwrap_or(Value::Null);
+                root["repliers"] = Value::Array(authors);
+                self.touch(parent);
+            }
+        }
+        Ok(json!({}))
+    }
+
+    fn leave_channel(&mut self, id: &str) -> Result<Value> {
+        let c = self.channels.get_mut(id).ok_or(ApiError::NotFound)?;
+        if c.row["kind"] == "direct" {
+            return Err(ApiError::Forbidden);
+        }
+        if c.admins == [ME] && c.members.len() > 1 {
+            return Err(ApiError::Status(409, crate::lang::t().last_admin.into()));
+        }
+        c.members.retain(|p| *p != ME);
+        c.admins.retain(|p| *p != ME);
+        self.changed("memberships", id, Some(json!({ "channel": id })));
+        Ok(json!({ "id": id }))
+    }
+
+    fn start_meeting(&mut self, input: &Value) -> Result<Value> {
+        let channel = input["channel"].as_str().ok_or(ApiError::NotFound)?;
+        let c = self.channels.get(channel).ok_or(ApiError::NotFound)?;
+        let title = if c.row["kind"] == "channel" {
+            format!("#{}", c.row["name"].as_str().unwrap_or_default())
+        } else {
+            crate::lang::t().meeting_title.to_owned()
+        };
+        let id = format!("m{:05}", self.next);
+        self.next += 1;
+        let mut m = message(&id, channel, ME, input["title"].as_str().filter(|s| !s.is_empty()).unwrap_or(&title), now_millis());
+        m["kind"] = json!("meeting");
+        m["meeting"] = json!(DEMO_MEETING);
+        m["meetingUrl"] = json!("https://openbase.one/meet/demo");
+        m["meetingStart"] = input["start"].clone();
+        self.messages.push(m.clone());
+        self.changed("messages", &id, Some(m));
+        Ok(json!({ "message": id, "meeting": DEMO_MEETING, "joinUrl": "https://openbase.one/meet/demo" }))
     }
 
     fn act(&mut self, name: &str, input: &Value) -> Result<Value> {
@@ -735,21 +825,9 @@ impl World {
                 self.touch(&id);
                 Ok(json!({}))
             }
-            "editMessage" => {
-                let m = self.find(&id).ok_or(ApiError::NotFound)?;
-                m["text"] = input["text"].clone();
-                m["edited"] = json!(true);
-                self.touch(&id);
-                Ok(json!({}))
-            }
-            "deleteMessage" => {
-                let m = self.find(&id).ok_or(ApiError::NotFound)?;
-                m["deleted"] = json!(true);
-                m["text"] = json!("");
-                m["reactions"] = json!({});
-                self.touch(&id);
-                Ok(json!({}))
-            }
+            "editMessage" => self.edit_message(&id, &input["text"]),
+            "deleteMessage" => self.delete_message(&id),
+            "leaveChannel" => self.leave_channel(&id),
             "block" => {
                 let person = input["person"].as_str().unwrap_or_default().to_string();
                 self.blocked.retain(|p| *p != person);
@@ -843,7 +921,7 @@ impl World {
             "addMembers" => {
                 let c = self.channels.get_mut(&id).ok_or(ApiError::NotFound)?;
                 for p in input["people"].as_array().into_iter().flatten().filter_map(Value::as_str) {
-                    if let Some((known, ..)) = PEOPLE.iter().find(|q| q.0 == p)
+                    if let Some((known, ..)) = people_list().iter().find(|q| q.0 == p)
                         && !c.members.contains(known)
                     {
                         c.members.push(*known);
@@ -891,19 +969,29 @@ impl World {
                 Ok(json!({ "id": id }))
             }
             "openDirect" => {
-                let people: Vec<String> = input["people"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect();
+                let mut people: Vec<String> =
+                    input["people"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect();
+                people.sort();
+                people.dedup();
+                if people.len() > 1 {
+                    people.retain(|p| p != ME);
+                }
                 let id = format!("d-{}", people.join("-").trim_start_matches("p-"));
                 if !self.channels.contains_key(&id) {
                     let refs: Vec<&str> = people.iter().map(String::as_str).collect();
-                    let members: Vec<&'static str> = PEOPLE.iter().map(|p| p.0).filter(|p| *p == ME || people.iter().any(|q| q == p)).collect();
-                    self.channels.insert(id.clone(), Channel { row: row(&id, "direct", "", "", false, &refs), members, admins: Vec::new(), unread: 0, mentions: 0 });
+                    let members: Vec<&'static str> =
+                        people_list().iter().map(|p| p.0).filter(|p| *p == ME || people.iter().any(|q| q == p)).collect();
+                    self.channels.insert(
+                        id.clone(),
+                        Channel { row: row(&id, "direct", "", "", false, &refs), members, admins: Vec::new(), unread: 0, mentions: 0 },
+                    );
                     self.changed("channels", &id, Some(json!({ "id": id })));
                 }
                 Ok(json!({ "id": id }))
             }
-            "startMeeting" => Ok(json!({ "message": "", "meeting": DEMO_MEETING, "joinUrl": "https://openbase.one/meet/demo" })),
+            "startMeeting" => self.start_meeting(input),
             "slackAppList" => Ok(json!([{ "id": SLACK_APP, "name": "Deploybot", "description": "", "color": "#4a154b", "botUser": "U1",
-                "commands": [{ "command": "/deploy", "url": "", "description": "Startet ein Deployment", "usageHint": "[umgebung]" }] }])),
+                "commands": [{ "command": "/deploy", "url": "", "description": sample().deploy, "usageHint": sample().usage }] }])),
             "slackCommand" | "slackAction" | "slackSubmitView" | "slackCloseView" | "dismissEphemeral" | "inviteSlackApp" => self.slack(name, input),
             _ => Ok(json!({})),
         }
@@ -913,13 +1001,13 @@ impl World {
     fn slack(&mut self, name: &str, input: &Value) -> Result<Value> {
         let channel = input["channel"].as_str().unwrap_or_default().to_string();
         match name {
-            "slackCommand" if input["text"] == "freigabe" => {
+            "slackCommand" if input["text"] == "freigabe" || input["text"] == sample().approval.to_lowercase() => {
                 let id = format!("v{}", self.next);
                 self.next += 1;
                 let form = json!({ "id": id, "person": ME, "app": SLACK_APP, "channel": channel, "viewId": id.to_uppercase(), "rootViewId": id.to_uppercase(),
-                    "hash": "1", "status": "open", "view": { "type": "modal", "title": { "type": "plain_text", "text": "Freigabe" },
-                    "submit": { "type": "plain_text", "text": "Freigeben" }, "blocks": [
-                        { "type": "input", "block_id": "r", "label": { "type": "plain_text", "text": "Begründung" }, "element": { "type": "plain_text_input", "action_id": "reason" } }
+                    "hash": "1", "status": "open", "view": { "type": "modal", "title": { "type": "plain_text", "text": sample().approval },
+                    "submit": { "type": "plain_text", "text": sample().approve }, "blocks": [
+                        { "type": "input", "block_id": "r", "label": { "type": "plain_text", "text": sample().reason }, "element": { "type": "plain_text_input", "action_id": "reason" } }
                     ] } });
                 self.forms.push(form.clone());
                 self.changed("slackViews", &id, Some(form));
@@ -927,9 +1015,9 @@ impl World {
             "slackCommand" => {
                 let id = format!("e{}", self.next);
                 self.next += 1;
-                let text = format!("Deploy nach *{}* gestartet.", input["text"].as_str().filter(|t| !t.is_empty()).unwrap_or("staging"));
+                let text = sample().deploying.replace("{env}", input["text"].as_str().filter(|t| !t.is_empty()).unwrap_or("staging"));
                 let mut e = json!({ "id": id, "createdAt": at(now_millis()), "person": ME, "channel": channel, "app": SLACK_APP, "text": text,
-                    "blocks": [{ "type": "actions", "block_id": "run", "elements": [{ "type": "button", "action_id": "stop", "style": "danger", "text": { "type": "plain_text", "text": "Abbrechen" } }] }] });
+                    "blocks": [{ "type": "actions", "block_id": "run", "elements": [{ "type": "button", "action_id": "stop", "style": "danger", "text": { "type": "plain_text", "text": sample().cancel } }] }] });
                 if let Some(parent) = input["parent"].as_str() {
                     e["parent"] = json!(parent);
                 }
@@ -943,8 +1031,8 @@ impl World {
                 } else if let Some(id) = input["message"].as_str() {
                     let m = self.find(id).ok_or(ApiError::NotFound)?;
                     m["text"] = json!(match input["value"].as_str() {
-                        Some(env) => format!("Release 4.2 geht nach {env}."),
-                        None => "Release 4.2 ist freigegeben.".to_string(),
+                        Some(env) => sample().releasing.replace("{env}", env),
+                        None => sample().released.to_string(),
                     });
                     m["blocks"] = Value::Null;
                     m["edited"] = json!(true);
@@ -956,7 +1044,7 @@ impl World {
                 let reason = input["values"]["reason"].as_str().unwrap_or_default().trim().to_string();
                 let form = self.forms.iter_mut().find(|f| f["id"] == id.as_str()).ok_or(ApiError::NotFound)?;
                 if reason.len() < 3 {
-                    form["errors"] = json!({ "r": "Bitte mit ein paar Worten begründen" });
+                    form["errors"] = json!({ "r": sample().explain });
                     form["values"] = input["values"].clone();
                 } else {
                     form["status"] = json!("closed");
@@ -964,7 +1052,7 @@ impl World {
                 let (record, channel) = (form.clone(), form["channel"].as_str().unwrap_or_default().to_string());
                 self.changed("slackViews", &id, Some(record));
                 if reason.len() >= 3 {
-                    let mut m = self.post(&json!({ "channel": channel, "text": format!("Freigegeben: {reason}") }), "p-ben");
+                    let mut m = self.post(&json!({ "channel": channel, "text": sample().approved.replace("{reason}", &reason) }), "p-ben");
                     m["bot"] = json!("Deploybot");
                     m["app"] = json!(SLACK_APP);
                     let mid = m["id"].as_str().unwrap_or_default().to_string();
@@ -1054,7 +1142,7 @@ impl Demo {
     }
 
     pub fn people_list() -> Vec<AppPerson> {
-        PEOPLE
+        people_list()
             .iter()
             .map(|(id, name, a, emoji, status, role)| AppPerson {
                 id: (*id).into(),
@@ -1083,11 +1171,17 @@ fn colleague_writes(world: &Arc<Mutex<World>>) {
         std::thread::sleep(if cfg!(test) { Duration::from_millis(300) } else { Duration::from_secs(25) });
         let channel = if i % 3 == 2 { "d-dana" } else { BUSY };
         let lock = || world.lock().unwrap_or_else(PoisonError::into_inner);
+        if lock().paused {
+            continue;
+        }
         lock().emit(LiveEvent::Presence { collection: "channels".into(), id: channel.into(), here: vec![], typing: vec!["p-dana".into()] });
         std::thread::sleep(if cfg!(test) { Duration::from_millis(100) } else { Duration::from_secs(4) });
         let mut w = lock();
         w.emit(LiveEvent::Presence { collection: "channels".into(), id: channel.into(), here: vec![], typing: vec![] });
-        let line = LINES[(i * 5 + 3) % LINES.len()];
+        if w.paused {
+            continue;
+        }
+        let line = sample().lines[(i * 5 + 3) % sample().lines.len()];
         let text = if i % 4 == 1 { format!("@[Anna Becker](person:{ME}) {line}") } else { line.to_string() };
         let mut m = w.post(&json!({ "channel": channel, "text": text }), "p-dana");
         if i % 4 == 1 {
@@ -1103,6 +1197,10 @@ fn colleague_writes(world: &Arc<Mutex<World>>) {
 }
 
 impl Backend for Demo {
+    fn pause_demo(&self, paused: bool) {
+        self.world().paused = paused;
+    }
+
     fn me(&self) -> Result<String> {
         Ok(ME.into())
     }
@@ -1326,13 +1424,16 @@ impl Backend for Demo {
         Ok(())
     }
 
-    fn search(&self, query: &str, _filter: &Value, limit: u32) -> Result<Found> {
+    fn search(&self, query: &str, filter: &Value, since: Option<&str>, limit: u32) -> Result<Found> {
         let q = query.to_lowercase();
         let w = self.world();
         let items: Vec<Hit> = w
             .messages
             .iter()
             .rev()
+            .filter(|m| m["deleted"] != true && m["echo"].is_null())
+            .filter(|m| since.is_none_or(|start| m["createdAt"].as_str().is_some_and(|at| at >= start)))
+            .filter(|m| filter.as_object().is_none_or(|f| f.iter().all(|(k, v)| &m[k] == v)))
             .filter(|m| m["text"].as_str().is_some_and(|t| t.to_lowercase().contains(&q)))
             .take(limit as usize)
             .filter_map(crate::model::Message::from_value)
@@ -1382,7 +1483,7 @@ impl Backend for Bare {
         Err(ApiError::NotFound)
     }
 
-    fn search(&self, _query: &str, _filter: &Value, _limit: u32) -> Result<Found> {
+    fn search(&self, _query: &str, _filter: &Value, _since: Option<&str>, _limit: u32) -> Result<Found> {
         Err(ApiError::NotFound)
     }
 
@@ -1444,5 +1545,120 @@ mod tests {
         assert_eq!(w.find(&id).unwrap()["reactions"]["👍"], json!([ME]));
         w.act("react", &json!({ "id": id, "emoji": "👍" })).unwrap();
         assert!(w.find(&id).unwrap()["reactions"].get("👍").is_none());
+    }
+}
+
+#[cfg(test)]
+mod conversation_tests {
+    use super::{Demo, ME, World};
+    use crate::backend::Backend;
+    use serde_json::json;
+
+    fn shared_reply(w: &mut World) -> (String, String, String) {
+        let root = w.post(&json!({"channel":"d-ben", "text":"Plan"}), ME);
+        let reply = w.post(&json!({"channel":"d-ben", "text":"reply715", "parent":root["id"], "alsoInChannel":true}), ME);
+        let copy = w.messages.last().unwrap();
+        assert_eq!(copy["echo"], reply["id"]);
+        (root["id"].as_str().unwrap().into(), reply["id"].as_str().unwrap().into(), copy["id"].as_str().unwrap().into())
+    }
+
+    #[test]
+    fn deleting_a_reply_updates_both_timelines_and_the_preview() {
+        let mut w = World::new();
+        let (root, reply, copy) = shared_reply(&mut w);
+        w.act("deleteMessage", &json!({"id": reply})).unwrap();
+        assert!(w.find(&reply).is_none() && w.find(&copy).is_none());
+        assert_eq!(w.replies(&root).count(), 0);
+        assert!(w.find(&root).unwrap()["lastReplyAt"].is_null());
+        let sidebar = w.sidebar();
+        let ben = sidebar["direct"].as_array().unwrap().iter().find(|c| c["id"] == "d-ben").unwrap();
+        assert_eq!(ben["last"]["text"], "Plan");
+    }
+
+    #[test]
+    fn editing_the_copy_updates_the_reply_but_removing_the_copy_keeps_it() {
+        let mut w = World::new();
+        let (_, reply, copy) = shared_reply(&mut w);
+        w.act("editMessage", &json!({"id":copy, "text":"updated"})).unwrap();
+        assert_eq!(w.find(&reply).unwrap()["text"], "updated");
+        assert_eq!(w.find(&copy).unwrap()["text"], "updated");
+        w.act("deleteMessage", &json!({"id":copy})).unwrap();
+        assert_eq!(w.find(&reply).unwrap()["alsoInChannel"], false);
+    }
+
+    #[test]
+    fn a_search_finds_a_shared_reply_once_and_respects_the_filters() {
+        let demo = Demo::new();
+        let (_, reply, _) = shared_reply(&mut demo.world());
+        let find = |filter, since| demo.search("reply715", &filter, since, 40).unwrap().total;
+        assert_eq!(find(json!({"channel":"d-ben", "author":ME}), None), 1);
+        assert_eq!(find(json!({"channel":"d-chris"}), None), 0);
+        assert_eq!(find(json!({"author":"p-ben"}), None), 0);
+        assert_eq!(find(json!({"hasFiles":true}), None), 0);
+        assert_eq!(find(json!({}), Some("2099-01-01T00:00:00Z")), 0);
+        demo.world().delete_message(&reply).unwrap();
+        assert_eq!(find(json!({}), None), 0);
+    }
+
+    #[test]
+    fn the_only_admin_must_hand_over_before_leaving() {
+        let mut w = World::new();
+        let channel = json!({"id":"c-allgemein"});
+        assert!(matches!(w.act("leaveChannel", &channel), Err(openbase_desktop::ApiError::Status(409, _))));
+        w.act("removeMember", &json!({"id":"c-allgemein","person":"p-ben","role":"admin"})).unwrap();
+        w.act("leaveChannel", &channel).unwrap();
+        assert_eq!(w.act("channel", &channel).unwrap()["member"], false);
+        assert!(!w.channels["c-allgemein"].admins.contains(&ME));
+    }
+
+    #[test]
+    fn a_ringing_direct_message_points_at_its_own_huddle_line() {
+        let mut w = World::new();
+        w.ring_from("d-ben", "p-ben");
+        let row = &w.channels["d-ben"].row;
+        let line = w.messages.last().unwrap();
+        assert_eq!(row["huddleThread"], line["id"]);
+        assert_eq!(row["ring"]["session"], line["event"]["session"]);
+        let root = line["id"].clone();
+        let reply = w.post(&json!({"channel":"d-ben", "parent":root, "text":"hello"}), ME);
+        assert_ne!(root, reply["id"]);
+        assert_eq!(reply["parent"], root);
+    }
+
+    #[test]
+    fn pausing_the_demo_suppresses_scripted_rings_until_resumed() {
+        let demo = Demo::new();
+        demo.pause_demo(true);
+        demo.world().ring_from("d-ben", "p-ben");
+        assert!(demo.world().channels["d-ben"].row["ring"].is_null());
+        demo.pause_demo(false);
+        demo.world().ring_from("d-ben", "p-ben");
+        assert!(demo.world().channels["d-ben"].row["ring"].is_object());
+    }
+
+    #[test]
+    fn deleting_a_saved_root_keeps_its_thread_without_the_saved_content() {
+        let mut w = World::new();
+        let (root, reply, _) = shared_reply(&mut w);
+        w.act("saveMessage", &json!({"id":root,"saved":true})).unwrap();
+        w.delete_message(&root).unwrap();
+        let deleted = crate::model::Message::from_value(w.find(&root).unwrap()).unwrap();
+        assert!(deleted.deleted());
+        assert_eq!(deleted.text(), "");
+        assert!(!w.saved.contains(&root));
+        assert_eq!(w.find(&reply).unwrap()["parent"], root);
+    }
+
+    #[test]
+    fn a_meeting_posts_a_joinable_card_with_the_chosen_time() {
+        let mut w = World::new();
+        let input = json!({"channel":"c-allgemein","start":"2030-07-14T16:30:00Z","title":"Review"});
+        let result = w.act("startMeeting", &input).unwrap();
+        let m = w.find(result["message"].as_str().unwrap()).unwrap();
+        assert_eq!(m["kind"], "meeting");
+        assert_eq!(m["meeting"], result["meeting"]);
+        assert_eq!(m["meetingUrl"], result["joinUrl"]);
+        assert_eq!(m["meetingStart"], input["start"]);
+        assert_eq!(m["text"], input["title"]);
     }
 }

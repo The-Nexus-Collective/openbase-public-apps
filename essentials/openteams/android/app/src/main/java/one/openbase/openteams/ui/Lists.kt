@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -56,7 +55,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -154,10 +152,9 @@ fun HomeList(model: AppModel, openDrawer: () -> Unit) {
         topBar = {
             TopAppBar(
                 title = { WorkspaceButton(model, title, openDrawer) },
-                actions = { YouMenu(model) },
+                actions = { ComposeButton { sheet = it }; YouMenu(model) },
             )
         },
-        floatingActionButton = { ComposeButton { sheet = it } },
     ) { padding ->
         PullToRefreshBox(isRefreshing = false, onRefresh = { model.engine.wake() }, modifier = Modifier.padding(padding)) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
@@ -236,35 +233,32 @@ private fun AddChannelRow(open: (ListSheet) -> Unit) {
 private fun QuickTiles(model: AppModel, unread: List<RowView>, open: (ListSheet) -> Unit) {
     val mentioned = model.rows.filter { it.mentions > 0u }
     val mentions = mentioned.sumOf { it.mentions.toInt() }
-    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        item {
-            Tile(Icons.Filled.Inbox, stringResource(R.string.catch_up), if (unread.isEmpty()) stringResource(R.string.all_read) else stringResource(R.string.n_new, unread.size), unread.isNotEmpty()) {
+    val replies = model.sidebar.unreadThreads.toInt()
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Tile(Modifier.weight(1f), Icons.Filled.Inbox, stringResource(R.string.catch_up), if (unread.isEmpty()) stringResource(R.string.all_read) else stringResource(R.string.n_new, unread.size), unread.isNotEmpty()) {
                 model.catchingUp = true
             }
-        }
-        item {
-            val replies = model.sidebar.unreadThreads.toInt()
-            Tile(Icons.Filled.Forum, stringResource(R.string.threads), if (replies == 0) stringResource(R.string.all_read) else stringResource(R.string.n_new, replies), replies > 0) {
+            Tile(Modifier.weight(1f), Icons.Filled.Forum, stringResource(R.string.threads), if (replies == 0) stringResource(R.string.all_read) else stringResource(R.string.n_new, replies), replies > 0) {
                 model.open(Showing.THREADS)
             }
-        }
-        item {
-            Tile(Icons.Filled.AlternateEmail, stringResource(R.string.mentions), if (mentions == 0) stringResource(R.string.none_new) else stringResource(R.string.n_new, mentions), mentions > 0) {
+            Tile(Modifier.weight(1f), Icons.Filled.AlternateEmail, stringResource(R.string.mentions), if (mentions == 0) stringResource(R.string.none_new) else stringResource(R.string.n_new, mentions), mentions > 0) {
                 mentioned.firstOrNull()?.let { model.open(it.id) }
             }
         }
-        item { Tile(Icons.Filled.BookmarkBorder, stringResource(R.string.saved), stringResource(R.string.for_later), false) { model.open(Showing.SAVED) } }
-        item { Tile(Icons.Filled.Tag, stringResource(R.string.channels), stringResource(R.string.browse), false) { open(ListSheet.BROWSE) } }
-        item { Tile(Icons.Filled.People, stringResource(R.string.people), stringResource(R.string.new_message), false) { open(ListSheet.NEW_DIRECT) } }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Tile(Modifier.weight(1f), Icons.Filled.BookmarkBorder, stringResource(R.string.saved), stringResource(R.string.for_later), false) { model.open(Showing.SAVED) }
+            Tile(Modifier.weight(1f), Icons.Filled.Tag, stringResource(R.string.channels), stringResource(R.string.browse), false) { open(ListSheet.BROWSE) }
+            Tile(Modifier.weight(1f), Icons.Filled.People, stringResource(R.string.people), stringResource(R.string.new_message), false) { open(ListSheet.NEW_DIRECT) }
+        }
     }
 }
 
 @Composable
-private fun Tile(icon: ImageVector, title: String, detail: String, lit: Boolean, action: () -> Unit) {
+private fun Tile(modifier: Modifier, icon: ImageVector, title: String, detail: String, lit: Boolean, action: () -> Unit) {
     val shape = RoundedCornerShape(14.dp)
     Column(
-        Modifier
-            .width(136.dp)
+        modifier
             .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
@@ -277,8 +271,8 @@ private fun Tile(icon: ImageVector, title: String, detail: String, lit: Boolean,
             if (lit) Box(Modifier.align(Alignment.TopEnd).size(7.dp).background(BadgeRed, CircleShape))
         }
         Column {
-            Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -287,7 +281,7 @@ private fun Tile(icon: ImageVector, title: String, detail: String, lit: Boolean,
 private fun ComposeButton(open: (ListSheet) -> Unit) {
     var menu by remember { mutableStateOf(false) }
     Box {
-        FloatingActionButton(onClick = { menu = true }, shape = CircleShape) {
+        IconButton(onClick = { menu = true }) {
             Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.new_))
         }
         DropdownMenu(menu, onDismissRequest = { menu = false }) {
@@ -358,6 +352,13 @@ fun YouMenu(model: AppModel) {
                     text = { Text(stringResource(label)) },
                     leadingIcon = { if (model.appearance == choice) Icon(Icons.Filled.Check, null) else Spacer(Modifier.size(24.dp)) },
                     onClick = { open = false; model.choose(choice) },
+                )
+            }
+            if (model.demo) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.pause_demo)) },
+                    leadingIcon = { if (model.demoPaused) Icon(Icons.Filled.Check, null) else Spacer(Modifier.size(24.dp)) },
+                    onClick = { model.toggleDemo(); open = false },
                 )
             }
             if (!model.demo) {
@@ -460,7 +461,12 @@ fun AssistantRow(model: AppModel, size: Dp, open: () -> Unit) {
         Box(Modifier.size(size).background(MaterialTheme.colorScheme.tertiary, RoundedCornerShape(size * 0.28f)), contentAlignment = Alignment.Center) {
             Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = Color.White, modifier = Modifier.size(size * 0.6f))
         }
-        Text(model.assistant.name, maxLines = 1, modifier = Modifier.weight(1f))
+        Column(Modifier.weight(1f)) {
+            Text(model.assistant.name, maxLines = 1)
+            model.assistant.chats.firstOrNull()?.let {
+                Text(it.title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
         if (model.assistant.waiting > 0u) CountBadge(model.assistant.waiting.toInt())
     }
 }
