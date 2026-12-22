@@ -1404,6 +1404,7 @@ impl Core {
             color: space.color(&e.calendar),
             title: if e.title.trim().is_empty() { lang::t().untitled.to_string() } else { e.title.clone() },
             location: e.location.clone(),
+            guest_search: e.guests.iter().flat_map(|g| [g.name.as_str(), g.address.as_str()]).collect::<Vec<_>>().join(" "),
             start,
             end: end.max(start),
             all_day: e.all_day,
@@ -1464,6 +1465,7 @@ impl Core {
         });
         let video = o.own_video();
         Some(EventView {
+            time_zone: detail.time_zone.clone(),
             row: self.row(space, o),
             description: o.description.clone(),
             organizer: o.organizer.clone(),

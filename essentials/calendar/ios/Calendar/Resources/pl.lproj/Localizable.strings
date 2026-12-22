@@ -179,3 +179,9 @@
 "on day %@" = "%@. dnia";
 "or call" = "lub zadzwoń:";
 "until %@" = "do %@";
+"3 days" = "3 dni";
+"Guests available at %@" = "Goście dostępni o %@";
+"End must be after start." = "Koniec musi być później niż początek.";
+"Could not save the event." = "Nie udało się zapisać wydarzenia.";
+"Enter a valid email address." = "Wpisz poprawny adres e-mail.";
+"Choose a calendar that can send invitations." = "Wybierz kalendarz, który może wysyłać zaproszenia.";

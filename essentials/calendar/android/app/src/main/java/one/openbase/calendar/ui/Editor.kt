@@ -1,6 +1,5 @@
 package one.openbase.calendar.ui
 
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,7 +9,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -22,8 +26,8 @@ import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Videocam
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -54,6 +58,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -66,11 +72,11 @@ import androidx.compose.ui.window.DialogProperties
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.UUID
 import kotlinx.coroutines.delay
 import one.openbase.calendar.AppModel
-import one.openbase.calendar.Days
 import one.openbase.calendar.EditorState
 import one.openbase.calendar.R
 import one.openbase.calendar.RepeatRule
@@ -80,6 +86,7 @@ import uniffi.calendar_engine.CalendarView
 import uniffi.calendar_engine.Frequency
 import uniffi.calendar_engine.GuestDraft
 import uniffi.calendar_engine.Scope
+import uniffi.calendar_engine.nextGuestSlot
 
 private val TIMED_REMINDERS = listOf(0, 5, 10, 15, 30, 60, 120, 1440, 2880, 10080)
 private val ALL_DAY_REMINDERS = listOf(0, 1440, 2880, 10080)
@@ -106,6 +113,14 @@ fun Editor(model: AppModel, state: EditorState) {
     var guest by remember(state) { mutableStateOf("") }
     var focused by remember(state) { mutableStateOf(false) }
     var guestError by remember(state) { mutableStateOf<Int?>(null) }
+    val guestFocus = remember { FocusRequester() }
+    val guestField = remember { BringIntoViewRequester() }
+    LaunchedEffect(guestError) {
+        if (guestError != null) {
+            guestFocus.requestFocus()
+            guestField.bringIntoView()
+        }
+    }
     // New events go into any calendar; a change stays in the workspace of the event, and an event
     // with guests in its calendar. Guests need a calendar that sends invitations.
     val all = model.engine.writable()
@@ -191,6 +206,8 @@ fun Editor(model: AppModel, state: EditorState) {
             SwitchRow(stringResource(R.string.all_day), state.allDay, enabled = !readOnly, leading = { RowIcon(Icons.Outlined.Schedule) }) { state.allDay = it }
             DateTimeRow(stringResource(R.string.starts), state.start, state.allDay, earliest = null, enabled = !readOnly, texts) { state.moveStart(it) }
             DateTimeRow(stringResource(R.string.ends), state.end, state.allDay, earliest = state.start.toLocalDate(), enabled = !readOnly, texts) { state.end = it }
+            if (!state.allDay) ZonePicker(state, readOnly)
+            if (!state.valid) SectionNote(stringResource(R.string.end_invalid))
             RepeatRow(state, readOnly, texts) { customRepeat = true }
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             PickerRow(
@@ -251,7 +268,16 @@ fun Editor(model: AppModel, state: EditorState) {
             SectionTitle(stringResource(R.string.guests)) {
                 if (conflicts > 0) Text(stringResource(R.string.busy_guests, conflicts.toString()), style = MaterialTheme.typography.labelLarge, color = Warning)
             }
-            for (g in state.guests) GuestRow(g, availability(g.address), readOnly, texts, onToggle = { state.toggleOptional(g.address) }, onRemove = { state.removeGuest(g.address) })
+            if (conflicts > 0 && state.guests.all { availability(it.address)?.known == true }) {
+                val commitments = model.events.items.filter { it.key != state.key && it.blocks }.map { BusySpan(it.start, it.end) }
+                nextGuestSlot(start, end, commitments + busy.flatMap { it.busy })?.let { slot ->
+                    val time = LocalDateTime.ofInstant(Instant.ofEpochSecond(slot), state.zone)
+                    TextButton(onClick = { state.moveStart(time) }) {
+                        Text(stringResource(R.string.next_slot, texts.format.mediumWithTime(time)))
+                    }
+                }
+            }
+            for (g in state.guests) GuestRow(g, availability(g.address), readOnly, texts, state.zone, onToggle = { state.toggleOptional(g.address) }, onRemove = { state.removeGuest(g.address) })
             if (!readOnly) {
                 OutlinedTextField(
                     guest,
@@ -265,7 +291,8 @@ fun Editor(model: AppModel, state: EditorState) {
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, autoCorrectEnabled = false, capitalization = KeyboardCapitalization.None, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { add(GuestDraft(guest, "", false)) }),
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).onFocusChanged { focused = it.isFocused },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+                        .focusRequester(guestFocus).bringIntoViewRequester(guestField).onFocusChanged { focused = it.isFocused },
                 )
                 if (focused && guest.isNotEmpty()) {
                     for (person in suggestions.filter { s -> state.guests.none { it.address == s.address } }) {
@@ -405,8 +432,9 @@ private fun DateTimeRow(label: String, value: LocalDateTime, allDay: Boolean, ea
 }
 
 @Composable
-private fun GuestRow(guest: GuestDraft, availability: Availability?, readOnly: Boolean, texts: Texts, onToggle: () -> Unit, onRemove: () -> Unit) {
+private fun GuestRow(guest: GuestDraft, availability: Availability?, readOnly: Boolean, texts: Texts, zone: ZoneId, onToggle: () -> Unit, onRemove: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
+    fun clock(seconds: Long) = texts.format.clock(LocalDateTime.ofInstant(Instant.ofEpochSecond(seconds), zone))
     val detail = listOfNotNull(guest.address.takeIf { guest.name.isNotEmpty() }, if (guest.optional) stringResource(R.string.optional) else null)
     ListItem(
         headlineContent = { Text(guest.name.ifEmpty { guest.address }) },
@@ -418,7 +446,7 @@ private fun GuestRow(guest: GuestDraft, availability: Availability?, readOnly: B
                     when {
                         !availability.known -> Text(stringResource(R.string.availability_unknown), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         clash != null -> Text(
-                            stringResource(R.string.busy_at, texts.format.clock(clash.start) + "–" + texts.format.clock(clash.end)),
+                            stringResource(R.string.busy_at, clock(clash.start) + "–" + clock(clash.end)),
                             style = MaterialTheme.typography.labelMedium,
                             color = Warning,
                         )
@@ -563,4 +591,34 @@ private fun Stepper(label: String, value: Int, range: IntRange, onChange: (Int) 
             }
         },
     )
+}
+
+@Composable
+private fun ZonePicker(state: EditorState, readOnly: Boolean) {
+    var open by remember { mutableStateOf(false) }
+    ListItem(
+        headlineContent = { Text(stringResource(R.string.time_zone)) },
+        supportingContent = { Text(state.zone.id.replace('_', ' ')) },
+        leadingContent = { NoRowIcon() },
+        modifier = Modifier.clickableRow(enabled = !readOnly) { open = true },
+    )
+    if (open) {
+        var query by remember { mutableStateOf("") }
+        val zones = remember { ZoneId.getAvailableZoneIds().sorted() }
+        AlertDialog(
+            onDismissRequest = { open = false },
+            title = { Text(stringResource(R.string.time_zone)) },
+            text = {
+                Column {
+                    OutlinedTextField(query, { query = it }, singleLine = true, label = { Text(stringResource(R.string.search)) })
+                    LazyColumn {
+                        items(zones.filter { it.replace('_', ' ').contains(query, ignoreCase = true) }) { name ->
+                            TextButton(onClick = { state.changeZone(ZoneId.of(name)); open = false }) { Text(name.replace('_', ' ')) }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { open = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
 }

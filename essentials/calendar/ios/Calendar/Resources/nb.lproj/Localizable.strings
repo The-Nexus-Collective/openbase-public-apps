@@ -179,3 +179,9 @@
 "on day %@" = "den %@.";
 "or call" = "eller ring";
 "until %@" = "til %@";
+"3 days" = "3 dager";
+"Guests available at %@" = "Gjester ledige %@";
+"End must be after start." = "Slutt må være etter start.";
+"Could not save the event." = "Kunne ikke lagre hendelsen.";
+"Enter a valid email address." = "Skriv inn en gyldig e-postadresse.";
+"Choose a calendar that can send invitations." = "Velg en kalender som kan sende invitasjoner.";

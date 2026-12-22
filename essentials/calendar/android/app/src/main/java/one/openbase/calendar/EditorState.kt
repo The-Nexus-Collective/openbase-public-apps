@@ -7,6 +7,7 @@ import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import java.util.UUID
@@ -131,12 +132,21 @@ class EditorState private constructor(
         guests = guests.filter { it.address != address }
     }
 
-    /**
-     * An all-day event reminds a day before, a timed one as the person set; times go back to the
-     * person's usual length.
-     */
+    private data class Timing(val start: LocalDateTime, val end: LocalDateTime, val reminders: List<Int>, val transparent: Boolean)
+    private var otherTiming: Timing? = null
+
     private fun allDayChanged() {
-        if (allDay) {
+        val prior = otherTiming
+        otherTiming = Timing(start, end, reminders, transparent)
+        if (prior != null) {
+            val days = start.toLocalDate().toEpochDay() - prior.start.toLocalDate().toEpochDay()
+            start = prior.start.plusDays(days)
+            end = prior.end.plusDays(days)
+            reminders = prior.reminders
+            transparent = prior.transparent
+        } else if (allDay) {
+            start = start.toLocalDate().atStartOfDay()
+            end = maxOf(start, end.minusSeconds(1).toLocalDate().atStartOfDay())
             reminders = if (defaults.reminder == null) emptyList() else listOf(1440)
             if (isNew) transparent = true
         } else {
@@ -147,9 +157,20 @@ class EditorState private constructor(
         }
     }
 
-    fun startInstant(): Instant = ZonedDateTime.ofLocal(start, Days.zone, startOffset).toInstant()
+    var zone by mutableStateOf(Days.zone)
+        private set
 
-    fun endInstant(): Instant = ZonedDateTime.ofLocal(end, Days.zone, endOffset).toInstant()
+    fun changeZone(next: ZoneId) {
+        val from = startInstant()
+        val to = endInstant()
+        zone = next
+        start = LocalDateTime.ofInstant(from, zone)
+        end = LocalDateTime.ofInstant(to, zone)
+    }
+
+    fun startInstant(): Instant = ZonedDateTime.ofLocal(start, zone, startOffset).toInstant()
+
+    fun endInstant(): Instant = ZonedDateTime.ofLocal(end, zone, endOffset).toInstant()
 
     fun saveRequest(draft: EventDraft): String {
         saveAttempt?.let { (previous, request) -> if (draft == previous) return request }
@@ -158,7 +179,6 @@ class EditorState private constructor(
 
     fun draft(scope: Scope): EventDraft {
         val fresh = isNew
-        val zone = Days.zone
         return EventDraft(
             workspace = workspace,
             calendar = calendar,
@@ -207,6 +227,7 @@ class EditorState private constructor(
 
         private fun copying(event: EventView, mode: Mode): EditorState {
             val row = event.row
+            val savedZone = event.timeZone?.let { runCatching { ZoneId.of(it) }.getOrNull() }
             val first = Days.date(row.startDay)
             val after = Days.date(row.endDay)
             val (start, end) = if (row.allDay && first != null && after != null) {
@@ -229,6 +250,7 @@ class EditorState private constructor(
                 location = row.location
                 notes = event.description
                 allDayValue = row.allDay
+                if (!row.allDay && savedZone != null) changeZone(savedZone)
                 this.guests = guests
                 ruleValue = event.repeat?.let { RepeatRule.of(it) }
                 this.reminders = reminders

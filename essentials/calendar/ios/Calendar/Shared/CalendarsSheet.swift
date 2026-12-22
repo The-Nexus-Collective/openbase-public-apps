@@ -99,6 +99,12 @@ struct CalendarRow: View {
                 }
             }
             .tint(Color(hex: calendar.color))
+            Menu {
+                CalendarMenu(calendar: calendar)
+            } label: {
+                Label(L("More"), systemImage: "ellipsis.circle").labelStyle(.iconOnly)
+            }
+            .buttonStyle(.borderless)
         }
         .contextMenu { CalendarMenu(calendar: calendar) }
     }

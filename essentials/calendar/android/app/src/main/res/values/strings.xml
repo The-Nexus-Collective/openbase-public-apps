@@ -154,4 +154,14 @@
     <string name="event_save_failed">The event could not be saved. Try again.</string>
     <string name="invalid_guest_address">Enter a valid email address.</string>
     <string name="saving_event">Saving event</string>
+    <string name="search">Search</string>
+    <string name="no_events_found">No events found</string>
+    <string name="week">Week</string>
+    <string name="month">Month</string>
+    <string name="three_days">3 days</string>
+    <string name="next_slot">Guests available at %1$s</string>
+    <string name="end_invalid">End must be after start.</string>
+    <string name="open_meetings_in">Open video meetings in</string>
+    <string name="meet_app">Meet app</string>
+    <string name="browser">Browser</string>
 </resources>

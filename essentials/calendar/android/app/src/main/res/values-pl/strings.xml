@@ -154,4 +154,14 @@
     <string name="event_save_failed">Nie udało się zapisać wydarzenia. Spróbuj ponownie.</string>
     <string name="invalid_guest_address">Wpisz prawidłowy adres e-mail.</string>
     <string name="saving_event">Zapisywanie wydarzenia</string>
+    <string name="search">Szukaj</string>
+    <string name="no_events_found">Nie znaleziono wydarzeń</string>
+    <string name="week">Tydzień</string>
+    <string name="month">Miesiąc</string>
+    <string name="three_days">3 dni</string>
+    <string name="next_slot">Goście dostępni o %1$s</string>
+    <string name="end_invalid">Koniec musi być później niż początek.</string>
+    <string name="open_meetings_in">Gdzie otwierać spotkania wideo</string>
+    <string name="meet_app">Aplikacja Meet</string>
+    <string name="browser">Przeglądarka</string>
 </resources>

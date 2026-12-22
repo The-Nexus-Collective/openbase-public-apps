@@ -78,6 +78,8 @@ pub struct EventRow {
     pub color: String,
     pub title: String,
     pub location: String,
+    /// Guest fields already visible to this person, for local agenda search.
+    pub guest_search: String,
     /// Seconds since 1970; for an all-day event the start of its first day in UTC.
     pub start: i64,
     pub end: i64,
@@ -174,6 +176,7 @@ pub struct RepeatView {
 /// The open event: the occurrence with what only the event itself knows.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct EventView {
+    pub time_zone: Option<String>,
     pub row: EventRow,
     pub description: String,
     pub organizer: Option<String>,

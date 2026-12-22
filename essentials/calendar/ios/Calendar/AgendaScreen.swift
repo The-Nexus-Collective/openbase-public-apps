@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// How the days show: as a schedule of every day, or one day as hours.
+/// The agenda layout remembered on this device.
 enum AgendaLayout: String {
-    case list, day
+    case list, day, threeDays, week, month
 }
 
 /// The days ahead with the events of every visible calendar of every workspace.
@@ -10,26 +10,31 @@ struct AgendaScreen: View {
     @Environment(AppModel.self) private var model
     @AppStorage("agendaLayout") private var layout: AgendaLayout = .list
 
+    @State private var searching = false
+    @State private var query = ""
+
     var body: some View {
         @Bindable var model = model
-        Group {
-            switch layout {
-            case .list: AgendaList()
-            case .day: DayTimeline()
-            }
-        }
-        .safeAreaInset(edge: .top, spacing: 0) {
-            VStack(spacing: 8) {
-                WeekStrip()
-                Picker(L("View"), selection: $layout) {
-                    Text(L("List")).tag(AgendaLayout.list)
-                    Text(L("Day")).tag(AgendaLayout.day)
+        VStack(spacing: 0) {
+            if !searching {
+                VStack(spacing: 8) {
+                    if layout != .month { WeekStrip() }
+                    layoutPicker
                 }
-                .pickerStyle(.segmented)
-                .padding(.horizontal, 16)
+                .padding(.bottom, 8)
+                .background(.bar)
             }
-            .padding(.bottom, 8)
-            .background(.bar)
+            if searching {
+                EventSearch(query: $query)
+            } else {
+                switch layout {
+                case .list: AgendaList()
+                case .day: DayTimeline()
+                case .threeDays: PlanningGrid(count: 3)
+                case .week: PlanningGrid(count: 7)
+                case .month: MonthAgenda()
+                }
+            }
         }
         .refreshable { model.engine.refresh() }
         .overlay {
@@ -46,22 +51,27 @@ struct AgendaScreen: View {
                     model.showsDatePicker = true
                 } label: {
                     HStack(spacing: 4) {
-                        Text(model.day.formatted(.dateTime.month(.wide).year())).font(.headline)
+                        Text(model.day.formatted(.dateTime.month(.wide).year())).font(.headline).minimumScaleFactor(0.65)
                         Image(systemName: "chevron.down").font(.caption.weight(.semibold))
                     }
                     .foregroundStyle(.primary)
                 }
                 .accessibilityLabel(L("Go to date"))
             }
-            ToolbarItem(placement: .topBarLeading) {
+            ToolbarItemGroup(placement: .topBarLeading) {
                 Button(L("Today")) { model.go(to: .now) }
+                Button {
+                    searching.toggle()
+                    query = ""
+                } label: {
+                    Label(searching ? L("Cancel") : L("Search"), systemImage: searching ? "xmark" : "magnifyingglass")
+                }
             }
             ToolbarItemGroup(placement: .topBarTrailing) {
-                if model.events.loading { ProgressView() }
                 Button {
                     model.showsCalendars = true
                 } label: {
-                    Label(L("Calendars"), systemImage: "calendar.badge.checkmark")
+                    Label(L("Calendars"), systemImage: model.calendars.sections.flatMap(\.calendars).contains(where: \.hidden) ? "line.3.horizontal.decrease.circle.fill" : "calendar.badge.checkmark")
                 }
                 Button {
                     model.create()
@@ -70,6 +80,19 @@ struct AgendaScreen: View {
                 }
             }
         }
+        .overlay(alignment: .top) { if model.events.loading { ProgressView() } }
+    }
+
+    private var layoutPicker: some View {
+        Picker(L("View"), selection: $layout) {
+            Text(L("List")).tag(AgendaLayout.list)
+            Text(L("Day")).tag(AgendaLayout.day)
+            Text(L("3 days")).tag(AgendaLayout.threeDays)
+            Text(L("Week")).tag(AgendaLayout.week)
+            Text(L("Month")).tag(AgendaLayout.month)
+        }
+        .pickerStyle(.segmented)
+        .padding(.horizontal, 12)
     }
 }
 
@@ -105,7 +128,15 @@ struct AgendaList: View {
                                         .tag(Optional(row.key))
                                         .listRowBackground(moment.happening ? Color.accentColor.opacity(0.08) : nil)
                                 case .free(let from, let to):
-                                    FreeRow(from: from, to: to)
+                                    Button {
+                                        model.create(at: from, before: to)
+                                    } label: {
+                                        FreeRow(from: from, to: to).contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain)
+                                    .selectionDisabled()
+                                    .listRowSeparator(.hidden)
+                                    .accessibilityHint(L("New event"))
                                 }
                             }
                         } header: {
@@ -157,14 +188,12 @@ enum AgendaItem: Identifiable {
         var items: [AgendaItem] = []
         var busyUntil: Date?
         for row in rows {
-            if !row.allDay {
+            if !row.allDay && row.blocks {
                 let start = max(Date(seconds: row.start), day)
                 if let until = busyUntil, start.timeIntervalSince(until) >= 30 * 60 {
                     items.append(.free(from: until, to: start))
                 }
-                if row.blocks {
-                    busyUntil = max(busyUntil ?? start, min(Date(seconds: row.end), dayEnd))
-                }
+                busyUntil = max(busyUntil ?? start, min(Date(seconds: row.end), dayEnd))
             }
             items.append(.event(row))
         }
@@ -213,6 +242,12 @@ struct DayPicker: View {
     @Environment(\.dismiss) private var dismiss
     @State private var day: Date
 
+    private var pickerCalendar: Calendar {
+        var calendar = Calendar.current
+        calendar.firstWeekday = model.prefs.weekStart.weekday
+        return calendar
+    }
+
     init(day: Date) {
         _day = State(initialValue: day)
     }
@@ -221,6 +256,7 @@ struct DayPicker: View {
         NavigationStack {
             DatePicker(L("Go to date"), selection: $day, displayedComponents: .date)
                 .datePickerStyle(.graphical)
+                .environment(\.calendar, pickerCalendar)
                 .padding(.horizontal)
                 .onChange(of: day) { _, picked in
                     model.go(to: picked)

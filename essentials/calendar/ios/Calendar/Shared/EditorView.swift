@@ -7,6 +7,7 @@ struct EditorView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var state: EditorState
     @State private var guest = ""
+    @State private var guestError: String?
     @State private var asksScope = false
     @State private var customRepeat = false
     @FocusState private var typingGuest: Bool
@@ -30,54 +31,11 @@ struct EditorView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                if readOnly {
-                    Section {
-                        Text(L("Only the organizer can change this event. You can set your own reminders."))
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
+            ScrollViewReader { proxy in
+                editorForm
+                    .onChange(of: guestError) { _, error in
+                        if error != nil { proxy.scrollTo("guest", anchor: .center) }
                     }
-                }
-                Section {
-                    TextField(L("Title"), text: $state.title)
-                        .font(.title3)
-                    TextField(L("Location"), text: $state.location)
-                }
-                .disabled(readOnly)
-                Section {
-                    Toggle(L("All day"), isOn: $state.allDay)
-                    DatePicker(L("Starts"), selection: $state.start, displayedComponents: state.allDay ? .date : [.date, .hourAndMinute])
-                        .onChange(of: state.start) { old, new in
-                            state.end = state.end.addingTimeInterval(new.timeIntervalSince(old))
-                        }
-                    DatePicker(L("Ends"), selection: $state.end, in: state.start..., displayedComponents: state.allDay ? .date : [.date, .hourAndMinute])
-                    repeatPicker
-                }
-                .disabled(readOnly)
-                Section {
-                    Picker(L("Calendar"), selection: Binding(
-                        get: { CalendarChoice(workspace: state.workspace, id: state.calendar) },
-                        set: { state.workspace = $0.workspace; state.calendar = $0.id }
-                    )) {
-                        ForEach(calendars, id: \.self) { calendar in
-                            Text(calendarLabel(calendar)).tag(CalendarChoice(workspace: calendar.workspace, id: calendar.id))
-                        }
-                    }
-                    .disabled(state.mode == .edit && state.hadGuests)
-                    Picker(L("Show as"), selection: $state.transparent) {
-                        Text(L("Busy")).tag(false)
-                        Text(L("Free")).tag(true)
-                    }
-                    Toggle(L("Video meeting"), isOn: $state.video)
-                }
-                .disabled(readOnly)
-                remindersSection
-                guestsSection
-                Section(L("Notes")) {
-                    TextField(L("Notes"), text: $state.notes, axis: .vertical)
-                        .lineLimit(3...12)
-                }
-                .disabled(readOnly)
             }
             .navigationTitle(title)
             .inlineTitle()
@@ -87,7 +45,8 @@ struct EditorView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(state.isNew ? L("Add") : L("Save")) {
-                        if !guest.isEmpty { add(GuestDraft(address: guest, name: "", optional: false)) }
+                        if !guest.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                           !add(GuestDraft(address: guest, name: "", optional: false)) { return }
                         if state.recurring && !readOnly { asksScope = true } else { model.save(state, scope: .all) }
                     }
                     .disabled(!state.valid)
@@ -102,14 +61,80 @@ struct EditorView: View {
                 Button(L("Cancel"), role: .cancel) {}
             }
             .sheet(isPresented: $customRepeat) {
-                CustomRepeatView(rule: state.rule ?? RepeatRule(frequency: .weekly, byDay: [RepeatRule.code(of: state.start)]), start: state.start) {
+                CustomRepeatView(rule: state.rule ?? RepeatRule(frequency: .weekly, byDay: [RepeatRule.code(of: state.repeatDay)]), start: state.repeatDay) {
                     state.rule = $0
                 }
             }
             .task(id: busyQuestion) { askBusy() }
         }
         .sheetSize(width: 520, height: 640)
-        .interactiveDismissDisabled(state.isNew && !state.title.isEmpty)
+        .disabled(model.saving)
+        .interactiveDismissDisabled(model.saving || (state.isNew && !state.title.isEmpty))
+        .safeAreaInset(edge: .top) {
+            if model.saving { ProgressView() }
+            if let error = model.saveError {
+                Text(error).font(.callout).foregroundStyle(.red).padding().background(.regularMaterial)
+            }
+        }
+    }
+
+    private var editorForm: some View {
+        Form {
+            if readOnly {
+                Section {
+                    Text(L("Only the organizer can change this event. You can set your own reminders."))
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Section {
+                TextField(L("Title"), text: $state.title)
+                    .font(.title3)
+                TextField(L("Location"), text: $state.location)
+            }
+            .disabled(readOnly)
+            Section {
+                Toggle(L("All day"), isOn: $state.allDay)
+                DatePicker(L("Starts"), selection: Binding(get: { state.start }, set: { state.moveStart(to: $0) }),
+                           displayedComponents: state.allDay ? .date : [.date, .hourAndMinute])
+                DatePicker(L("Ends"), selection: $state.end, in: state.start..., displayedComponents: state.allDay ? .date : [.date, .hourAndMinute])
+                if !state.allDay {
+                    NavigationLink {
+                        ZoneList(zone: $state.zone)
+                    } label: {
+                        LabeledContent(L("Time zone"), value: state.zone.identifier.replacingOccurrences(of: "_", with: " "))
+                    }
+                }
+                if !state.valid { Text(L("End must be after start.")).foregroundStyle(.red) }
+                repeatPicker
+            }
+            .environment(\.timeZone, state.allDay ? .current : state.zone)
+            .disabled(readOnly)
+            Section {
+                Picker(L("Calendar"), selection: Binding(
+                    get: { CalendarChoice(workspace: state.workspace, id: state.calendar) },
+                    set: { state.workspace = $0.workspace; state.calendar = $0.id }
+                )) {
+                    ForEach(calendars, id: \.self) { calendar in
+                        Text(calendarLabel(calendar)).tag(CalendarChoice(workspace: calendar.workspace, id: calendar.id))
+                    }
+                }
+                .disabled(state.mode == .edit && state.hadGuests)
+                Picker(L("Show as"), selection: $state.transparent) {
+                    Text(L("Busy")).tag(false)
+                    Text(L("Free")).tag(true)
+                }
+                Toggle(L("Video meeting"), isOn: $state.video)
+            }
+            .disabled(readOnly)
+            remindersSection
+            guestsSection
+            Section(L("Notes")) {
+                TextField(L("Notes"), text: $state.notes, axis: .vertical)
+                    .lineLimit(3...12)
+            }
+            .disabled(readOnly)
+        }
     }
 
     private var title: String {
@@ -123,7 +148,7 @@ struct EditorView: View {
     // MARK: Repeat
 
     private var repeatPicker: some View {
-        let presets = RepeatRule.presets(for: state.start)
+        let presets = RepeatRule.presets(for: state.repeatDay)
         let current = state.rule
         return Picker(L("Repeat"), selection: Binding<RepeatChoice>(
             get: { current.map(RepeatChoice.rule) ?? .never },
@@ -137,10 +162,10 @@ struct EditorView: View {
         )) {
             Text(L("Never")).tag(RepeatChoice.never)
             ForEach(presets, id: \.self) { rule in
-                Text(repeatText(rule, start: state.start)).tag(RepeatChoice.rule(rule))
+                Text(repeatText(rule, start: state.repeatDay)).tag(RepeatChoice.rule(rule))
             }
             if let current, !presets.contains(current) {
-                Text(repeatText(current, start: state.start)).tag(RepeatChoice.rule(current))
+                Text(repeatText(current, start: state.repeatDay)).tag(RepeatChoice.rule(current))
             }
             Text(L("Custom …")).tag(RepeatChoice.custom)
         }
@@ -175,8 +200,13 @@ struct EditorView: View {
 
     private var guestsSection: some View {
         Section {
+            if conflicts > 0, let slot = suggestedSlot {
+                Button(L("Guests available at %@", slot.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, timeZone: state.zone)))) {
+                    state.moveStart(to: slot)
+                }
+            }
             ForEach(state.guests, id: \.address) { guest in
-                GuestRow(guest: guest, availability: availability(of: guest.address))
+                GuestRow(guest: guest, availability: availability(of: guest.address), zone: state.zone)
                     .swipeActions {
                         if !readOnly {
                             Button(role: .destructive) {
@@ -202,11 +232,14 @@ struct EditorView: View {
             if !readOnly {
                 TextField(L("Add guest"), text: $guest)
                     .addressField()
+                    .id("guest")
                     .focused($typingGuest)
                     .onSubmit { add(GuestDraft(address: guest, name: "", optional: false)) }
                     .onChange(of: guest) { _, query in
+                        guestError = nil
                         model.engine.suggest(workspace: state.workspace, query: query)
                     }
+                if let guestError { Text(guestError).font(.callout).foregroundStyle(.red) }
                 if typingGuest && !guest.isEmpty {
                     ForEach(model.suggestions.filter { s in !state.guests.contains { $0.address == s.address } }, id: \.address) { person in
                         Button {
@@ -246,20 +279,29 @@ struct EditorView: View {
     /// What decides whose busy times to ask for, and when.
     private var busyQuestion: String {
         guard !state.allDay, !readOnly else { return "" }
-        return state.workspace + state.guests.map(\.address).joined(separator: ",") + "\(Int(state.start.timeIntervalSince1970))"
+        return [state.workspace, state.guests.map(\.address).joined(separator: ","), String(state.start.seconds), String(state.end.seconds)].joined(separator: "|")
     }
 
     private func askBusy() {
         let addresses = busyQuestion.isEmpty ? [] : state.guests.map(\.address)
         let margin: TimeInterval = 12 * 3600
-        model.engine.freeBusy(workspace: state.workspace, addresses: addresses, from: state.start.addingTimeInterval(-margin).seconds, to: state.end.addingTimeInterval(margin).seconds)
+        model.engine.freeBusyFor(request: busyQuestion, workspace: state.workspace, addresses: addresses, from: state.start.addingTimeInterval(-margin).seconds, to: state.end.addingTimeInterval(margin).seconds)
     }
 
     private func availability(of address: String) -> Availability? {
-        guard !state.allDay, let found = model.availability.first(where: { $0.address == address.lowercased() }) else { return nil }
+        guard model.availabilityRequest == busyQuestion, !state.allDay, let found = model.availability.first(where: { $0.address == address.lowercased() }) else { return nil }
         guard found.known else { return Availability(known: false, clash: nil) }
         let (from, to) = (state.start.seconds, state.end.seconds)
         return Availability(known: true, clash: found.busy.first { $0.start < to && $0.end > from })
+    }
+
+    private var suggestedSlot: Date? {
+        guard state.guests.allSatisfy({ availability(of: $0.address)?.known == true }) else { return nil }
+        let commitments = model.events.items.filter {
+            $0.key != state.key && !$0.transparent && !$0.cancelled && $0.response != "DECLINED"
+        }.map { BusySpan(start: $0.start, end: $0.end) }
+        let busy = commitments + model.availability.flatMap(\.busy)
+        return nextGuestSlot(start: state.start.seconds, end: state.end.seconds, busy: busy).map(Date.init(seconds:))
     }
 
     private var conflicts: Int {
@@ -271,8 +313,21 @@ struct EditorView: View {
         return L("%1$@ · %2$@", calendar.name, model.workspaceName(calendar.workspace))
     }
 
-    private func add(_ draft: GuestDraft) {
-        if state.invite(draft, calendars: calendars) { guest = "" }
+    @discardableResult
+    private func add(_ draft: GuestDraft) -> Bool {
+        guard calendars.contains(where: { $0.workspace == state.workspace && $0.canSend }) else {
+            guestError = L("Choose a calendar that can send invitations.")
+            typingGuest = true
+            return false
+        }
+        guard state.invite(draft, calendars: calendars) else {
+            guestError = L("Enter a valid email address.")
+            typingGuest = true
+            return false
+        }
+        guestError = nil
+        guest = ""
+        return true
     }
 }
 
@@ -284,6 +339,7 @@ struct Availability {
 private struct GuestRow: View {
     let guest: GuestDraft
     let availability: Availability?
+    let zone: TimeZone
 
     var body: some View {
         HStack(spacing: 10) {
@@ -313,7 +369,8 @@ private struct GuestRow: View {
     }
 
     private func spanText(_ span: BusySpan) -> String {
-        Date(seconds: span.start).formatted(date: .omitted, time: .shortened) + "–" + Date(seconds: span.end).formatted(date: .omitted, time: .shortened)
+        let style = Date.FormatStyle(date: .omitted, time: .shortened, timeZone: zone)
+        return Date(seconds: span.start).formatted(style) + "–" + Date(seconds: span.end).formatted(style)
     }
 }
 
@@ -448,4 +505,26 @@ struct CustomRepeatView: View {
 
     /// Monday first, as the weekday toggles of the browser.
     private var weekdayOrder: [Int] { [1, 2, 3, 4, 5, 6, 0] }
+}
+
+private struct ZoneList: View {
+    @Binding var zone: TimeZone
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+
+    var body: some View {
+        List(TimeZone.knownTimeZoneIdentifiers.filter { query.isEmpty || $0.replacingOccurrences(of: "_", with: " ").localizedStandardContains(query) }, id: \.self) { name in
+            Button {
+                if let selected = TimeZone(identifier: name) { zone = selected }
+                dismiss()
+            } label: {
+                HStack {
+                    Text(name.replacingOccurrences(of: "_", with: " "))
+                    if name == zone.identifier { Image(systemName: "checkmark") }
+                }
+            }
+        }
+        .navigationTitle(L("Time zone"))
+        .searchable(text: $query)
+    }
 }

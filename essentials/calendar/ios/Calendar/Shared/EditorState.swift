@@ -26,6 +26,7 @@ struct EditorState: Identifiable {
     var allDay = false {
         didSet { if allDay != oldValue { allDayChanged() } }
     }
+    var zone = TimeZone.current
     var start: Date
     var end: Date
     var guests: [GuestDraft] = []
@@ -92,6 +93,7 @@ struct EditorState: Identifiable {
         location = row.location
         notes = event.description
         allDay = row.allDay
+        if !row.allDay, let name = event.timeZone, let savedZone = TimeZone(identifier: name) { zone = savedZone }
         if row.allDay, let first = Days.date(row.startDay), let after = Days.date(row.endDay) {
             start = first
             end = max(first, Days.add(-1, to: after))
@@ -112,6 +114,14 @@ struct EditorState: Identifiable {
     }
 
     var isNew: Bool { key == nil }
+
+    /// Repeat presets use the calendar date where the event takes place.
+    var repeatDay: Date {
+        guard !allDay else { return start }
+        var calendar = Calendar.current
+        calendar.timeZone = zone
+        return Calendar.current.date(from: calendar.dateComponents([.year, .month, .day], from: start)) ?? start
+    }
 
     var valid: Bool { allDay ? Days.key(end) >= Days.key(start) : end > start }
 
@@ -139,18 +149,38 @@ struct EditorState: Identifiable {
         return true
     }
 
-    /// An all-day event reminds a day before, a timed one as the person set; times go back to the
-    /// person's usual length.
+    private struct Timing {
+        let start: Date
+        let end: Date
+        let reminders: [UInt32]
+        let transparent: Bool
+    }
+    private var otherTiming: Timing?
+
+    mutating func moveStart(to date: Date) {
+        end = end.addingTimeInterval(date.timeIntervalSince(start))
+        start = date
+    }
+
     private mutating func allDayChanged() {
-        if allDay {
+        let current = Timing(start: start, end: end, reminders: reminders, transparent: transparent)
+        defer { otherTiming = current }
+        if let prior = otherTiming {
+            let days = Calendar.current.dateComponents([.day], from: Days.start(of: prior.start), to: Days.start(of: start)).day ?? 0
+            start = Days.add(days, to: prior.start)
+            end = Days.add(days, to: prior.end)
+            reminders = prior.reminders
+            transparent = prior.transparent
+        } else if allDay {
+            start = Days.start(of: start)
+            end = max(start, Days.start(of: end.addingTimeInterval(-1)))
             reminders = defaults.reminder == nil ? [] : [1440]
-            transparent = isNew ? true : transparent
+            if isNew { transparent = true }
         } else {
-            let day = Days.start(of: start)
-            start = Calendar.current.date(byAdding: .hour, value: 9, to: day) ?? day
+            start = Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: start) ?? start
             end = start.addingTimeInterval(TimeInterval(defaults.duration) * 60)
             reminders = defaults.reminder.map { [$0] } ?? []
-            transparent = isNew ? false : transparent
+            if isNew { transparent = false }
         }
     }
 
@@ -174,7 +204,7 @@ struct EditorState: Identifiable {
             video: fresh || video != original.video ? video : nil,
             transparent: fresh || transparent != original.transparent ? transparent : nil,
             scope: repeatChanged && scope == .one ? .all : scope,
-            timeZone: TimeZone.current.identifier
+            timeZone: zone.identifier
         )
     }
 }

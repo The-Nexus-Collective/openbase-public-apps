@@ -168,6 +168,8 @@ pub struct Repeat {
 #[serde(rename_all = "camelCase")]
 pub struct EventDetail {
     #[serde(default)]
+    pub time_zone: Option<String>,
+    #[serde(default)]
     pub repeat: Option<Repeat>,
     #[serde(default)]
     pub rrule: Option<String>,

@@ -154,4 +154,14 @@
     <string name="event_save_failed">Kunne ikke lagre hendelsen. Prøv igjen.</string>
     <string name="invalid_guest_address">Skriv inn en gyldig e-postadresse.</string>
     <string name="saving_event">Lagrer hendelsen</string>
+    <string name="search">Søk</string>
+    <string name="no_events_found">Fant ingen hendelser</string>
+    <string name="week">Uke</string>
+    <string name="month">Måned</string>
+    <string name="three_days">3 dager</string>
+    <string name="next_slot">Gjester ledige %1$s</string>
+    <string name="end_invalid">Slutt må være etter start.</string>
+    <string name="open_meetings_in">Åpne videomøter i</string>
+    <string name="meet_app">Meet-appen</string>
+    <string name="browser">Nettleseren</string>
 </resources>

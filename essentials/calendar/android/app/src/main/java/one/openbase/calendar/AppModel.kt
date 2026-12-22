@@ -14,7 +14,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import java.lang.ref.WeakReference
+import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZonedDateTime
 import uniffi.calendar_engine.CalendarView
@@ -29,8 +31,8 @@ import uniffi.calendar_engine.SpaceState
 import uniffi.calendar_engine.Topic
 import uniffi.calendar_engine.WorkspaceView
 
-/** How the days show: as a schedule of every day, or one day as hours. */
-enum class AgendaLayout { LIST, DAY }
+/** The agenda layout remembered on this device. */
+enum class AgendaLayout { LIST, DAY, THREE_DAYS, WEEK, MONTH }
 
 /** One day of the agenda with its events. */
 data class AgendaDay(val day: LocalDate, val rows: List<EventRow>)
@@ -63,6 +65,8 @@ class AppModel(context: Context, val demo: Boolean) {
     /** The event open in the detail. */
     var selected by mutableStateOf<String?>(null); private set
     var editing by mutableStateOf<EditorState?>(null)
+    private data class Move(val key: String, val start: Long, val end: Long)
+    private var pendingMove: Move? = null
     private var pendingSave by mutableStateOf<String?>(null)
     val saving: Boolean get() = pendingSave != null
     var saveError by mutableStateOf<String?>(null); private set
@@ -116,6 +120,7 @@ class AppModel(context: Context, val demo: Boolean) {
                     val now = engine.event()
                     event = now
                     if (selected != now?.row?.key) selected = now?.row?.key
+                    presentMoveIfReady()
                 }
                 Topic.NOTICE -> {
                     val message = engine.takeNotice()
@@ -169,8 +174,18 @@ class AppModel(context: Context, val demo: Boolean) {
         scrolls++
         val from = Days.of(events.from)
         val until = Days.of(events.to)
-        if (to < from.plusDays(3) || to.plusDays(10) > until) {
+        if (layout == AgendaLayout.MONTH) {
+            loadMonth(to)
+        } else if (to < from.plusDays(3) || to.plusDays(10) > until) {
             engine.setRange(Days.seconds(to.minusDays(14)), Days.seconds(to.plusDays(42)))
+        }
+    }
+
+    fun loadMonth(date: LocalDate) {
+        val first = date.withDayOfMonth(1).minusDays(7)
+        val after = first.plusDays(49)
+        if (Days.seconds(first) < events.from || Days.seconds(after) > events.to) {
+            engine.setRange(Days.seconds(first), Days.seconds(after))
         }
     }
 
@@ -193,7 +208,26 @@ class AppModel(context: Context, val demo: Boolean) {
 
     // Events
 
+    fun reschedule(row: EventRow, start: Long, end: Long) {
+        pendingMove = Move(row.key, start, end)
+        select(row.key)
+        presentMoveIfReady()
+    }
+
+    private fun presentMoveIfReady() {
+        val move = pendingMove ?: return
+        val current = event?.takeIf { it.row.key == move.key && !it.loading } ?: return
+        pendingMove = null
+        if (!current.row.editable || current.error != null) return
+        edit(current)
+        editing?.apply {
+            start = LocalDateTime.ofInstant(Instant.ofEpochSecond(move.start), zone)
+            end = LocalDateTime.ofInstant(Instant.ofEpochSecond(move.end), zone)
+        }
+    }
+
     fun select(key: String?) {
+        if (key != pendingMove?.key) pendingMove = null
         selected = key
         if (key != null) {
             if (key != event?.row?.key) engine.open(key)
@@ -210,12 +244,14 @@ class AppModel(context: Context, val demo: Boolean) {
     val multipleWorkspaces: Boolean get() = workspaces.size > 1
 
     /** A new event at the time given, or else in the next hour of today or at 9 on another day. */
-    fun create(at: ZonedDateTime? = null) {
+    fun create(at: ZonedDateTime? = null, before: LocalDateTime? = null) {
         val writable = engine.writable()
         val calendar = writable.firstOrNull() ?: return say(app.getString(R.string.there_is_no_calendar_to_add_the_event_to))
         val start = at ?: (if (day == Days.today()) day.atTime(LocalTime.now().hour, 0).plusHours(1) else day.atTime(9, 0)).atZone(Days.zone)
         saveError = null
-        editing = EditorState.new(calendar, start, prefs)
+        editing = EditorState.new(calendar, start, prefs).apply {
+            if (before != null && end > before) end = before
+        }
     }
 
     fun edit(event: EventView) {
@@ -254,6 +290,14 @@ class AppModel(context: Context, val demo: Boolean) {
 
     // Video meetings
 
+    var preferBrowser by mutableStateOf(settings.getBoolean("preferBrowser", false))
+        private set
+
+    fun chooseBrowser(value: Boolean) {
+        preferBrowser = value
+        settings.edit().putBoolean("preferBrowser", value).apply()
+    }
+
     /** The event's own video meeting and any meeting of Meet go to Meet; any other meeting link opens as it is. */
     fun joinMeeting(row: EventRow) {
         if (row.ownVideo) engine.joinMeeting(row.key) else row.meeting?.let { browse(it) }
@@ -261,6 +305,7 @@ class AppModel(context: Context, val demo: Boolean) {
 
     /** Meet joins the meeting; without Meet on the phone the browser does. */
     private fun open(meeting: MeetingHandoff) {
+        if (preferBrowser) meeting.fallback?.let { return browse(it) }
         val code = meeting.code
         val link = (if (code != null) {
             Uri.Builder().scheme("openmeet").authority("join")

@@ -1,10 +1,12 @@
 package one.openbase.calendar.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,35 +22,35 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.FilterAlt
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Today
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -60,6 +62,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -73,10 +77,8 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
-import java.time.ZoneOffset
 import java.time.format.TextStyle
 import kotlin.math.abs
 import kotlinx.coroutines.delay
@@ -105,6 +107,9 @@ fun rememberNow(): LocalDateTime {
 fun AgendaScreen(model: AppModel) {
     val texts = Texts(LocalContext.current)
     var picksDay by rememberSaveable { mutableStateOf(false) }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    BackHandler(enabled = searching) { searching = false }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -120,24 +125,38 @@ fun AgendaScreen(model: AppModel) {
                 actions = {
                     if (model.events.loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                     IconButton(onClick = { model.go(Days.today()) }) { Icon(Icons.Outlined.Today, contentDescription = stringResource(R.string.today)) }
-                    IconButton(onClick = { model.showsCalendars = true }) { Initials(model.account.name.ifEmpty { model.account.email }, stringResource(R.string.calendars)) }
+                    IconButton(onClick = { searching = !searching; query = "" }) {
+                        Icon(if (searching) Icons.Outlined.Close else Icons.Outlined.Search, stringResource(if (searching) R.string.cancel else R.string.search))
+                    }
+                    IconButton(onClick = { model.showsCalendars = true }) {
+                        val filtered = model.calendars.sections.any { section -> section.calendars.any { it.hidden } }
+                        Icon(if (filtered) Icons.Outlined.FilterAlt else Icons.Outlined.CalendarMonth, stringResource(R.string.calendars))
+                    }
+                    IconButton(onClick = { model.create() }) { Icon(Icons.Filled.Add, stringResource(R.string.new_event)) }
                 },
             )
         },
-        floatingActionButton = {
-            FloatingActionButton(onClick = { model.create() }) { Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.new_event)) }
-        },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            WeekStrip(model, texts)
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                val options = listOf(AgendaLayout.LIST to stringResource(R.string.list), AgendaLayout.DAY to stringResource(R.string.day))
-                options.forEachIndexed { index, (layout, label) ->
-                    SegmentedButton(
-                        selected = model.layout == layout,
-                        onClick = { model.choose(layout) },
-                        shape = SegmentedButtonDefaults.itemShape(index, options.size),
-                    ) { Text(label) }
+            if (searching) {
+                val focus = remember { FocusRequester() }
+                LaunchedEffect(Unit) { focus.requestFocus() }
+                OutlinedTextField(
+                    value = query, onValueChange = { query = it }, singleLine = true,
+                    label = { Text(stringResource(R.string.search)) },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).focusRequester(focus),
+                )
+                SearchResults(model, texts, query.trim())
+                return@Column
+            }
+            if (model.layout != AgendaLayout.MONTH) WeekStrip(model, texts)
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                val options = listOf(
+                    AgendaLayout.LIST to R.string.list, AgendaLayout.DAY to R.string.day,
+                    AgendaLayout.THREE_DAYS to R.string.three_days, AgendaLayout.WEEK to R.string.week, AgendaLayout.MONTH to R.string.month,
+                )
+                for ((layout, label) in options) {
+                    FilterChip(selected = model.layout == layout, onClick = { model.choose(layout) }, label = { Text(stringResource(label)) })
                 }
             }
             HorizontalDivider()
@@ -145,6 +164,9 @@ fun AgendaScreen(model: AppModel) {
                 when (model.layout) {
                     AgendaLayout.LIST -> AgendaList(model, texts)
                     AgendaLayout.DAY -> DayTimeline(model, texts)
+                    AgendaLayout.THREE_DAYS -> PlanningGrid(model, texts, 3)
+                    AgendaLayout.WEEK -> PlanningGrid(model, texts, 7)
+                    AgendaLayout.MONTH -> MonthAgenda(model, texts)
                 }
                 val error = model.events.error
                 if (error != null && model.events.items.isEmpty()) {
@@ -161,31 +183,41 @@ fun AgendaScreen(model: AppModel) {
     if (picksDay) DayPicker(model, onDismiss = { picksDay = false })
 }
 
-/** A month to pick the day the agenda shows. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DayPicker(model: AppModel, onDismiss: () -> Unit) {
-    // The picker counts days as UTC midnights.
-    val state = rememberDatePickerState(initialSelectedDateMillis = model.day.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
-    DatePickerDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            TextButton(onClick = {
-                state.selectedDateMillis?.let { model.go(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()) }
-                onDismiss()
-            }) { Text(stringResource(R.string.done)) }
-        },
-        dismissButton = {
-            Row {
-                TextButton(onClick = {
-                    model.go(Days.today())
-                    onDismiss()
-                }) { Text(stringResource(R.string.today)) }
-                TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
-            }
-        },
-    ) {
-        DatePicker(state, title = { Text(stringResource(R.string.go_to_date), modifier = Modifier.padding(start = 24.dp, top = 16.dp)) })
+private fun SearchResults(model: AppModel, texts: Texts, query: String) {
+    val now = rememberNow()
+    val width = timeColumnWidth(texts)
+    val rows = remember(query, model.events.items) {
+        model.events.items.filter { row ->
+            query.isEmpty() || listOf(row.title, row.location, row.origin, row.guestSearch).any { it.contains(query, ignoreCase = true) }
+        }
+    }
+    LazyColumn {
+        item { TextButton(onClick = { model.earlier() }) { Text(stringResource(R.string.show_earlier)) } }
+        if (rows.isEmpty()) item { SectionNote(stringResource(R.string.no_events_found)) }
+        for (row in rows) item(key = row.key) {
+            val day = Days.date(row.startDay) ?: Days.of(row.start)
+            SectionNote(texts.format.medium(day) + " · " + row.origin)
+            EventCell(model, row, day, now, texts, width)
+        }
+        item { TextButton(onClick = { model.later() }) { Text(stringResource(R.string.show_later)) } }
+    }
+}
+
+@Composable
+private fun MonthAgenda(model: AppModel, texts: Texts) {
+    val day = model.day
+    LaunchedEffect(day) { model.loadMonth(day) }
+    val now = rememberNow()
+    val width = timeColumnWidth(texts)
+    val rows = model.rows(day)
+    LazyColumn {
+        item {
+            MonthGrid(model, day, day, texts, onMonth = { model.go(it) }, onDay = { model.go(it) })
+            DayHeader(day, model.holiday(day), texts)
+        }
+        if (rows.isEmpty()) item { SectionNote(stringResource(R.string.nothing_planned)) }
+        for (row in rows) item(key = row.key) { EventCell(model, row, day, now, texts, width) }
     }
 }
 
@@ -274,11 +306,11 @@ private fun items(rows: List<EventRow>, day: LocalDate): List<AgendaItem> {
     var busyUntil: LocalDateTime? = null
     return buildList {
         for (row in rows) {
-            if (!row.allDay) {
+            if (!row.allDay && row.blocks) {
                 val start = maxOf(Days.time(row.start), dayStart)
                 val until = busyUntil
                 if (until != null && java.time.Duration.between(until, start).toMinutes() >= 30) add(AgendaItem.Free(until, start))
-                if (row.blocks) busyUntil = maxOf(until ?: start, minOf(Days.time(row.end), dayEnd))
+                busyUntil = maxOf(until ?: start, minOf(Days.time(row.end), dayEnd))
             }
             add(AgendaItem.Event(row, day))
         }
@@ -326,7 +358,7 @@ private fun AgendaList(model: AppModel, texts: Texts) {
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                     )
                 }
-                is AgendaItem.Free -> item(key = item.id) { FreeRow(item, texts) }
+                is AgendaItem.Free -> item(key = item.id) { FreeRow(item, texts) { model.create(item.from.atZone(Days.zone), item.to) } }
                 is AgendaItem.Event -> item(key = item.id) { EventCell(model, item.row, item.day, now, texts, timeWidth) }
             }
         }
@@ -359,8 +391,8 @@ private fun DayHeader(day: LocalDate, holiday: String?, texts: Texts) {
 
 /** Time without events between two that keep the person busy. */
 @Composable
-private fun FreeRow(item: AgendaItem.Free, texts: Texts) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun FreeRow(item: AgendaItem.Free, texts: Texts, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.new_event), onClick = onClick).padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         HorizontalDivider(Modifier.weight(1f))
         Text(
             stringResource(R.string.free_from_to, texts.format.clock(item.from), texts.format.clock(item.to)),

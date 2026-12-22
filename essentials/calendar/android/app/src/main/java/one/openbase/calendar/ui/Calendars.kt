@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
@@ -24,6 +25,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -132,6 +134,9 @@ private fun CalendarRow(model: AppModel, calendar: CalendarView) {
                 )
             },
             headlineContent = { Text(calendar.name) },
+            trailingContent = {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, stringResource(R.string.more)) }
+            },
             supportingContent = if (!calendar.own) ({ Text(calendar.accountName) }) else null,
             modifier = Modifier.combinedClickable(onClick = toggle, onLongClick = { menu = true }),
         )
@@ -211,6 +216,12 @@ private fun Settings(model: AppModel) {
             stacked = true,
         ) { set(none.copy(reminder = it)) }
         SwitchRow(stringResource(R.string.events_with_guests_get_a_video_meeting), prefs.video) { set(none.copy(video = it)) }
+        PickerRow(
+            stringResource(R.string.open_meetings_in),
+            model.preferBrowser,
+            listOf(false to stringResource(R.string.meet_app), true to stringResource(R.string.browser)),
+            stacked = true,
+        ) { model.chooseBrowser(it) }
         SectionNote(stringResource(R.string.notifications_arrive_on_your_devices))
         val zone = TimeZone.getDefault()
         ListItem(

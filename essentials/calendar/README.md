@@ -15,3 +15,35 @@ and Linux the launcher opens it in its own window.
 Its tests need the platform's calendars, contacts or meeting rooms, so
 `scripts/essentials/test.ts` skips them and they run on the platform when
 the app is published (see the essentials README).
+
+## Planning on a phone
+
+List shows one free interval between blocks of busy events. Tap the interval to
+start a draft that fits. Day, 3 days and Week place new events on quarter hours.
+Hold an editable timed event and drag it vertically to move it. On a taller
+event, drag from the bottom edge to adjust its end. Check the times in the
+editor, then save. Undo restores the previous schedule.
+
+Month shows dots and the selected day's events. Search looks through the loaded
+events of visible calendars by title, guest, location or calendar. Show earlier
+and Show later extend the range. The editor's time zone changes how the time is
+displayed, preserving the instant. When the guests' availability is known and a
+guest is busy, the editor can suggest another slot within the next twelve hours.
+The suggestion also accounts for busy events in the loaded calendars.
+
+## Mobile demo checks
+
+Use `--demo` on iOS or the boolean `demo` launch extra on Android. Relaunching
+starts a fresh sample schedule. Run the shared engine tests with `ios/sdk.sh`
+and `cargo test --locked --manifest-path ios/engine/Cargo.toml`.
+
+- Between two busy appointments, add one event shown as Free, then a second.
+  Return to List after each save. The same gap should appear exactly once.
+  Tap it and check the draft's start and end.
+- Change a single Standup's location. Verify the surrounding occurrences retain
+  their times and locations. Add a daily event and check the next day.
+- Enter an invalid guest and try to save. Keep the error and input visible.
+  Toggle All day twice and check the times, reminders and availability.
+- Accept Quarterly review and reopen it. The attendee and Going count should agree.
+- Compare the first weekday in the strip, Month and Go to date after changing
+  the week start. Hide a calendar and check its events disappear from search.

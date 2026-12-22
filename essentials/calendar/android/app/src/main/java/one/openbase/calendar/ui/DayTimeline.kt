@@ -2,13 +2,16 @@ package one.openbase.calendar.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,7 +28,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,6 +39,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -43,9 +50,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import java.time.Instant
+import java.time.LocalDate
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.first
 import one.openbase.calendar.AppModel
 import one.openbase.calendar.DayAxis
@@ -58,7 +69,7 @@ private val HOUR = 56.dp
 
 /**
  * The day picked as hours: each event as tall as it is long, side by side where they overlap,
- * all-day events above, and a line at the time it is now. Tapping a free hour starts an event
+ * all-day events above, and a line at the time it is now. Tapping a free quarter-hour starts an event
  * there; swiping sideways goes a day on.
  */
 @Composable
@@ -112,7 +123,7 @@ fun DayTimeline(model: AppModel, texts: Texts) {
                             .padding(horizontal = 8.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(row.title, style = MaterialTheme.typography.labelLarge, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        Text(timelineTitle(row), style = MaterialTheme.typography.labelLarge, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                         Text(stringResource(R.string.all_day), style = MaterialTheme.typography.bodySmall, color = ink)
                     }
                 }
@@ -124,8 +135,7 @@ fun DayTimeline(model: AppModel, texts: Texts) {
             Box(
                 Modifier.fillMaxWidth().height(HOUR * axis.lengthHours).pointerInput(axis) {
                     detectTapGestures { tap ->
-                        val hour = (tap.y / HOUR.toPx()).toInt()
-                        model.create(axis.atHour(hour))
+                        model.create(axis.quarter(tap.y / HOUR.toPx()))
                     }
                 },
             ) {
@@ -188,17 +198,35 @@ private fun BlockView(model: AppModel, row: EventRow, tall: Boolean, texts: Text
     val fill = if (row.transparent) colour.copy(alpha = 0.2f).compositeOver(MaterialTheme.colorScheme.surface) else colour
     val ink = if (fill.luminance() > 0.4f) Color(0xFF1A1B21) else Color.White
     val time = texts.time(row)
+    val title = timelineTitle(row)
+    var translation by remember(row.key) { mutableFloatStateOf(0f) }
     Column(
         modifier
+            .graphicsLayer { translationY = translation }
+            .pointerInput(row, tall) {
+                if (!row.editable || row.cancelled) return@pointerInput
+                var resize = false
+                detectDragGesturesAfterLongPress(
+                    onDragStart = { resize = tall && it.y >= size.height - 15.dp.toPx() },
+                    onDragCancel = { translation = 0f },
+                    onDragEnd = {
+                        val delta = (translation * 4 / HOUR.toPx()).roundToInt() * 900L
+                        translation = 0f
+                        if (delta != 0L && (!resize || row.end + delta > row.start)) {
+                            model.reschedule(row, if (resize) row.start else row.start + delta, row.end + delta)
+                        }
+                    },
+                ) { change, amount -> change.consume(); translation += amount.y }
+            }
             .clip(RoundedCornerShape(4.dp))
             .background(fill)
             .alpha(if (row.response == "DECLINED" || row.cancelled) 0.55f else 1f)
             .clickable { model.select(row.key) }
-            .semantics(mergeDescendants = true) { contentDescription = "${row.title}, $time" }
+            .semantics(mergeDescendants = true) { contentDescription = "$title, $time" }
             .padding(horizontal = 8.dp, vertical = if (tall) 6.dp else 2.dp),
     ) {
         Text(
-            row.title,
+            title,
             style = MaterialTheme.typography.labelLarge,
             color = ink,
             textDecoration = if (row.cancelled) TextDecoration.LineThrough else null,
@@ -206,6 +234,11 @@ private fun BlockView(model: AppModel, row: EventRow, tall: Boolean, texts: Text
             overflow = TextOverflow.Ellipsis,
         )
         if (tall) Text(time, style = MaterialTheme.typography.bodySmall, color = ink, maxLines = 1)
+        if (tall && row.editable && !row.cancelled) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
+                Box(Modifier.size(20.dp, 3.dp).background(ink.copy(alpha = 0.6f), CircleShape))
+            }
+        }
     }
 }
 
@@ -251,6 +284,70 @@ private class TimelineBlock(val row: EventRow, val top: Float, val minutes: Floa
             }
             close()
             return blocks
+        }
+    }
+}
+
+@Composable
+private fun timelineTitle(row: EventRow): String =
+    if (row.response == "NEEDS-ACTION") stringResource(R.string.joined_pair, stringResource(R.string.invitation), row.title) else row.title
+
+@Composable
+internal fun PlanningGrid(model: AppModel, texts: Texts, count: Int) {
+    val dates = if (count == 7) Days.week(model.day, model.prefs.weekStart) else List(count) { model.day.plusDays(it.toLong()) }
+    val density = LocalDensity.current
+    val scroll = rememberScrollState()
+    val horizontal = rememberScrollState()
+    val labels = List(24) { texts.format.clock(model.day.atTime(it, 0)) }
+    val gutter = widestText(labels, MaterialTheme.typography.labelSmall) + 24.dp
+    val fixed = Modifier.width(gutter)
+        .offset { IntOffset(horizontal.value, 0) }.zIndex(1f)
+        .background(MaterialTheme.colorScheme.surface)
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val width = maxOf(98.dp, (maxWidth - gutter) / count)
+        LaunchedEffect(model.day, count) {
+            scroll.scrollTo(with(density) { (HOUR * 7).roundToPx() })
+            horizontal.scrollTo(with(density) { (width * maxOf(0, dates.indexOf(model.day) - 1)).roundToPx() })
+        }
+        Column(Modifier.horizontalScroll(horizontal).fillMaxHeight()) {
+            Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
+                Box(fixed.fillMaxHeight())
+                for (day in dates) {
+                    Column(Modifier.width(width), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(texts.format.pattern("EEEd", day), Modifier.clickable { model.go(day) }.padding(vertical = 6.dp),
+                            color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+                        for (row in model.rows(day).filter { it.allDay }) {
+                            Text(timelineTitle(row), Modifier.clickable { model.select(row.key) }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+            Row(Modifier.verticalScroll(scroll).padding(top = 8.dp)) {
+                Box(fixed.height(HOUR * 24)) {
+                    for (h in labels.indices) HourRow(labels[h], h, gutter)
+                }
+                for (day in dates) DayColumn(model, texts, day, width)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DayColumn(model: AppModel, texts: Texts, day: LocalDate, width: Dp) {
+    val axis = remember(day, Days.zone) { DayAxis(day, Days.zone, wallClock = true) }
+    val blocks = TimelineBlock.layout(model.rows(day).filter { !it.allDay }, axis)
+    Box(Modifier.width(width).height(HOUR * axis.lengthHours)) {
+        Box(Modifier.fillMaxSize().pointerInput(axis) {
+            detectTapGestures { model.create(axis.quarter(it.y / HOUR.toPx())) }
+        }) {
+            for (h in 0 until axis.slots) HorizontalDivider(Modifier.offset(y = HOUR * h))
+        }
+        for (block in blocks) {
+            val column = width / block.columns
+            BlockView(model, block.row, block.minutes >= 60f, texts,
+                Modifier.offset(x = column * block.column, y = HOUR * (block.top / 60f))
+                    .size(maxOf(1.dp, column - 2.dp), maxOf(22.dp, HOUR * (block.minutes / 60f) - 2.dp)),
+            )
         }
     }
 }

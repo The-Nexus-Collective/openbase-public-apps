@@ -179,3 +179,9 @@
 "on day %@" = "on day %@";
 "or call" = "or call";
 "until %@" = "until %@";
+"3 days" = "3 days";
+"Guests available at %@" = "Guests available at %@";
+"End must be after start." = "End must be after start.";
+"Could not save the event." = "Could not save the event.";
+"Enter a valid email address." = "Enter a valid email address.";
+"Choose a calendar that can send invitations." = "Choose a calendar that can send invitations.";

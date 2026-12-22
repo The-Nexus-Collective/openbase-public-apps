@@ -179,3 +179,9 @@
 "on day %@" = "am %@.";
 "or call" = "oder anrufen:";
 "until %@" = "bis %@";
+"3 days" = "3 Tage";
+"Guests available at %@" = "Gäste verfügbar um %@";
+"End must be after start." = "Das Ende muss nach dem Beginn liegen.";
+"Could not save the event." = "Der Termin konnte nicht gespeichert werden.";
+"Enter a valid email address." = "Gib eine gültige E-Mail-Adresse ein.";
+"Choose a calendar that can send invitations." = "Wähle einen Kalender, der Einladungen senden kann.";

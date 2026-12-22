@@ -24,6 +24,7 @@ final class AppModel {
     var event: EventView?
     var suggestions: [SuggestionView] = []
     var availability: [AvailabilityView] = []
+    var availabilityRequest: String?
     var prefs: PrefsView
     var notice: NoticeView?
     @ObservationIgnored private var noticeSerial = 0
@@ -33,8 +34,38 @@ final class AppModel {
     /// Counts up each time the agenda should scroll to `day`.
     var scrolls = 0
     /// The event open in the detail.
-    var selected: String?
-    var editing: EditorState?
+    var selected: String? {
+        didSet { if pendingMove?.key != selected { pendingMove = nil } }
+    }
+    private var pendingMove: (key: String, start: Int64, end: Int64)?
+
+    func reschedule(_ row: EventRow, start: Int64, end: Int64) {
+        pendingMove = (row.key, start, end)
+        selected = row.key
+        presentMoveIfReady()
+    }
+
+    private func presentMoveIfReady() {
+        guard let move = pendingMove, let event, event.row.key == move.key, !event.loading else { return }
+        pendingMove = nil
+        guard event.row.editable, event.error == nil else { return }
+        var draft = EditorState(event: event)
+        draft.start = Date(seconds: move.start)
+        draft.end = Date(seconds: move.end)
+        editing = draft
+    }
+    var editing: EditorState? {
+        didSet {
+            if editing?.id != oldValue?.id {
+                saveError = nil
+                lastAttempt = nil
+            }
+        }
+    }
+    private var lastAttempt: (draft: EventDraft, request: String)?
+    private var pendingSave: String?
+    var saving: Bool { pendingSave != nil }
+    var saveError: String?
     var showsCalendars = false
     var showsDatePicker = false
     /// The workspace whose events show alone; nil shows those of every workspace.
@@ -74,14 +105,27 @@ final class AppModel {
                 let now = engine.event()
                 assign(\.event, now)
                 if selected != now?.row.key { selected = now?.row.key }
+                presentMoveIfReady()
             case .notice:
-                if let notice = engine.takeNotice() { show(notice) }
+                let message = engine.takeNotice()
+                if let result = engine.takeSaveResult(), result.request == pendingSave {
+                    pendingSave = nil
+                    if result.saved {
+                        editing = nil
+                    } else {
+                        saveError = message?.text ?? L("Could not save the event.")
+                        continue
+                    }
+                }
+                if let message { show(message) }
             case .suggestions:
                 assign(\.suggestions, engine.suggestions())
             case .jump:
                 if let seconds = engine.takeJump() { go(to: Date(seconds: seconds)) }
             case .availability:
-                assign(\.availability, engine.availability())
+                let result = engine.guestAvailability()
+                availabilityRequest = result?.request
+                assign(\.availability, result?.items ?? [])
             case .meeting:
                 if let meeting = engine.takeMeeting() { open(meeting) }
             case .prefs:
@@ -196,8 +240,10 @@ final class AppModel {
     var multipleWorkspaces: Bool { account.workspaces.filter { $0.state != .unavailable }.count > 1 }
 
     /// A new event at the time given, or else in the next hour of today or at 9 on another day.
-    func create(at time: Date? = nil) {
-        editing = newEvent(at: time)
+    func create(at time: Date? = nil, before limit: Date? = nil) {
+        guard var draft = newEvent(at: time) else { return }
+        if let limit { draft.end = min(draft.end, limit) }
+        editing = draft
     }
 
     /// What a new event starts as; nil, with a word to the person, when no calendar takes one.
@@ -230,8 +276,18 @@ final class AppModel {
     }
 
     func save(_ state: EditorState, scope: Scope) {
-        engine.save(draft: state.draft(scope: scope))
-        editing = nil
+        let draft = state.draft(scope: scope)
+        guard editing?.id == state.id else {
+            // The Mac board also submits changes without an editor.
+            engine.save(draft: draft)
+            return
+        }
+        guard !saving else { return }
+        let request = lastAttempt.flatMap { $0.draft == draft ? $0.request : nil } ?? UUID().uuidString
+        lastAttempt = (draft, request)
+        pendingSave = request
+        saveError = nil
+        engine.saveWithResult(request: request, draft: draft)
     }
 
     // MARK: Video meetings

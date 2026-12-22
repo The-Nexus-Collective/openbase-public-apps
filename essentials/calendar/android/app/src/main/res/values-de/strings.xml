@@ -154,4 +154,14 @@
     <string name="event_save_failed">Der Termin konnte nicht gespeichert werden. Versuche es erneut.</string>
     <string name="invalid_guest_address">Gib eine gültige E-Mail-Adresse ein.</string>
     <string name="saving_event">Termin wird gespeichert</string>
+    <string name="search">Suchen</string>
+    <string name="no_events_found">Keine Termine gefunden</string>
+    <string name="week">Woche</string>
+    <string name="month">Monat</string>
+    <string name="three_days">3 Tage</string>
+    <string name="next_slot">Gäste verfügbar um %1$s</string>
+    <string name="end_invalid">Das Ende muss nach dem Beginn liegen.</string>
+    <string name="open_meetings_in">Videomeetings öffnen in</string>
+    <string name="meet_app">Meet-App</string>
+    <string name="browser">Browser</string>
 </resources>

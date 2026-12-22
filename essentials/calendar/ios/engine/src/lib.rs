@@ -21,6 +21,7 @@ mod core;
 mod demo;
 mod lang;
 mod model;
+mod planning;
 mod secrets;
 mod store;
 mod time;
