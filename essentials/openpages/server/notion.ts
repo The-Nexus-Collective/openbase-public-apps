@@ -264,6 +264,7 @@ export type Prepared = { total: number; plan: FileRef; archive: FileRef | null; 
 
 const CONFLUENCE_ITEM = 'confluence:'
 const CONFLUENCE_LIST_MS = 20_000
+const CONFLUENCE_FILE_HOPS = 4
 
 type ListedChunk = { pages: ConfluenceListed[]; next: string | null }
 
@@ -612,10 +613,18 @@ async function filledBody(ctx: Ctx, page: PageState, item: Planned, plan: Plan, 
   return bodyFits(swapped) ? swapped : fitBody(swapped)
 }
 
-async function confluenceFile(ctx: Ctx, source: ConfluenceSource, path: string, name: string) {
+async function confluenceFile(ctx: Ctx, source: ConfluenceSource, path: string, name: string, hops = CONFLUENCE_FILE_HOPS): Promise<FileRef> {
   const answer = await confluenceRequest(ctx, source, path)
   const location = answer.headers.location ?? answer.headers.Location
-  return answer.status >= 300 && answer.status < 400 && location ? await ctx.http.download({ url: new globalThis.URL(location, source.site).href, collection: 'assets', field: 'file', name }) : null
+  if (answer.status < 300 || answer.status >= 400 || !location) throw new Error(`Confluence answered ${answer.status}`)
+  const next = new globalThis.URL(location, source.site)
+  if (next.origin === new globalThis.URL(source.site).origin) {
+    if (hops <= 1) throw new Error('Confluence sent it round in circles')
+    return confluenceFile(ctx, source, next.pathname + next.search, name, hops - 1)
+  }
+  const stored = await ctx.http.download({ url: next.href, collection: 'assets', field: 'file', name })
+  if (!stored.file) throw new Error(`the file server answered ${stored.status}`)
+  return stored.file
 }
 
 const escapeHtml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -650,15 +659,15 @@ async function filledConfluence(ctx: Ctx, source: ConfluenceSource, page: PageSt
       }
       const stored = await confluenceFile(ctx, source, path, name).catch((err: unknown) => {
         console.error('openpages: a Confluence file could not be brought in', path, err)
-        left.push(name)
+        left.push(`${name} (${(err instanceof Error ? err.message : String(err)).slice(0, 80)})`)
         return null
       })
-      if (!stored?.file) {
+      if (!stored) {
         swaps.set(all, text || name)
         continue
       }
-      await ctx.db.collection('assets').insert({ page: page.id, file: stored.file })
-      fileId = stored.file.id
+      await ctx.db.collection('assets').insert({ page: page.id, file: stored })
+      fileId = stored.id
       uploads.set(path, fileId)
     }
     swaps.set(all, bang ? `![${text}](file:${fileId})` : `[${text || name}](file:${fileId})`)
