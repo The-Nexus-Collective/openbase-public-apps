@@ -15,6 +15,7 @@ struct CallScreen: View {
     let meeting: MeetingView
     @State private var showsPeople = false
     @State private var showsChat = false
+    @State private var confirmsEnd = false
     @State private var speaker = true
 
     var body: some View {
@@ -44,6 +45,19 @@ struct CallScreen: View {
             .navigationBarTitleDisplayMode(.inline)
             .subtitle(meeting.phase == .live ? callState(meeting) : nil)
             .toolbar { toolbar }
+            .deviceAlert(model)
+            .confirmationDialog(L("End the meeting for everyone?"), isPresented: $confirmsEnd, titleVisibility: .visible) {
+                Button(L("End for everyone"), role: .destructive) { model.engine.meetingEndForAll() }
+            } message: {
+                Text(meeting.title + "\n" + L("Everyone in it is disconnected."))
+            }
+            .onChange(of: meeting.phase) {
+                if meeting.phase == .ended {
+                    showsPeople = false
+                    showsChat = false
+                    confirmsEnd = false
+                }
+            }
             .sheet(isPresented: $showsPeople) { PeopleSheet().environment(model) }
             .sheet(isPresented: $showsChat) { ChatSheet().environment(model) }
             .overlay(alignment: .bottomLeading) { Reactions(reactions: meeting.reactions) }
@@ -54,7 +68,7 @@ struct CallScreen: View {
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
-            if meeting.phase == .prejoin {
+            if meeting.phase != .live && meeting.phase != .reconnecting {
                 CloseButton { model.engine.leaveMeeting() }
             } else {
                 Button { model.showsCall = false } label: { Image(systemName: "chevron.down") }
@@ -97,10 +111,10 @@ struct CallScreen: View {
     private var controls: some View {
         HStack(spacing: 10) {
             round(meeting.microphone ? "mic.fill" : "mic.slash.fill", meeting.microphone ? L("Mute") : L("Unmute"), off: !meeting.microphone) {
-                model.engine.meetingMicrophone(on: !meeting.microphone)
+                model.toggleMicrophone(meeting)
             }
             round(meeting.camera ? "video.fill" : "video.slash.fill", meeting.camera ? L("Turn camera off") : L("Turn camera on"), off: !meeting.camera) {
-                model.engine.meetingCamera(on: !meeting.camera)
+                model.toggleCamera(meeting)
             }
             round(speaker ? "speaker.wave.3.fill" : "speaker.fill", speaker ? L("Earpiece") : L("Loudspeaker")) {
                 speaker.toggle()
@@ -128,13 +142,19 @@ struct CallScreen: View {
             } label: {
                 Label(L("React"), systemImage: "face.smiling")
             }
+            if meeting.camera, Camera.shared.otherDevice != nil {
+                Button(L("Switch camera")) { Camera.shared.deviceID = Camera.shared.otherDevice?.uniqueID }
+            }
+            if meeting.moderator && meeting.transcript && meeting.recording != .on && meeting.roomKey != nil {
+                Button(L("Stop transcription")) { model.engine.meetingStopTranscript() }
+            }
             if meeting.moderator && meeting.recording != .off {
                 Button { model.engine.meetingRecord(on: meeting.recording != .on) } label: {
                     Label(meeting.recording == .on ? L("Stop recording") : L("Start recording"), systemImage: "record.circle")
                 }
             }
             if meeting.moderator {
-                Button(role: .destructive) { model.engine.meetingEndForAll() } label: {
+                Button(role: .destructive) { confirmsEnd = true } label: {
                     Label(L("End for everyone"), systemImage: "xmark.circle")
                 }
             }

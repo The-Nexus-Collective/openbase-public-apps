@@ -23,9 +23,14 @@ struct CallBar: View {
         HStack(spacing: 10) {
             Button { model.showsCall = true } label: {
                 HStack(spacing: 8) {
-                    Image(systemName: "video.fill").foregroundStyle(.green)
+                    Image(systemName: meeting.camera ? "video.fill" : "video.slash.fill")
+                        .foregroundStyle(meeting.camera ? Color.green : Color.secondary)
+                        .accessibilityLabel(meeting.camera ? L("Camera on") : L("Camera off"))
                     VStack(alignment: .leading, spacing: 0) {
                         Text(meeting.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                        if let capture = meeting.captureLabel {
+                            Label(capture, systemImage: "record.circle").font(.caption.bold()).foregroundStyle(.red)
+                        }
                         Text(callState(meeting)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
                     Spacer(minLength: 0)
@@ -34,7 +39,13 @@ struct CallBar: View {
             }
             .buttonStyle(.plain)
             .accessibilityHint(L("Opens the call"))
-            Button { model.engine.meetingMicrophone(on: !meeting.microphone) } label: {
+            Button {
+                #if os(iOS)
+                model.toggleMicrophone(meeting)
+                #else
+                model.engine.meetingMicrophone(on: !meeting.microphone)
+                #endif
+            } label: {
                 Image(systemName: meeting.microphone ? "mic.fill" : "mic.slash.fill")
                     .frame(width: 36, height: 36)
                     .background(meeting.microphone ? Color.secondary.opacity(0.18) : Color.red.opacity(0.9), in: Circle())
@@ -55,85 +66,6 @@ struct CallBar: View {
         .padding(.vertical, 8)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .shadow(color: .black.opacity(0.15), radius: 8, y: 2)
-    }
-}
-
-/// Before going in: the person picks microphone and camera.
-struct Prejoin: View {
-    @Environment(AppModel.self) private var model
-    let meeting: MeetingView
-    @State private var microphone = true
-    @State private var camera = true
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Color(white: 0.11))
-                Text(initials)
-                    .font(.system(size: 40, weight: .medium))
-                    .frame(width: 104, height: 104)
-                    .background(Color(white: 0.39), in: Circle())
-                    .foregroundStyle(.white)
-                    .overlay(alignment: .bottomTrailing) {
-                        if !camera {
-                            Image(systemName: "video.slash.fill")
-                                .font(.footnote)
-                                .frame(width: 32, height: 32)
-                                .background(Color.white, in: Circle())
-                                .foregroundStyle(.black)
-                        }
-                    }
-            }
-            .frame(maxHeight: .infinity)
-            .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(meeting.title).font(.title2.weight(.semibold))
-                if model.multipleWorkspaces {
-                    Text(meeting.workspace).foregroundStyle(.secondary)
-                }
-                if !meeting.people.isEmpty {
-                    Text(L("In the call: %@", meeting.people.map(\.name).formatted(.list(type: .and))))
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .padding(.horizontal, 4)
-            VStack(spacing: 0) {
-                choice(L("Microphone"), "mic", $microphone)
-                Divider().padding(.leading, 56)
-                choice(L("Camera"), "video", $camera)
-            }
-            .background(Color(white: 0.11), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-            Button {
-                model.enterCall(microphone: microphone, camera: camera)
-            } label: {
-                Text(L("Join now")).font(.headline).frame(maxWidth: .infinity).frame(height: 50)
-            }
-            .buttonStyle(.borderedProminent)
-            .buttonBorderShape(.capsule)
-            .tint(.action)
-            .keyboardShortcut(.defaultAction)
-        }
-        .padding(16)
-        .frame(maxWidth: 480)
-        .frame(maxWidth: .infinity)
-    }
-
-    /// The name at the start and the switch at the end, as the phone draws a toggle; the Mac
-    /// would put the switch right after the name. The symbols share one width so the names line up.
-    private func choice(_ name: String, _ symbol: String, _ on: Binding<Bool>) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: symbol).frame(width: 28)
-            Text(name)
-            Spacer()
-            Toggle(name, isOn: on).labelsHidden().toggleStyle(.switch)
-        }
-        .padding(.horizontal, 16)
-        .frame(minHeight: 50)
-    }
-
-    private var initials: String {
-        model.account.name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined().uppercased()
     }
 }
 
@@ -302,6 +234,12 @@ struct Tile: View {
             .environment(\.colorScheme, .dark)
             .padding(8)
         }
+        .overlay(alignment: .topLeading) {
+            if person.camera?.hasPrefix("demo:") == true {
+                Text(L("Sample video")).font(.caption2).padding(6).background(.black.opacity(0.65), in: Capsule())
+                    .foregroundStyle(.white).padding(8)
+            }
+        }
         .overlay(alignment: .topTrailing) {
             if person.hand {
                 Image(systemName: "hand.raised.fill")
@@ -351,7 +289,7 @@ struct PeopleList: View {
             if !meeting.lobby.isEmpty {
                 Section(L("Waiting to come in")) {
                     ForEach(meeting.lobby, id: \.id) { guest in
-                        HStack {
+                        AdaptiveRow {
                             Text(guest.name)
                             Spacer()
                             if meeting.moderator {
@@ -420,11 +358,11 @@ struct PeopleList: View {
             }
             Section(L("Invite")) {
                 if let link = meeting.link, let url = URL(string: link) {
-                    ShareLink(item: url) { Label(L("Share the meeting link"), systemImage: "link") }
+                    ShareLink(item: url) { Label(L("Share link with colleagues"), systemImage: "link") }
                 }
                 if let link = meeting.guestLink, let url = URL(string: link) {
                     ShareLink(item: url) { Label(L("Share the guest link"), systemImage: "person.badge.plus") }
-                } else if meeting.moderator {
+                } else if meeting.moderator && meeting.guestsAllowed {
                     Button { model.engine.meetingInvite() } label: { Label(L("Create a guest link"), systemImage: "person.badge.plus") }
                 }
                 if let dialIn = meeting.dialIn {

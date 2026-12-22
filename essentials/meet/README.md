@@ -11,6 +11,17 @@ On phones it has its own iPhone and iPad app (`ios/`) and Android app
 own program (`desktop/`, see its README), all on the same Rust engine with the
 call in the app. On Windows and Linux the launcher opens it in its own window.
 
+On both phones, **New meeting** offers three choices. Start now opens a
+preview. Creating a link leaves the calendar unchanged. Scheduling creates a
+calendar event and sends invitations from the selected calendar. The room
+shows separate links for colleagues and guests, controls for inviting
+colleagues and managing co-hosts, and the latest recording and transcript
+when available. The minimized call shows the camera and capture status.
+
+The demo keeps changes in memory. Design review has a sample transcript
+and no playable video. Daily stand-up starts with three people and a
+waiting guest. Customer call shows the member experience.
+
 It speaks English, German, Polish and Norwegian, in the language each person
 chose in OpenBase.one, English when they chose none. Notices (invitations,
 join requests, recordings) reach each recipient in their own language; an

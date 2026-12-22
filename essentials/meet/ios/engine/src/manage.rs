@@ -250,6 +250,16 @@ impl Engine {
         Ok(past.items.into_iter().map(past_view).collect())
     }
 
+    pub fn transcript_page(&self, key: String, capture: String, from: u32) -> Answer<TranscriptPage> {
+        let (backend, id) = self.of_key(&key)?;
+        let answer = backend.read("meetingOccurrence", &json!({"meeting": id, "capture": capture, "from": from}))?;
+        let page: Passages = parsed(answer)?;
+        Ok(TranscriptPage {
+            lines: page.passages.into_iter().map(|p| TranscriptLine { speaker: p.speaker.name, text: p.text }).collect(),
+            next: page.next.filter(|n| *n > from),
+        })
+    }
+
     /// Where a meeting's recording plays and downloads from, for a while.
     pub fn recording_link(&self, key: String) -> Answer<String> {
         let (backend, id) = self.of_key(&key)?;
@@ -396,4 +406,33 @@ mod tests {
         .unwrap();
         assert_eq!(past_view(past).people.len(), 4);
     }
+}
+
+#[derive(Deserialize)]
+struct Passages {
+    passages: Vec<Passage>,
+    next: Option<u32>,
+}
+
+#[derive(Deserialize)]
+struct Passage {
+    speaker: Speaker,
+    text: String,
+}
+
+#[derive(Deserialize)]
+struct Speaker {
+    name: String,
+}
+
+#[derive(uniffi::Record)]
+pub struct TranscriptPage {
+    pub lines: Vec<TranscriptLine>,
+    pub next: Option<u32>,
+}
+
+#[derive(uniffi::Record)]
+pub struct TranscriptLine {
+    pub speaker: String,
+    pub text: String,
 }

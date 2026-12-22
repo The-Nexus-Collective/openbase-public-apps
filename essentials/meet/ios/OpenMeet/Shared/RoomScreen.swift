@@ -5,6 +5,7 @@ import SwiftUI
 struct RoomScreen: View {
     @Environment(AppModel.self) private var model
     @State private var confirmsRemove = false
+    @State private var replacing = false
     @State private var confirmsEnd = false
     @State private var title = ""
     @FocusState private var editsTitle: Bool
@@ -24,7 +25,7 @@ struct RoomScreen: View {
                     if let url = URL(string: room.link) {
                         ToolbarItem(placement: .topBarTrailing) {
                             ShareLink(item: url) { Image(systemName: "square.and.arrow.up") }
-                                .accessibilityLabel(L("Share the meeting link"))
+                                .accessibilityLabel(L("Share link with colleagues"))
                         }
                     }
                 }
@@ -92,12 +93,12 @@ struct RoomScreen: View {
                         // vanishes on the green and pushes the word off centre.
                         HStack(spacing: 8) {
                             Image(systemName: "video.fill")
-                            Text(L("Join"))
+                            Text(model.joinLabel(room.key))
                         }
                         .font(.headline)
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 40)
+                        .frame(minHeight: 40)
                     }
                     .buttonStyle(.borderedProminent)
                     .buttonBorderShape(.capsule)
@@ -113,7 +114,7 @@ struct RoomScreen: View {
             if room.canEdit && !room.requests.isEmpty {
                 Section(L("Asking to join")) {
                     ForEach(room.requests, id: \.id) { request in
-                        HStack {
+                        AdaptiveRow {
                             Text(request.name)
                             Spacer()
                             if request.declined {
@@ -131,7 +132,7 @@ struct RoomScreen: View {
             }
             Section(L("Invite")) {
                 if let url = URL(string: room.link) {
-                    ShareLink(item: url) { Label(L("Share the meeting link"), systemImage: "link") }
+                    ShareLink(item: url) { Label(L("Share link with colleagues"), systemImage: "link") }
                 }
                 Button {
                     Platform.copy(room.code)
@@ -144,8 +145,11 @@ struct RoomScreen: View {
                         ShareLink(item: url) { Label(L("Share the guest link"), systemImage: "person.badge.plus") }
                     }
                     if room.canEdit {
-                        Button { model.engine.newGuestLink(key: room.key) } label: {
-                            Label(room.guestLink == nil ? L("Create a guest link") : L("New guest link"), systemImage: "arrow.triangle.2.circlepath")
+                        Button {
+                            if room.guestLink == nil { model.engine.newGuestLink(key: room.key) }
+                            else { replacing = true }
+                        } label: {
+                            Label(room.guestLink == nil ? L("Create a guest link") : L("Replace guest link…"), systemImage: "arrow.triangle.2.circlepath")
                         }
                     }
                 }
@@ -155,21 +159,11 @@ struct RoomScreen: View {
                 if let dialIn = room.dialIn { DialInRows(dialIn: dialIn) }
                 #endif
             }
-            #if os(macOS)
             PeopleSection(room: room)
+            #if os(macOS)
             AfterwardsSection(room: room)
             #else
-            Section {
-                person(room.host, L("Host"))
-                ForEach(room.cohosts, id: \.id) { person($0.name, L("Co-host")) }
-                ForEach(room.members, id: \.id) { person($0.name, nil) }
-            } header: {
-                Text(L("People"))
-            } footer: {
-                if room.openToWorkspace {
-                    Text(L("Everyone in %@ may join", room.workspaceName))
-                }
-            }
+            RecordingsSection(room: room)
             #endif
             if !room.notes.isEmpty {
                 Section(L("Notes")) { Text(room.notes) }
@@ -204,6 +198,11 @@ struct RoomScreen: View {
             }
         }
         #endif
+        .confirmationDialog(L("Replace guest link…"), isPresented: $replacing, titleVisibility: .visible) {
+            Button(L("Replace link"), role: .destructive) { model.engine.newGuestLink(key: room.key) }
+        } message: {
+            Text(L("The old link will stop working. Guests who used it will be disconnected."))
+        }
         .confirmationDialog(L("Delete this meeting?"), isPresented: $confirmsRemove, titleVisibility: .visible) {
             Button(L("Delete"), role: .destructive) { model.engine.remove(key: room.key) }
         } message: {
@@ -212,13 +211,18 @@ struct RoomScreen: View {
         .confirmationDialog(L("End the meeting for everyone?"), isPresented: $confirmsEnd, titleVisibility: .visible) {
             Button(L("End for everyone"), role: .destructive) { model.engine.end(key: room.key) }
         } message: {
-            Text(L("Everyone in it is disconnected."))
+            Text((room.title.isEmpty ? room.code : room.title) + "\n" + L("Everyone in it is disconnected."))
         }
     }
 
     @ViewBuilder
     private func settings(_ room: RoomView) -> some View {
         Section(L("Settings")) {
+            #if os(iOS)
+            if room.planned {
+                Button(L("Edit event")) { model.planning = Planning(workspace: room.workspace, key: room.key) }
+            }
+            #endif
             titleField
                 .focused($editsTitle)
                 .submitLabel(.done)
@@ -235,7 +239,9 @@ struct RoomScreen: View {
             if room.live {
                 Button(L("End for everyone"), role: .destructive) { confirmsEnd = true }
             }
-            Button(L("Delete meeting"), role: .destructive) { confirmsRemove = true }
+            if room.role != .member {
+                Button(L("Delete meeting"), role: .destructive) { confirmsRemove = true }
+            }
         }
         #endif
     }
@@ -273,11 +279,6 @@ struct RoomScreen: View {
         model.engine.update(key: room.key, change: change)
     }
 
-    #if os(iOS)
-    private func person(_ name: String, _ role: String?) -> some View {
-        LabeledContent(name, value: role ?? "")
-    }
-    #endif
 }
 
 /// The phone numbers and the PIN to dial in by phone.

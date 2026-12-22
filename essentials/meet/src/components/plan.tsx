@@ -148,7 +148,7 @@ export function PlanDialog({ existing, onClose, onDone }: { existing?: Existing;
     >
       <Stack gap="md">
         {cals.data && !calendars.length ? <Banner tone="warning">{t('noCalendars')}</Banner> : null}
-        {error ? <Banner tone="danger">{error}</Banner> : null}
+        {error || before.error ? <Banner tone="danger">{error ?? errorText(before.error)}</Banner> : null}
         <TextField label={t('title')} value={title} placeholder={t('meetingTitle')} onChange={setTitle} required />
         <Grid columns={3} gap="sm">
           <TextField label={t('date')} type="date" value={date} onChange={setDate} />

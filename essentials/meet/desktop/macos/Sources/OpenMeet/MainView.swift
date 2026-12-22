@@ -56,7 +56,7 @@ struct MacRoot: View {
     }
 
     private var entering: Binding<Bool> {
-        Binding(get: { model.entering != nil }, set: { if !$0 { model.engine.cancelEnter() } })
+        Binding(get: { !model.showsJoin && model.entering != nil }, set: { if !$0 { model.engine.cancelEnter() } })
     }
 }
 

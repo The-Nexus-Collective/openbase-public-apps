@@ -36,8 +36,10 @@ final class AppModel {
     var showsCall = false
     var showsNew = false
     var showsJoin = false
-    #if os(macOS)
     var planning: Planning?
+    var joinError: String?
+    #if os(iOS)
+    var permissionProblem: String?
     #endif
     /// The workspace whose meetings show alone; nil shows those of every workspace. Only the
     /// Mac's rail sets it.
@@ -80,6 +82,9 @@ final class AppModel {
                 if selected != now?.key { selected = now?.key }
             case .entering:
                 assign(\.entering, engine.entering())
+                if showsJoin, (entering != nil && entering?.state != .asking) || engine.meeting() != nil {
+                    showsJoin = false
+                }
             case .meeting:
                 let before = meeting
                 let had = before != nil
@@ -88,6 +93,10 @@ final class AppModel {
                 if let now, let before, now.handsRaised > before.handsRaised { HandSound.play() }
                 #if os(iOS)
                 CallAudio.shared.follow(now)
+                if let now, now.phase == .ended, !showsCall {
+                    if before?.phase != .ended, let why = now.ended { say(why) }
+                    engine.leaveMeeting()
+                }
                 #else
                 CallDesk.shared.follow(now, model: self)
                 #endif
@@ -96,7 +105,9 @@ final class AppModel {
                 if now == nil { showsCall = false }
             case .notice:
                 let removed = engine.takeRemoved()
-                if let text = engine.takeNotice() { say(text, removed: removed) }
+                if let text = engine.takeNotice() {
+                    if showsJoin { joinError = text } else { say(text, removed: removed) }
+                }
             }
         }
     }
@@ -130,6 +141,13 @@ final class AppModel {
     }
 
     /// Goes into a meeting's call, or back to the call when the person is in it already.
+    func joinLabel(_ key: String) -> String {
+        if let meeting, meeting.roomKey == key, meeting.phase == .live || meeting.phase == .reconnecting {
+            return L("Return to call")
+        }
+        return L("Join")
+    }
+
     func join(_ key: String) {
         engine.startMeeting(key: key)
         if meeting != nil { showsCall = true }
@@ -139,11 +157,17 @@ final class AppModel {
     /// so a refusal is told rather than leaving the others hearing nothing.
     /// The Mac names the microphone and speaker the person picked; nil leaves the system's.
     func enterCall(microphone: Bool, camera: Bool, microphoneDevice: String? = nil, speakerDevice: String? = nil) {
+        let session = meeting?.session
         Task { @MainActor in
             var allowed = true
             if microphone && !demo { allowed = await AVCaptureDevice.requestAccess(for: .audio) }
+            guard meeting?.session == session, meeting?.phase == .prejoin else { return }
             if microphone && !allowed {
+                #if os(iOS)
+                permissionProblem = L("Microphone access is off. Allow it in Settings to unmute.")
+                #else
                 say(L("Without access to the microphone the others cannot hear you. Allow it in the system's privacy settings."))
+                #endif
             }
             engine.joinMeeting(choice: JoinChoice(microphone: microphone && allowed, camera: camera, microphoneDevice: microphoneDevice, speakerDevice: speakerDevice))
         }

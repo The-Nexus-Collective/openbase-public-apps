@@ -16,6 +16,9 @@ pub const SLUG: &str = "meet";
 pub const CALENDAR: &str = "calendar";
 
 pub trait Backend: Send + Sync {
+    fn demo_connector(&self) -> Option<Arc<dyn crate::meet_room::Connector>> {
+        None
+    }
     /// An action the app declares with `effect: 'read'`.
     fn read(&self, name: &str, input: &Value) -> Result<Value>;
     /// An action that changes something; with a `key`, sending it again runs it once.

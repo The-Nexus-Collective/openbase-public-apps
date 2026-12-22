@@ -145,6 +145,7 @@ const TEXT: Record<Language, {
   mailBrowser: string
   mailPhone: string
   mailWait: string
+  foreignEvent: string
 }> = {
   en: {
     meeting: 'Meeting',
@@ -163,6 +164,7 @@ const TEXT: Record<Language, {
     mailBrowser: 'Join in the browser:',
     mailPhone: 'Dial in by phone:',
     mailWait: 'You wait briefly until you are let in.',
+    foreignEvent: 'This event is in a calendar you cannot open. Only someone with access to that calendar can change it.',
   },
   de: {
     meeting: 'Besprechung',
@@ -181,6 +183,7 @@ const TEXT: Record<Language, {
     mailBrowser: 'Teilnehmen im Browser:',
     mailPhone: 'Einwahl per Telefon:',
     mailWait: 'Sie warten kurz, bis Sie hereingelassen werden.',
+    foreignEvent: 'Dieser Termin liegt in einem Kalender, den du nicht öffnen kannst. Nur wer Zugriff auf den Kalender hat, kann ihn ändern.',
   },
   pl: {
     meeting: 'Spotkanie',
@@ -199,6 +202,7 @@ const TEXT: Record<Language, {
     mailBrowser: 'Dołącz w przeglądarce:',
     mailPhone: 'Połączenie telefoniczne:',
     mailWait: 'Poczekasz chwilę, aż ktoś cię wpuści.',
+    foreignEvent: 'To wydarzenie jest w kalendarzu, którego nie możesz otworzyć. Zmienić je może tylko osoba z dostępem do tego kalendarza.',
   },
   nb: {
     meeting: 'Møte',
@@ -217,6 +221,7 @@ const TEXT: Record<Language, {
     mailBrowser: 'Bli med i nettleseren:',
     mailPhone: 'Ring inn per telefon:',
     mailWait: 'Du venter litt til du blir sluppet inn.',
+    foreignEvent: 'Denne hendelsen ligger i en kalender du ikke kan åpne. Bare de som har tilgang til kalenderen, kan endre den.',
   },
 }
 
@@ -660,6 +665,11 @@ async function loadCalendars(ctx: Ctx): Promise<CalendarChoice[]> {
     .sort((a, b) => Number(b.own) - Number(a.own) || Number(b.isDefault) - Number(a.isDefault) || a.accountName.localeCompare(b.accountName) || a.name.localeCompare(b.name))
 }
 
+/** An event in a calendar the person cannot reach is neither read nor moved: saving it elsewhere would leave the original behind. */
+async function requireOwnEvent(ctx: Ctx, r: Room, cals: CalendarChoice[]): Promise<void> {
+  if (r.calendar && r.uid && !cals.some((c) => c.id === r.calendar)) throw new OpenBaseError(409, 'conflict', TEXT[await languageOfPerson(ctx)].foreignEvent)
+}
+
 const calendars = defineAction(app, { description: 'The calendars a meeting can be planned in', effect: 'read', input: {} }, async (_input, ctx) => {
   try {
     return { items: await loadCalendars(ctx) }
@@ -701,13 +711,15 @@ const plan = defineAction(
     })
     const rrule = text(input.rrule, 300, 'rrule')
     if (rrule && !/^FREQ=(DAILY|WEEKLY|MONTHLY|YEARLY)(;[A-Z]+=[A-Z0-9,+-]+)*$/.test(rrule)) throw new OpenBaseError(400, 'invalid', 'rrule must be an iCalendar repetition rule such as FREQ=WEEKLY;BYDAY=MO')
-    const cal = (await loadCalendars(ctx)).find((c) => c.id === input.calendar)
+    const cals = await loadCalendars(ctx)
+    const cal = cals.find((c) => c.id === input.calendar)
     if (!cal) throw new OpenBaseError(404, 'not_found', 'No such calendar')
     if (attendees.length && !cal.canSend) throw new OpenBaseError(409, 'conflict', 'Invitations cannot be sent from this calendar')
 
     let r: Room
     if (input.id) {
       r = await writableRoom(ctx, input.id)
+      await requireOwnEvent(ctx, r, cals)
       r = (await ctx.db.collection('rooms').update(r.id, { title, start, end, notes })) as unknown as Room
       if (!r.guestInvite && r.guests !== false) r = await newGuestLink(ctx, r)
     } else {
@@ -739,13 +751,16 @@ const planned = defineAction(
   async (input, ctx) => {
     const r = await roomOf(ctx, input.id)
     if (!r.calendar || !r.uid) return { calendar: null, attendees: [] as Attendee[], rrule: null }
+    await requireOwnEvent(ctx, r, await loadCalendars(ctx))
     try {
       const e = await ctx.calendars.event(r.calendar, r.uid)
       const organizer = (e.organizer ?? '').replace(/^mailto:/i, '').toLowerCase()
       const attendees: Attendee[] = e.attendees.filter((a) => a.address.toLowerCase() !== organizer).map((a) => ({ address: a.address, ...(a.name ? { name: a.name } : {}) }))
       const rrule = /\r?\nRRULE:([^\r\n]+)/.exec(e.ics)?.[1] ?? null
       return { calendar: r.calendar, attendees, rrule }
-    } catch {
+    } catch (err) {
+      // Deleted in the calendar itself: planning puts it back. Any other failure must not look like an event without guests.
+      if (!(err instanceof OpenBaseError) || err.status !== 404) throw err
       return { calendar: r.calendar, attendees: [] as Attendee[], rrule: null }
     }
   },

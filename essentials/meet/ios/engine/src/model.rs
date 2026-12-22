@@ -112,6 +112,7 @@ pub struct RoomDetail {
     pub recording_now: bool,
     pub dial_in: Option<DialIn>,
     pub recording: Option<Recording>,
+    pub captures: Vec<Capture>,
     pub calendar: Option<String>,
     pub uid: Option<String>,
     pub guest_expires: Option<String>,
@@ -161,4 +162,23 @@ pub struct Created {
 /// A fresh id for a chat line the person sends.
 pub fn new_key() -> String {
     format!("ios-{}", openbase_desktop::signin::random_hex(10))
+}
+
+#[derive(Debug, Clone, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Capture {
+    pub id: String,
+    pub transcript_status: String,
+    pub partial: bool,
+}
+
+impl RoomDetail {
+    /// The server's default share URL can be the public guest page. Colleagues
+    /// should always receive the signed-in route, without a guest token.
+    pub fn colleague_link(&self) -> String {
+        match self.link.split_once("/meet/g/") {
+            Some((origin, _)) => format!("{origin}/apps/meet/j/{}", self.code),
+            None => self.link.clone(),
+        }
+    }
 }

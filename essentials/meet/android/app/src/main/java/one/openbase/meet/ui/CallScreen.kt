@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -35,9 +36,11 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
@@ -193,9 +196,17 @@ fun CallBar(model: AppModel, view: MeetingView, modifier: Modifier = Modifier) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Icon(Icons.Filled.Videocam, contentDescription = null, tint = LiveGreen)
+                val on = view.camera && call.cameraLive
+                Icon(
+                    if (on) Icons.Filled.Videocam else Icons.Filled.VideocamOff,
+                    stringResource(if (on) R.string.camera_on else R.string.your_camera_is_off),
+                    tint = if (on) LiveGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Column(Modifier.weight(1f)) {
                     Text(view.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    model.texts.capture(view)?.let {
+                        Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelMedium)
+                    }
                     Text(model.texts.callState(view), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -234,58 +245,82 @@ private fun Prejoin(model: AppModel, view: MeetingView) {
             Text(model.texts.callState(view), style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
             Spacer(Modifier.size(48.dp))
         }
-        Column(Modifier.widthIn(max = 480.dp).fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(26.dp)).background(Panel)) {
-                if (call.cameraOn && call.cameraLive) {
-                    VideoTile(call, VideoSource.Own, Modifier.fillMaxSize(), mirrored = call.front)
-                    Box(Modifier.align(Alignment.BottomEnd).padding(12.dp)) {
-                        SmallRound(Icons.Filled.Cameraswitch, stringResource(R.string.switch_camera), Color.Black.copy(alpha = 0.55f), Color.White) { call.switchCamera() }
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val previewHeight = (maxHeight * 0.46f).coerceIn(180.dp, 420.dp)
+            val wide = maxWidth > maxHeight && maxWidth >= 540.dp
+            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally)) {
+                if (wide) Preview(model, Modifier.weight(1f).fillMaxHeight())
+                Column(if (wide) Modifier.weight(1f) else Modifier.widthIn(max = 480.dp).fillMaxWidth()) {
+                    Column(
+                        Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        if (!wide) Preview(model, Modifier.fillMaxWidth().height(previewHeight))
+                        DeviceChoices(model, view)
                     }
-                } else {
-                    Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Box(Modifier.size(104.dp).background(Color(0xFF636366), CircleShape), contentAlignment = Alignment.Center) {
-                            Text(initials(model.account.name), fontSize = 40.sp, fontWeight = FontWeight.Medium, color = Color.White)
-                        }
-                        if (!call.cameraOn) Text(stringResource(R.string.your_camera_is_off), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                    Button(
+                        onClick = { call.join() },
+                        shape = RoundedCornerShape(50),
+                        colors = ButtonDefaults.buttonColors(containerColor = Action, contentColor = Color.White),
+                        modifier = Modifier.fillMaxWidth().padding(top = 10.dp).heightIn(min = 50.dp),
+                    ) { Text(stringResource(R.string.join_now), style = MaterialTheme.typography.titleMedium) }
                 }
             }
-            Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(view.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (model.multipleWorkspaces) Text(view.workspace, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (view.people.isNotEmpty()) {
-                    Text(
-                        stringResource(R.string.in_the_call, model.texts.names(view.people.map { it.name })),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                model.texts.capture(view)?.takeIf { view.recording == Recording.ON }?.let { CaptureLine(it) }
-            }
-            Column(Modifier.clip(RoundedCornerShape(26.dp)).background(Panel)) {
-                Choice(stringResource(R.string.microphone), if (call.microphone) Icons.Filled.Mic else Icons.Filled.MicOff, call.microphone) { call.microphone = it }
-                HorizontalDivider(Modifier.padding(start = 56.dp))
-                Choice(stringResource(R.string.camera), if (call.cameraOn) Icons.Filled.Videocam else Icons.Filled.VideocamOff, call.cameraOn) { call.chooseCamera(it) }
-                HorizontalDivider(Modifier.padding(start = 56.dp))
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.speaker)) },
-                    leadingContent = { Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null) },
-                    trailingContent = {
-                        OutlinedButton(onClick = { call.testSpeaker() }) {
-                            Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp).padding(end = 2.dp))
-                            Text(stringResource(R.string.test_speaker))
-                        }
-                    },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                )
-            }
-            Button(
-                onClick = { call.join() },
-                shape = RoundedCornerShape(50),
-                colors = ButtonDefaults.buttonColors(containerColor = Action, contentColor = Color.White),
-                modifier = Modifier.fillMaxWidth().height(50.dp),
-            ) { Text(stringResource(R.string.join_now), style = MaterialTheme.typography.titleMedium) }
         }
+    }
+}
+
+@Composable
+private fun Preview(model: AppModel, modifier: Modifier) {
+    val call = model.call
+    Box(modifier.clip(RoundedCornerShape(26.dp)).background(Panel)) {
+        if (call.cameraOn && call.cameraLive) {
+            VideoTile(call, VideoSource.Own, Modifier.fillMaxSize(), mirrored = call.front)
+            Box(Modifier.align(Alignment.BottomEnd).padding(12.dp)) {
+                SmallRound(Icons.Filled.Cameraswitch, stringResource(R.string.switch_camera), Color.Black.copy(alpha = 0.55f), Color.White) { call.switchCamera() }
+            }
+        } else {
+            Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.size(104.dp).background(Color(0xFF636366), CircleShape), contentAlignment = Alignment.Center) {
+                    Text(initials(model.account.name), fontSize = 40.sp, fontWeight = FontWeight.Medium, color = Color.White)
+                }
+                if (!call.cameraOn) Text(stringResource(R.string.your_camera_is_off), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeviceChoices(model: AppModel, view: MeetingView) {
+    val call = model.call
+    Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(view.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+        if (model.multipleWorkspaces) Text(view.workspace, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (view.people.isNotEmpty()) {
+            Text(
+                stringResource(R.string.in_the_call, model.texts.names(view.people.map { it.name })),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        model.texts.capture(view)?.let { CaptureLine(it) }
+    }
+    Column(Modifier.clip(RoundedCornerShape(26.dp)).background(Panel)) {
+        Choice(stringResource(R.string.microphone), if (call.microphone) Icons.Filled.Mic else Icons.Filled.MicOff, call.microphone) { call.microphone = it }
+        HorizontalDivider(Modifier.padding(start = 56.dp))
+        Choice(stringResource(R.string.camera), if (call.cameraOn) Icons.Filled.Videocam else Icons.Filled.VideocamOff, call.cameraOn) { call.chooseCamera(it) }
+        HorizontalDivider(Modifier.padding(start = 56.dp))
+        ListItem(
+            headlineContent = { Text(stringResource(R.string.speaker)) },
+            leadingContent = { Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null) },
+            trailingContent = {
+                OutlinedButton(onClick = { call.testSpeaker() }) {
+                    Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp).padding(end = 2.dp))
+                    Text(stringResource(R.string.test_speaker))
+                }
+            },
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        )
     }
 }
 
@@ -445,7 +480,8 @@ private fun Tile(model: AppModel, view: MeetingView, person: MeetingPersonView, 
         !person.microphone -> stringResource(R.string.muted)
         else -> null
     }
-    val label = listOfNotNull(name, state).joinToString(", ")
+    val sample = if (person.camera?.startsWith("demo:") == true) stringResource(R.string.sample_video) else null
+    val label = listOfNotNull(name, state, sample).joinToString(", ")
     Box(modifier.clip(shape).background(rgb(person.color).copy(alpha = 0.35f)).border(3.dp, ring, shape).clearAndSetSemantics { contentDescription = label }) {
         val camera = person.camera
         if (camera != null) {
@@ -462,6 +498,10 @@ private fun Tile(model: AppModel, view: MeetingView, person: MeetingPersonView, 
         ) {
             if (!person.microphone) Icon(Icons.Filled.MicOff, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
             Text(name, style = MaterialTheme.typography.labelMedium, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (sample != null) {
+            Text(sample, color = Color.White, style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.align(Alignment.TopStart).padding(8.dp).background(Color.Black.copy(alpha = 0.65f), RoundedCornerShape(50)).padding(6.dp))
         }
         if (person.hand) {
             Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(32.dp).background(Hand, CircleShape), contentAlignment = Alignment.Center) {
@@ -498,6 +538,10 @@ private fun Floating(reaction: MeetingReactionView) {
 private fun Controls(model: AppModel, view: MeetingView) {
     val call = model.call
     var more by remember { mutableStateOf(false) }
+    var confirmsEnd by remember(view.session) { mutableStateOf(false) }
+    if (confirmsEnd && view.moderator) {
+        EndDialog(view.title, { confirmsEnd = false }) { call.engine.meetingEndForAll() }
+    }
     Row(
         Modifier.padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(50)).background(Panel).padding(10.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -508,14 +552,14 @@ private fun Controls(model: AppModel, view: MeetingView) {
         Round(if (call.loudspeaker) Icons.AutoMirrored.Filled.VolumeUp else Icons.Filled.Hearing, stringResource(if (call.loudspeaker) R.string.earpiece else R.string.loudspeaker)) { call.toggleLoudspeaker() }
         Box {
             Round(if (view.hand) Icons.Filled.PanTool else Icons.Filled.MoreHoriz, stringResource(R.string.more), fill = if (view.hand) Hand else null, tint = if (view.hand) Color.Black else null) { more = true }
-            DropdownMenu(more, onDismissRequest = { more = false }) { More(model, view) { more = false } }
+            DropdownMenu(more, onDismissRequest = { more = false }) { More(model, view, { confirmsEnd = true }) { more = false } }
         }
         Round(Icons.Filled.CallEnd, stringResource(R.string.leave), fill = Danger) { call.leave() }
     }
 }
 
 @Composable
-private fun More(model: AppModel, view: MeetingView, close: () -> Unit) {
+private fun More(model: AppModel, view: MeetingView, confirmEnd: () -> Unit, close: () -> Unit) {
     val call = model.call
     val react = stringResource(R.string.react)
     Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -549,6 +593,16 @@ private fun More(model: AppModel, view: MeetingView, close: () -> Unit) {
             },
         )
     }
+    if (view.moderator && view.transcript && view.recording != Recording.ON && view.roomKey != null) {
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.stop_transcript)) },
+            leadingIcon = { Icon(Icons.Filled.GraphicEq, null) },
+            onClick = {
+                close()
+                call.engine.meetingStopTranscript()
+            },
+        )
+    }
     if (view.moderator && view.recording != Recording.OFF) {
         val on = view.recording == Recording.ON
         DropdownMenuItem(
@@ -567,7 +621,7 @@ private fun More(model: AppModel, view: MeetingView, close: () -> Unit) {
             leadingIcon = { Icon(Icons.Filled.Close, null, tint = Danger) },
             onClick = {
                 close()
-                call.engine.meetingEndForAll()
+                confirmEnd()
             },
         )
     }
@@ -660,21 +714,7 @@ private fun PeopleSheet(model: AppModel, view: MeetingView) {
             if (view.lobby.isNotEmpty()) {
                 item { SectionTitle(stringResource(R.string.waiting_to_come_in)) }
                 items(view.lobby, key = { "lobby:" + it.id }) { guest ->
-                    ListItem(
-                        headlineContent = { Text(guest.name) },
-                        trailingContent = {
-                            if (view.moderator) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedButton(onClick = { call.engine.meetingAdmit(guest.id, false) }) { Text(stringResource(R.string.decline)) }
-                                    Button(
-                                        onClick = { call.engine.meetingAdmit(guest.id, true) },
-                                        colors = ButtonDefaults.buttonColors(containerColor = Action, contentColor = Color.White),
-                                    ) { Text(stringResource(R.string.let_in)) }
-                                }
-                            }
-                        },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    )
+                    Admission(guest.name, view.moderator) { call.engine.meetingAdmit(guest.id, it) }
                 }
             }
             item { SectionTitle(stringResource(R.string.in_the_call, model.texts.count(view.people.size))) }
@@ -686,7 +726,7 @@ private fun PeopleSheet(model: AppModel, view: MeetingView) {
             val guestLink = view.guestLink
             if (guestLink != null) {
                 item { ActionRow(stringResource(R.string.share_the_guest_link), leading = { RowIcon(Icons.Outlined.PersonAdd) }) { model.share(guestLink) } }
-            } else if (view.moderator) {
+            } else if (view.moderator && view.guestsAllowed) {
                 item { ActionRow(stringResource(R.string.create_a_guest_link), leading = { RowIcon(Icons.Outlined.PersonAdd) }) { call.engine.meetingInvite() } }
             }
             view.dialIn?.let { dialIn -> item { Column { DialIn(model, dialIn) } } }

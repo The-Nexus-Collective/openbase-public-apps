@@ -156,6 +156,7 @@ pub enum Done {
     },
     Created {
         tenant: String,
+        title: String,
         join: bool,
         result: Result<Created, ApiError>,
     },
@@ -745,7 +746,20 @@ impl Core {
             let (workspace, code) = (e.workspace.clone(), e.code.clone());
             self.ask(workspace, code, false);
         }
+        self.read_call_details(now);
         self.meeting_tick(now);
+    }
+
+    /// Quick Join has no detail screen: the call's links are read without navigating, until a
+    /// read succeeds. The meeting open beside the call is read by its own refresh.
+    fn read_call_details(&mut self, now: f64) {
+        let Some(key) = self.meeting.as_mut().and_then(|m| if m.wants_details(now) { m.key() } else { None }) else { return };
+        if self.open.as_ref().is_some_and(|o| o.key == key) {
+            return;
+        }
+        if let Some((workspace, id)) = split_key(&key) {
+            self.read_room(&key, workspace, id.into());
+        }
     }
 
     /// On Android the app speaks the account's language (`/api/me/locale`); elsewhere the system
@@ -805,7 +819,11 @@ impl Core {
         open.loading = true;
         open.due = time::now() + ROOM_EVERY;
         let (workspace, id) = (open.workspace.clone(), open.id.clone());
-        let Some(backend) = self.space(&workspace).map(|s| Arc::clone(&s.backend)) else { return };
+        self.read_room(key, &workspace, id);
+    }
+
+    fn read_room(&self, key: &str, workspace: &str, id: String) {
+        let Some(backend) = self.space(workspace).map(|s| Arc::clone(&s.backend)) else { return };
         let key = key.to_string();
         self.job("room", move || {
             let result = backend
@@ -1070,7 +1088,7 @@ impl Core {
             let result = backend
                 .action("create", &json!({ "title": title.trim() }), Some(&once))
                 .and_then(|v| serde_json::from_value::<Created>(v).map_err(|e| ApiError::Invalid(e.to_string())));
-            Done::Created { tenant: workspace, join, result }
+            Done::Created { tenant: workspace, title, join, result }
         });
     }
 
@@ -1112,7 +1130,7 @@ impl Core {
                 self.load(&workspace);
                 let key = row_key(&workspace, &id);
                 self.open(&key);
-                self.start_meeting(&key, now);
+                self.start_meeting(&key, now, None);
             }
             Ok(Entered { state, .. }) => match state.as_str() {
                 "waiting" => {
@@ -1148,7 +1166,7 @@ impl Core {
     fn meet(&mut self, meet: Meet) {
         let now = time::now();
         if let Meet::Start(key) = meet {
-            self.start_meeting(&key, now);
+            self.start_meeting(&key, now, None);
             return;
         }
         let Some(m) = &mut self.meeting else { return };
@@ -1163,7 +1181,7 @@ impl Core {
         self.dirty |= MEETING;
     }
 
-    fn start_meeting(&mut self, key: &str, now: f64) {
+    fn start_meeting(&mut self, key: &str, now: f64, initial: Option<String>) {
         let Some((tenant, id)) = split_key(key) else { return };
         if self.meeting.as_ref().is_some_and(|m| m.same(tenant, id)) {
             self.dirty |= MEETING;
@@ -1171,9 +1189,14 @@ impl Core {
         }
         let Some(space) = self.space(tenant) else { return };
         let detail = self.open.as_ref().filter(|o| o.key == key).and_then(|o| o.detail.as_ref());
-        let title =
-            detail.map(|d| d.title.clone()).or_else(|| space.home.rooms.iter().find(|r| r.id == id).map(|r| r.title.clone())).unwrap_or_default();
-        let link = detail.map(|d| d.link.clone()).filter(|l| !l.is_empty());
+        let row = space.home.rooms.iter().find(|r| r.id == id);
+        let title = initial
+            .or_else(|| detail.map(|d| d.title.clone()))
+            .or_else(|| row.map(|r| r.title.clone()))
+            .filter(|s| !s.is_empty())
+            .or_else(|| row.map(|r| r.code.clone()))
+            .unwrap_or_default();
+        let link = detail.map(RoomDetail::colleague_link).filter(|l| !l.is_empty());
         let Some(connector) = self.shared.connector.clone() else {
             match (link, &self.listener) {
                 (Some(link), Some(listener)) => listener.open_url(link),
@@ -1191,7 +1214,18 @@ impl Core {
             me: space.me.clone(),
         };
         let backend = Arc::clone(&space.backend);
+        let loaded = detail.cloned();
         self.launch(start, backend, connector, now);
+        if let Some(detail) = loaded {
+            self.call_details(key, &detail);
+        }
+    }
+
+    fn call_details(&mut self, key: &str, detail: &RoomDetail) {
+        if let Some(call) = self.meeting.as_mut().filter(|m| m.key().as_deref() == Some(key)) {
+            call.details(detail);
+            self.dirty |= MEETING;
+        }
     }
 
     /// Starts a meeting in place of one still before joining or over. A call the person is in is
@@ -1206,6 +1240,7 @@ impl Core {
             old.leave();
         }
         self.meetings += 1;
+        let connector = backend.demo_connector().unwrap_or(connector);
         self.meeting = Some(Meeting::new(start, self.meetings, backend, self.inbox.clone(), connector, Arc::clone(&self.shared.room), now));
         self.dirty |= MEETING;
     }
@@ -1220,9 +1255,14 @@ impl Core {
         }
         if m.closed {
             let tenant = m.tenant.clone();
+            let key = m.key();
             self.meeting = None;
             self.dirty |= MEETING;
-            self.load(&tenant);
+            if let Some(key) = key {
+                self.changed(&key, false);
+            } else {
+                self.load(&tenant);
+            }
         }
         if let Some(text) = notice {
             self.say(text);
@@ -1275,6 +1315,9 @@ impl Core {
                 }
             }
             Done::Room { key, result } => {
+                if let Ok(detail) = result.as_ref() {
+                    self.call_details(&key, detail);
+                }
                 let Some(open) = self.open.as_mut().filter(|o| o.key == key) else { return };
                 open.loading = false;
                 match *result {
@@ -1299,14 +1342,14 @@ impl Core {
                 }
                 self.changed(&key, open);
             }
-            Done::Created { tenant, join, result } => match result {
+            Done::Created { tenant, title, join, result } => match result {
                 Ok(created) => {
                     self.say(lang::t().created);
                     self.load(&tenant);
                     let key = row_key(&tenant, &created.id);
                     self.open(&key);
                     if join {
-                        self.start_meeting(&key, time::now());
+                        self.start_meeting(&key, time::now(), Some(if title.trim().is_empty() { created.code } else { title }));
                     }
                 }
                 Err(ApiError::Unauthorized) => self.check_signed_in(),
@@ -1379,6 +1422,7 @@ impl Core {
             return;
         }
         let dirty = std::mem::take(&mut self.dirty);
+        let mut refresh = None;
         let mut topics = Vec::new();
         {
             let shared = Arc::clone(&self.shared);
@@ -1396,7 +1440,17 @@ impl Core {
                 topics.push(Topic::Room);
             }
             if dirty & MEETING != 0 {
-                views.meeting = self.meeting.as_ref().map(|m| m.view(&HashMap::new()));
+                let next = self.meeting.as_ref().map(|m| m.view(&HashMap::new()));
+                if matches!(self.account, Acct::Demo)
+                    && let Some(call) = &next
+                    && let Some(key) = &call.room_key
+                    && views.meeting.as_ref().is_none_or(|m| {
+                        m.people.len() != call.people.len() || m.phase != call.phase || m.recording != call.recording || m.lobby != call.lobby
+                    })
+                {
+                    refresh = Some(key.clone());
+                }
+                views.meeting = next;
                 topics.push(Topic::Meeting);
             }
             if dirty & NOTICE != 0 {
@@ -1408,6 +1462,9 @@ impl Core {
                 views.entering = self.entering.as_ref().map(|e| EnterView { workspace: e.workspace.clone(), code: e.code.clone(), state: e.state });
                 topics.push(Topic::Entering);
             }
+        }
+        if let Some(key) = refresh {
+            self.changed(&key, false);
         }
         if let Some(listener) = &self.listener {
             listener.changed(topics);
@@ -1525,6 +1582,9 @@ impl Core {
             recording_now: false,
             has_recording: row.is_some_and(|r| r.has_recording),
             recording: None,
+            transcript_capture: None,
+            transcript_pending: false,
+            transcript_partial: false,
             planned: false,
             guest_link_until: None,
             addons: false,
@@ -1532,7 +1592,11 @@ impl Core {
             error: open.error.clone(),
         };
         let Some(d) = &open.detail else { return Some(base) };
+        let capture = d.captures.iter().find(|c| c.transcript_status == "done" && !c.id.is_empty());
         Some(RoomView {
+            transcript_capture: capture.map(|c| c.id.clone()),
+            transcript_partial: capture.is_some_and(|c| c.partial),
+            transcript_pending: d.captures.first().is_some_and(|c| matches!(c.transcript_status.as_str(), "recording" | "processing")),
             title: d.title.clone(),
             code: d.code.clone(),
             role: Role::of(&d.role),
@@ -1552,8 +1616,8 @@ impl Core {
             start: seconds(&d.start),
             end: seconds(&d.end),
             notes: d.notes.clone(),
-            link: d.link.clone(),
-            guest_link: d.guest_url.clone().filter(|u| !u.is_empty()),
+            link: d.colleague_link(),
+            guest_link: d.guest_url.clone().filter(|u| d.guests && !u.is_empty()),
             dial_in: d.dial_in.as_ref().filter(|x| !x.numbers.is_empty()).map(|x| DialInView { numbers: x.numbers.clone(), pin: x.pin.clone() }),
             live: d.live,
             in_call: d

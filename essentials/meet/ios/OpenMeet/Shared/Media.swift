@@ -68,7 +68,7 @@ final class Camera {
             asked = true
             Task { @MainActor in
                 if await AVCaptureDevice.requestAccess(for: .video) {
-                    self.follow(meeting, engine: engine)
+                    self.follow(engine.meeting(), engine: engine)
                 } else {
                     engine.meetingCamera(on: false)
                 }
@@ -109,7 +109,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
 
     private var device: AVCaptureDevice? {
         #if os(iOS)
-        AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .front)
+        deviceID.flatMap(AVCaptureDevice.init(uniqueID:)) ?? AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .front)
         #else
         deviceID.flatMap(AVCaptureDevice.init(uniqueID:)) ?? AVCaptureDevice.default(for: .video)
         #endif

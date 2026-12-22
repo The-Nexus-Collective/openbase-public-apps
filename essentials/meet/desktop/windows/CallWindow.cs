@@ -1225,7 +1225,7 @@ internal sealed partial class CallWindow : Window
     /// Who waits in the lobby, who is in the call, and the links and numbers to invite with.
     private void UpdatePeople(MeetingView v)
     {
-        var signature = string.Join("|", v.Lobby.Select(g => g.Id + g.Name)) + "#" + v.Moderator + "#" + v.Link + v.GuestLink + "#" +
+        var signature = string.Join("|", v.Lobby.Select(g => g.Id + g.Name)) + "#" + v.Moderator + v.GuestsAllowed + "#" + v.Link + v.GuestLink + "#" +
             string.Join("|", v.People.Select(p => $"{p.Identity}:{p.Name}:{p.Microphone}:{p.Hand}:{p.Moderator}:{p.Speaking}:{p.Kind}"));
         if (signature == peopleSignature || menusOpen > 0) return;
         peopleSignature = signature;
@@ -1259,7 +1259,7 @@ internal sealed partial class CallWindow : Window
         Section(L("Invite"));
         if (v.Link is string link) peopleList.Children.Add(LinkButton("\uE8C8", L("Copy link"), () => Copied(link)));
         if (v.GuestLink is string guest) peopleList.Children.Add(LinkButton("\uE8FA", L("Copy guest link"), () => Copied(guest)));
-        else if (v.Moderator) peopleList.Children.Add(LinkButton("\uE8FA", L("Create a guest link"), () => Engine.MeetingInvite()));
+        else if (v.Moderator && v.GuestsAllowed) peopleList.Children.Add(LinkButton("\uE8FA", L("Create a guest link"), () => Engine.MeetingInvite()));
         if (v.DialIn is DialInView dial)
         {
             var numbers = new StackPanel { Spacing = 4, Margin = new Thickness(0, 4, 0, 0) };

@@ -87,8 +87,15 @@ class CallModel(private val app: AppModel, private val context: Context) {
             open = true
             panel = null
             loudspeaker = true
-            microphone = true
+            microphone = settings.getBoolean("microphone", true)
             cameraOn = settings.getBoolean("camera", true)
+        }
+        if (next.phase == MeetingPhase.ENDED) {
+            panel = null
+            if (!open) {
+                if (was?.phase != MeetingPhase.ENDED) next.ended?.let(app::say)
+                engine.leaveMeeting()
+            }
         }
         if (audioOn) {
             val notice = next.title + "\n" + app.texts.callState(next)
@@ -107,7 +114,7 @@ class CallModel(private val app: AppModel, private val context: Context) {
     fun join() {
         ask(callPermissions()) { allowed ->
             if (microphone && !allowed) app.say(app.context.getString(R.string.microphone_not_allowed))
-            settings.edit().putBoolean("camera", cameraOn).apply()
+            settings.edit().putBoolean("camera", cameraOn).putBoolean("microphone", microphone).apply()
             engine.joinMeeting(JoinChoice(microphone && allowed, cameraOn && !cameraProblem, null, null))
         }
     }

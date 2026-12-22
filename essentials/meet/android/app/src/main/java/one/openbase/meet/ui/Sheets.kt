@@ -3,7 +3,7 @@ package one.openbase.meet.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -83,14 +83,20 @@ fun NewMeetingSheet(model: AppModel) {
                 Button(
                     onClick = { create(join = true) },
                     colors = ButtonDefaults.buttonColors(containerColor = Action, contentColor = Color.White),
-                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 ) {
                     Icon(Icons.Filled.Videocam, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
                     Text(stringResource(R.string.start_now))
                 }
-                OutlinedButton(onClick = { create(join = false) }, modifier = Modifier.fillMaxWidth().height(48.dp)) {
+                OutlinedButton(onClick = { create(join = false) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                     Icon(Icons.Outlined.Link, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
                     Text(stringResource(R.string.create_for_later))
+                }
+                OutlinedButton(onClick = {
+                    model.showsNew = false
+                    model.planning = Planning(workspace, title = title.trim())
+                }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.schedule_calendar))
                 }
             }
             SectionNote(stringResource(R.string.you_host_it))
@@ -106,32 +112,40 @@ fun JoinSheet(model: AppModel) {
     var chosen by remember { mutableStateOf<String?>(null) }
     val workspace = model.workspaceFor(chosen)
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    LaunchedEffect(Unit) {
+        model.joinError = null
+        focus.requestFocus()
+    }
+    val invalid = stringResource(R.string.invalid_entry)
     fun join() {
         val text = code.trim()
         if (text.isEmpty() || workspace.isEmpty()) return
-        model.engine.enter(workspace, text, false)
-        model.showsJoin = false
+        if (model.entering != null) return
+        model.joinError = if (uniffi.openmeet_engine.validMeetingEntry(text)) null else invalid
+        if (model.joinError == null) model.engine.enter(workspace, text, false)
     }
-    ModalBottomSheet(onDismissRequest = { model.showsJoin = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    ModalBottomSheet(onDismissRequest = { model.engine.cancelEnter(); model.showsJoin = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp)) {
             Text(stringResource(R.string.join_with_a_code), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 16.dp))
             OutlinedTextField(
                 code,
-                onValueChange = { code = it },
+                onValueChange = { code = it; model.joinError = null },
+                enabled = model.entering == null,
+                isError = model.joinError != null,
                 placeholder = { Text(stringResource(R.string.code_or_link)) },
-                supportingText = { Text(stringResource(R.string.the_code_is_in_the_link)) },
+                supportingText = { Text(model.joinError ?: stringResource(R.string.the_code_is_in_the_link)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
                 keyboardActions = KeyboardActions(onGo = { join() }),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).focusRequester(focus),
             )
-            WorkspacePicker(model, workspace) { chosen = it }
+            if (model.entering == null) WorkspacePicker(model, workspace) { chosen = it; model.joinError = null }
+            else Text(stringResource(R.string.getting_you_in), modifier = Modifier.padding(16.dp))
             Button(
                 onClick = ::join,
-                enabled = code.isNotBlank() && workspace.isNotEmpty(),
+                enabled = model.entering == null && code.isNotBlank() && workspace.isNotEmpty(),
                 colors = ButtonDefaults.buttonColors(containerColor = Action, contentColor = Color.White),
-                modifier = Modifier.fillMaxWidth().padding(16.dp).height(48.dp),
+                modifier = Modifier.fillMaxWidth().padding(16.dp).heightIn(min = 48.dp),
             ) { Text(stringResource(R.string.join)) }
         }
     }

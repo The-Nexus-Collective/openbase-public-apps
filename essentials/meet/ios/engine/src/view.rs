@@ -199,6 +199,11 @@ pub struct RoomView {
     pub has_recording: bool,
     /// The latest recording, for [`crate::Engine::recording_link`].
     pub recording: Option<RecordingView>,
+    /// The capture whose transcript can be read, for [`crate::Engine::transcript_page`]. One call
+    /// can have several captures, so its session does not name one.
+    pub transcript_capture: Option<String>,
+    pub transcript_pending: bool,
+    pub transcript_partial: bool,
     /// In a calendar: it can be changed there, and deleting it cancels the event.
     pub planned: bool,
     /// Until when the guest link works.

@@ -92,9 +92,10 @@ private fun MeetContent(model: AppModel) {
                 }
             }
             if (model.account.phase == Phase.READY) {
+                model.planning?.let { PlanSheet(model, it) }
                 if (model.showsNew) NewMeetingSheet(model)
                 if (model.showsJoin) JoinSheet(model)
-                model.entering?.let { EnteringDialog(model, it) }
+                if (!model.showsJoin) model.entering?.let { EnteringDialog(model, it) }
             }
         }
     }

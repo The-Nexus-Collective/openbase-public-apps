@@ -248,6 +248,7 @@ fn a_meeting_is_planned_in_the_usual_calendar_and_opens() {
     let plan = MeetingPlan { title: " Budget ".into(), guests, repeat: Repeat::Weekly, ..draft.plan };
     let key = engine.plan("acme".into(), None, plan.clone()).unwrap();
     until("opened", || engine.room().is_some_and(|r| r.key == key && r.title == "Budget" && r.planned));
+    until("calendar", || engine.home().upcoming.iter().any(|event| event.meeting.as_ref() == Some(&key) && event.title == "Budget"));
     let again = engine.plan_draft("acme".into(), Some(key)).unwrap().plan;
     assert_eq!((again.start, again.repeat, again.guests), (plan.start, Repeat::Weekly, plan.guests));
 }
@@ -442,4 +443,104 @@ fn captions_follow_the_selected_input_and_stop_on_mute() {
     until("switched", || engine.meeting().is_some_and(|m| m.listen && m.microphone_device.as_deref() == Some("headset")));
     engine.meeting_microphone(false);
     until("muted", || engine.meeting().is_some_and(|m| m.captions && !m.listen));
+}
+
+#[test]
+fn start_now_keeps_the_title_and_the_signed_in_link() {
+    let engine = demo();
+    loaded(&engine);
+    engine.create("acme".into(), "Roadmap".into(), true);
+    until("prejoin", || engine.meeting().is_some());
+    assert_eq!(engine.meeting().unwrap().title, "Roadmap");
+    until("link", || engine.meeting().is_some_and(|m| m.link.is_some_and(|l| l.contains("/apps/meet/j/"))));
+}
+
+#[test]
+fn quick_join_fetches_separate_links_without_opening_a_room() {
+    let engine = demo();
+    loaded(&engine);
+    engine.start_meeting("acme#acme-standup".into());
+    until("links", || engine.meeting().is_some_and(|m| m.guest_link.is_some()));
+    let call = engine.meeting().unwrap();
+    assert!(call.link.unwrap().ends_with("/apps/meet/j/abc-defg-hij"));
+    assert!(call.guest_link.unwrap().contains("/meet/g/"));
+    assert!(engine.room().is_none());
+}
+
+#[test]
+fn replacement_rejects_the_previous_guest_url_and_accepts_the_new_one() {
+    use crate::backend::Backend;
+    use serde_json::json;
+    let backend = crate::demo::Demo::new("acme");
+    let input = json!({"id":"acme-standup"});
+    let old = backend.read("room", &input).unwrap()["guestUrl"].clone();
+    let new = backend.action("guestLink", &input, None).unwrap()["url"].clone();
+    assert!(crate::valid_meeting_entry(new.as_str().unwrap().to_string()));
+    assert!(backend.action("enter", &json!({"code":old}), None).is_err());
+    assert_eq!(backend.action("enter", &json!({"code":new}), None).unwrap()["id"], "acme-standup");
+}
+
+fn join_demo(engine: &Engine, key: &str) {
+    engine.start_meeting(key.into());
+    until("preview", || engine.meeting().is_some_and(|m| m.phase == MeetingPhase::Prejoin));
+    engine.join_meeting(JoinChoice { microphone: false, camera: false, microphone_device: None, speaker_device: None });
+    until("live", || engine.meeting().is_some_and(|m| m.phase == MeetingPhase::Live));
+}
+
+#[test]
+fn a_restricted_demo_room_has_neither_recording_nor_guest_actions() {
+    let engine = demo();
+    loaded(&engine);
+    let room = opened(&engine, "acme#acme-standup");
+    engine.update(room.key.clone(), RoomChange { guests: Some(false), recordable: Some(false), ..Default::default() });
+    until("saved", || engine.room().is_some_and(|r| r.guest_link.is_none() && r.requests.is_empty()));
+    join_demo(&engine, &room.key);
+    let call = engine.meeting().unwrap();
+    assert!(!call.guests_allowed && call.guest_link.is_none() && call.lobby.is_empty());
+    assert_eq!(call.recording, crate::meet::Recording::Off);
+}
+
+#[test]
+fn a_member_does_not_host_the_sample_call() {
+    let engine = demo();
+    loaded(&engine);
+    join_demo(&engine, "acme#acme-customer");
+    assert!(!engine.meeting().unwrap().moderator);
+}
+
+#[test]
+fn admitting_in_the_call_updates_the_room_and_home() {
+    let engine = demo();
+    loaded(&engine);
+    let room = opened(&engine, "acme#acme-standup");
+    join_demo(&engine, &room.key);
+    until("waiting guest", || engine.meeting().is_some_and(|m| m.lobby.len() == 1));
+    let live = engine.meeting().unwrap();
+    assert_eq!(live.people.len(), room.in_call.len() + 1);
+    engine.meeting_admit(live.lobby[0].id.clone(), true);
+    until("present", || engine.meeting().is_some_and(|m| m.people.len() == 5 && m.lobby.is_empty()));
+    until("room", || engine.room().is_some_and(|r| r.in_call.len() == 5 && r.requests.is_empty()));
+    until("home", || engine.home().meetings[0].in_call == 5);
+}
+
+#[test]
+fn ending_the_demo_meeting_clears_the_roster_and_lobby() {
+    let engine = demo();
+    loaded(&engine);
+    let room = opened(&engine, "acme#acme-standup");
+    join_demo(&engine, &room.key);
+    engine.meeting_end_for_all();
+    until("ended", || engine.meeting().is_some_and(|m| m.phase == MeetingPhase::Ended));
+    until("empty", || engine.room().is_some_and(|r| !r.live && r.in_call.is_empty() && r.requests.is_empty()));
+    until("home", || engine.home().meetings.iter().all(|m| !m.live));
+}
+
+#[test]
+fn a_recorded_demo_meeting_has_readable_passages() {
+    let engine = demo();
+    loaded(&engine);
+    let room = opened(&engine, "acme#acme-design");
+    let page = engine.transcript_page(room.key, room.transcript_capture.unwrap(), 0).unwrap();
+    assert_eq!(page.lines[0].speaker, "Mia Keller");
+    assert!(!page.lines[0].text.is_empty() && page.next.is_none());
 }

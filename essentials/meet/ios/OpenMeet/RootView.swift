@@ -30,6 +30,8 @@ struct RootView: View {
             }
         }
         .animation(.snappy(duration: 0.25), value: model.account.phase)
+        .deviceAlert(model)
+        .sheet(item: $model.planning) { PlanSheet(planning: $0).environment(model) }
         .sheet(isPresented: $model.showsNew) { NewMeetingSheet().environment(model) }
         .sheet(isPresented: $model.showsJoin) { JoinSheet().environment(model) }
         .sheet(isPresented: entering) {
@@ -39,7 +41,7 @@ struct RootView: View {
     }
 
     private var entering: Binding<Bool> {
-        Binding(get: { model.entering != nil }, set: { if !$0 { model.engine.cancelEnter() } })
+        Binding(get: { !model.showsJoin && model.entering != nil }, set: { if !$0 { model.engine.cancelEnter() } })
     }
 }
 
@@ -82,7 +84,7 @@ private struct CallBarInset: ViewModifier {
 
     func body(content: Content) -> some View {
         content.safeAreaInset(edge: .top) {
-            if shown, let meeting = model.meeting, !model.showsCall {
+            if shown, let meeting = model.meeting, !model.showsCall, meeting.phase == .live || meeting.phase == .reconnecting {
                 CallBar(meeting: meeting).padding(.horizontal, 16).padding(.bottom, 6)
             }
         }

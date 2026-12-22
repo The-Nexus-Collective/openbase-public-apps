@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -57,7 +58,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import one.openbase.meet.AppModel
 import one.openbase.meet.R
@@ -215,8 +215,8 @@ private fun MeetingRow(model: AppModel, row: MeetingRowView) {
     }
     val selected = model.selected == row.key
     ListItem(
-        headlineContent = { Text(row.title.ifEmpty { row.code }, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        supportingContent = { Text(parts.joinToString(" · "), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        headlineContent = { Text(row.title.ifEmpty { row.code }, fontWeight = FontWeight.Medium) },
+        supportingContent = { Text(parts.joinToString(" · ")) },
         leadingContent = {
             Icon(
                 if (row.live) Icons.Filled.Videocam else Icons.Outlined.Videocam,
@@ -231,8 +231,9 @@ private fun MeetingRow(model: AppModel, row: MeetingRowView) {
                     Button(
                         onClick = { model.join(row.key) },
                         colors = ButtonDefaults.buttonColors(containerColor = Action, contentColor = Color.White),
-                        contentPadding = PaddingValues(horizontal = 14.dp),
-                    ) { Text(stringResource(R.string.join)) }
+                        modifier = Modifier.widthIn(max = 132.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    ) { Text(stringResource(model.joinLabel(row.key))) }
                 }
             }
         },
@@ -255,8 +256,8 @@ private fun UpcomingRow(model: AppModel, item: UpcomingView) {
     val goes = item.meeting != null || item.code != null || item.url != null || item.calendarCall
     val outside = item.url != null && item.meeting == null && item.code == null && !item.calendarCall
     ListItem(
-        headlineContent = { Text(item.title, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        supportingContent = { Text(parts.joinToString(" · "), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        headlineContent = { Text(item.title, fontWeight = FontWeight.Medium) },
+        supportingContent = { Text(parts.joinToString(" · ")) },
         leadingContent = { Icon(Icons.Outlined.CalendarMonth, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
         trailingContent = if (goes) {
             {

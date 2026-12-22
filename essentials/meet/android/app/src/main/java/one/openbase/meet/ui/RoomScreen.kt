@@ -3,10 +3,11 @@ package one.openbase.meet.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -17,19 +18,23 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.outlined.Autorenew
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Link
-import androidx.compose.material.icons.outlined.Phone
 import androidx.compose.material.icons.outlined.PersonAdd
+import androidx.compose.material.icons.outlined.Phone
 import androidx.compose.material.icons.outlined.Sensors
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Tag
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -61,10 +66,15 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import one.openbase.meet.AppModel
 import one.openbase.meet.R
 import uniffi.openmeet_engine.DialInView
+import uniffi.openmeet_engine.Failed
 import uniffi.openmeet_engine.RoomChange
+import uniffi.openmeet_engine.RoomPersonView
 import uniffi.openmeet_engine.RoomView
 
 /** A meeting: going in, its links, who asks to come in, who belongs to it, and for its hosts its settings. */
@@ -110,6 +120,7 @@ fun RoomScreen(model: AppModel, back: Boolean) {
                 if (room.canEdit && room.requests.isNotEmpty()) Requests(model, room)
                 Invite(model, room)
                 People(model, room)
+                Recordings(model, room)
                 if (room.notes.isNotEmpty()) {
                     SectionTitle(stringResource(R.string.notes))
                     Text(room.notes, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
@@ -141,10 +152,10 @@ private fun Header(model: AppModel, room: RoomView) {
         Button(
             onClick = { model.join(room.key) },
             colors = ButtonDefaults.buttonColors(containerColor = Action, contentColor = Color.White),
-            modifier = Modifier.fillMaxWidth().padding(top = 10.dp).height(44.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 10.dp).heightIn(min = 48.dp),
         ) {
             Icon(Icons.Filled.Videocam, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
-            Text(stringResource(R.string.join), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(model.joinLabel(room.key)), style = MaterialTheme.typography.titleMedium)
         }
     }
 }
@@ -153,22 +164,23 @@ private fun Header(model: AppModel, room: RoomView) {
 private fun Requests(model: AppModel, room: RoomView) {
     SectionTitle(stringResource(R.string.asking_to_join))
     for (request in room.requests) {
-        ListItem(
-            headlineContent = { Text(request.name) },
-            trailingContent = {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (request.declined) {
-                        Text(stringResource(R.string.declined), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    } else {
-                        OutlinedButton(onClick = { model.engine.answer(room.key, request.id, false) }) { Text(stringResource(R.string.decline)) }
-                    }
-                    Button(
-                        onClick = { model.engine.answer(room.key, request.id, true) },
-                        colors = ButtonDefaults.buttonColors(containerColor = Action, contentColor = Color.White),
-                    ) { Text(stringResource(R.string.let_in)) }
+        Admission(request.name, true, request.declined) { model.engine.answer(room.key, request.id, it) }
+    }
+}
+
+@Composable
+fun Admission(name: String, moderator: Boolean, declined: Boolean = false, answer: (Boolean) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(name)
+        if (moderator) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (declined) Text(stringResource(R.string.declined))
+                else OutlinedButton(onClick = { answer(false) }) { Text(stringResource(R.string.decline)) }
+                Button(onClick = { answer(true) }, colors = ButtonDefaults.buttonColors(containerColor = Action, contentColor = Color.White)) {
+                    Text(stringResource(R.string.let_in))
                 }
-            },
-        )
+            }
+        }
     }
 }
 
@@ -190,10 +202,27 @@ private fun Invite(model: AppModel, room: RoomView) {
             ActionRow(stringResource(R.string.share_the_guest_link), leading = { RowIcon(Icons.Outlined.PersonAdd) }) { model.share(link) }
         }
         if (room.canEdit) {
+            var replacing by remember(room.key, room.guestLink) { mutableStateOf(false) }
             ActionRow(
                 stringResource(if (room.guestLink == null) R.string.create_a_guest_link else R.string.new_guest_link),
                 leading = { RowIcon(Icons.Outlined.Autorenew) },
-            ) { model.engine.newGuestLink(room.key) }
+            ) {
+                if (room.guestLink == null) model.engine.newGuestLink(room.key) else replacing = true
+            }
+            if (replacing) {
+                AlertDialog(
+                    onDismissRequest = { replacing = false },
+                    title = { Text(stringResource(R.string.new_guest_link)) },
+                    text = { Text(stringResource(R.string.replace_warning)) },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            replacing = false
+                            model.engine.newGuestLink(room.key)
+                        }) { Text(stringResource(R.string.replace_link), color = MaterialTheme.colorScheme.error) }
+                    },
+                    dismissButton = { TextButton(onClick = { replacing = false }) { Text(stringResource(R.string.cancel)) } },
+                )
+            }
         }
     }
     room.dialIn?.let { DialIn(model, it) }
@@ -217,18 +246,85 @@ fun RowIcon(icon: ImageVector) = Icon(icon, contentDescription = null, tint = Ma
 @Composable
 private fun People(model: AppModel, room: RoomView) {
     SectionTitle(stringResource(R.string.people))
-    Person(room.host, stringResource(R.string.host))
-    val cohost = stringResource(R.string.cohost)
-    for (person in room.cohosts) Person(person.name, cohost)
-    for (person in room.members) Person(person.name, null)
+    var inviting by remember(room.key) { mutableStateOf(false) }
+    ListItem(headlineContent = { Text(room.host) }, trailingContent = { Text(stringResource(R.string.host)) })
+    for (person in room.cohosts) Person(model, room, person, true)
+    for (person in room.members) Person(model, room, person, false)
+    if (room.canEdit) {
+        ActionRow(stringResource(R.string.invite_colleagues), leading = { RowIcon(Icons.Outlined.PersonAdd) }) { inviting = true }
+        if (inviting) InviteColleagues(model, room) { inviting = false }
+    }
     if (room.openToWorkspace) SectionNote(stringResource(R.string.everyone_in_may_join, room.workspaceName))
 }
 
 @Composable
-private fun Person(name: String, role: String?) {
+private fun Person(model: AppModel, room: RoomView, person: RoomPersonView, cohost: Boolean) {
+    var menu by remember(room.key, person.id) { mutableStateOf(false) }
+    val host = room.role != uniffi.openmeet_engine.Role.MEMBER
     ListItem(
-        headlineContent = { Text(name) },
-        trailingContent = role?.let { { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) } },
+        headlineContent = { Text(person.name) },
+        supportingContent = if (cohost) { { Text(stringResource(R.string.cohost)) } } else null,
+        trailingContent = {
+            if (room.canEdit && (host || !cohost)) {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.more)) }
+                DropdownMenu(menu, onDismissRequest = { menu = false }) {
+                    if (host) DropdownMenuItem(text = { Text(stringResource(if (cohost) R.string.remove_cohost else R.string.make_cohost)) }, onClick = {
+                        menu = false
+                        model.engine.setCohost(room.key, person.id, !cohost)
+                    })
+                    if (!cohost) DropdownMenuItem(text = { Text(stringResource(R.string.remove_invitation)) }, onClick = {
+                        menu = false
+                        model.engine.uninvite(room.key, person.id)
+                    })
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun InviteColleagues(model: AppModel, room: RoomView, close: () -> Unit) {
+    var query by remember { mutableStateOf("") }
+    var chosen by remember { mutableStateOf(listOf<RoomPersonView>()) }
+    var found by remember { mutableStateOf(listOf<RoomPersonView>()) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(query) {
+        val text = query.trim()
+        found = emptyList()
+        if (text.isNotEmpty()) delay(180)
+        try {
+            val results = withContext(Dispatchers.IO) { model.engine.findPeople(room.workspace, text) }
+            val there = (room.cohosts + room.members).map { it.id }.toSet()
+            found = results.filter { it.id !in there && it.name != room.host }
+            problem = null
+        } catch (error: Failed) { problem = error.message }
+    }
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text(stringResource(R.string.invite_colleagues)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                OutlinedTextField(query, { query = it }, label = { Text(stringResource(R.string.search)) }, singleLine = true)
+                Text(stringResource(R.string.invite_note), style = MaterialTheme.typography.bodySmall)
+                problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                for (person in (chosen + found).distinctBy { it.id }) {
+                    val checked = person in chosen
+                    Row(Modifier.fillMaxWidth().toggleable(checked, role = Role.Checkbox) {
+                        chosen = if (it) chosen + person else chosen - person
+                    }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked, onCheckedChange = null)
+                        Text(person.name, modifier = Modifier.padding(start = 8.dp))
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = chosen.isNotEmpty(), onClick = {
+                model.engine.invite(room.key, chosen.map { it.id })
+                close()
+            }) { Text(stringResource(R.string.invite)) }
+        },
+        dismissButton = { TextButton(onClick = close) { Text(stringResource(R.string.cancel)) } },
     )
 }
 
@@ -246,6 +342,7 @@ private fun Settings(model: AppModel, room: RoomView) {
         if (new != room.title) change(RoomChange(new, null, null, null, null))
     }
     SectionTitle(stringResource(R.string.settings))
+    if (room.planned) ActionRow(stringResource(R.string.edit_event)) { model.planning = Planning(room.workspace, room.key) }
     OutlinedTextField(
         title,
         onValueChange = { title = it },
@@ -265,12 +362,12 @@ private fun Settings(model: AppModel, room: RoomView) {
     if (room.live) {
         ActionRow(stringResource(R.string.end_for_everyone), leading = { Icon(Icons.Outlined.Sensors, null, tint = MaterialTheme.colorScheme.error) }) { confirmsEnd = true }
     }
-    ActionRow(stringResource(R.string.delete_meeting), leading = { Icon(Icons.Outlined.Delete, null, tint = MaterialTheme.colorScheme.error) }) { confirmsRemove = true }
+    if (room.role != uniffi.openmeet_engine.Role.MEMBER) ActionRow(stringResource(R.string.delete_meeting), leading = { Icon(Icons.Outlined.Delete, null, tint = MaterialTheme.colorScheme.error) }) { confirmsRemove = true }
     if (confirmsRemove) {
         AlertDialog(
             onDismissRequest = { confirmsRemove = false },
             title = { Text(stringResource(R.string.delete_this_meeting)) },
-            text = { Text(stringResource(R.string.its_links_stop_working)) },
+            text = { Text(stringResource(if (room.planned) R.string.cancel_warning else R.string.its_links_stop_working)) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmsRemove = false
@@ -281,18 +378,24 @@ private fun Settings(model: AppModel, room: RoomView) {
         )
     }
     if (confirmsEnd) {
-        AlertDialog(
-            onDismissRequest = { confirmsEnd = false },
-            title = { Text(stringResource(R.string.end_the_meeting_for_everyone)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmsEnd = false
-                    model.engine.end(room.key)
-                }) { Text(stringResource(R.string.end_for_everyone), color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = { TextButton(onClick = { confirmsEnd = false }) { Text(stringResource(R.string.cancel)) } },
-        )
+        EndDialog(room.title.ifEmpty { room.code }, { confirmsEnd = false }) { model.engine.end(room.key) }
     }
+}
+
+@Composable
+fun EndDialog(title: String, dismiss: () -> Unit, end: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = dismiss,
+        title = { Text(stringResource(R.string.end_the_meeting_for_everyone)) },
+        text = { Text(title + "\n" + stringResource(R.string.disconnect_all)) },
+        confirmButton = {
+            TextButton(onClick = {
+                dismiss()
+                end()
+            }) { Text(stringResource(R.string.end_for_everyone), color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) } },
+    )
 }
 
 @Composable

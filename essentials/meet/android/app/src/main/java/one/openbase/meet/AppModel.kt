@@ -15,6 +15,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import java.lang.ref.WeakReference
+import one.openbase.meet.ui.Planning
+import uniffi.openmeet_engine.EnterState
 import uniffi.openmeet_engine.Listener
 import uniffi.openmeet_engine.MeetingRowView
 import uniffi.openmeet_engine.Phase
@@ -39,6 +41,8 @@ class AppModel(context: Context, val demo: Boolean) {
     var account by mutableStateOf(engine.account()); private set
     var home by mutableStateOf(engine.home()); private set
     var room by mutableStateOf(engine.room()); private set
+    var planning by mutableStateOf<Planning?>(null)
+    var joinError by mutableStateOf<String?>(null)
     var entering by mutableStateOf(engine.entering()); private set
     var notice by mutableStateOf<String?>(null); private set
     /** How often the engine said the meetings or the open meeting were read again, changed or not: a refresh is over. */
@@ -87,6 +91,7 @@ class AppModel(context: Context, val demo: Boolean) {
                         if (!demo) Push.stop(app)
                         showsNew = false
                         showsJoin = false
+                        planning = null
                         notice = null
                         signingOut = false
                     }
@@ -101,11 +106,16 @@ class AppModel(context: Context, val demo: Boolean) {
                     room = now
                     if (selected != now?.key) selected = now?.key
                 }
-                Topic.ENTERING -> entering = engine.entering()
+                Topic.ENTERING -> {
+                    entering = engine.entering()
+                    if (showsJoin && (entering != null && entering?.state != EnterState.ASKING || engine.meeting() != null)) {
+                        showsJoin = false
+                    }
+                }
                 Topic.MEETING -> call.refresh(engine.meeting())
                 Topic.NOTICE -> {
                     signingOut = false
-                    engine.takeNotice()?.let { say(it) }
+                    engine.takeNotice()?.let { if (showsJoin) joinError = it else say(it) }
                 }
             }
         }
@@ -129,6 +139,8 @@ class AppModel(context: Context, val demo: Boolean) {
     }
 
     /** Goes into a meeting's call, or back to the call when the person is in it already. */
+    fun joinLabel(key: String) = if (call.isIn && call.view?.roomKey == key) R.string.return_to_call else R.string.join
+
     fun join(key: String) {
         engine.startMeeting(key)
         if (call.view != null) call.open = true

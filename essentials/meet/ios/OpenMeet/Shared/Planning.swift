@@ -4,6 +4,7 @@ import SwiftUI
 struct Planning: Identifiable, Equatable {
     let workspace: String
     var key: String?
+    var title = ""
     var id: String { workspace + "/" + (key ?? "") }
 }
 
@@ -68,7 +69,7 @@ struct PlanSheet: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 520, height: 600)
+        .sheetSize(width: 520, height: 600)
         .onAppear { workspace = planning.workspace }
         .task(id: workspace) { if !workspace.isEmpty { await load() } }
     }
@@ -128,7 +129,7 @@ struct PlanSheet: View {
             guard workspace == self.workspace else { return }
             // Another workspace changes the calendars; what the person wrote stays.
             if draft == nil {
-                title = new.plan.title
+                title = planning.key == nil ? planning.title : new.plan.title
                 start = Date(seconds: new.plan.start)
                 end = Date(seconds: new.plan.end)
                 guests = new.plan.guests

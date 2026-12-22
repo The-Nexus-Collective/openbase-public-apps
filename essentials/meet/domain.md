@@ -14,7 +14,7 @@ Video meetings for the workspace, like Google Meet: start one at once, create a 
   - Enforced by: rooms.unique, create
 - **R4** The meeting link is the guest link: it opens in the browser in its own tab, and people outside the workspace join with it and wait until a host lets them in. A replaced link, turning guests off or deleting the meeting makes the link stop working.
   - Enforced by: guestLink, update, remove
-- **R5** A planned meeting is an event in the person's own calendar with the colleague link, which carries the code so Meet's apps join it in the app, the guest link and the dial-in; attendees are invited, and deleting the meeting cancels the event.
+- **R5** A planned meeting is an event in the person's own calendar with the colleague link, which carries the code so Meet's apps join it in the app, the guest link and the dial-in; attendees are invited, and deleting the meeting cancels the event. Only someone with access to that calendar can change the event; anyone else is told so.
   - Enforced by: plan, planned, calendars, remove
 - **R6** A meeting is recorded only when it allows recording; the recording stays with the meeting and its hosts are told when it is ready.
   - Enforced by: update, room

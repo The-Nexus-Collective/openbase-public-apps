@@ -6,20 +6,20 @@ struct MeetingRow: View {
     let row: MeetingRowView
 
     var body: some View {
-        HStack(spacing: 12) {
+        AdaptiveRow {
             Image(systemName: row.live ? "video.fill" : "video")
                 .foregroundStyle(row.live ? Color.green : Color.accentColor)
                 .frame(width: 28)
             VStack(alignment: .leading, spacing: 2) {
-                Text(row.title.isEmpty ? row.code : row.title).font(.body.weight(.medium)).lineLimit(1)
-                Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(row.title.isEmpty ? row.code : row.title).font(.body.weight(.medium)).fixedSize(horizontal: false, vertical: true)
+                Text(detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 4)
             if row.hasRecording {
                 Image(systemName: "film").foregroundStyle(.secondary).accessibilityLabel(L("Recording"))
             }
             if row.live {
-                Button(L("Join")) { model.join(row.key) }
+                Button(model.joinLabel(row.key)) { model.join(row.key) }
                     .buttonStyle(.borderedProminent)
                     .buttonBorderShape(.capsule)
                     .tint(.action)
@@ -59,8 +59,8 @@ struct UpcomingRow: View {
             HStack(spacing: 12) {
                 Image(systemName: "calendar").foregroundStyle(Color.accentColor).frame(width: 28)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(item.title).font(.body.weight(.medium)).foregroundStyle(.primary).lineLimit(1)
-                    Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(item.title).font(.body.weight(.medium)).foregroundStyle(.primary).fixedSize(horizontal: false, vertical: true)
+                    Text(detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 4)
                 if item.meeting != nil || item.code != nil || item.url != nil {
@@ -113,13 +113,11 @@ struct NewMeetingSheet: View {
                 }
                 Section {
                     Button { create(join: true) } label: { Label(L("Start now"), systemImage: "video.fill") }
-                    Button { create(join: false) } label: { Label(L("Create for later"), systemImage: "link") }
-                    #if os(macOS)
+                    Button { create(join: false) } label: { Label(L("Create a link for later"), systemImage: "link") }
                     Button {
                         dismiss()
-                        model.planning = Planning(workspace: workspace)
+                        model.planning = Planning(workspace: workspace, title: title)
                     } label: { Label(L("Schedule in the calendar"), systemImage: "calendar.badge.plus") }
-                    #endif
                 } footer: {
                     Text(L("You host it. Colleagues join with the link or the code."))
                 }
@@ -159,8 +157,13 @@ struct JoinSheet: View {
                         .focused($focused)
                         .submitLabel(.join)
                         .onSubmit(join)
+                        .onChange(of: code) { model.joinError = nil }
                 } footer: {
-                    Text(L("The code is in the meeting's link."))
+                    if let problem = model.joinError {
+                        Text(problem).foregroundStyle(.red)
+                    } else {
+                        Text(L("The code is in the meeting's link."))
+                    }
                 }
                 if model.workspaces.count > 1 {
                     Picker(L("Workspace"), selection: $workspace) {
@@ -168,28 +171,38 @@ struct JoinSheet: View {
                     }
                 }
             }
+            .disabled(model.entering != nil)
+            .overlay { if model.entering != nil { ProgressView() } }
+            .onChange(of: workspace) { model.joinError = nil }
             .navigationTitle(L("Join with a code"))
             .inlineTitle()
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { CloseButton { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { CloseButton { model.engine.cancelEnter(); dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(L("Join"), action: join).disabled(code.trimmingCharacters(in: .whitespaces).isEmpty)
+                    Button(L("Join"), action: join).disabled(model.entering != nil || code.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
             .onAppear {
                 if workspace.isEmpty { workspace = model.shownWorkspace ?? model.workspaces.first?.id ?? "" }
+                model.joinError = nil
                 focused = true
             }
         }
-        .presentationDetents([.medium])
+        .interactiveDismissDisabled(model.entering != nil)
+        .presentationDetents([.medium, .large])
         .sheetSize(width: 420, height: 220)
     }
 
     private func join() {
         let text = code.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !workspace.isEmpty else { return }
+        guard model.entering == nil else { return }
+        guard validMeetingEntry(text: text) else {
+            model.joinError = L("Enter a meeting code like abc-defg-hij or paste the full meeting link.")
+            return
+        }
+        model.joinError = nil
         model.engine.enter(workspace: workspace, code: text, ask: false)
-        dismiss()
     }
 }
 
@@ -212,12 +225,24 @@ struct EnteringSheet: View {
                     .buttonStyle(.borderedProminent)
             }
             Text(entering.code).font(.callout.monospaced()).foregroundStyle(.secondary)
-                .lineLimit(1).truncationMode(.middle)
+                .fixedSize(horizontal: false, vertical: true).truncationMode(.middle)
             Button(L("Cancel")) { model.engine.cancelEnter() }
         }
         .padding(28)
         .frame(minWidth: 320)
         .presentationDetents([.height(280)])
         .interactiveDismissDisabled()
+    }
+}
+
+struct AdaptiveRow<Content: View>: View {
+    @Environment(\.dynamicTypeSize) private var size
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        let layout = size.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(spacing: 10))
+        layout { content() }
     }
 }

@@ -31,6 +31,11 @@ mod store;
 mod time;
 pub mod view;
 
+#[uniffi::export]
+pub fn valid_meeting_entry(text: String) -> bool {
+    core::entry_from(&text).is_some()
+}
+
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -462,6 +467,11 @@ impl Engine {
     /// Moderators: a link for guests, in [`MeetingView::guest_link`].
     pub fn meeting_invite(&self) {
         self.act(Act::Invite);
+    }
+
+    /// Moderators can stop an audio-only transcript for the current call.
+    pub fn meeting_stop_transcript(&self) {
+        self.act(Act::StopTranscript);
     }
 
     pub fn meeting_record(&self, on: bool) {

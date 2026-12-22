@@ -9,24 +9,94 @@ use openbase_desktop::meet::{Admission, DialIn, Guest, MeetTarget, MeetTicket};
 use serde_json::{Value, json};
 
 use crate::backend::Result;
-use crate::meet::{CAPTIONS_TOPIC, CHAT_TOPIC, HAND, ROLE};
+use crate::meet::{CAPTIONS_TOPIC, CHAT_TOPIC, HAND};
 use crate::meet_room::{Connector, DeviceView, JoinMedia, OnEvent, Room, RoomEnd, RoomEvent, RoomPerson, RoomState, ScreenSourceView, VideoFrame};
 
 const OWN: &str = "u:p-anna~demo0001";
 const SIZE: (u32, u32) = (1280, 720);
 
-static CURRENT: Mutex<Option<Weak<DemoRoom>>> = Mutex::new(None);
-
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn current() -> Option<Arc<DemoRoom>> {
-    lock(&CURRENT).as_ref().and_then(Weak::upgrade)
+#[derive(Default)]
+pub struct DemoConnector {
+    rooms: Mutex<HashMap<String, (Arc<Session>, String)>>,
 }
 
 pub fn connector() -> Arc<dyn Connector> {
-    Arc::new(DemoConnector)
+    Arc::new(DemoConnector::default())
+}
+
+/// The sample workspace and the simulated media room read the same roster.
+pub struct Session {
+    state: Arc<Mutex<RoomState>>,
+    lobby: Arc<Mutex<Vec<Guest>>>,
+    current: Mutex<Weak<DemoRoom>>,
+}
+
+impl Session {
+    pub fn new(count: u32) -> Self {
+        let mut dana = person("u:p-dana~demo0004", "Dana Yilmaz", None, false);
+        dana.attributes.insert(HAND.into(), "1".into());
+        let mut people = vec![
+            person("u:p-ben~demo0002", "Ben Okafor", Some("demo:ben"), true),
+            dana,
+            person("u:p-emil~demo0005", "Emil Novak", Some("demo:emil"), true),
+        ];
+        people.truncate(count as usize);
+        Self { state: Arc::new(Mutex::new(RoomState { people, metadata: String::new() })), lobby: Arc::default(), current: Mutex::default() }
+    }
+
+    pub fn people(&self) -> Vec<RoomPerson> {
+        lock(&self.state).people.clone()
+    }
+
+    pub fn recording(&self) -> bool {
+        crate::meet::recording_of(&lock(&self.state).metadata).0 == crate::meet::Recording::On
+    }
+
+    pub fn answer(&self, id: &str, name: &str, admit: bool) {
+        lock(&self.lobby).retain(|guest| guest.id != id);
+        if admit {
+            lock(&self.state).people.push(person(&format!("g:{id}~demo0009"), name, None, false));
+        }
+        if let Some(room) = lock(&self.current).upgrade() {
+            (room.on)(RoomEvent::Changed);
+        }
+    }
+
+    pub fn reset_guests(&self) {
+        lock(&self.lobby).clear();
+        lock(&self.state).people.retain(|p| !p.identity.starts_with("g:"));
+        if let Some(room) = lock(&self.current).upgrade() {
+            (room.on)(RoomEvent::Changed);
+        }
+    }
+
+    pub fn end(&self) {
+        *lock(&self.state) = RoomState::default();
+        lock(&self.lobby).clear();
+        if let Some(room) = lock(&self.current).upgrade() {
+            (room.on)(RoomEvent::Ended(RoomEnd::Ended));
+        }
+    }
+}
+
+impl DemoConnector {
+    pub fn prepare(&self, ticket: &mut MeetTicket, session: &Arc<Session>, recordable: bool, lobby: Vec<Guest>) {
+        ticket.token = ticket.target.record.clone();
+        let recording = if !recordable {
+            "off"
+        } else if session.recording() {
+            "on"
+        } else {
+            "allowed"
+        };
+        lock(&session.state).metadata = json!({"recording": recording, "transcript": recording == "on"}).to_string();
+        *lock(&session.lobby) = lobby;
+        lock(&self.rooms).insert(ticket.token.clone(), (Arc::clone(session), ticket.role.clone()));
+    }
 }
 
 /// The sample meeting's way in: always open, the person hosts it.
@@ -60,8 +130,8 @@ pub fn room(target: &MeetTarget) -> MeetTicket {
     }
 }
 
-pub fn control(action: &Value) -> Result<Value> {
-    let Some(room) = current() else { return Ok(json!({ "ok": false })) };
+pub fn control(session: &Session, action: &Value) -> Result<Value> {
+    let Some(room) = lock(&session.current).upgrade() else { return Ok(json!({ "ok": false })) };
     let identity = action["identity"].as_str().unwrap_or_default().to_string();
     match action["action"].as_str().unwrap_or_default() {
         "hand" => room.person(&identity, |p| {
@@ -74,7 +144,7 @@ pub fn control(action: &Value) -> Result<Value> {
         }),
         "remove" => room.guard().people.retain(|p| p.identity != identity),
         "end" => {
-            (room.on)(RoomEvent::Ended(RoomEnd::Ended));
+            session.end();
             return Ok(json!({ "ok": true }));
         }
         "lobby" => {
@@ -92,7 +162,6 @@ pub fn control(action: &Value) -> Result<Value> {
                 room.guard().people.push(person(&format!("g:{}~demo0009", g.id), &g.name, None, false));
             }
         }
-        "invite" => return Ok(json!({ "url": "https://openbase.one/meet/g/demo-gast" })),
         "record" => room.guard().metadata = json!({ "recording": "on", "transcript": true }).to_string(),
         "stopRecording" => room.guard().metadata = json!({ "recording": "allowed", "transcript": false }).to_string(),
         _ => {}
@@ -117,34 +186,24 @@ fn person(identity: &str, name: &str, camera: Option<&str>, microphone: bool) ->
     }
 }
 
-struct DemoConnector;
-
 impl Connector for DemoConnector {
-    fn connect(&self, _url: &str, _token: &str, media: JoinMedia, on: OnEvent) -> std::result::Result<Arc<dyn Room>, String> {
-        let mut own = person(OWN, "Anna Becker", None, media.microphone);
+    fn connect(&self, _url: &str, token: &str, media: JoinMedia, on: OnEvent) -> std::result::Result<Arc<dyn Room>, String> {
+        let (session, role) = lock(&self.rooms).remove(token).unwrap_or_else(|| (Arc::new(Session::new(3)), "moderator".into()));
+        let mut own = person(OWN, "Anna Berg", None, media.microphone);
         own.own = true;
-        own.attributes.insert(ROLE.into(), "moderator".into());
-        let mut dana = person("u:p-dana~demo0004", "Dana Yilmaz", None, false);
-        dana.attributes.insert(HAND.into(), "1".into());
-        let mut emil = person("u:p-emil~demo0005", "Emil Šimić", Some("demo:emil"), true);
-        emil.quality = "good";
-        let people = vec![
-            own,
-            person("u:p-ben~demo0002", "Ben Okafor", Some("demo:ben"), true),
-            dana,
-            emil,
-            person("u:p-fatma~demo0006", "Fatma Kaya", Some("demo:fatma"), false),
-            person("sip_+4930", "+49 30 •••• 12", None, true),
-        ];
-        let state = RoomState { people, metadata: json!({ "recording": "allowed", "transcript": false }).to_string() };
+        own.attributes.insert(crate::meet::ROLE.into(), role);
+        let mut state = lock(&session.state);
+        state.people.retain(|p| !p.own);
+        state.people.insert(0, own);
+        drop(state);
         let room = Arc::new(DemoRoom {
             on,
-            state: Mutex::new(state),
-            lobby: Mutex::new(vec![Guest { id: "guest-jonas".into(), name: "Jonas Weber".into(), since: None }]),
+            state: Arc::clone(&session.state),
+            lobby: Arc::clone(&session.lobby),
             camera: Mutex::new(None),
             started: Instant::now(),
         });
-        *lock(&CURRENT) = Some(Arc::downgrade(&room));
+        *lock(&session.current) = Arc::downgrade(&room);
         Ok(room)
     }
 
@@ -180,8 +239,8 @@ struct Pushed {
 
 struct DemoRoom {
     on: OnEvent,
-    state: Mutex<RoomState>,
-    lobby: Mutex<Vec<Guest>>,
+    state: Arc<Mutex<RoomState>>,
+    lobby: Arc<Mutex<Vec<Guest>>>,
     camera: Mutex<Option<Pushed>>,
     started: Instant,
 }
@@ -308,9 +367,12 @@ impl Room for DemoRoom {
 
     fn send(&self, topic: &str, payload: Vec<u8>, _reliable: bool) {
         let on = Arc::clone(&self.on);
+        if !self.guard().people.iter().any(|p| p.identity == "u:p-ben~demo0002") {
+            return;
+        }
         let asked: Value = serde_json::from_slice(&payload).unwrap_or(Value::Null);
         if topic == CAPTIONS_TOPIC && asked["on"] == json!(true) {
-            let line = json!({ "t": "line", "text": "Die Zahlen für das Quartal sind fertig, ich schicke sie heute noch rum.", "final": true });
+            let line = json!({ "t": "line", "text": crate::lang::t().demo_caption, "final": true });
             on(RoomEvent::Data { topic: CAPTIONS_TOPIC.into(), from: "u:p-ben~demo0002".into(), payload: line.to_string().into_bytes() });
         }
         if topic != CHAT_TOPIC {
@@ -319,17 +381,17 @@ impl Room for DemoRoom {
         let id = format!("{}-reply", asked["id"].as_str().unwrap_or("demo"));
         let _ = std::thread::Builder::new().name("openmeet-demo-meet".into()).spawn(move || {
             std::thread::sleep(Duration::from_millis(1200));
-            let answer = json!({ "id": id, "text": "Klingt gut, machen wir so." }).to_string().into_bytes();
+            let answer = json!({ "id": id, "text": crate::lang::t().demo_reply }).to_string().into_bytes();
             on(RoomEvent::Data { topic: CHAT_TOPIC.into(), from: "u:p-ben~demo0002".into(), payload: answer });
         });
     }
 
     fn microphones(&self) -> Vec<DeviceView> {
-        DemoConnector.devices().0
+        DemoConnector::default().devices().0
     }
 
     fn speakers(&self) -> Vec<DeviceView> {
-        DemoConnector.devices().1
+        DemoConnector::default().devices().1
     }
 
     fn use_microphone(&self, _id: &str) {}
@@ -337,6 +399,7 @@ impl Room for DemoRoom {
     fn use_speaker(&self, _id: &str) {}
 
     fn leave(&self) {
+        self.guard().people.retain(|p| !p.own);
         (self.on)(RoomEvent::Ended(RoomEnd::Left));
     }
 }

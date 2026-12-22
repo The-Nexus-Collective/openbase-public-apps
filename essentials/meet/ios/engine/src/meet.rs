@@ -37,6 +37,7 @@ const WANT_FOR: f64 = 40.0;
 const LINE_FOR: f64 = 6.0;
 const INTERIM_EVERY: f64 = 0.25;
 const LOBBY_EVERY: f64 = 5.0;
+const DETAILS_AGAIN: f64 = 10.0;
 /// Asking again while the hosts decide: often at first, then calmer.
 const ASK_SOON: f64 = 1.5;
 const ASK_LATER: f64 = 4.0;
@@ -148,6 +149,8 @@ pub struct MeetingView {
     pub workspace: String,
     /// The workspace's id, for its preferences in [`crate::view::WorkspaceView`].
     pub workspace_id: String,
+    pub room_key: Option<String>,
+    pub guests_allowed: bool,
     pub title: String,
     pub phase: MeetingPhase,
     /// Why the meeting ended for the person, when it did not end by leaving.
@@ -281,6 +284,9 @@ pub struct Meeting {
     lobby_at: f64,
     lobby_busy: bool,
     guest_link: Option<String>,
+    guests_allowed: bool,
+    /// When the room's details are read next; none once they are there.
+    details_at: Option<f64>,
     spoke: HashMap<String, f64>,
     ended: Option<String>,
     /// A failed control or device, for the program's notice.
@@ -360,13 +366,14 @@ impl Meeting {
         live: LiveRoom,
         now: f64,
     ) -> Meeting {
+        let of_meet = start.room.as_ref().is_some_and(|target| target.app == crate::backend::SLUG);
         Meeting {
             session,
             tenant: start.tenant,
             workspace: start.workspace,
             reference: start.reference,
             link: start.link,
-            room_target: start.room,
+            room_target: start.room.clone(),
             title: start.title,
             phase: MeetingPhase::Prejoin,
             backend,
@@ -402,6 +409,8 @@ impl Meeting {
             lobby_at: 0.0,
             lobby_busy: false,
             guest_link: None,
+            guests_allowed: !of_meet,
+            details_at: of_meet.then_some(now),
             spoke: HashMap::new(),
             ended: None,
             notice: None,
@@ -423,6 +432,30 @@ impl Meeting {
         self.asked_since = now;
         self.dirty = true;
         self.admit(true);
+    }
+
+    pub fn key(&self) -> Option<String> {
+        let target = self.room_target.as_ref()?;
+        (target.app == crate::backend::SLUG && target.collection == "rooms").then(|| crate::core::row_key(&self.tenant, &target.record))
+    }
+
+    pub fn details(&mut self, detail: &crate::model::RoomDetail) {
+        self.title = if detail.title.is_empty() { detail.code.clone() } else { detail.title.clone() };
+        self.link = Some(detail.colleague_link()).filter(|s| !s.is_empty());
+        self.guests_allowed = detail.guests;
+        // A link made in the call is not the room's own, so a room without one says nothing about it.
+        let link = detail.guest_url.clone().filter(|url| !url.is_empty()).or_else(|| self.guest_link.take());
+        self.guest_link = link.filter(|_| detail.guests);
+        self.details_at = None;
+    }
+
+    /// Whether the details of a meeting of Meet are still missing and due to be read now.
+    pub fn wants_details(&mut self, now: f64) -> bool {
+        let due = self.details_at.is_some_and(|at| now >= at) && !matches!(self.phase, MeetingPhase::Declined | MeetingPhase::Ended);
+        if due {
+            self.details_at = Some(now + DETAILS_AGAIN);
+        }
+        due
     }
 
     pub fn same(&self, tenant: &str, reference: &str) -> bool {
@@ -933,6 +966,18 @@ impl Meeting {
                 self.lobby_at = 0.0;
             }
             Act::Record(on) => self.control(json!({ "action": if on { "record" } else { "stopRecording" } })),
+            Act::StopTranscript if self.key().is_some() => {
+                let (video, transcript) = recording_of(&self.state.metadata);
+                if !transcript || video == Recording::On {
+                    return;
+                }
+                let (backend, session, id) = (Arc::clone(&self.backend), self.session, self.reference.clone());
+                self.thread("openmeet-stop-transcript", move || {
+                    let result = backend.action("captureMeeting", &json!({"meeting": id, "on": false}), None);
+                    MeetInput::Controlled(session, result.map(|_| ()).map_err(|e| why(&e)))
+                });
+            }
+            Act::Invite if !self.guests_allowed => self.notice = Some(lang::t().meeting_no_guest_link.into()),
             Act::Invite => {
                 let Some(target) = self.ticket.as_ref().map(|t| t.target.clone()) else { return };
                 let (backend, session) = (Arc::clone(&self.backend), self.session);
@@ -988,6 +1033,8 @@ impl Meeting {
             session: self.session,
             workspace: self.workspace.clone(),
             workspace_id: self.tenant.clone(),
+            room_key: self.key(),
+            guests_allowed: self.guests_allowed,
             title: self.title.clone(),
             phase: self.phase,
             ended: self.ended.clone(),
@@ -1111,6 +1158,7 @@ pub enum Act {
     Admit(String, bool),
     Invite,
     Record(bool),
+    StopTranscript,
 }
 
 #[cfg(test)]
@@ -1192,6 +1240,53 @@ mod tests {
         m.act(Act::SpeakerDevice("headset-out".into()), 1.0);
         assert_eq!(m.choice.microphone_device.as_deref(), Some("headset"));
         assert_eq!(m.choice.speaker_device.as_deref(), Some("headset-out"));
+    }
+
+    fn of_meet() -> Meeting {
+        let (inbox, _rx) = channel();
+        let target = MeetTarget { app: crate::backend::SLUG.into(), env: "live".into(), collection: "rooms".into(), record: "r1".into() };
+        let start = Start {
+            tenant: "t".into(),
+            workspace: "Firma".into(),
+            reference: "r1".into(),
+            link: None,
+            title: "Weekly".into(),
+            me: None,
+            room: Some(target),
+        };
+        Meeting::new(start, 1, Arc::new(Bare), inbox, crate::demo_meet::connector(), Arc::default(), 0.0)
+    }
+
+    #[test]
+    fn missing_details_are_read_again_until_they_arrive() {
+        let mut m = of_meet();
+        assert!(m.wants_details(0.0));
+        assert!(!m.wants_details(1.0), "one read at a time");
+        assert!(m.wants_details(DETAILS_AGAIN), "the first read failed");
+        m.details(&crate::model::RoomDetail { guests: true, ..Default::default() });
+        assert!(m.guests_allowed && !m.wants_details(100.0));
+    }
+
+    #[test]
+    fn a_guest_link_made_in_the_call_lasts_until_guests_are_off() {
+        let mut m = of_meet();
+        let room = crate::model::RoomDetail { guests: true, ..Default::default() };
+        m.details(&room);
+        m.receive(MeetInput::Invite(1, Ok("https://x/meet/g/1".into())), 1.0);
+        m.details(&room);
+        assert_eq!(m.guest_link.as_deref(), Some("https://x/meet/g/1"));
+        m.details(&crate::model::RoomDetail { guest_url: Some("https://x/meet/g/2".into()), ..room.clone() });
+        assert_eq!(m.guest_link.as_deref(), Some("https://x/meet/g/2"), "the room's own link comes first");
+        m.details(&crate::model::RoomDetail { guests: false, ..room });
+        assert_eq!(m.guest_link, None);
+    }
+
+    #[test]
+    fn a_guest_link_the_meeting_does_not_allow_is_refused_with_a_reason() {
+        let mut m = of_meet();
+        m.ticket = m.room_target.as_ref().map(crate::demo_meet::room);
+        m.act(Act::Invite, 0.0);
+        assert_eq!(m.notice.as_deref(), Some(lang::t().meeting_no_guest_link));
     }
 
     #[test]
