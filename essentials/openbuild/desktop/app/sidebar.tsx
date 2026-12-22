@@ -224,6 +224,32 @@ function AppsPanel(props: { build: OpenBuild }) {
           <Icon name="chevron-down" class="shrink-0 text-v2-icon-icon-muted" />
         </button>
         <Menu gutter={4} modal={false} placement="bottom-end">
+          <Menu.Trigger
+            as={IconButton}
+            variant="ghost-muted"
+            size="small"
+            icon={<Icon name="plus" />}
+            aria-label={t("apps.add")}
+            disabled={!build().ready()}
+          />
+          <Menu.Portal>
+            <Menu.Content>
+              <Menu.Item disabled={!canStart()} onSelect={() => void build().newApp()}>
+                <span class="flex items-center gap-2">
+                  <Icon name="workspace" class="text-v2-icon-icon-muted" />
+                  {t("apps.add.app")}
+                </span>
+              </Menu.Item>
+              <Menu.Item disabled={!canStart()} onSelect={askWebsite}>
+                <span class="flex items-center gap-2">
+                  <Icon name="outline-globe" class="text-v2-icon-icon-muted" />
+                  {t("apps.add.site")}
+                </span>
+              </Menu.Item>
+            </Menu.Content>
+          </Menu.Portal>
+        </Menu>
+        <Menu gutter={4} modal={false} placement="bottom-end">
           <Menu.Trigger as={IconButton} variant="ghost-muted" size="small" icon={<Icon name="outline-dots" />} aria-label={t("apps.menu")} />
           <Menu.Portal>
             <Menu.Content>
@@ -242,15 +268,6 @@ function AppsPanel(props: { build: OpenBuild }) {
         </Menu>
       </div>
       <div class="flex shrink-0 flex-col gap-0.5 px-1 pt-1">
-        <Button
-          variant="neutral"
-          icon="plus"
-          class="mb-2 w-full justify-start"
-          disabled={!build().ready() || !canStart()}
-          onClick={() => void build().newApp()}
-        >
-          {t("apps.new")}
-        </Button>
         <Row icon={<Icon name="workspace" class="text-v2-icon-icon-muted" />} label={t("apps.overview")} selected={home()} onClick={build().home} />
       </div>
       <div class="mt-3 min-h-0 flex-1 overflow-y-auto px-1">
@@ -325,15 +342,32 @@ function WorkspaceProblem(props: { build: OpenBuild }) {
 }
 
 function Section(props: { title: string; entries: AppEntry[]; build: OpenBuild; badges?: boolean; empty?: string; onAdd?: () => void; addLabel?: string }) {
+  const [hot, setHot] = createSignal(false)
   return (
     <Show when={props.entries.length > 0 || props.onAdd || props.empty}>
       <section class="mb-4">
-        <div class="flex items-center gap-0.5 px-1 pb-1">
+        <div
+          class="flex items-center gap-0.5 px-1 pb-1"
+          onMouseEnter={() => setHot(true)}
+          onMouseLeave={() => setHot(false)}
+          onFocusIn={() => setHot(true)}
+          onFocusOut={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setHot(false)
+          }}
+        >
           <h3 class="min-w-0 flex-1 px-1 text-[11px] font-medium uppercase tracking-[0.06em] text-v2-text-text-faint">{props.title}</h3>
           <Show when={props.onAdd && props.addLabel}>
             {(label) => (
               <Tooltip value={label()} placement="top">
-                <IconButton variant="ghost-muted" size="small" icon={<Icon name="plus" />} aria-label={label()} onClick={props.onAdd} />
+                <IconButton
+                  variant="ghost-muted"
+                  size="small"
+                  icon={<Icon name="plus" />}
+                  aria-label={label()}
+                  class="transition-opacity"
+                  classList={{ "opacity-0": !hot(), "opacity-100": hot() }}
+                  onClick={props.onAdd}
+                />
               </Tooltip>
             )}
           </Show>
