@@ -5,7 +5,7 @@ import { knowledgeContract } from './shared/knowledge'
 import { AI_ENGINES, APP_ENGINES, CITATION_SOURCES, RANK_PROVIDERS } from './shared/visibility'
 import { SURFACE_TITLES } from './shared/surfaces'
 
-export const MODEL = 'anthropic/claude-sonnet-5.5'
+export const MODEL = 'anthropic/claude-sonnet-5.6'
 export const ANSWER_ENGINE_MODEL = 'perplexity/sonar'
 export const EXTRACT_MODEL = 'openbase:fast'
 

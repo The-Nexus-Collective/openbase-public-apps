@@ -12,7 +12,7 @@ import { organizationContract } from './shared/crm-contracts'
 import { leadV2Contract } from './shared/outbound-contracts'
 import { knowledgeContract } from './shared/knowledge'
 
-export const MODEL = 'anthropic/claude-sonnet-5.5'
+export const MODEL = 'anthropic/claude-sonnet-5.6'
 
 export const MARKET_STATUSES = ['active', 'paused'] as const
 export const MESSAGE_STATUSES = ['draft', 'testing', 'scaling', 'stopped'] as const

@@ -7,7 +7,7 @@ import { COMPANY_SIZES, SENIORITIES } from './shared/people-search'
 import { SURFACE_TITLES } from './shared/surfaces'
 
 export { ACCOUNT_TIERS, CONTACT_BASES }
-export const MODEL = 'anthropic/claude-sonnet-5.5'
+export const MODEL = 'anthropic/claude-sonnet-5.6'
 export const FAST_MODEL = 'openbase:fast'
 
 export const STREAM_SOURCES = ['community', 'social', 'jobs', 'news', 'reviews'] as const

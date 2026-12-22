@@ -14,7 +14,7 @@ import { AD_CONNECTORS, CONNECTOR_SCOPES, SPEND_SOURCES, SYNC_STATES } from './s
 import { SURFACE_TITLES } from './shared/surfaces'
 
 export { ACCOUNT_TIERS, AD_NETWORKS, SYNC_STATES }
-export const MODEL = 'anthropic/claude-sonnet-5.5'
+export const MODEL = 'anthropic/claude-sonnet-5.6'
 
 export const CAMPAIGN_STATUSES = ['draft', 'active', 'paused', 'ended'] as const
 export const AUDIENCE_STATUSES = ['active', 'paused', 'archived'] as const

@@ -24,7 +24,7 @@ import {
 import { SURFACE_TITLES } from './shared/surfaces'
 
 export { DOSSIER_FACT_KINDS, TOUCH_KINDS }
-export const MODEL = 'anthropic/claude-sonnet-5.5'
+export const MODEL = 'anthropic/claude-sonnet-5.6'
 
 export const WORKSPACE_POLICY_KEY = 'workspace'
 export const MIN_VETO_MINUTES = 15

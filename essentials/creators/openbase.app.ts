@@ -10,7 +10,7 @@ import { leadV2Contract, targetAccountContract } from './shared/outbound-contrac
 import { knowledgeContract } from './shared/knowledge'
 import { SURFACE_TITLES } from './shared/surfaces'
 
-export const MODEL = 'anthropic/claude-sonnet-5.5'
+export const MODEL = 'anthropic/claude-sonnet-5.6'
 
 export const CREATOR_CHANNELS = ['linkedin', 'youtube', 'tiktok', 'podcast', 'newsletter'] as const
 export const CREATOR_KINDS = ['ugc_creator', 'affiliate', 'customer_advocate'] as const

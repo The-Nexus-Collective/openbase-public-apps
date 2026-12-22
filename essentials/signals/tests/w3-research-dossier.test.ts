@@ -969,7 +969,7 @@ describe('W3 pure units: atomic budget, rollover, allocator, citations, judge an
         budget: async () => ({ month: '2026-12', budgetCents: 10_000, spentCents: 0, remainingCents: 10_000 }),
         text: async () => {
           aiCalls += 1
-          return { text: '', json: { leads: [] }, model: 'anthropic/claude-sonnet-5.5', usage: { inputTokens: 10, outputTokens: 10 }, costCents: 10 }
+          return { text: '', json: { leads: [] }, model: 'anthropic/claude-sonnet-5.6', usage: { inputTokens: 10, outputTokens: 10 }, costCents: 10 }
         },
       },
       web: {

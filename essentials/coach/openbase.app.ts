@@ -2,7 +2,7 @@ import { defineApp } from '@openbase/app-sdk'
 import { coachCollections } from './coach.collections'
 import { SURFACE_TITLES } from './shared/surfaces'
 
-export const COACH_LIVE_MODELS: [string, string] = ['anthropic/claude-sonnet-5.5', 'google/gemini-4-hydrogen']
+export const COACH_LIVE_MODELS: [string, string] = ['anthropic/claude-sonnet-5.6', 'google/gemini-4-hydrogen']
 export const COACH_REPORT_MODEL = 'openbase:standard'
 
 export default defineApp({

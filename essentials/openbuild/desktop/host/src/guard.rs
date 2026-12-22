@@ -347,12 +347,12 @@ mod tests {
         assert_eq!(prompt_session("POST", "/api/session/a/b/prompt"), None);
         assert_eq!(prompt_text(br#"{"text":"  Eine Urlaubsliste  ","files":[]}"#).as_deref(), Some("Eine Urlaubsliste"));
         assert_eq!(prompt_text(br#"{"text":"  "}"#), None);
-        let body = gateway_body(br#"{"model":"openbuild","max_tokens":10}"#, "claude-opus-5-5", SMALL_MODEL).unwrap();
-        assert!(String::from_utf8(body).unwrap().contains(r#""model":"claude-opus-5-5""#));
-        let small = gateway_body(br#"{"model":"openbuild-small"}"#, "claude-opus-5-5", SMALL_MODEL).unwrap();
+        let body = gateway_body(br#"{"model":"openbuild","max_tokens":10}"#, "claude-opus-5-6", SMALL_MODEL).unwrap();
+        assert!(String::from_utf8(body).unwrap().contains(r#""model":"claude-opus-5-6""#));
+        let small = gateway_body(br#"{"model":"openbuild-small"}"#, "claude-opus-5-6", SMALL_MODEL).unwrap();
         assert!(String::from_utf8(small).unwrap().contains(SMALL_MODEL));
-        let other = gateway_body(br#"{"model":"gpt-9"}"#, "claude-sonnet-5-5", SMALL_MODEL).unwrap();
-        assert!(String::from_utf8(other).unwrap().contains("claude-sonnet-5-5"));
+        let other = gateway_body(br#"{"model":"gpt-9"}"#, "claude-sonnet-5-6", SMALL_MODEL).unwrap();
+        assert!(String::from_utf8(other).unwrap().contains("claude-sonnet-5-6"));
         // A workspace that chose one model builds and does its side tasks with it.
         let chosen = gateway_body(br#"{"model":"openbuild-small"}"#, "gpt-6-3-astra", "gpt-6-3-astra").unwrap();
         assert!(String::from_utf8(chosen).unwrap().contains(r#""model":"gpt-6-3-astra""#));

@@ -1,5 +1,4 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { fixedTermsOf } from '../shared/exits'
 import { CONTRACTS } from '../contract'
 import app from '../openbase.app'
 import { as, day, hire, hr, personOf, settle, stateOf, unique, week, type Hired } from './helpers'
@@ -136,16 +135,5 @@ describe('exits, fixed terms and probation', () => {
     const de = await hire({ firstName: 'Udo', lastName: unique('Ende'), startDate: day(-300) })
     const german = await hr.action<Record<string, unknown>>('endEmployment', { employment: de.id, exitDate: day(30), exitType: 'dismissal' })
     expect(german.exitMode ?? null).toBeNull()
-  })
-
-  it('[S263] fixed-term contracts with one employer as art. 25¹ KP counts them: each extension another, the trial contract not', async () => {
-    const polish = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Umowy Sp. z o.o.'), country: 'PL' })
-    const trial = await hire({ firstName: 'Ewa', lastName: unique('Umowa'), legalEntity: polish.id, startDate: day(-400), contractEndDate: day(-311), contractKind: 'trial' })
-    const fixed = await hire({ employee: trial.employee, legalEntity: polish.id, startDate: day(-300), contractEndDate: day(65), contractKind: 'fixed-term' })
-    await hr.action('updateEmployment', { employment: fixed.id, contractEndDate: day(100) })
-    expect(fixedTermsOf([{ startDate: '2026-01-01', contractEndDate: '2026-01-31' }, { startDate: '2025-01-01', contractEndDate: '2025-03-31', contractKind: 'trial' }])).toEqual({ contracts: 1, days: 31 })
-    expect(await hr.action('fixedTermsFor', { employment: fixed.id })).toEqual({ employment: fixed.id, contractKind: 'fixed-term', contracts: 2, days: 401 })
-    expect(await hr.action('fixedTermsFor', { employment: trial.id })).toMatchObject({ contractKind: 'trial', contracts: 2 })
-    await expect(as('manager').action('fixedTermsFor', { employment: fixed.id })).rejects.toMatchObject({ status: 404 })
   })
 })

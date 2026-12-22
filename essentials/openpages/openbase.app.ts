@@ -1180,7 +1180,7 @@ export const aiSkills = defineCollection({
   },
 })
 
-export const AI_MODEL = 'anthropic/claude-sonnet-5.5'
+export const AI_MODEL = 'anthropic/claude-sonnet-5.6'
 
 export default defineApp({
   name: 'OpenPages',

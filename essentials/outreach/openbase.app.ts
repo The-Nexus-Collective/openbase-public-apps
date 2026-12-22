@@ -41,7 +41,7 @@ export type UsedDossierFact = {
   sourceUrl: string
 }
 
-export const MODEL = 'anthropic/claude-sonnet-5.5'
+export const MODEL = 'anthropic/claude-sonnet-5.6'
 
 export const providerConfig = defineCollection({
   label: 'InboxKit & transport configuration', titles: { de: 'InboxKit- & Versandeinstellungen', pl: 'Konfiguracja InboxKit i transportu', nb: 'InboxKit- og transportoppsett' },
