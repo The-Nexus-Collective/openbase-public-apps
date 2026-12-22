@@ -9,7 +9,7 @@ const LISTED = 200
 const BATCH = 50
 const PAGE = 500
 const RETRY_MS = 5 * 60_000
-const ERASE_PAGES = 50
+const ERASE_PAGES = 10
 const ERASE_KEY = 'erase'
 
 type PageRecord = RecordOf<typeof pages>
@@ -171,10 +171,12 @@ async function below(ctx: Ctx, root: string): Promise<Inside[]> {
     const next: Inside[] = []
     for (let i = 0; i < level.length; i += BATCH) {
       const parents = level.slice(i, i + BATCH)
-      for (let offset = 0; ; offset += PAGE) {
-        const rows = await ctx.db.collection('pages').select(['parent']).list({ where: { parent: { in: parents } }, limit: PAGE, offset })
-        next.push(...rows.map((r) => ({ id: r.id, parent: r.parent ?? root })))
-        if (rows.length < PAGE) break
+      for (const deleted of [false, true]) {
+        for (let offset = 0; ; offset += PAGE) {
+          const rows = await ctx.db.collection('pages').select(['parent']).list({ deleted, where: { parent: { in: parents } }, limit: PAGE, offset })
+          next.push(...rows.map((r) => ({ id: r.id, parent: r.parent ?? root })))
+          if (rows.length < PAGE) break
+        }
       }
     }
     order.push(...next)
@@ -219,8 +221,9 @@ async function eraseTree(ctx: Ctx, root: string, step: Step): Promise<boolean> {
     for (const [top] of taken) {
       if (top !== root) await gone(() => col.delete(top!))
       await gone(() => col.purge(top!))
+      if (top === root) return true
+      if (Date.now() >= step.until) return false
     }
-    if (taken.some(([top]) => top === root)) return true
     step.left -= count - 1
     if (!spend(step)) return false
   }
