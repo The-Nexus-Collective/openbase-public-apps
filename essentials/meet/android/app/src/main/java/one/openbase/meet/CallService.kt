@@ -51,10 +51,15 @@ class CallService : Service() {
         /** The extra of the intent that opens the call over the app. */
         const val OPEN = "call"
 
-        /** Whether it started: without the microphone allowed it does not. */
+        /**
+         * Whether it started: without the microphone allowed it does not. Started as a plain
+         * service while the app is in front, never with `startForegroundService`: that one ends
+         * the whole app when the service stops before its notice is up, which a call that ends
+         * or fails at once makes it do.
+         */
         fun start(context: Context): Boolean {
             if (!allowed(context, Manifest.permission.RECORD_AUDIO)) return false
-            return runCatching { ContextCompat.startForegroundService(context, Intent(context, CallService::class.java)) }.isSuccess
+            return runCatching { context.startService(Intent(context, CallService::class.java)) }.isSuccess
         }
 
         fun stop(context: Context) {
