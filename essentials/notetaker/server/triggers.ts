@@ -468,3 +468,41 @@ export const onSettingsUpdated = defineTrigger(
   },
   pruneViewersForLimit,
 )
+
+async function runMeetAccessProbe(ctx: Ctx, meeting: string): Promise<'allowed' | 'denied' | null> {
+  try {
+    const called = await ctx.formats.call('meeting@1', 'occurrence', {
+      meeting,
+      capture: 'access-check',
+    })
+    return called.status === 'ok' ? 'allowed' : null
+  } catch (err) {
+    if (err instanceof OpenBaseError) {
+      if (err.code === 'forbidden' || err.status === 403) return 'denied'
+      if (err.code === 'not_found' || err.status === 404) return 'allowed'
+    }
+    return null
+  }
+}
+
+export const probeMeetAccess = defineTrigger(
+  app,
+  {
+    on: { timer: true },
+    as: 'app',
+    description: 'Probes meeting@1 occurrence as the app to record whether Meet allows Notetaker',
+  },
+  async (event, ctx) => {
+    if (event.kind !== 'timer' || !event.data || typeof event.data !== 'object') return
+    const { meeting } = event.data as Record<string, unknown>
+    if (typeof meeting !== 'string' || !meeting.trim()) return
+
+    const next = await runMeetAccessProbe(ctx, meeting)
+    if (!next) return
+
+    const { row } = await readSettings(ctx)
+    // Skip unchanged writes so onSettingsUpdated does not re-run unnecessarily.
+    if (!row || row.meetAccess === next) return
+    await ctx.db.collection('settings').update(row.id, { meetAccess: next })
+  },
+)

@@ -1,7 +1,7 @@
 import { defineAction, OpenBaseError, type FormatItem } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app, { MODES, SHARE_LIMITS } from '../openbase.app'
-import type { ActionEdit, MeetingPanel, NoteSummary, NoteView, PersonRef, Settings, ShareOptions, TakeNotesResult } from '../shared/notes'
+import type { ActionEdit, MeetingPanel, NoteSummary, NoteView, PersonRef, Settings, SettingsView, ShareOptions, TakeNotesResult } from '../shared/notes'
 import { ERRORS } from './messages'
 import {
   buildNoteView,
@@ -187,7 +187,7 @@ export const panel = defineAction(
   },
   async (input, ctx): Promise<MeetingPanel> => {
     const { userId } = await requireMember(ctx)
-    const [item, { settings }, callState, rawNotes] = await Promise.all([
+    const [item, { settings, access }, callState, rawNotes] = await Promise.all([
       requireMeeting(ctx, input.meeting),
       readSettings(ctx),
       getCallState(ctx, input.meeting),
@@ -208,6 +208,7 @@ export const panel = defineAction(
     return {
       meeting: input.meeting,
       mode: settings.mode,
+      access,
       live,
       isHost,
       capturing,
@@ -613,6 +614,20 @@ export const share = defineAction(
   },
 )
 
+async function queueMeetAccessCheck(ctx: Ctx, meetingRef?: string | null): Promise<'checking' | 'unknown'> {
+  const given = typeof meetingRef === 'string' ? meetingRef.trim() : ''
+  const meeting = given || ((await ctx.formats.list('meeting@1', { limit: 1 }).catch(() => null))?.items[0]?.ref ?? '')
+  if (!meeting) return 'unknown'
+  // Constant timer key collapses concurrent checks into one app-scoped probe.
+  await ctx.timers.set({
+    trigger: 'probeMeetAccess',
+    key: 'meet-access',
+    at: new Date(),
+    data: { meeting },
+  })
+  return 'checking'
+}
+
 export const settingsAction = defineAction(
   app,
   {
@@ -620,10 +635,29 @@ export const settingsAction = defineAction(
     effect: 'read',
     input: {},
   },
-  async (_input, ctx): Promise<Settings & { isAdmin: boolean }> => {
+  async (_input, ctx): Promise<SettingsView> => {
     const { isAdmin } = await requireMember(ctx)
-    const { settings } = await readSettings(ctx)
-    return { ...settings, isAdmin }
+    const { settings, access } = await readSettings(ctx)
+    return { ...settings, isAdmin, access }
+  },
+)
+
+export const checkMeetAccess = defineAction(
+  app,
+  {
+    description: 'Queues a check as the app to detect whether Meet allows Notetaker to transcribe calls',
+    effect: 'write',
+    input: {
+      meeting: f.string({ maxLength: 300 }),
+    },
+  },
+  async (input, ctx): Promise<{ status: 'checking' | 'unknown' }> => {
+    await requireMember(ctx)
+    const { row, settings } = await readSettings(ctx)
+    if (!row || settings.mode === 'off') return { status: 'unknown' }
+    // A reference to nothing also answers 404, which the probe reads as allowed.
+    if (input.meeting) await requireMeeting(ctx, input.meeting)
+    return { status: await queueMeetAccessCheck(ctx, input.meeting) }
   },
 )
 
@@ -655,6 +689,9 @@ export const saveSettings = defineAction(
         limit: input.limit,
         instruction,
       })
+    }
+    if (input.mode !== 'off') {
+      await queueMeetAccessCheck(ctx).catch(() => null)
     }
     return {
       mode: input.mode,

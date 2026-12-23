@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react'
 import { useAction, useReadAction } from '@openbase/app-sdk/react'
 import { Banner, Button, notify, Page, Progress, Section, Select, Stack, TextField } from '@openbase/app-sdk/ui'
 import app, { MODES } from '../../openbase.app'
-import type { Mode, Settings, ShareLimit } from '../../shared/notes'
+import type { Mode, Settings, SettingsView, ShareLimit } from '../../shared/notes'
 import { useT } from '../i18n'
+import { MeetAccessWarning, useMeetAccessCheck } from '../meet-access'
 import { attempt } from '../notes'
 
 const LIMITS: ShareLimit[] = ['host', 'participants', 'workspace']
@@ -11,13 +12,16 @@ const LIMITS: ShareLimit[] = ['host', 'participants', 'workspace']
 /** The workspace's Notetaker settings; members read them, workspace admins change them. */
 export function SettingsPage() {
   const { t } = useT()
-  const res = useReadAction<Settings & { isAdmin: boolean }>(app, 'settings', {}, { collections: ['settings'] })
+  const res = useReadAction<SettingsView>(app, 'settings', {}, { collections: ['settings'] })
   const saveSettings = useAction(app, 'saveSettings')
   const data = res.data
+  useMeetAccessCheck(data?.mode, data?.access)
   const [instruction, setInstruction] = useState('')
+  // By value: a refresh that brings the same instruction must not take away what is being typed.
+  const saved = data?.instruction
   useEffect(() => {
-    if (data) setInstruction(data.instruction)
-  }, [data])
+    if (saved !== undefined) setInstruction(saved)
+  }, [saved])
   if (!data)
     return (
       <Page title={t('settings')} icon="settings">
@@ -29,11 +33,13 @@ export function SettingsPage() {
     if (done !== undefined) void notify({ message: t('saved') })
   }
   const disabled = !data.isAdmin
+  const denied = data.mode !== 'off' && data.access === 'denied'
   return (
     <Page title={t('settings')} icon="settings">
       <Stack gap="lg">
         {disabled ? <Banner tone="info">{t('adminOnly')}</Banner> : null}
-        <Section title={t('modeTitle')} description={t('modeHint')}>
+        {denied ? <MeetAccessWarning /> : null}
+        <Section title={t('modeTitle')} description={denied || data.access === 'allowed' ? undefined : t('modeHint')}>
           <Select label={t('modeTitle')} value={data.mode} disabled={disabled} options={MODES.map((m) => ({ value: m, label: t(`mode_${m}`) }))} onChange={(v) => void save({ mode: v as Mode })} />
         </Section>
         <Section title={t('limitTitle')} description={t('limitHint')}>

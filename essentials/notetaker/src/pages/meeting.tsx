@@ -4,6 +4,7 @@ import { Banner, Button, EmptyState, List, ListItem, notify, Progress, Section, 
 import app from '../../openbase.app'
 import type { MeetingPanel, NoteView, TakeNotesResult } from '../../shared/notes'
 import { useT, type Key } from '../i18n'
+import { MeetAccessWarning, useMeetAccessCheck } from '../meet-access'
 import { attempt, NoteBody, StatusBadge, StatusBanner } from '../notes'
 
 const REFRESH_MS = 15_000
@@ -106,13 +107,17 @@ export function MeetingNotes({ object }: { object: SurfaceObject }) {
   const res = useReadAction<MeetingPanel>(app, 'panel', meeting ? { meeting } : null, { collections: ['notes', 'callStates', 'settings'] })
   const panel = res.data
   const pending = Boolean(panel?.notes.some((n) => n.status === 'waiting' || n.status === 'writing'))
+  useMeetAccessCheck(panel?.mode, panel?.access, meeting ?? undefined)
   useRefreshWhile(Boolean(panel && (inCall || panel.live || pending)), res.refresh)
   if (!panel) return res.loading ? <Progress label={t('loading')} /> : <EmptyState icon="note" title={t('noMeetingNotes')} />
   const [latest, ...older] = panel.notes
   const participantControls = panel.mode === 'participants' ? inCall : panel.mode !== 'off'
-  const showControls = panel.live && (panel.capturing || panel.isHost || participantControls)
+  // The start is hidden too: without Meet's permission it could only fail.
+  const denied = panel.mode !== 'off' && panel.access === 'denied' && !panel.capturing
+  const showControls = !denied && panel.live && (panel.capturing || panel.isHost || participantControls)
   return (
     <Stack gap="md">
+      {denied ? <MeetAccessWarning /> : null}
       {showControls ? <CallControls key={panel.meeting} panel={panel} onChange={() => void res.refresh()} /> : null}
       {latest ? (
         <LatestNote id={latest.id} />

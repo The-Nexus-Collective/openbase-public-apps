@@ -1,7 +1,7 @@
 import type { ActionContext } from '@openbase/app-sdk/server'
 import type { AppDefinition, FileRef, Language } from '@openbase/app-sdk'
 import app from '../openbase.app'
-import type { ActionItem, Mode, NoteReason, NoteStatus, NoteSummary, NoteView, PersonRef, Settings, ShareLimit } from '../shared/notes'
+import type { ActionItem, MeetAccess, Mode, NoteReason, NoteStatus, NoteSummary, NoteView, PersonRef, Settings, ShareLimit } from '../shared/notes'
 
 export type Ctx = ActionContext<typeof app extends AppDefinition<infer C> ? C : never>
 
@@ -61,6 +61,7 @@ export type SettingsRecord = {
   mode: Mode
   limit: ShareLimit
   instruction?: string | null
+  meetAccess?: 'allowed' | 'denied' | null
 }
 
 export type CallStateRecord = {
@@ -138,10 +139,11 @@ export function isViewerAllowedByLimit(note: Pick<NoteRecord, 'host' | 'particip
   return true
 }
 
-export async function readSettings(ctx: Ctx): Promise<{ row: SettingsRecord | null; settings: Settings }> {
+export async function readSettings(ctx: Ctx): Promise<{ row: SettingsRecord | null; settings: Settings; access: MeetAccess }> {
   const rows = (await ctx.db.collection('settings').list({ where: { scope: 'workspace' }, limit: 1 })) as unknown as SettingsRecord[]
   const row = rows[0] ?? null
-  if (!row) return { row: null, settings: { ...DEFAULT_SETTINGS } }
+  if (!row) return { row: null, settings: { ...DEFAULT_SETTINGS }, access: 'unknown' }
+  const access: MeetAccess = row.meetAccess === 'allowed' || row.meetAccess === 'denied' ? row.meetAccess : 'unknown'
   return {
     row,
     settings: {
@@ -149,6 +151,7 @@ export async function readSettings(ctx: Ctx): Promise<{ row: SettingsRecord | nu
       limit: row.limit,
       instruction: row.instruction ?? '',
     },
+    access,
   }
 }
 

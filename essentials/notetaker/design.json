@@ -69,7 +69,8 @@
         "scope": { "type": "enum", "values": ["workspace"], "required": true, "label": "Scope" },
         "mode": { "type": "enum", "values": ["off", "optIn", "participants", "always"], "required": true, "label": "When notes are taken" },
         "limit": { "type": "enum", "values": ["host", "participants", "workspace"], "required": true, "label": "Maximum sharing scope" },
-        "instruction": { "type": "text", "maxLength": 2000, "label": "Additional instruction for notes" }
+        "instruction": { "type": "text", "maxLength": 2000, "label": "Additional instruction for notes" },
+        "meetAccess": { "type": "enum", "values": ["allowed", "denied"], "label": "Meet permission" }
       }
     },
     "callStates": {
@@ -101,8 +102,9 @@
     "tickAction": { "effect": "write", "description": "Marks an action item done or not done (host or the item's owner)" },
     "shareOptions": { "effect": "read", "description": "Lists who the host may share this note with under the workspace sharing limit" },
     "share": { "effect": "write", "description": "Sets who may read a meeting note within the workspace sharing limit (host only)" },
-    "settings": { "effect": "read", "description": "Reads the workspace Notetaker settings and whether the caller is a workspace admin" },
-    "saveSettings": { "effect": "write", "description": "Updates workspace Notetaker mode, sharing limit and default instruction (workspace admins only)" }
+    "settings": { "effect": "read", "description": "Reads the workspace Notetaker settings, whether the caller is a workspace admin, and detected Meet permission" },
+    "saveSettings": { "effect": "write", "description": "Updates workspace Notetaker mode, sharing limit and default instruction (workspace admins only)" },
+    "checkMeetAccess": { "effect": "write", "description": "Queues a check as the app to detect whether Meet allows Notetaker to transcribe calls" }
   },
   "contracts": {
     "asks": {
@@ -146,6 +148,11 @@
       "id": "R7",
       "text": "Generation results whose generation token no longer matches after an edit or newer regeneration are dropped without overwriting the note.",
       "enforcedBy": ["editNote", "regenerate"]
+    },
+    {
+      "id": "R8",
+      "text": "When notes are enabled, Notetaker probes Meet as the app to detect whether Meet allows Notetaker and stores the result on workspace settings.",
+      "enforcedBy": ["checkMeetAccess", "saveSettings", "settings", "panel", "settings.meetAccess"]
     }
   ],
   "scenarios": [
@@ -292,6 +299,24 @@
       "given": "Participant starts are enabled and a workspace member is in the call",
       "when": "The member starts notes",
       "then": "The approved app starts capture for that session and the host owns the note. Starting does not give the member access."
+    },
+    {
+      "id": "S17",
+      "rule": "R8",
+      "covers": ["checkMeetAccess", "settings", "panel"],
+      "expect": "allowed",
+      "given": "Workspace notes are enabled and Meet allows Notetaker (occurrence returns 404 for the probe capture id)",
+      "when": "A workspace member runs checkMeetAccess and the probe trigger settles",
+      "then": "settings and panel report access as allowed"
+    },
+    {
+      "id": "S18",
+      "rule": "R8",
+      "covers": ["checkMeetAccess", "saveSettings", "settings", "panel"],
+      "expect": "allowed",
+      "given": "Workspace notes are enabled and Meet refuses Notetaker (occurrence returns 403 forbidden)",
+      "when": "A workspace member runs checkMeetAccess and the probe trigger settles",
+      "then": "settings and panel report access as denied"
     }
   ],
   "answers": {},

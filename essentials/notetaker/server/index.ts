@@ -1,6 +1,7 @@
 import { createWorker } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
 import {
+  checkMeetAccess,
   editNote,
   myNotes,
   note,
@@ -21,6 +22,7 @@ import {
   onSettingsCreated,
   onSettingsUpdated,
   poll,
+  probeMeetAccess,
   startForParticipant,
 } from './triggers'
 
@@ -37,6 +39,7 @@ export default createWorker(app, {
     share,
     settings: settingsAction,
     saveSettings,
+    checkMeetAccess,
   },
   triggers: {
     onMeetingStarted,
@@ -47,5 +50,6 @@ export default createWorker(app, {
     ensureNote,
     onSettingsCreated,
     onSettingsUpdated,
+    probeMeetAccess,
   },
 })

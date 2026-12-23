@@ -1,6 +1,7 @@
 /** What the Notetaker's actions answer; the UI and the server both import these. */
 
 export type Mode = 'off' | 'optIn' | 'participants' | 'always'
+export type MeetAccess = 'allowed' | 'denied' | 'unknown'
 /** Who a note may be shared with at most: only its host, the people who were in the call, or anyone in the workspace. */
 export type ShareLimit = 'host' | 'participants' | 'workspace'
 export type NoteStatus = 'waiting' | 'writing' | 'ready' | 'skipped' | 'failed'
@@ -55,6 +56,7 @@ export type NoteView = NoteSummary & {
 export type MeetingPanel = {
   meeting: string
   mode: Mode
+  access: MeetAccess
   /** A call of the meeting is running now. */
   live: boolean
   isHost: boolean
@@ -74,6 +76,8 @@ export type Settings = {
   /** One free-text instruction added to every note, at most 2000 characters. */
   instruction: string
 }
+
+export type SettingsView = Settings & { isAdmin: boolean; access: MeetAccess }
 
 export type ShareOptions = { limit: ShareLimit; candidates: PersonRef[]; viewers: PersonRef[] }
 

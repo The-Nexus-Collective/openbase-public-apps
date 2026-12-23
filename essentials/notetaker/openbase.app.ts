@@ -4,6 +4,7 @@ import { SURFACE_TITLES } from './shared/surfaces'
 export const NOTES_MODEL = 'openbase:standard'
 
 export const MODES = ['off', 'optIn', 'participants', 'always'] as const
+export const MEET_ACCESS = ['allowed', 'denied'] as const
 export const SHARE_LIMITS = ['host', 'participants', 'workspace'] as const
 export const NOTE_STATUSES = ['waiting', 'writing', 'ready', 'skipped', 'failed'] as const
 export const NOTE_REASONS = ['budget', 'residency', 'not_allowed', 'error'] as const
@@ -70,6 +71,7 @@ export const settings = defineCollection({
     mode: f.enum(MODES, { required: true, label: 'When notes are taken' }),
     limit: f.enum(SHARE_LIMITS, { required: true, label: 'Maximum sharing scope' }),
     instruction: f.text({ maxLength: 2_000, label: 'Additional instruction for notes' }),
+    meetAccess: f.enum(MEET_ACCESS, { label: 'Meet permission' }),
   },
 })
 

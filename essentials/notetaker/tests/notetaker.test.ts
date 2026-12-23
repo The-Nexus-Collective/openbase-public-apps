@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import type { MeetingPanel, NoteSummary, NoteView, Settings, ShareOptions, TakeNotesResult } from '../shared/notes'
+import type { MeetingPanel, NoteSummary, NoteView, Settings, SettingsView, ShareOptions, TakeNotesResult } from '../shared/notes'
 import { admin, as, failure, fakeMeet, makeOccurrence, people, settle, unique } from './helpers'
 
 const host = as('manager')
@@ -13,8 +13,8 @@ afterAll(async () => {
 
 describe('Notetaker settings and permissions', () => {
   it('[S1] workspace admin saves settings and members read them with isAdmin flag', async () => {
-    const initial = await host.action<Settings & { isAdmin: boolean }>('settings')
-    expect(initial).toEqual({ mode: 'off', limit: 'host', instruction: '', isAdmin: false })
+    const initial = await host.action<SettingsView>('settings')
+    expect(initial).toEqual({ mode: 'off', limit: 'host', instruction: '', isAdmin: false, access: 'unknown' })
 
     const saved = await admin.action<Settings>('saveSettings', {
       mode: 'optIn',
@@ -24,11 +24,11 @@ describe('Notetaker settings and permissions', () => {
     expect(saved).toEqual({ mode: 'optIn', limit: 'participants', instruction: 'Keep summaries crisp.' })
     await settle()
 
-    const adminView = await admin.action<Settings & { isAdmin: boolean }>('settings')
-    expect(adminView).toEqual({ mode: 'optIn', limit: 'participants', instruction: 'Keep summaries crisp.', isAdmin: true })
+    const adminView = await admin.action<SettingsView>('settings')
+    expect(adminView).toEqual({ mode: 'optIn', limit: 'participants', instruction: 'Keep summaries crisp.', isAdmin: true, access: 'unknown' })
 
-    const memberView = await host.action<Settings & { isAdmin: boolean }>('settings')
-    expect(memberView).toEqual({ mode: 'optIn', limit: 'participants', instruction: 'Keep summaries crisp.', isAdmin: false })
+    const memberView = await host.action<SettingsView>('settings')
+    expect(memberView).toEqual({ mode: 'optIn', limit: 'participants', instruction: 'Keep summaries crisp.', isAdmin: false, access: 'unknown' })
   })
 
   it('[S2] non-admin workspace member cannot save settings', async () => {
@@ -155,6 +155,7 @@ describe('Participant starts', () => {
 
   it('does not queue capture when Meet refuses participation', async () => {
     await admin.action('saveSettings', { mode: 'participants', limit: 'host', instruction: '' })
+    await settle()
     const meet = await fakeMeet([{ title: 'Absent', host: people.manager.id }], {
       participantSession: { result: { status: 'refused', session: null } },
     })
@@ -173,6 +174,7 @@ describe('Participant starts', () => {
 
   it('refuses participant stops without asking Meet to stop', async () => {
     await admin.action('saveSettings', { mode: 'participants', limit: 'host', instruction: '' })
+    await settle()
     const meet = await fakeMeet([{ title: 'Host control', host: people.manager.id }])
     expect(await participant.action('takeNotes', { meeting: meet.refs[0]!, on: false })).toEqual({ status: 'refused' })
     expect(await meet.calls()).toEqual([])
@@ -567,5 +569,98 @@ describe('Polling, generation, access isolation, editing, regeneration and shari
     expect(afterTighten.viewers).toEqual([])
     expect(await participant.collection('notes').get(sharedNoteId)).toBeNull()
     expect((await failure(participant.action('note', { id: sharedNoteId }))).code).toBe('not_found')
+  })
+})
+
+describe('Meet permission probe', () => {
+  it('[S17] records allowed when Meet answers 404 for the probe capture', async () => {
+    await admin.fakeHolders.remove('meeting@1')
+    await admin.action('saveSettings', { mode: 'optIn', limit: 'host', instruction: '' })
+    const meet = await fakeMeet([{ title: 'Probe Allowed', host: people.manager.id }], {
+      occurrence: { error: { status: 404, message: 'Capture not found' } },
+    })
+    expect(await host.action('checkMeetAccess', { meeting: meet.refs[0]! })).toEqual({ status: 'checking' })
+    await settle()
+
+    expect((await host.action<SettingsView>('settings')).access).toBe('allowed')
+    expect((await host.action<MeetingPanel>('panel', { meeting: meet.refs[0]! })).access).toBe('allowed')
+  })
+
+  it('[S18] records denied when Meet refuses the app probe with 403', async () => {
+    await admin.fakeHolders.remove('meeting@1')
+    await admin.action('saveSettings', { mode: 'optIn', limit: 'host', instruction: '' })
+    const meet = await fakeMeet([{ title: 'Probe Denied', host: people.manager.id }], {
+      occurrence: { error: { status: 403, message: 'App not allowed' } },
+    })
+    expect(await host.action('checkMeetAccess')).toEqual({ status: 'checking' })
+    await settle()
+
+    expect((await host.action<SettingsView>('settings')).access).toBe('denied')
+    expect((await host.action<MeetingPanel>('panel', { meeting: meet.refs[0]! })).access).toBe('denied')
+  })
+
+  it('flips a denied value to allowed after a re-check', async () => {
+    await fakeMeet([{ title: 'Flip Access', host: people.manager.id }], {
+      occurrence: { error: { status: 403, message: 'App not allowed' } },
+    })
+    await admin.action('saveSettings', { mode: 'optIn', limit: 'host', instruction: '' })
+    await settle()
+    expect((await host.action<SettingsView>('settings')).access).toBe('denied')
+
+    const meet = await fakeMeet([{ title: 'Flip Access', host: people.manager.id }], {
+      occurrence: { error: { status: 404, message: 'Capture not found' } },
+    })
+    expect(await host.action('checkMeetAccess', { meeting: meet.refs[0]! })).toEqual({ status: 'checking' })
+    await settle()
+    expect((await host.action<SettingsView>('settings')).access).toBe('allowed')
+  })
+
+  it('keeps the stored access value when the probe receives another error', async () => {
+    await fakeMeet([{ title: 'Keep Access', host: people.manager.id }], {
+      occurrence: { error: { status: 403, message: 'App not allowed' } },
+    })
+    await admin.action('saveSettings', { mode: 'optIn', limit: 'host', instruction: '' })
+    await settle()
+    expect((await host.action<SettingsView>('settings')).access).toBe('denied')
+
+    const meet = await fakeMeet([{ title: 'Keep Access', host: people.manager.id }], {
+      occurrence: { error: { status: 409, message: 'Temporary conflict' } },
+    })
+    expect(await host.action('checkMeetAccess', { meeting: meet.refs[0]! })).toEqual({ status: 'checking' })
+    await settle()
+    expect((await host.action<SettingsView>('settings')).access).toBe('denied')
+  })
+
+  it('refuses to probe a meeting the caller cannot read', async () => {
+    const meet = await fakeMeet([{ title: 'Readable', host: people.manager.id }], {
+      occurrence: { error: { status: 404, message: 'Capture not found' } },
+    })
+    await admin.action('saveSettings', { mode: 'optIn', limit: 'host', instruction: '' })
+    await settle()
+    const before = (await meet.calls()).length
+    await expect(host.action('checkMeetAccess', { meeting: `${meet.refs[0]!.slice(0, -4)}0000` })).rejects.toThrow()
+    await settle()
+    expect((await meet.calls()).length).toBe(before)
+  })
+
+  it('returns unknown when no meeting is available to probe', async () => {
+    const meet = await fakeMeet([])
+    await admin.action('saveSettings', { mode: 'optIn', limit: 'host', instruction: '' })
+    expect(await host.action('checkMeetAccess')).toEqual({ status: 'unknown' })
+    await settle()
+    expect(await meet.calls()).toEqual([])
+  })
+
+  it('queues nothing when mode is off', async () => {
+    const meet = await fakeMeet([{ title: 'Off Mode', host: people.manager.id }], {
+      occurrence: { error: { status: 404, message: 'Capture not found' } },
+    })
+    await admin.action('saveSettings', { mode: 'off', limit: 'host', instruction: '' })
+    await settle()
+    expect(await meet.calls()).toEqual([])
+
+    expect(await host.action('checkMeetAccess', { meeting: meet.refs[0]! })).toEqual({ status: 'unknown' })
+    await settle()
+    expect(await meet.calls()).toEqual([])
   })
 })
