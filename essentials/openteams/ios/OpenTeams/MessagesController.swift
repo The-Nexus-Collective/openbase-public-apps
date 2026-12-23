@@ -36,6 +36,11 @@ final class MessagesController: UIViewController, UICollectionViewDelegate, UICo
     private var visible = false
     private var scrollingToBottom = false
     private var growing: NSKeyValueObservation?
+    /// Keeps the composer above the keyboard by the keyboard's own frame. The keyboard layout guide
+    /// moves it frame by frame, also while the list drags the keyboard down, but in a controller
+    /// SwiftUI hosts it sometimes stays where the keyboard was not, and the keyboard then covered
+    /// the composer.
+    private var keyboardLift: NSLayoutConstraint!
     private var benchmark: (link: CADisplayLink, meter: HitchMeter, start: CFTimeInterval, done: (String) -> Void)?
 
     init(model: AppModel, thread: Bool) {
@@ -81,6 +86,9 @@ final class MessagesController: UIViewController, UICollectionViewDelegate, UICo
         jump.addAction(UIAction { [weak self] _ in self?.jumpToNewest() }, for: .primaryActionTriggered)
         view.addSubview(jump)
 
+        let followKeyboard = composer.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor)
+        followKeyboard.priority = .required - 1
+        keyboardLift = composer.bottomAnchor.constraint(lessThanOrEqualTo: view.bottomAnchor)
         NSLayoutConstraint.activate([
             // Inside the safe area, so no row ever has a safe-area inset: a row measured against
             // the inset of where it stands changes height as it moves, and UIKit ends the app for
@@ -91,7 +99,8 @@ final class MessagesController: UIViewController, UICollectionViewDelegate, UICo
             collection.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
             composer.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             composer.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            composer.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
+            followKeyboard,
+            keyboardLift,
             // The trailing corner, where lines end; centred it sat on the text being read.
             jump.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -14),
             jump.bottomAnchor.constraint(equalTo: composer.topAnchor, constant: -12),
@@ -100,6 +109,8 @@ final class MessagesController: UIViewController, UICollectionViewDelegate, UICo
         ])
         composer.sent = { [weak self] in self?.followAfterSending() }
         composer.edit = { [weak self] in self?.editLast() }
+        NotificationCenter.default.addObserver(self, selector: #selector(keyboardWillChange(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(keyboardWillHide(_:)), name: UIResponder.keyboardWillHideNotification, object: nil)
 
         let cell = UICollectionView.CellRegistration<UICollectionViewCell, Item> { [unowned self] cell, _, item in
             cell.contentConfiguration = content(item)
@@ -358,7 +369,41 @@ final class MessagesController: UIViewController, UICollectionViewDelegate, UICo
         }
     }
 
+    // MARK: Keyboard
+
+    @objc private func keyboardWillChange(_ note: Notification) {
+        guard let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect, let screen = view.window?.screen else { return }
+        let frame = view.convert(end, from: screen.coordinateSpace)
+        // A keyboard that is not docked to the bottom (iPad, floating) covers no composer.
+        let docked = frame.maxY >= view.bounds.maxY - 1
+        lift(by: docked ? max(view.bounds.maxY - frame.minY, 0) : 0, along: note)
+    }
+
+    @objc private func keyboardWillHide(_ note: Notification) {
+        lift(by: 0, along: note)
+    }
+
+    private func lift(by height: CGFloat, along note: Notification) {
+        guard keyboardLift.constant != -height else { return }
+        keyboardLift.constant = -height
+        guard isViewLoaded, view.window != nil else { return }
+        let duration = note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double ?? 0.25
+        let curve = note.userInfo?[UIResponder.keyboardAnimationCurveUserInfoKey] as? UInt ?? 7
+        UIView.animate(withDuration: duration, delay: 0, options: [UIView.AnimationOptions(rawValue: curve << 16), .beginFromCurrentState]) {
+            self.view.layoutIfNeeded()
+        }
+    }
+
     // MARK: UIScrollViewDelegate
+
+    /// The list drags the keyboard down with the finger: the layout guide follows it, the keyboard's
+    /// frame comes only at the end. So the lift lets go while the guide stands where the keyboard
+    /// is, and holds the composer up while it does not.
+    func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+        guard keyboardLift.constant < 0 else { return }
+        let guideTop = view.keyboardLayoutGuide.layoutFrame.minY
+        if abs(guideTop - (view.bounds.maxY + keyboardLift.constant)) < 2 { keyboardLift.constant = 0 }
+    }
 
     func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
         scrollingToBottom = false
