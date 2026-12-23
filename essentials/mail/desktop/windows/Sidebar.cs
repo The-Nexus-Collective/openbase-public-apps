@@ -76,7 +76,7 @@ internal sealed class Sidebar
     {
         rows.Children.Clear();
         var boxes = model.Boxes;
-        rows.Children.Add(Row("\uE715", L("All inboxes"), boxes.InboxUnread, new Place.AllInboxes()));
+        rows.Children.Add(Row("\uE715", boxes.InboxTitle, boxes.InboxUnread, new Place.AllInboxes()));
         rows.Children.Add(Row("\uEA3B", L("Unread"), boxes.InboxUnread, new Place.AllUnread(), glyphSize: 9));
         rows.Children.Add(Row("\uE734", L("Starred"), 0, new Place.AllFlagged()));
         foreach (var joined in boxes.Joined)
@@ -278,9 +278,6 @@ internal sealed class Sidebar
         var spaces = model.Workspaces;
         if (spaces.Length > 1)
         {
-            var all = new RadioMenuFlyoutItem { Text = L("All workspaces"), GroupName = "workspace", IsChecked = model.Workspace == null };
-            all.Click += (_, _) => model.Engine.SelectWorkspace(null);
-            menu.Items.Add(all);
             foreach (var space in spaces)
             {
                 var item = new RadioMenuFlyoutItem
@@ -292,6 +289,10 @@ internal sealed class Sidebar
                 item.Click += (_, _) => model.Engine.SelectWorkspace(space.Id);
                 menu.Items.Add(item);
             }
+            menu.Items.Add(new MenuFlyoutSeparator());
+            var all = new RadioMenuFlyoutItem { Text = L("All workspaces"), GroupName = "workspace", IsChecked = model.Workspace == null };
+            all.Click += (_, _) => model.Engine.SelectWorkspace(null);
+            menu.Items.Add(all);
         }
         if (!model.Demo) menu.Items.Add(Ui.Item(L("Add workspace"), () => model.Engine.AddWorkspaceWithBrowser(), "\uE710"));
         if (menu.Items.Count > 0) menu.Items.Add(new MenuFlyoutSeparator());

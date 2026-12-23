@@ -31,7 +31,7 @@ enum Tour {
             await wait { model.message?.reference == row.reference && model.message?.loading == false }
         }
         await wait { model.account.phase == .ready && !model.list.loading && !model.list.items.isEmpty }
-        await shoot("01-inboxes")
+        await shoot("01-inbox")
         await pick("Budget")
         await shoot("02-mail")
         await pick("Your trip")
@@ -60,11 +60,9 @@ enum Tour {
         if let composer = NSApp.windows.first(where: { $0.isVisible && $0 !== main() && $0.frame.width > 300 }) {
             await shoot("07-reply", window: composer)
         }
-        if let one = model.workspaces.last {
-            model.engine.selectWorkspace(id: one.id)
-            await wait { model.workspace?.id == one.id && !model.list.loading && model.mailboxes.sections.count == 1 }
-            await shoot("08-workspace")
-        }
+        model.engine.selectWorkspace(id: nil)
+        await wait { model.workspace == nil && !model.list.loading && model.mailboxes.sections.count > 1 }
+        await shoot("08-all-workspaces")
         try? (shots.joined(separator: "\n") + "\n").write(to: folder.appendingPathComponent("tour.txt"), atomically: true, encoding: .utf8)
     }
 

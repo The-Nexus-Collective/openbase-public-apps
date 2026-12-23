@@ -126,6 +126,8 @@ pub struct JoinedView {
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct MailboxesView {
+    /// "Inbox" with one workspace in front, "All inboxes" with all.
+    pub inbox_title: String,
     /// Unread mail in every inbox of the workspaces shown.
     pub inbox_unread: u32,
     /// The joined folders some account has, after the inboxes, unread and starred mail.

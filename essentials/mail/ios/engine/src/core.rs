@@ -51,6 +51,8 @@ const PREFS: &str = "prefs";
 const ACCOUNT_LANGUAGE: &str = "account-language";
 /// The workspace in front, beside the settings of each.
 const CURRENT_WORKSPACE: &str = "current-workspace";
+/// Kept as the workspace in front when the person chose the mail of all.
+const ALL_WORKSPACES: &str = "*";
 
 pub enum Command {
     Listen(Box<dyn Listener>),
@@ -460,8 +462,12 @@ impl Core {
         self.phase = Phase::Ready;
         self.problem = None;
         self.dirty |= ACCOUNT | MAILBOXES;
-        self.current = self.store.get(PREFS, CURRENT_WORKSPACE);
         let workspaces = self.workspaces();
+        self.current = match self.store.get(PREFS, CURRENT_WORKSPACE) {
+            Some(kept) if kept == ALL_WORKSPACES => None,
+            Some(kept) => Some(kept),
+            None => workspaces.first().map(|w| w.tenant_id.clone()),
+        };
         self.adopt(workspaces);
         if let Acct::Server(desktop) = &self.account {
             let desktop = Arc::clone(desktop);
@@ -556,21 +562,41 @@ impl Core {
         if !fresh.is_empty() {
             self.resume_drafts();
         }
-        if self.current.as_deref().is_some_and(|id| self.space(id).is_none()) {
-            self.select_workspace(None);
-        }
+        self.settle_workspace();
         self.dirty |= ACCOUNT | MAILBOXES | SETTINGS;
     }
 
-    /// Shows the mail of one workspace, or of all. A joined list or a search stays, now of the
-    /// workspaces shown; what belongs to another workspace closes.
+    fn chose_all(&self) -> bool {
+        self.store.get(PREFS, CURRENT_WORKSPACE).as_deref() == Some(ALL_WORKSPACES)
+    }
+
+    /// One workspace is in front unless the person chose all of several. Where the one in front is
+    /// gone or has no mail, the first that has some takes its place.
+    fn settle_workspace(&mut self) {
+        let has_mail = |s: &&Space| s.state != SpaceState::Unavailable;
+        let front = if self.spaces.len() > 1 && self.chose_all() {
+            None
+        } else {
+            let current = self.current.as_deref().and_then(|id| self.space(id));
+            current.filter(has_mail).or_else(|| self.spaces.iter().find(has_mail)).or(current).or(self.spaces.first()).map(|s| s.id.clone())
+        };
+        self.bring_to_front(front);
+    }
+
+    /// Shows the mail of one workspace, or of all, now and at the next start.
     fn select_workspace(&mut self, workspace: Option<String>) {
-        if workspace == self.current || workspace.as_deref().is_some_and(|id| self.space(id).is_none()) {
+        if workspace.as_deref().is_some_and(|id| self.space(id).is_none()) {
             return;
         }
-        match &workspace {
-            Some(id) => self.store.put(PREFS, CURRENT_WORKSPACE, id),
-            None => self.store.forget(PREFS, CURRENT_WORKSPACE),
+        self.store.put(PREFS, CURRENT_WORKSPACE, workspace.as_deref().unwrap_or(ALL_WORKSPACES));
+        self.bring_to_front(workspace);
+    }
+
+    /// A joined list or a search stays, now of the workspaces shown; what belongs to another
+    /// workspace closes.
+    fn bring_to_front(&mut self, workspace: Option<String>) {
+        if workspace == self.current {
+            return;
         }
         self.current = workspace;
         if self.open.as_ref().is_some_and(|open| !self.is_shown(&open.reference.workspace)) {
@@ -612,7 +638,7 @@ impl Core {
             self.follow_all();
             self.renew(added.as_deref());
         }
-        if self.current.is_some() {
+        if !self.chose_all() {
             self.select_workspace(added);
         }
     }
@@ -1326,10 +1352,7 @@ impl Core {
             }
             Err(_) => space.state = SpaceState::Failed,
         }
-        // Nothing to show in front: the mail of all shows, and that this workspace has none.
-        if self.current.as_deref() == Some(tenant) && self.space(tenant).is_some_and(|s| s.state == SpaceState::Unavailable) {
-            self.select_workspace(None);
-        }
+        self.settle_workspace();
         self.dirty |= ACCOUNT | MAILBOXES | SETTINGS;
         let before = self.generation;
         self.rebuild();
@@ -2706,7 +2729,17 @@ impl Core {
                 },
             })
             .collect();
-        MailboxesView { inbox_unread: sections.iter().flat_map(|s| &s.accounts).map(|a| a.unread).sum(), joined, sections }
+        MailboxesView {
+            inbox_title: self.inbox_title(),
+            inbox_unread: sections.iter().flat_map(|s| &s.accounts).map(|a| a.unread).sum(),
+            joined,
+            sections,
+        }
+    }
+
+    /// The inboxes of the workspace in front are its inbox; only those of all are "All inboxes".
+    fn inbox_title(&self) -> String {
+        if self.current.is_some() { lang::folder_name(FolderRole::Inbox, "") } else { lang::t().all_inboxes.to_string() }
     }
 
     fn senders(&self) -> Vec<SenderView> {
@@ -2741,7 +2774,7 @@ impl Core {
     fn list_view(&self) -> ListView {
         let t = lang::t();
         let (title, role) = match &self.place {
-            Place::AllInboxes => (t.all_inboxes.to_string(), None),
+            Place::AllInboxes => (self.inbox_title(), None),
             Place::AllFlagged => (t.starred.to_string(), None),
             Place::AllUnread => (t.unread.to_string(), None),
             Place::AllOf { role } => (lang::folder_name(*role, ""), Some(*role)),
@@ -3221,6 +3254,7 @@ mod tests {
             let dir = tempfile::tempdir().unwrap().keep();
             let config = Config { data_dir: dir.to_string_lossy().into_owned(), demo: true, origin: None };
             let mut bench = Bench { core: Core::start(&config, tx, Arc::new(Shared::new())), answers };
+            bench.core.select_workspace(None);
             bench.until(|core| core.sources.len() == 3 && core.sources.iter().all(|s| s.loaded && !s.loading));
             bench
         }
@@ -3361,7 +3395,7 @@ mod tests {
         bench.core.sign_out_of("acme".into());
         bench.until(|core| core.spaces.len() == 1);
         let core = &bench.core;
-        assert_eq!((core.phase, core.spaces[0].id.as_str(), core.current.as_deref()), (Phase::Ready, "nordlicht", None));
+        assert_eq!((core.phase, core.spaces[0].id.as_str(), core.current.as_deref()), (Phase::Ready, "nordlicht", Some("nordlicht")));
         assert!(core.open.is_none() && core.sources.iter().all(|s| s.workspace == "nordlicht"));
         assert_eq!(core.store.queued().into_iter().map(|q| q.0).collect::<Vec<_>>(), ["k2"]);
         assert!(core.store.entries(DRAFTS).is_empty() && core.store.entries("acme").is_empty());
@@ -3401,18 +3435,29 @@ mod tests {
         let mut bench = Bench::new();
         bench.core.select_workspace(Some("nordlicht".into()));
         bench.core.overview_done("nordlicht", Err(ApiError::NotFound));
-        assert!(bench.core.current.is_none());
+        assert_eq!(bench.core.current.as_deref(), Some("acme"));
         assert!(bench.core.sources.iter().any(|s| s.workspace == "acme"));
     }
 
     #[test]
     fn the_workspace_in_front_is_kept_for_the_next_start() {
         let mut bench = Bench::new();
-        bench.core.select_workspace(Some("nordlicht".into()));
-        bench.core.spaces.clear();
-        bench.core.current = None;
-        bench.core.signed_in();
-        assert_eq!(bench.core.current.as_deref(), Some("nordlicht"));
+        for chosen in [Some("nordlicht".to_string()), None] {
+            bench.core.select_workspace(chosen.clone());
+            bench.core.spaces.clear();
+            bench.core.signed_in();
+            assert_eq!(bench.core.current, chosen);
+        }
+    }
+
+    #[test]
+    fn the_mail_of_all_shows_again_once_there_are_several() {
+        let mut bench = Bench::new();
+        let both = bench.core.workspaces();
+        bench.core.adopt(both[..1].to_vec());
+        assert_eq!(bench.core.current.as_deref(), Some("acme"));
+        bench.core.adopt(both);
+        assert!(bench.core.current.is_none());
     }
 
     #[test]

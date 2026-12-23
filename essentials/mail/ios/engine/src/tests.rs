@@ -17,10 +17,10 @@ impl Listener for Ear {
     fn open_file(&self, _path: String) {}
 }
 
+/// The sample mail of both workspaces.
 fn demo() -> Arc<Engine> {
-    let dir = tempfile::tempdir().unwrap().keep();
-    let engine = Engine::new(Config { data_dir: dir.to_string_lossy().into_owned(), demo: true, origin: None });
-    engine.listen(Box::new(Ear(Arc::default())));
+    let engine = demo_in(&tempfile::tempdir().unwrap().keep());
+    engine.select_workspace(None);
     engine
 }
 
@@ -439,7 +439,7 @@ fn demo_in(dir: &std::path::Path) -> Arc<Engine> {
 fn a_mail_written_before_signing_out_is_neither_kept_nor_sent() {
     let dir = tempfile::tempdir().unwrap().keep();
     let engine = demo_in(&dir);
-    until("the inboxes", || engine.list().items.len() == 8);
+    until("the inbox", || engine.list().items.len() == 6);
     let draft = engine.compose(ComposeMode::New).unwrap();
     engine.sign_out();
     engine.save_draft("c7".into(), outgoing(&draft, "Private"), true);
@@ -457,7 +457,7 @@ fn a_mail_written_before_signing_out_is_neither_kept_nor_sent() {
 fn a_draft_opened_again_keeps_its_copies_and_file_contents() {
     let dir = tempfile::tempdir().unwrap().keep();
     let engine = demo_in(&dir);
-    until("the inboxes", || engine.list().items.len() == 8);
+    until("the inbox", || engine.list().items.len() == 6);
     let file = dir.join("plan.pdf");
     std::fs::write(&file, include_bytes!("../samples/minutes.pdf")).unwrap();
     let draft = engine.compose(ComposeMode::New).unwrap();
@@ -624,7 +624,7 @@ fn restarting_the_demo_restores_the_sample_inbox() {
     engine.archive(engine.list().items.remove(0).members);
     until("archived", || engine.take_notice().as_deref() == Some("Archived."));
     engine.restart_demo();
-    until("reloaded", || engine.list().items.len() == 8 && engine.account().phase == Phase::Ready);
+    until("reloaded", || engine.list().items.len() == 6 && engine.account().phase == Phase::Ready);
 }
 
 #[test]
@@ -703,6 +703,17 @@ fn refining_search_scopes_actions_to_the_matching_message() {
     assert_eq!(engine.list().items[0].reference.uid, 102);
     engine.show(Place::AllInboxes);
     until("filters cleared", || engine.list().items.len() == 8);
+}
+
+#[test]
+fn mail_opens_on_the_inbox_of_one_workspace() {
+    let engine = demo_in(&tempfile::tempdir().unwrap().keep());
+    until("the inbox", || engine.list().items.len() == 6 && !engine.list().loading);
+    assert_eq!(engine.account().current.as_deref(), Some("acme"));
+    assert_eq!((engine.list().title.as_str(), engine.mailboxes().inbox_title.as_str()), ("Inbox", "Inbox"));
+    engine.select_workspace(None);
+    until("every inbox", || engine.list().items.len() == 8 && engine.list().title == "All inboxes");
+    assert_eq!(engine.mailboxes().inbox_title, "All inboxes");
 }
 
 #[test]

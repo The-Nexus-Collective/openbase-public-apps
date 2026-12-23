@@ -68,9 +68,8 @@ import uniffi.openmail_engine.SpaceState
 import uniffi.openmail_engine.WorkspaceView
 
 /**
- * The lists that join every workspace first (every inbox, unread and starred mail, then every
- * sent, drafts, archive, spam and trash folder), then each workspace with its mail accounts and
- * their folders. The head switches between the workspaces and adds one; at the foot, the person
+ * The inbox, unread and starred mail, then the sent, drafts, archive, spam and trash folders of
+ * the workspace in front, then its mail accounts and their folders; or the same of all together. The head switches between the workspaces and adds one; at the foot, the person
  * with the settings and signing out.
  */
 @Composable
@@ -81,7 +80,7 @@ fun Mailboxes(model: AppModel, onPicked: () -> Unit) {
     Column {
         LazyColumn(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             item { WorkspaceSwitcher(model, onPicked) }
-            item { Entry(stringResource(R.string.all_inboxes), Icons.Outlined.Inbox, model.mailboxes.inboxUnread, place == Place.AllInboxes) { pick(Place.AllInboxes) } }
+            item { Entry(model.mailboxes.inboxTitle, Icons.Outlined.Inbox, model.mailboxes.inboxUnread, place == Place.AllInboxes) { pick(Place.AllInboxes) } }
             item { Entry(stringResource(R.string.unread), Icons.Outlined.MarkEmailUnread, model.mailboxes.inboxUnread, place == Place.AllUnread) { pick(Place.AllUnread) } }
             item { Entry(stringResource(R.string.starred), Icons.Outlined.StarOutline, 0u, place == Place.AllFlagged) { pick(Place.AllFlagged) } }
             items(model.mailboxes.joined, key = { "joined-${it.role}" }) { joined ->
@@ -150,7 +149,7 @@ private fun WorkspaceSwitcher(model: AppModel, onPicked: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 Text(
-                    current?.name ?: if (several) stringResource(R.string.all_workspaces) else workspaces.firstOrNull()?.name.orEmpty(),
+                    current?.name ?: if (several) stringResource(R.string.all_workspaces) else "",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -167,8 +166,9 @@ private fun WorkspaceSwitcher(model: AppModel, onPicked: () -> Unit) {
                     model.engine.selectWorkspace(id)
                     onPicked()
                 }
-                WorkspaceChoice(stringResource(R.string.all_workspaces), 0u, current == null) { choose(null) }
                 for (w in workspaces) WorkspaceChoice(w.name, if (w.id == current?.id) 0u else w.unread, w.id == current?.id) { choose(w.id) }
+                HorizontalDivider()
+                WorkspaceChoice(stringResource(R.string.all_workspaces), 0u, current == null) { choose(null) }
             }
             if (!model.demo) {
                 if (several) HorizontalDivider()

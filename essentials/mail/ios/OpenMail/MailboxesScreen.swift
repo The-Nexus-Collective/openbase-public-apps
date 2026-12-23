@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// The lists that join every workspace first (every inbox, unread and starred mail, then every
-/// sent, drafts, archive, spam and trash folder), then each workspace with its mail accounts and
-/// their folders. The menu at the top switches between the workspaces and adds one.
+/// The inbox, unread and starred mail, then the sent, drafts, archive, spam and trash folders of
+/// the workspace in front, then its mail accounts and their folders; or the same of all workspaces
+/// together. The menu at the top switches between the workspaces and adds one.
 struct MailboxesScreen: View {
     @Environment(AppModel.self) private var model
     @State private var signingOut = false
@@ -13,7 +13,7 @@ struct MailboxesScreen: View {
         @Bindable var model = model
         List(selection: $model.place) {
             Section {
-                row(L("All inboxes"), "tray.2", count: model.mailboxes.inboxUnread).tag(Place.allInboxes)
+                row(model.mailboxes.inboxTitle, model.workspace == nil ? "tray.2" : "tray", count: model.mailboxes.inboxUnread).tag(Place.allInboxes)
                 row(L("Unread"), "envelope.badge", count: model.mailboxes.inboxUnread).tag(Place.allUnread)
                 row(L("Starred"), "star", count: 0).tag(Place.allFlagged)
                 ForEach(model.mailboxes.joined, id: \.role) { joined in
@@ -93,7 +93,7 @@ struct MailboxesScreen: View {
     }
 }
 
-/// The workspaces to switch between: the mail of all, or one alone. Nothing with a single one.
+/// The workspaces to switch between, then the mail of all together. Nothing with a single one.
 struct WorkspacePicker: View {
     @Environment(AppModel.self) private var model
 
@@ -103,10 +103,10 @@ struct WorkspacePicker: View {
                 get: { model.workspace?.id },
                 set: { model.engine.selectWorkspace(id: $0) }
             )) {
-                Text(L("All workspaces")).tag(String?.none)
                 ForEach(model.workspaces, id: \.id) { w in
                     Text(w.unread > 0 && w.id != model.workspace?.id ? "\(w.name)   \(w.unread)" : w.name).tag(Optional(w.id))
                 }
+                Text(L("All workspaces")).tag(String?.none)
             }
             .pickerStyle(.inline)
         }

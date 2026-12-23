@@ -246,7 +246,12 @@ impl Engine {
     }
 
     pub fn mailboxes(&self) -> MailboxesView {
-        self.shared.views().mailboxes.clone().unwrap_or(MailboxesView { inbox_unread: 0, joined: Vec::new(), sections: Vec::new() })
+        self.shared.views().mailboxes.clone().unwrap_or(MailboxesView {
+            inbox_title: String::new(),
+            inbox_unread: 0,
+            joined: Vec::new(),
+            sections: Vec::new(),
+        })
     }
 
     pub fn list(&self) -> ListView {

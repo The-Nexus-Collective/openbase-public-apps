@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// The lists that join every workspace first (every inbox, unread and starred mail, then every
-/// sent, drafts, archive, spam and trash folder), as Finder lists Recents; then each workspace with
-/// its mail accounts, each account's inbox a row whose other folders fold out beneath it.
+/// The inbox, unread and starred mail, then the sent, drafts, archive, spam and trash folders of
+/// the workspace in front, or of all together, as Finder lists Recents; then each workspace shown
+/// with its mail accounts, each account's inbox a row whose other folders fold out beneath it.
 struct Sidebar: View {
     @Environment(AppModel.self) private var model
     /// The workspaces folded away, and the accounts whose folders are shown.
@@ -13,7 +13,7 @@ struct Sidebar: View {
         @Bindable var model = model
         List(selection: $model.place) {
             Section {
-                Label(L("All inboxes"), systemImage: "tray.2").badge(Int(model.mailboxes.inboxUnread)).tag(Place.allInboxes)
+                Label(model.mailboxes.inboxTitle, systemImage: model.workspace == nil ? "tray.2" : "tray").badge(Int(model.mailboxes.inboxUnread)).tag(Place.allInboxes)
                 Label(L("Unread"), systemImage: "envelope.badge").badge(Int(model.mailboxes.inboxUnread)).tag(Place.allUnread)
                 Label(L("Starred"), systemImage: "star").tag(Place.allFlagged)
                 ForEach(model.mailboxes.joined, id: \.role) { joined in
@@ -124,10 +124,11 @@ struct AccountButton: View {
                     get: { model.workspace?.id },
                     set: { model.engine.selectWorkspace(id: $0) }
                 )) {
-                    Text(L("All workspaces")).tag(String?.none)
                     ForEach(workspaces, id: \.id) { w in
                         Text(w.unread > 0 && w.id != model.workspace?.id ? "\(w.name)   \(w.unread)" : w.name).tag(Optional(w.id))
                     }
+                    Divider()
+                    Text(L("All workspaces")).tag(String?.none)
                 }
                 .pickerStyle(.inline)
             }
@@ -186,7 +187,7 @@ struct AccountButton: View {
 
     /// Below the name: the workspace in front, or that all are; with a single one, the address.
     private var line: String {
-        model.workspace?.name ?? (model.workspaces.count > 1 ? L("All workspaces") : model.account.email)
+        model.workspaces.count > 1 ? model.workspace?.name ?? L("All workspaces") : model.account.email
     }
 
     private static let colors: [Color] = [

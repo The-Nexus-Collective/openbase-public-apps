@@ -110,13 +110,13 @@ struct MailMenus: Commands {
                 .keyboardShortcut("n", modifiers: [.command, .shift])
                 .disabled(!ready)
         }
-        // ⌘1 shows the mail of all, ⌘2 to ⌘9 one workspace each.
+        // ⌘1 to ⌘9 show one workspace each, ⌘0 the mail of all.
         CommandMenu(L("Workspaces")) {
             if ready && model.workspaces.count > 1 {
-                shown(L("All workspaces"), nil, key: 1)
-                ForEach(Array(model.workspaces.prefix(8).enumerated()), id: \.element.id) { index, workspace in
-                    shown(workspace.name, workspace.id, key: index + 2)
+                ForEach(Array(model.workspaces.prefix(9).enumerated()), id: \.element.id) { index, workspace in
+                    shown(workspace.name, workspace.id, key: index + 1)
                 }
+                shown(L("All workspaces"), nil, key: 0)
                 Divider()
             }
             Button(L("Add workspace")) { model.addWorkspace() }

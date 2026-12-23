@@ -11,19 +11,21 @@ opens Mail in its own window. The programs register no push device.
   the model, the mail body, the parts of the reader (the thread, the invitation, the booking card,
   the original), the list rows, the composer's state and the settings are the iPhone app's own
   files, with the few differences in `Platform.swift`. What only the Mac draws is in
-  `macos/Sources/OpenMail`: the window in Mail's style with three columns, the sidebar with all
-  inboxes, unread and starred mail, the sent, drafts, archive, spam and trash folders of every
+  `macos/Sources/OpenMail`: the window in Mail's style with three columns, the sidebar with the
+  inbox, unread and starred mail, the sent, drafts, archive, spam and trash folders of every
   account, the workspaces and their folders and, at its foot as in Teams, you and the menu that
   switches and adds workspaces and holds the settings and signing out (`Sidebar.swift`), the list (`MessageList.swift`), the reader with
   its toolbar (`Reader.swift`) and the composer, a window of its own per mail
   (`ComposeWindow.swift`). What the window has picked and searched is in `Desk.swift`.
-- **Workspaces.** Mail opens on the mail of all workspaces. The menu at the sidebar's foot (or
-  ⌘1 for all, ⌘2 to ⌘9 for one each) brings one to the front: the folders, the joined lists, the
-  counts, the search and the first sender are then that workspace's alone, and a number beside your
-  name counts unread mail in the others. The choice is kept for the next start and is Mail's own;
-  other OpenBase.one programs keep theirs. *Add workspace* signs in to one more, as anyone, while
-  the others stay, and with one in front *Sign out of …* leaves just that one. The engine does all
-  of it (`Engine.select_workspace`, `add_workspace_url`, `sign_out_of`), the same in every app.
+- **Workspaces.** Mail opens on one workspace: the inbox, the folders, the counts, the search and
+  the first sender are that workspace's alone, and a number beside your name counts unread mail in
+  the others. The menu at the sidebar's foot (or ⌘1 to ⌘9) brings another to the front; *All
+  workspaces* (⌘0), last in the menu, shows the mail of all together, its first list then *All
+  inboxes*. Until the person picks, the first workspace with mail is in front. The choice is kept
+  for the next start and is Mail's own; other OpenBase.one programs keep theirs. *Add workspace*
+  signs in to one more, as anyone, while the others stay, and comes to the front unless all show.
+  With one in front *Sign out of …* leaves just that one. The engine does all of it
+  (`Engine.select_workspace`, `add_workspace_url`, `sign_out_of`), the same in every app.
 - **Selecting and filing.** With one message open, the toolbar, Message menu and keys act on that
   message, including a reply from another folder. A right click or swipe on a row acts on the
   conversation in the list. ⌘ or ⇧ with a click selects several rows for bulk actions. Swipe right
@@ -63,9 +65,9 @@ swift run --package-path macos OpenMail --demo
 
 `--demo` (or `OPENBASE_DEMO=1`) opens sample mail of two workspaces without an account. Changes
 last until the program quits. The sample itinerary needs no AI access. Search excludes Spam and Trash.
-`OPENMAIL_TOUR=<dir>` with `--demo` walks through all
-inboxes, an open mail, a booking, an invitation, several picked mails, a shared mailbox, a reply
-in its window and one workspace alone, keeps a picture of each in `<dir>`, lists them in `tour.txt` and quits.
+`OPENMAIL_TOUR=<dir>` with `--demo` walks through the inbox, an open mail, a booking, an invitation,
+several picked mails, a shared mailbox, a reply in its window and all workspaces together, keeps a
+picture of each in `<dir>`, lists them in `tour.txt` and quits.
 `OPENBASE_ORIGIN=http://localhost:3000` signs in at a local platform instead of openbase.one.
 
 The package, as the desktop build machines build it: `OPENBASE_DESKTOP_SDK=<repo>/desktop
@@ -79,7 +81,7 @@ The package, as the desktop build machines build it: `OPENBASE_DESKTOP_SDK=<repo
 
 - **What it draws.** The title bar on Mica with the search in its middle; the folders on Mica
   with New mail on top, the joined lists, each workspace's accounts and folders and you at the
-  foot, whose menu shows all workspaces or one alone, adds one and opens the settings
+  foot, whose menu shows one workspace or all together, adds one and opens the settings
   (`Sidebar.cs`); the list on its grey layer, grouped by day, with Select and Filter (`MessageList.cs`); the open mail
   on white paper with its command bar, the conversation, the invitation, the booking card
   (`Bookings.cs`) and the attachments (`Reader.cs`); the original, Save to Drive and the settings
@@ -96,7 +98,7 @@ The package, as the desktop build machines build it: `OPENBASE_DESKTOP_SDK=<repo
   deletes. Ctrl+N writes, Ctrl+R replies, Ctrl+Shift+R replies to all, Ctrl+Shift+F forwards,
   Ctrl+Shift+A archives, Delete moves to the trash, Ctrl+Shift+U marks unread, Ctrl+Shift+L stars,
   Ctrl+Shift+J marks as spam, Alt+↑ and Alt+↓ go to the newer and the older mail, Ctrl+Shift+N or
-  F5 refreshes, Ctrl+F or Ctrl+E searches, Ctrl+1 to 3 show all inboxes, unread and starred
+  F5 refreshes, Ctrl+F or Ctrl+E searches, Ctrl+1 to 3 show the inbox, unread and starred
   mail, Ctrl+, opens the settings. In the composer Ctrl+Enter sends and Ctrl+W closes, keeping a
   draft; files dropped on it are attached. The window's title counts the unread mail, where the
   Mac shows it on the Dock.
