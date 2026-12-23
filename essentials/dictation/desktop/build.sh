@@ -61,7 +61,15 @@ VERSION="$version" perl -0777 -pi -e 's/("productName": "[^"]*",\n  "version": )
 
 bin="${CARGO_TARGET_DIR:-$tauri/target}"
 stage="$(mktemp -d)"
-trap 'rm -rf "$stage"' EXIT
+short=""
+# A file Windows still holds open must not fail a finished build.
+trap 'rm -rf "$stage" ${short:+"$short"} || true' EXIT
+if [ "$target" = windows-x64 ] && [ -z "${CARGO_TARGET_DIR:-}" ]; then
+  # The C++ builds of the speech libraries nest deep, and MSVC stops at paths of 260 characters:
+  # build at the drive's root, however deep the checkout is.
+  short="$(mktemp -d "$(cygpath -u "${SYSTEMDRIVE:-C:}/")od-XXXXXX")"
+  bin="$short"
+fi
 
 licenses() {
   local dest="$1" triple="$2"
@@ -195,16 +203,16 @@ EOF
     # Verify build.rs staged both transcribe/ggml and VC++ runtime DLLs.
     staged="$tauri/transcribe-libs"
     for req in msvcp140.dll vcruntime140.dll vcomp140.dll; do
-      find "$staged" -maxdepth 1 -iname "$req" | grep -q . || {
+      [ -n "$(find "$staged" -maxdepth 1 -iname "$req")" ] || {
         echo "missing required VC++ runtime DLL $req in $staged" >&2
         exit 1
       }
     done
-    find "$staged" -maxdepth 1 -iname '*transcribe*.dll' | grep -q . || {
+    [ -n "$(find "$staged" -maxdepth 1 -iname '*transcribe*.dll')" ] || {
       echo "missing transcribe runtime DLL in $staged" >&2
       exit 1
     }
-    find "$staged" -maxdepth 1 -iname '*ggml*.dll' | grep -q . || {
+    [ -n "$(find "$staged" -maxdepth 1 -iname '*ggml*.dll')" ] || {
       echo "missing ggml runtime DLL in $staged" >&2
       exit 1
     }
