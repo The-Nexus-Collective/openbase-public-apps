@@ -2385,7 +2385,7 @@ const setSiteDomainAction = defineAction(
 const checkSiteDomainAction = defineAction(
   app,
   {
-    description: 'Looks for the DNS records of the site\'s domain; once they are found the domain is verified and OpenPages is mounted at its root, so /p/<slug> serves the published pages there. DNS changes take minutes to hours, so check again later. Only workspace admins do.',
+    description: 'Runs an immediate DNS and HTTPS check for the published site. OpenBase also checks automatically after setup. Workspace admins only.',
     effect: 'write',
     input: {},
   },

@@ -859,7 +859,7 @@ const strings: Strings = {
   siteDomainUse: 'Bruk dette domenet',
   siteDomainCheck: 'Sjekk DNS-oppføringene',
   siteDomainRemove: 'Slutt å bruke domenet',
-  siteDnsHint: 'Legg til disse oppføringene hos leverandøren der du kjøpte domenet, under DNS-innstillinger, og sjekk deretter. DNS-endringer tar minutter til timer.',
+  siteDnsHint: 'Legg til disse oppføringene i DNS-innstillingene hos domeneleverandøren. OpenBase sjekker dem automatisk. DNS-endringer kan ta fra noen minutter til flere timer.',
   siteServing: 'De publiserte sidene vises på https://{domain}.',
   siteWaiting: 'Vises ikke ennå: {error}',
   siteHome: 'Startside',

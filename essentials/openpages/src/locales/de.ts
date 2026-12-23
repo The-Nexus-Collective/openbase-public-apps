@@ -859,7 +859,7 @@ const strings: Strings = {
   siteDomainUse: 'Diese Domain verwenden',
   siteDomainCheck: 'DNS-Einträge prüfen',
   siteDomainRemove: 'Domain nicht mehr verwenden',
-  siteDnsHint: 'Lege diese Einträge beim Anbieter an, bei dem du die Domain gekauft hast, unter DNS-Einstellungen, und prüfe dann. DNS-Änderungen dauern Minuten bis Stunden.',
+  siteDnsHint: 'Lege diese Einträge in den DNS-Einstellungen deines Domainanbieters an. OpenBase prüft sie automatisch. DNS-Änderungen können Minuten bis Stunden dauern.',
   siteServing: 'Die veröffentlichten Seiten sind unter https://{domain} erreichbar.',
   siteWaiting: 'Noch nicht erreichbar: {error}',
   siteHome: 'Startseite',

@@ -45,7 +45,7 @@ describe('the published site', () => {
     ])
     const name = `pages-${Date.now().toString(36)}.example.com`
     const added = await admin.action<Site>('setSiteDomain', { domain: name.toUpperCase() })
-    expect(added.domain).toMatchObject({ domain: name, status: 'pending', serving: false })
+    expect(added.domain).toMatchObject({ domain: name, status: 'pending', serving: false, routes: [{ path: '/' }] })
     expect(added.domain!.records.some((r) => r.type === 'TXT' && r.name.endsWith(`.${name}`) && r.value.length > 0)).toBe(true)
     const [checked] = await Promise.all([admin.action<Site>('checkSiteDomain', {}), expect(employee.action('checkSiteDomain', {})).rejects.toMatchObject({ status: 403 })])
     expect(checked.domain).toMatchObject({ domain: name, status: 'pending', serving: false })

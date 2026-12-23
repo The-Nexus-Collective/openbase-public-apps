@@ -522,7 +522,7 @@ const en = {
   siteDomainUse: 'Use this domain',
   siteDomainCheck: 'Check the DNS records',
   siteDomainRemove: 'Stop using the domain',
-  siteDnsHint: 'Add these records at the provider where you bought the domain, under DNS settings, then check. DNS changes can take minutes to hours.',
+  siteDnsHint: 'Add these records in the DNS settings at your domain provider. OpenBase checks automatically. DNS changes can take minutes to hours.',
   siteServing: 'The published pages are served at https://{domain}.',
   siteWaiting: 'Not served yet: {error}',
   siteHome: 'Home page',

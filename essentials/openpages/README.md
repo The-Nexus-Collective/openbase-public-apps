@@ -948,10 +948,10 @@ Slack notifications people set up, to origins a workspace admin allowed
   most 50, no rows), on the web at `/p/<slug>` of the app's public address.
 - The published site (`site`, one record visitors read, admins change
   under Pages on the web): a workspace domain such as `www.example.com`
-  (`setSiteDomain` adds it through `ctx.hosting.domains` and answers the
-  TXT and CNAME records to set at the DNS provider; `checkSiteDomain` looks
-  for them and, once verified, mounts OpenPages at `/` of the domain, so
-  `/p/<slug>` serves there; only live serves), a home page the domain's `/`
+  (`setSiteDomain` mounts OpenPages at `/` and returns the TXT and CNAME
+  records to set at the DNS provider. OpenBase checks them automatically.
+  `checkSiteDomain` runs an immediate check and mounts older domains if
+  needed. Only verified live domains serve `/p/<slug>`), a home page the domain's `/`
   redirects to (a page on the web, only on that domain, so the app's own
   address keeps its home), and a banner of up to 200 characters with an
   optional https link above every published page, for visitors and in the

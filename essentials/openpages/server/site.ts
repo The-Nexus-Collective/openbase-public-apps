@@ -85,7 +85,10 @@ export async function setSiteDomain(ctx: Ctx, raw: string | null): Promise<SiteS
   const name = raw ? raw.trim().toLowerCase().replace(/\.$/, '') : null
   if (name && !HOST.test(name)) throw invalid('A domain is a name like www.example.com, without https:// or a path', ['domain'])
   if (held?.domain && held.domain !== name) await ctx.hosting.domains.remove(held.domain)
-  if (name) await ctx.hosting.domains.add(name)
+  if (name) {
+    const domain = await ctx.hosting.domains.add(name)
+    if (!domain.routes.some((r) => r.path === '/')) await ctx.hosting.domains.route({ domain: name, path: '/' })
+  }
   await saveSite(ctx, { domain: name })
   return siteOf(ctx)
 }
