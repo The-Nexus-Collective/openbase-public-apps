@@ -50,6 +50,7 @@ percent-encoding = "2"
 webrtc-sys-build = { version = "0.3", optional = true }
 
 [dev-dependencies]
+openbase-desktop = { path = "sdk/openbase-desktop", features = ["offline"] }
 tempfile = "3"
 
 [lints.clippy]

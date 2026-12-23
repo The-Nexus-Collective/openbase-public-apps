@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::mpsc::{Receiver, RecvTimeoutError};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -291,11 +291,40 @@ struct Core {
     early: HashMap<String, (u16, String)>,
     /// The device as the program registered it for push, sent again for new workspaces.
     push: Option<Value>,
+    push_jobs: Sender<PushJob>,
     meeting: Option<Meeting>,
     meetings: u64,
     connector: Option<Arc<dyn Connector>>,
     /// A call answered or declined before its workspace started, done once it starts.
     call: Option<(String, String, bool)>,
+}
+
+type PushJob = Box<dyn FnOnce() + Send>;
+
+/// Runs what registers and forgets this device one after the other, in the order it was asked
+/// for: forgetting takes the device out of every workspace, so one that came late would undo a
+/// registration after it.
+fn push_worker() -> Sender<PushJob> {
+    let (tx, rx) = channel::<PushJob>();
+    let spawned = std::thread::Builder::new().name("openteams-push".into()).spawn(move || {
+        for job in rx {
+            job();
+        }
+    });
+    if let Err(e) = spawned {
+        log::warn!("no thread for push: {e}");
+    }
+    tx
+}
+
+/// Any one of the person's tokens takes the device out of every workspace.
+fn forget_device(desktop: &Desktop, tokens: &[String], installation: &str) {
+    for token in tokens {
+        match desktop.api().forget_device(token, installation) {
+            Ok(()) => return,
+            Err(e) => log::info!("push device not removed: {e}"),
+        }
+    }
 }
 
 /// Starts the engine on what the store kept and publishes its first views before it returns,
@@ -366,6 +395,7 @@ impl Core {
             uploader: None,
             early: HashMap::new(),
             push: None,
+            push_jobs: push_worker(),
             meeting: None,
             meetings: 0,
             connector,
@@ -470,11 +500,17 @@ impl Core {
     fn register(&self, tenant: &str, device: Value) {
         let Account::Server(desktop) = &self.account else { return };
         let (desktop, tenant) = (Arc::clone(desktop), tenant.to_string());
-        let _ = std::thread::Builder::new().name("openteams-push".into()).spawn(move || {
+        let _ = self.push_jobs.send(Box::new(move || {
             if let Err(e) = desktop.token(&tenant).and_then(|t| desktop.api().register_device(&t, &device)) {
                 log::info!("push not registered: {e}");
             }
-        });
+        }));
+    }
+
+    fn register_all(&self, device: &Value) {
+        for tenant in self.spaces.keys() {
+            self.register(tenant, device.clone());
+        }
     }
 
     /// False only once a workspace answered that Teams is not installed there.
@@ -587,6 +623,10 @@ impl Core {
                     _ => self.signed_out(),
                 }
                 self.store.lock().unwrap_or_else(PoisonError::into_inner).forget(&tenant);
+                // The server forgot the device in every workspace: those that stay take it again.
+                if let Some(device) = &self.push {
+                    self.register_all(device);
+                }
             }
             Input::SignedOutOf(_, Err(e)) => self.say(e),
             Input::Meet(input) => {
@@ -652,20 +692,21 @@ impl Core {
             Command::SignOutOf(tenant) => self.sign_out_of(tenant),
             Command::SignOut => {
                 if let Account::Server(desktop) = &self.account {
-                    let tokens = desktop.tokens();
+                    let tokens: Vec<String> = desktop.tokens().into_iter().map(|t| t.1).collect();
                     if let Err(e) = desktop.try_sign_out() {
                         log::warn!("could not clear the account: {e}");
                         self.say(lang::t().sign_out_failed.into());
                         return;
                     }
                     let installation = self.push.take().and_then(|d| d["installation"].as_str().map(str::to_string));
+                    if let Some(installation) = installation {
+                        let (leaving, tokens) = (Arc::clone(desktop), tokens.clone());
+                        let _ = self.push_jobs.send(Box::new(move || forget_device(&leaving, &tokens, &installation)));
+                    }
                     let leaving = Arc::clone(desktop);
                     let _ = std::thread::Builder::new().name("openteams-sign-out".into()).spawn(move || {
-                        for (_, token) in tokens {
+                        for token in tokens {
                             let _ = leaving.api().report_gone(&token);
-                            if let Some(installation) = &installation {
-                                let _ = leaving.api().forget_device(&token, installation);
-                            }
                         }
                     });
                 }
@@ -704,10 +745,7 @@ impl Core {
                 }
             }
             Command::RegisterPush(device) => {
-                let tenants: Vec<String> = self.spaces.keys().cloned().collect();
-                for tenant in tenants {
-                    self.register(&tenant, device.clone());
-                }
+                self.register_all(&device);
                 self.push = Some(device);
             }
             Command::Workspace(tenant) => {
@@ -839,15 +877,17 @@ impl Core {
         }
         let token = desktop.tokens().into_iter().find(|t| t.0 == tenant).map(|t| t.1);
         let installation = self.push.as_ref().and_then(|d| d["installation"].as_str().map(str::to_string));
-        let (desktop, inbox) = (Arc::clone(desktop), self.inbox.clone());
+        let (desktop, inbox, push_jobs) = (Arc::clone(desktop), self.inbox.clone(), self.push_jobs.clone());
         let _ = std::thread::Builder::new().name("openteams-sign-out".into()).spawn(move || {
             let result = desktop.sign_out_of(&tenant);
             if result.is_ok()
                 && let Some(token) = token
             {
                 let _ = desktop.api().report_gone(&token);
-                if let Some(installation) = &installation {
-                    let _ = desktop.api().forget_device(&token, installation);
+                if let Some(installation) = installation {
+                    // Asked for before the engine hears of it and registers the others again.
+                    let leaving = Arc::clone(&desktop);
+                    let _ = push_jobs.send(Box::new(move || forget_device(&leaving, &[token], &installation)));
                 }
             }
             let _ = inbox.send(Input::SignedOutOf(tenant, result.map_err(|e| lang::error(&e))));
@@ -1443,4 +1483,106 @@ fn fill(v: &mut Views, space: &Space, dirty: u16) -> u16 {
         put(&mut v.found, found, PEOPLE, &mut changed);
     }
     changed
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::net::TcpListener;
+
+    use openbase_desktop::{Person, Workspace};
+    use serde_json::json;
+
+    use super::*;
+
+    /// The server's side of push: how many workspaces send to the device. As on the platform,
+    /// forgetting it in one takes it out of all.
+    fn push_server() -> (String, Arc<AtomicU32>) {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let registered = Arc::new(AtomicU32::new(0));
+        let count = Arc::clone(&registered);
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = BufReader::new(stream.unwrap());
+                let mut lines = Vec::new();
+                while let Some(Ok(line)) = stream.by_ref().lines().next().filter(|l| l.as_ref().is_ok_and(|l| !l.is_empty())) {
+                    lines.push(line.to_lowercase());
+                }
+                let length = lines.iter().find_map(|l| l.strip_prefix("content-length:")).map_or(0, |l| l.trim().parse().unwrap());
+                std::io::copy(&mut stream.by_ref().take(length), &mut std::io::sink()).unwrap();
+                let status = match lines.first().map(String::as_str) {
+                    Some("post /api/notifications/devices http/1.1") => {
+                        count.fetch_add(1, Ordering::SeqCst);
+                        "200 OK"
+                    }
+                    Some("delete /api/notifications/devices http/1.1") => {
+                        count.store(0, Ordering::SeqCst);
+                        "200 OK"
+                    }
+                    _ => "404 Not Found",
+                };
+                let _ = write!(stream.get_mut(), "HTTP/1.1 {status}\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{{}}");
+            }
+        });
+        (origin, registered)
+    }
+
+    /// Signed in to three workspaces, each registered for push.
+    fn registered_in_three() -> (Core, Receiver<Input>, Arc<AtomicU32>) {
+        let (origin, registered) = push_server();
+        let workspaces = ["acme", "nordlicht", "hafen"].map(|id| Workspace { tenant_id: id.into(), slug: id.into(), name: id.into() });
+        let desktop = Desktop::offline(&origin, Person::default(), workspaces.to_vec());
+        let (tx, rx) = channel();
+        let mut core = Core::new(Config { data_dir: String::new(), demo: true, origin: None }, tx, Arc::new(Shared::default()));
+        core.account = Account::Server(Arc::clone(&desktop));
+        core.signed_in(&desktop);
+        core.handle(Input::Cmd(Command::RegisterPush(json!({ "installation": "installation-0001" }))));
+        settle(&core);
+        assert_eq!(registered.load(Ordering::SeqCst), 3);
+        (core, rx, registered)
+    }
+
+    /// Waits for the push requests asked for so far.
+    fn settle(core: &Core) {
+        let (tx, rx) = channel();
+        core.push_jobs.send(Box::new(move || tx.send(()).unwrap())).unwrap();
+        rx.recv_timeout(Duration::from_secs(10)).unwrap();
+    }
+
+    fn sign_out_of(core: &mut Core, rx: &Receiver<Input>, tenant: &str) {
+        core.handle(Input::Cmd(Command::SignOutOf(tenant.into())));
+        loop {
+            let input = rx.recv_timeout(Duration::from_secs(10)).unwrap();
+            let done = matches!(input, Input::SignedOutOf(..));
+            core.handle(input);
+            if done {
+                return settle(core);
+            }
+        }
+    }
+
+    #[test]
+    fn signing_out_of_one_workspace_keeps_push_in_the_others() {
+        let (mut core, rx, registered) = registered_in_three();
+        sign_out_of(&mut core, &rx, "acme");
+        assert_eq!(registered.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn a_registration_still_waiting_does_not_bring_back_the_workspace_signed_out_of() {
+        let (mut core, rx, registered) = registered_in_three();
+        sign_out_of(&mut core, &rx, "acme");
+        core.register("acme", json!({ "installation": "installation-0001" }));
+        settle(&core);
+        assert_eq!(registered.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn signing_out_takes_the_device_out_of_every_workspace() {
+        let (mut core, _rx, registered) = registered_in_three();
+        core.handle(Input::Cmd(Command::SignOut));
+        settle(&core);
+        assert_eq!((core.phase, registered.load(Ordering::SeqCst)), (Phase::SignedOut, 0));
+    }
 }

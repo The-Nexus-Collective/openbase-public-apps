@@ -49,8 +49,9 @@ again and redraws the rows whose content changed.
   (`Engine::sign_out_of`, `Desktop::sign_out_of`). Its token goes from the shared account, so every
   OpenBase.one program on the device leaves it; it stays out although another workspace's sign-in
   still lists it, until the person signs in to it again with *Add workspace*. The server hears that
-  the person left and that this device takes no more of its notifications, and what was kept of it
-  (messages, sidebar, outbox) is deleted. Signing out of the last workspace is *Sign out*.
+  the person left and that this device takes no more of its notifications. It takes the device out
+  of every workspace at once, so the engine registers it again in those that stay, and what was kept
+  of the one left (messages, sidebar, outbox) is deleted. Signing out of the last workspace is *Sign out*.
 - **Threads and Saved**, as in Slack: above the sidebar's sections, on the Mac under
   the heading *For you* (tiles on the phones' home). The
   engine shows either list in the main pane instead of the conversation (`show(Showing)`,
