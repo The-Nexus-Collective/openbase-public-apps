@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react'
 import { EditorToolbar, XlsxCommandProvider, useXlsxCommands, type XlsxCommandStore } from '@betteroffice/xlsx-react'
 import type { EditorHistory, SheetHistory } from './agent/history'
+import { inText } from './in-text'
 
 type Kind = 'undo' | 'redo'
 type Store = {
@@ -69,12 +70,6 @@ export function HistoryToolbar({ history }: { history: SheetHistory }) {
       </EditorToolbar>
     </XlsxCommandProvider>
   )
-}
-
-/** Like the editor: no shortcut while text is typed into a field, e.g. a cell being edited. */
-function inText(target: EventTarget | null): boolean {
-  const field = target instanceof Element ? target.closest('input, textarea, select, [contenteditable]') : null
-  return field !== null && field.getAttribute('contenteditable') !== 'false'
 }
 
 /** Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z and Ctrl+Y go through `history` before the editor sees them. */

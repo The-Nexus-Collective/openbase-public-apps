@@ -62,6 +62,10 @@ document a record holds (`document`).
 The editor runs BetterOffice's worker engine, always collaborative: the room
 is seeded from its replica asynchronously.
 
+BetterOffice reads `navigator.clipboard` on Ctrl/Cmd+V, which the browser
+refuses in a canvas. `src/canvas/paste.ts` hands it the content of the
+browser's `paste` event instead; Paste in the cell menu names the shortcut.
+
 ## Donna in the editor
 
 In an open spreadsheet the assistant works with BetterOffice's own agent tools

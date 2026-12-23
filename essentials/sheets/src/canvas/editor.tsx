@@ -10,6 +10,7 @@ import { SheetHistory, type EditorHistory } from './agent/history'
 import { asyncOf, SharedReplica } from './agent/replica'
 import { SheetAgent } from './agent/tools'
 import { editorHistory as ownHistory, HistoryToolbar, useHistoryKeys } from './undo'
+import { usePaste } from './paste'
 import { PhoneFrame, usePhone } from './phone'
 import { Loading } from './loading'
 
@@ -163,6 +164,7 @@ function DocumentEditor({ document, context }: { document: CanvasDocument; conte
 
   const readOnly = !document.writable || (phone && !editing)
   useHistoryKeys(history, !readOnly)
+  usePaste(!readOnly)
 
   const editor = (
     <div style={COLUMN}>
