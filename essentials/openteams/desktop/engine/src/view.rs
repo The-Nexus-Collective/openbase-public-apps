@@ -736,6 +736,21 @@ impl Ctx<'_> {
         }
     }
 
+    pub fn sender(&self, m: &Message) -> PersonView {
+        let Some(bot) = m.bot() else {
+            return self.person(&m.author);
+        };
+        PersonView {
+            id: String::new(),
+            name: bot.into(),
+            initials: initials(bot),
+            color: color_of(bot),
+            online: false,
+            image: None,
+            status_emoji: String::new(),
+        }
+    }
+
     pub fn profile(&self, id: &str) -> ProfileView {
         let t = lang::t();
         let known = self.people.get(id);
@@ -1018,33 +1033,39 @@ pub struct ConvParts<'a> {
 pub fn messages(ctx: &Ctx, c: &ConvParts) -> Vec<MessageView> {
     let today = jiff::Zoned::now().date();
     let unread_from = match c.unread_after {
-        Some(Some(last)) => {
-            c.messages.iter().position(|m| &m.id == last).map(|i| i + 1).filter(|i| c.messages[*i..].iter().any(|m| m.author != ctx.me))
-        }
+        Some(Some(last)) => c.messages.iter().position(|m| &m.id == last).map(|i| i + 1).filter(|i| c.messages[*i..].iter().any(|m| !m.mine(ctx.me))),
         _ => None,
     };
     let mut out: Vec<MessageView> = Vec::with_capacity(c.messages.len() + c.pending.len());
-    let mut prev: Option<(&str, &str, bool)> = None;
+    let mut prev = None;
     for (i, m) in c.messages.iter().enumerate() {
         let unread_above = unread_from == Some(i);
         let mut v = message(ctx, m, c.extras, today);
         v.marked = c.marked == Some(m.id.as_str());
         v.unread_above = unread_above;
-        place(&mut v, &m.created_at, &m.author, prev, today);
-        prev = Some((m.created_at.as_str(), m.author.as_str(), v.notice || v.deleted));
+        let sender = m.bot().map_or(Sender::Person(&m.author), Sender::Bot);
+        place(&mut v, &m.created_at, sender, prev, today);
+        prev = Some((m.created_at.as_str(), sender, v.notice || v.deleted));
         out.push(v);
     }
     for p in &c.pending {
         let mut v = pending(ctx, p);
-        place(&mut v, &p.created_at, &p.person, prev, today);
-        prev = Some((p.created_at.as_str(), p.person.as_str(), false));
+        let sender = Sender::Person(&p.person);
+        place(&mut v, &p.created_at, sender, prev, today);
+        prev = Some((p.created_at.as_str(), sender, false));
         out.push(v);
     }
     out
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Sender<'a> {
+    Person(&'a str),
+    Bot(&'a str),
+}
+
 /// The day divider and grouping of a message after `prev` (its time, author, whether it ends a group).
-fn place(v: &mut MessageView, at: &str, author: &str, prev: Option<(&str, &str, bool)>, today: jiff::civil::Date) {
+fn place(v: &mut MessageView, at: &str, author: Sender<'_>, prev: Option<(&str, Sender<'_>, bool)>, today: jiff::civil::Date) {
     let day = time::day_of(at);
     let new_day = prev.is_none_or(|(p, _, _)| time::day_of(p) != day);
     if new_day {
@@ -1107,7 +1128,7 @@ pub fn message(ctx: &Ctx, m: &Message, extras: &Extras, today: jiff::civil::Date
     MessageView {
         id: m.id.clone(),
         key: m.key.clone().filter(|k| !k.is_empty()).unwrap_or_else(|| m.id.clone()),
-        author: ctx.person(&m.author),
+        author: ctx.sender(m),
         bot: m.bot().map(str::to_string),
         time: time::clock(&m.created_at),
         when: time::long_time(&m.created_at),
@@ -1131,7 +1152,7 @@ pub fn message(ctx: &Ctx, m: &Message, extras: &Extras, today: jiff::civil::Date
         deleted,
         pinned: m.pinned.unwrap_or(false),
         saved: ctx.saved.contains(&m.id),
-        mine: m.author == ctx.me,
+        mine: m.mine(ctx.me),
         notice: m.kind != "message" && m.kind != "meeting" && !m.kind.is_empty(),
         marked: false,
         delivery: Delivery::Delivered,
@@ -1288,6 +1309,26 @@ mod tests {
         let parts = ConvParts { unread_after: Some(&last), ..parts };
         let views = messages(&ctx, &parts);
         assert!(views[1].unread_above && !views[1].compact);
+    }
+
+    #[test]
+    fn webhook_messages_group_by_integration_and_never_appear_as_the_installer() {
+        let people = people();
+        let ctx = Ctx { me: "a", people: &people, sidebar: None, previews: &HashMap::new(), faces: &HashMap::new(), saved: &HashSet::new() };
+        let hook = |id: &str, bot: &str| {
+            Message::from_value(&serde_json::json!({ "id": id, "kind": "message", "createdAt": "2026-11-10T09:00:00Z", "bot": bot })).unwrap()
+        };
+        let legacy = Message { author: "a".into(), ..hook("1", "CI") };
+        let list = [legacy, hook("2", "CI"), hook("3", "Alerts")];
+        let key = ConvKey { channel: "c".into(), thread: None };
+        let parts =
+            ConvParts { key: &key, messages: &list, root: None, extras: &Extras::default(), unread_after: None, marked: None, pending: Vec::new() };
+        let views = messages(&ctx, &parts);
+        assert!(views.iter().all(|v| !v.mine && v.author.id.is_empty()));
+        assert_eq!(views[0].author.name, "CI");
+        assert!(views[1].compact);
+        assert!(!views[2].compact);
+        assert_eq!(views[2].author.name, "Alerts");
     }
 
     #[test]

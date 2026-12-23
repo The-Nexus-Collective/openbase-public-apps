@@ -41,6 +41,14 @@ describe('i18n', () => {
   })
 })
 
+it('a webhook speaks under its integration name even on older messages with an installer', () => {
+  const m: MessageRecord = { id: 'm', createdAt: '', updatedAt: '', version: 1, channel: 'c', kind: 'message', bot: 'CI', text: 'Build' }
+  const opts = { saved: new Set<string>(), admin: false, locale: 'en', extras: null }
+  const expected = { author: { name: 'CI' }, mine: false }
+  expect(toMessage(m, 'p', textFor('en'), opts)).toMatchObject(expected)
+  expect(toMessage({ ...m, author: 'p' }, 'p', textFor('en'), opts)).toMatchObject(expected)
+})
+
 describe('lines about a channel', () => {
   const who = '@[Anna](person:a1)'
   const whom = '@[Ben](person:b2)'

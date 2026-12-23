@@ -92,6 +92,7 @@ export type ChannelDetail = ChannelRow & {
   mandatory: boolean
   /** The person is a workspace admin and may make the channel mandatory or not. */
   canMandate: boolean
+  canConnectHook: boolean
   /** The files waiting in the person's draft for the conversation. */
   draftFiles: FileRef[]
 }
@@ -120,7 +121,8 @@ export type MessageRecord = {
   updatedAt: string
   version: number
   channel: string
-  author: string
+  /** Webhook messages have a bot name and no human author. */
+  author?: string
   text?: string | null
   kind: 'message' | 'system' | 'meeting'
   event?: unknown
@@ -156,6 +158,10 @@ export type MessageRecord = {
   app?: string | null
   blocks?: SlackBlocks | null
 }
+
+// Older integrations stored their installer in author. Only people who wrote the message count.
+export const authorIds = (m: Pick<MessageRecord, 'author' | 'bot' | 'from'>): string[] =>
+  m.author && !m.bot && !m.from ? [m.author] : []
 
 /** Block Kit blocks as a Slack app sent them; the client draws the kinds it knows. */
 export type SlackBlocks = Record<string, unknown>[]

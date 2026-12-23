@@ -3,7 +3,7 @@ import { useAction, useClient, useCollection, useMe, useOutbox, usePeople, usePr
 import type { FileRef } from '@openbase/app-sdk'
 import { Avatar, Button, Checkbox, Conversation, Dialog, notify, Stack, Text, TextField, useNavigate, type ConversationMessage, type MenuEntry } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import { type ChannelDetail, draftKeyOf, type Extras, type MessageRecord, quote, type Sidebar } from '../../shared/teams'
+import { authorIds, type ChannelDetail, draftKeyOf, type Extras, type MessageRecord, quote, type Sidebar } from '../../shared/teams'
 import { useReadNotices } from '../activity'
 import { useT } from '../i18n'
 import { controlMenu, isControlEntry, SlackForms, useControls, useSlackApps } from '../slack'
@@ -110,7 +110,7 @@ export function Chat({ channel, root, draftFiles, unread = 0, focus, placeholder
   const win = useWindow(app, 'messages', focus ? { where, around: focus, limit: WINDOW } : { where, from: 'end', limit: WINDOW })
   const items = win.items as unknown as MessageRecord[]
   const shown = root ? [root, ...items] : items
-  const authors = useMemo(() => [...new Set(shown.map((m) => m.author))], [shown])
+  const authors = useMemo(() => [...new Set(shown.flatMap(authorIds))], [shown])
   const { name } = usePeople(app, { ids: authors })
   const [profile, setProfile] = useState<string>()
   const withFiles = shown.filter((m) => m.hasFiles && !m.deleted).map((m) => m.id)
@@ -164,7 +164,7 @@ export function Chat({ channel, root, draftFiles, unread = 0, focus, placeholder
     if (thread || !unreadAfter?.lastRead) return undefined
     const at = items.findIndex((m) => m.id === unreadAfter.lastRead)
     if (at < 0) return undefined
-    return items.slice(at + 1).find((m) => m.author !== me && m.kind !== 'system')?.id
+    return items.slice(at + 1).find((m) => (m.bot || m.author !== me) && m.kind !== 'system')?.id
   }, [items, unreadAfter, me, thread])
 
   const shownKeys = useMemo(() => new Set(items.map((m) => m.key).filter(Boolean)), [items])
@@ -204,7 +204,7 @@ export function Chat({ channel, root, draftFiles, unread = 0, focus, placeholder
 
   const opts = { saved: savedIds, admin: channel.admin, locale, extras: extras ?? null, canWrite: !channel.archived }
   const blocked = new Set(sidebar?.blocked ?? [])
-  const messages = [...items.filter((m) => m.id !== thread && !(blocked.has(m.author) && !m.bot)).map((m) => toMessage(m, me, t, { ...opts, inThread: Boolean(thread) })), ...ownOnly]
+  const messages = [...items.filter((m) => m.id !== thread && !(m.author && blocked.has(m.author) && !m.bot)).map((m) => toMessage(m, me, t, { ...opts, inThread: Boolean(thread) })), ...ownOnly]
     .sort((a, b) => (a.at ?? '').localeCompare(b.at ?? ''))
     .concat(pending)
   const head = root ? toMessage(root, me, t, { ...opts, inThread: true }) : undefined
@@ -283,7 +283,7 @@ export function Chat({ channel, root, draftFiles, unread = 0, focus, placeholder
     else if (actionId === 'edit') setEditing(messageId)
     else if (actionId === 'quote') {
       const m = shown.find((x) => x.id === messageId)
-      if (m) setInsert({ id: newKey(), text: quote(m.text ?? '', m.bot || name(m.author)) })
+      if (m) setInsert({ id: newKey(), text: quote(m.text ?? '', m.bot || m.from || (m.author ? name(m.author) : '')) })
     } else if (actionId.startsWith('open:')) {
       const [, root, reply] = actionId.split(':')
       navigate(reply ? `/t/${root}/m/${reply}` : `/t/${root}`)

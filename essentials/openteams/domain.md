@@ -42,7 +42,7 @@ Chat for the workspace, like Slack: public and private channels, direct messages
   - Enforced by: post, editMessage, messages.hasLink, messages.inThread, messages.access
 - **R18** Web addresses in a message are read once in the background for a title, a short description and the site; a page that cannot be read shows no preview.
   - Enforced by: post, editMessage, messages.links
-- **R19** Channel admins connect integrations that post into their channel through a secret address shown once; the messages carry the integration's name and the person who connected it, and stop when it is disconnected or the channel is archived. One page lists the webhooks of all channels a person is in; workspace admins see and disconnect those of every channel, without the name of a private channel they are not in.
+- **R19** Channel admins can connect integrations to their channel. Workspace admins can connect them to public channels without joining and to private channels they belong to. A secret address shown once lets the integration post messages under its own name. The Webhooks page records who connected it. Messages stop when the integration is disconnected or the channel is archived. One page lists the webhooks of all channels a person is in. Workspace admins can see and disconnect all webhooks, but private channels they do not belong to stay unnamed.
   - Enforced by: createHook, revokeHook, webhooks, hooks, incoming
 - **R20** Workspace admins make a channel one everyone in the workspace is a member of, or optional again; such a channel is public, everyone is added, people who come later join it when they open the app, and nobody leaves it, is removed from it or archives it while it stays so.
   - Enforced by: setMandatory, joinMandatory, leaveChannel, removeMember, archiveChannel, updateChannel, channels.mandatory
@@ -580,6 +580,13 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When the app fetches the next files, and later an admin withdraws the approval of Slack's file address
 - Then the redirected file counts as no longer reachable and stays a note, the files after it are attached; without the approval the files left keep waiting
 - Covers: fetchSlackFiles
+
+### S71 (R19)
+
+- Given a public channel of someone else that the workspace admin is not in
+- When the workspace admin connects a webhook to it
+- Then the page offers the channel, the webhook posts under its own name, and the admin stays outside the channel
+- Covers: webhooks, createHook, incoming
 
 ## Shared data
 

@@ -1,7 +1,7 @@
 import { defineEndpoint, OpenBaseError, type EndpointRequest, type EndpointResponse } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
 import { systemText, type SystemEvent } from '../shared/system'
-import { type MessageRecord, mentionsIn, mrkdwn, reachFields, reactionOf, shortcodeOf, slackReach, toMrkdwn, urlsIn, webhookText, type Reach, type SlackBlocks } from '../shared/teams'
+import { authorIds, type MessageRecord, mentionsIn, mrkdwn, reachFields, reactionOf, shortcodeOf, slackReach, toMrkdwn, urlsIn, webhookText, type Reach, type SlackBlocks } from '../shared/teams'
 import { allApps, appInChannel, appsInChannel, type SlackAppRecord } from './slack-apps'
 import { reactionEvent } from './slack-events'
 import { viewsOpen, viewsUpdate } from './slack-interactive'
@@ -229,13 +229,13 @@ export async function messageObject(ctx: Ctx, caller: Caller, m: MessageRecord, 
   if (posting) Object.assign(out, { user: posting.botUser, bot_id: posting.botId, app_id: posting.appId })
   else if (m.bot) Object.assign(out, { subtype: 'bot_message', username: m.bot, bot_id: null })
   else if (m.from) Object.assign(out, { user: m.fromSlack ?? null, user_profile: { real_name: m.from, display_name: m.from } })
-  else out.user = slackIds.get(m.author) ?? null
+  else out.user = m.author ? slackIds.get(m.author) ?? null : null
   if (m.blocks?.length) out.blocks = m.blocks
   if (m.edited) out.edited = { user: out.user ?? null, ts: tsOfTime(m.updatedAt) }
   if (m.deleted) out.subtype = 'tombstone'
   if (parent) {
     out.thread_ts = await messageTs(ctx, parent)
-    out.parent_user_id = parent.app ? caller.apps.get(parent.app)?.botUser ?? null : slackIds.get(parent.author) ?? null
+    out.parent_user_id = parent.app ? caller.apps.get(parent.app)?.botUser ?? null : parent.bot || !parent.author ? null : slackIds.get(parent.author) ?? null
   } else if (m.lastReplyAt || opts.replies) {
     out.thread_ts = ts
     out.reply_count = opts.replies ?? 0
@@ -254,7 +254,7 @@ const tsOfTime = (iso: string) => {
 }
 
 export async function idsFor(ctx: Ctx, messages: MessageRecord[]): Promise<Map<string, string>> {
-  const people = messages.flatMap((m) => [m.author, ...(m.repliers ?? []), ...Object.values(m.reactions ?? {}).flat(), ...mentionsIn(m.text ?? '').people])
+  const people = messages.flatMap((m) => [...authorIds(m), ...(m.repliers ?? []), ...Object.values(m.reactions ?? {}).flat(), ...mentionsIn(m.text ?? '').people])
   return slackUserIds(ctx, people)
 }
 

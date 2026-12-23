@@ -171,7 +171,6 @@
         },
         "author": {
           "type": "person",
-          "required": true,
           "label": "Written by"
         },
         "text": {
@@ -297,7 +296,7 @@
         "bot": {
           "type": "string",
           "maxLength": 80,
-          "label": "Name of the integration that posted it; the author connected it"
+          "label": "Name of the integration that posted it"
         },
         "from": {
           "type": "string",
@@ -1625,7 +1624,7 @@
     },
     "hooks": {
       "effect": "read",
-      "description": "Lists the integrations that post into a conversation; members see them"
+      "description": "Lists integrations for channel members and for workspace admins viewing public channels"
     },
     "webhooks": {
       "effect": "read",
@@ -1633,7 +1632,7 @@
     },
     "createHook": {
       "effect": "write",
-      "description": "Connects an integration to a channel and returns its address once; other services post messages by sending to it"
+      "description": "Connects an integration and returns its posting address once. Channel admins can connect it to their channel. Workspace admins can connect it to public channels without joining and to private channels they belong to."
     },
     "revokeHook": {
       "effect": "write",
@@ -1949,7 +1948,7 @@
     },
     {
       "id": "R19",
-      "text": "Channel admins connect integrations that post into their channel through a secret address shown once; the messages carry the integration's name and the person who connected it, and stop when it is disconnected or the channel is archived. One page lists the webhooks of all channels a person is in; workspace admins see and disconnect those of every channel, without the name of a private channel they are not in.",
+      "text": "Channel admins can connect integrations to their channel. Workspace admins can connect them to public channels without joining and to private channels they belong to. A secret address shown once lets the integration post messages under its own name. The Webhooks page records who connected it. Messages stop when the integration is disconnected or the channel is archived. One page lists the webhooks of all channels a person is in. Workspace admins can see and disconnect all webhooks, but private channels they do not belong to stay unnamed.",
       "enforcedBy": [
         "createHook",
         "revokeHook",
@@ -3034,6 +3033,18 @@
       "given": "a Slack import whose files are being fetched, one of which Slack redirects to a login page instead of handing over",
       "when": "the app fetches the next files, and later an admin withdraws the approval of Slack's file address",
       "then": "the redirected file counts as no longer reachable and stays a note, the files after it are attached; without the approval the files left keep waiting"
+    },
+    {
+      "id": "S71",
+      "rule": "R19",
+      "covers": [
+        "webhooks",
+        "createHook",
+        "incoming"
+      ],
+      "given": "a public channel of someone else that the workspace admin is not in",
+      "when": "the workspace admin connects a webhook to it",
+      "then": "the page offers the channel, the webhook posts under its own name, and the admin stays outside the channel"
     }
   ],
   "answers": {},

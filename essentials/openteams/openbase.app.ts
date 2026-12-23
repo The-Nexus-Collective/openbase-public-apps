@@ -50,7 +50,7 @@ export const messages = defineCollection({
   imports: true,
   fields: {
     channel: f.ref('channels', { required: true, label: 'Channel' }),
-    author: f.person({ required: true, label: 'Written by' }),
+    author: f.person({ label: 'Written by' }),
     text: f.text({ maxLength: 10000, search: true, label: 'Text in Markdown; mentions as @[Name](person:id)' }),
     kind: f.enum(['message', 'system', 'meeting'] as const, { required: true, label: 'A message, a line about the channel, or a meeting' }),
     event: f.json<SystemEvent>({ label: 'For a line about the channel: what happened, shown in each reader\'s language' }),
@@ -78,7 +78,7 @@ export const messages = defineCollection({
     hasLink: f.boolean({ label: 'Has a web address' }),
     links: f.json<LinkCards>({ label: 'Previews by web address: title, description and site' }),
     linkUrls: f.json<string[]>({ label: 'The web addresses the previews were made for' }),
-    bot: f.string({ maxLength: 80, label: 'Name of the integration that posted it; the author connected it' }),
+    bot: f.string({ maxLength: 80, label: 'Name of the integration that posted it' }),
     from: f.string({ maxLength: 80, label: 'Imported author without an account here' }),
     fromSlack: f.string({ maxLength: 40, label: 'Slack id of that author, so the admin can name them later' }),
     slackReactions: f.json<Record<string, string[]>>({ label: 'Reactions of imported people without an account here, by Slack id' }),

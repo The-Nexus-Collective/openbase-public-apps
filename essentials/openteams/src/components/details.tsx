@@ -101,7 +101,7 @@ export function DetailsDialog({ channel, open, onClose }: { channel: ChannelDeta
             ))}
           </List>
         </Section>
-        {!direct && channel.member && <Integrations channel={channel} open={open} />}
+        {!direct && (channel.member || channel.canConnectHook) && <Integrations channel={channel} open={open} />}
       </Stack>
     </Dialog>
   )
@@ -144,7 +144,7 @@ function Integrations({ channel, open }: { channel: ChannelDetail; open: boolean
       void hooks.refresh()
     }, fail)
   const items = hooks.data ?? []
-  const manage = channel.admin && !channel.archived
+  const manage = channel.canConnectHook
   return (
     <Section title={t('integrations')} description={t('integrationsText')} actions={<Button variant="ghost" onPress={() => navigate('/webhooks')}>{t('webhooksAll')}</Button>}>
       <Stack>

@@ -90,7 +90,9 @@ export function reactionsOf(m: MessageRecord, me: string): ConversationMessage['
 export function toMessage(m: MessageRecord, me: string, t: T, opts: { saved: Set<string>; admin: boolean; locale: string; extras: Extras | null; inThread?: boolean; canWrite?: boolean }): ConversationMessage {
   const mine = m.author === me && !m.bot && !m.from
   const replies = opts.extras?.replies[m.id] ?? 0
-  if (m.kind === 'system') return { kind: 'system', id: m.id, at: m.createdAt, text: messageText(m, t, opts.locale), author: { person: m.author } }
+  const name = m.bot || m.from
+  const author = name ? { name } : m.author ? { person: m.author } : { name: '…' }
+  if (m.kind === 'system') return { kind: 'system', id: m.id, at: m.createdAt, text: messageText(m, t, opts.locale), author }
   const menu: MenuEntry[] = m.deleted
     ? []
     : [
@@ -116,7 +118,7 @@ export function toMessage(m: MessageRecord, me: string, t: T, opts: { saved: Set
   return {
     id: m.id,
     at: m.createdAt,
-    author: m.bot ? { name: m.bot } : m.from ? { name: m.from } : { person: m.author },
+    author,
     text: messageText(m, t, opts.locale),
     mine,
     attachments: m.deleted ? [] : (opts.extras?.files[m.id] ?? []),

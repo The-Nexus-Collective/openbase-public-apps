@@ -343,7 +343,7 @@ impl Space {
         if let Some(m) = &chat.about {
             head.push_str(&format!(
                 "\nThey ask about this message by {} ({}): {}",
-                ctx.name_of(&m.author),
+                ctx.sender(m).name,
                 time::short_time(&m.created_at),
                 one_line(&model::plain(m.text.as_deref().unwrap_or_default()), 1200)
             ));
@@ -364,7 +364,7 @@ impl Space {
                 format!(
                     "[{}] {}: {}{thread}",
                     time::short_time(&m.created_at),
-                    ctx.name_of(&m.author),
+                    ctx.sender(m).name,
                     one_line(&model::plain(m.text.as_deref().unwrap_or_default()), 400)
                 )
             })

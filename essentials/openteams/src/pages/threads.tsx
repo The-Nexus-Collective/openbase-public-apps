@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import { useAction, useMe, usePeople, useReadAction } from '@openbase/app-sdk/react'
 import { Avatar, Badge, Button, Card, EmptyState, Icon, List, ListItem, notify, Page, Progress, RichText, Stack, Text, useNavigate } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import { type FileRef, type MessageRecord, plainText, type SavedMessages, type ThreadRow, type Threads } from '../../shared/teams'
+import { authorIds, type FileRef, type MessageRecord, plainText, type SavedMessages, type ThreadRow, type Threads } from '../../shared/teams'
 import { useT } from '../i18n'
 import { errorText, lastActivity, messageText, useSidebar, useTitle } from '../teams'
 
@@ -21,7 +21,7 @@ export function ThreadsPage() {
       !record || (collection === 'messages' ? Boolean(record.parent || record.lastReplyAt) : collection === 'unread' ? record.person === me && Boolean(record.thread) : collection !== 'memberships' && collection !== 'blocks' && collection !== 'threadReads' ? true : record.person === me),
   })
   const items = found.data?.items ?? []
-  const authors = useMemo(() => [...new Set((found.data?.items ?? []).flatMap((r) => [r.root.author, ...r.latest.map((m) => m.author), ...r.channel.people]))], [found.data])
+  const authors = useMemo(() => [...new Set((found.data?.items ?? []).flatMap((r) => [...authorIds(r.root), ...r.latest.flatMap(authorIds), ...r.channel.people]))], [found.data])
   const { name } = usePeople(app, { ids: authors })
   const readAll = () => void markRead.run({}).catch((err: unknown) => notify({ message: errorText(err, t), tone: 'danger' }))
   return (
@@ -83,7 +83,7 @@ function Line({ m, files, name }: { m: MessageRecord; files: FileRef[]; name: (i
       {app ? <Avatar name={app} size="sm" status="none" /> : <Avatar person={m.author} size="sm" status="none" />}
       <Stack gap="xs" grow>
         <Stack direction="horizontal" gap="sm" align="baseline">
-          <Text weight="semibold">{app || name(m.author) || '…'}</Text>
+          <Text weight="semibold">{app || (m.author && name(m.author)) || '…'}</Text>
           <Text size="sm" tone="muted">{lastActivity(m.createdAt, locale) ?? ''}</Text>
         </Stack>
         <RichText value={messageText(m, t, locale)} clamp={8} />
@@ -113,7 +113,7 @@ export function SavedPage() {
   })
   const items = saved.data?.items ?? []
   shown.current = new Set(items.map((s) => s.message.id))
-  const { name } = usePeople(app, { ids: useMemo(() => [...new Set((saved.data?.items ?? []).flatMap((s) => [s.message.author, ...s.channel.people]))], [saved.data]) })
+  const { name } = usePeople(app, { ids: useMemo(() => [...new Set((saved.data?.items ?? []).flatMap((s) => [...authorIds(s.message), ...s.channel.people]))], [saved.data]) })
   const remove = (id: string) =>
     void unsave.run({ id, saved: false }).then(
       () => notify({ message: t('removedFromSaved') }),
@@ -134,7 +134,7 @@ export function SavedPage() {
                 <ListItem
                   key={m.id}
                   {...(m.bot || m.from ? { icon: 'grid' } : { person: m.author })}
-                  title={m.bot || m.from || name(m.author) || '…'}
+                  title={m.bot || m.from || (m.author && name(m.author)) || '…'}
                   subtitle={title(channel, t, { hash: true })}
                   preview={plainText(messageText(m, t, locale), 300) || files.map((f) => f.name).join(', ')}
                   meta={lastActivity(savedAt, locale) ?? ''}

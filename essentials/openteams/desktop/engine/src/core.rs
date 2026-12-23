@@ -1424,7 +1424,7 @@ fn fill(v: &mut Views, space: &Space, dirty: u16) -> u16 {
                     channel: h.record.channel.clone(),
                     channel_title: ctx.channel_title(&h.record.channel),
                     thread: h.record.parent.clone(),
-                    author: ctx.person(&h.record.author),
+                    author: ctx.sender(&h.record),
                     when: time::short_time(&h.record.created_at),
                     spans: crate::view::mark_matches(ctx.spans(&h.record.text()), &s.query),
                 })

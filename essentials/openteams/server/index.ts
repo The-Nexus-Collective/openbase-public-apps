@@ -9,6 +9,7 @@ import { reactionEvent, slackEventTriggers } from './slack-events'
 import { slackInteractiveActions, slackInteractiveTriggers } from './slack-interactive'
 import { bumpMessage, byIds, countUnread, followersOf, onNewest, readHidden, replied, repliesRead, threadActions, type UnreadEntry, unreadIn } from './threads'
 import {
+  authorIds,
   type BrowseRow,
   calleeOf,
   type ChannelDetail,
@@ -178,9 +179,11 @@ async function ensureState(ctx: Ctx, channel: string, person: string): Promise<S
     })) as unknown as State
 }
 
+const manages = (c: Channel, m: Pick<Membership, 'role'> | null | undefined, person: string): boolean => Boolean(m && (m.role === 'admin' || c.owner === person))
+
 async function requireAdmin(ctx: Ctx, c: Channel): Promise<void> {
   const m = await membershipOf(ctx, c.id, ctx.user.id)
-  if (c.kind === 'direct' || !m || (m.role !== 'admin' && c.owner !== ctx.user.id)) throw new OpenBaseError(403, 'forbidden', 'Only the admins of the channel may do this')
+  if (c.kind === 'direct' || !manages(c, m, ctx.user.id)) throw new OpenBaseError(403, 'forbidden', 'Only the admins of the channel may do this')
 }
 
 function writable(c: Channel): void {
@@ -272,7 +275,7 @@ const PREVIEW = 300
 async function lastOf(ctx: Ctx, channel: string): Promise<LastMessage | null> {
   const recent = (await ctx.db.collection('messages').list({ where: { channel, parent: null }, orderBy: { field: 'createdAt', direction: 'desc' }, limit: 5 })) as unknown as MessageRecord[]
   const m = recent.find((r) => r.kind === 'message' && !r.deleted)
-  return m ? { author: m.author, text: (m.text ?? '').slice(0, PREVIEW), files: Boolean(m.hasFiles) } : null
+  return m?.author ? { author: m.author, text: (m.text ?? '').slice(0, PREVIEW), files: Boolean(m.hasFiles) } : null
 }
 
 function row(c: Channel, s: State | null, me: string, people: string[], counted: Counted | undefined, last: LastMessage | null = null): ChannelRow {
@@ -370,6 +373,7 @@ const channel = defineAction(
       draftFilesOf(ctx, draftKeyOf(input.id)),
     ])
     const own = members.find((m) => m.person === me)
+    const admin = c.kind === 'channel' && manages(c, own, me)
     const s = own ? state : null
     const counts = own ? ownCounts : new Map<string, Counted>()
     return {
@@ -377,7 +381,8 @@ const channel = defineAction(
       purpose: c.purpose ?? '',
       owner: c.owner,
       member: Boolean(own),
-      admin: c.kind === 'channel' && Boolean(own && (own.role === 'admin' || c.owner === me)),
+      admin,
+      canConnectHook: canConnectHook(c, Boolean(own), admin || mandate),
       members: members.map((m) => ({ person: m.person, role: m.role })).sort((a, b) => Number(b.role === 'admin') - Number(a.role === 'admin')),
       lastRead: s?.lastRead ?? null,
       pinned,
@@ -843,7 +848,7 @@ const editMessage = defineAction(
 async function deleteAsPerson(input: { id: string }, ctx: Ctx): Promise<{ id: string; deleted: true }> {
   const m = await messageOf(ctx, input.id)
   const c = await channelOf(ctx, m.channel)
-  if (m.author !== ctx.user.id) await requireAdmin(ctx, c)
+  if (m.bot || m.author !== ctx.user.id) await requireAdmin(ctx, c)
   if (m.echo) {
     await ctx.db.collection('messages').delete(m.id)
     const reply = (await ctx.db.collection('messages').get(m.echo).catch(() => null)) as unknown as MessageRecord | null
@@ -954,18 +959,19 @@ const report = defineAction(
   async (input, ctx) => {
     const m = await messageOf(ctx, input.id)
     const me = ctx.user.id
-    if (m.kind !== 'message' || m.author === me) throw new OpenBaseError(400, 'invalid', 'Only messages of others can be reported')
+    const author = m.author
+    if (m.kind !== 'message' || m.bot || !author || author === me) throw new OpenBaseError(400, 'invalid', 'Only messages of others can be reported')
     const c = await channelOf(ctx, m.channel)
     if ((await ctx.db.collection('reports').list({ where: { reporter: me, message: m.id }, limit: 1 })).length) return { id: m.id, reported: true }
     const reason = typeof input.reason === 'string' ? clip(input.reason.trim(), 500) : ''
-    const r = await ctx.db.collection('reports').insert({ reporter: me, author: m.author, message: m.id, channel: c.id, reason: reason || null })
-    const admins = (await ctx.people.list({ limit: 500 })).filter((p) => p.role === 'admin' && p.id !== m.author).map((p) => p.id)
+    const r = await ctx.db.collection('reports').insert({ reporter: me, author, message: m.id, channel: c.id, reason: reason || null })
+    const admins = (await ctx.people.list({ limit: 500 })).filter((p) => p.role === 'admin' && p.id !== author).map((p) => p.id)
     if (admins.length) {
-      const byId = await names(ctx, [me, m.author])
+      const byId = await names(ctx, [me, author])
       const text = (language: Language) => {
         const x = REPORTED[language]
         const where = c.kind === 'direct' ? x.direct : `#${c.name ?? ''}`
-        const lines = [`${byId.get(me) ?? NOTICE[language].someone} → ${byId.get(m.author) ?? NOTICE[language].someone}, ${where}`, plainText(m.text ?? ''), reason]
+        const lines = [`${byId.get(me) ?? NOTICE[language].someone} → ${byId.get(author) ?? NOTICE[language].someone}, ${where}`, plainText(m.text ?? ''), reason]
         return { title: x.title, body: clip(lines.filter(Boolean).join('\n'), 4000) }
       }
       await ctx.notify({ to: admins, record: { collection: 'reports', id: r.id }, ...text('en'), translations: { de: text('de'), pl: text('pl'), nb: text('nb') }, path: m.parent ? `/t/${m.parent}/m/${m.id}` : `/c/${c.id}/m/${m.id}`, key: `report:${r.id}` })
@@ -1233,7 +1239,7 @@ const delivered = defineTrigger(
     const root = m.parent ? ((await ctx.db.collection('messages').get(m.parent)) as unknown as MessageRecord | null) : null
     const followers = root ? followersOf(root) : new Set<string>()
     // An app's messages reach everyone; a person's skip those who blocked them, and so does the count in a thread that person started.
-    const authors = [...new Set([m, ...(root ? [root] : [])].filter((x) => !x.bot).map((x) => x.author))]
+    const authors = [...new Set([m, ...(root ? [root] : [])].flatMap(authorIds))]
     const blocks = authors.length ? ((await ctx.db.collection('blocks').list({ where: { blocked: { in: authors } }, limit: LIMIT })) as unknown as Block[]) : []
     const blocking = new Set(m.bot ? [] : blocks.filter((b) => b.blocked === m.author).map((b) => b.person))
     const hiding = new Set(!root || root.bot ? [] : blocks.filter((b) => b.blocked === root.author).map((b) => b.person))
@@ -1255,9 +1261,9 @@ const delivered = defineTrigger(
       }
     }
     await countUnread(ctx, entries)
-    if (c.public && !m.echo) for (const p of mentioned) if (p !== m.author && !blocking.has(p) && !members.some((x) => x.person === p)) to.push(p)
+    if (c.public && !m.echo) for (const p of mentioned) if ((m.bot || p !== m.author) && !blocking.has(p) && !members.some((x) => x.person === p)) to.push(p)
     if (!to.length) return
-    const author = m.bot || (await names(ctx, [m.author])).get(m.author)
+    const author = m.bot || m.from || (m.author && (await names(ctx, [m.author])).get(m.author))
     const text = (language: Language) => {
       const x = NOTICE[language]
       const who = author || x.someone
@@ -1318,7 +1324,12 @@ async function preview(e: TriggerEvent, ctx: Ctx): Promise<void> {
 
 /* ---------- Integrations ---------- */
 
-/** A hook's target is the channel and the person who connected it; its messages appear as theirs, named after the hook. */
+// A former member can still read a private channel as its owner. Only public channels allow self-joining.
+function canConnectHook(c: Channel, member: boolean, admin: boolean): boolean {
+  return c.kind === 'channel' && !c.archived && admin && (member || Boolean(c.public))
+}
+
+// Keep the existing target format so deployed hooks work across upgrades and rollbacks.
 const hookTarget = (channel: string, person: string) => `${channel}:${person}`
 
 function parseTarget(target: string): { channel: string; person: string } | null {
@@ -1335,10 +1346,11 @@ async function hookRows(ctx: Ctx, channel: string): Promise<HookRow[]> {
 
 const hooks = defineAction(
   app,
-  { description: 'Lists the integrations that post into a conversation; members see them', effect: 'read', input: { channel: f.string({ required: true, maxLength: 64 }) } },
+  { description: 'Lists integrations for channel members and for workspace admins viewing public channels', effect: 'read', input: { channel: f.string({ required: true, maxLength: 64 }) } },
   async (input, ctx): Promise<HookRow[]> => {
     const c = await channelOf(ctx, input.channel)
-    if (!(await membershipOf(ctx, c.id, ctx.user.id))) return []
+    const member = await membershipOf(ctx, c.id, ctx.user.id)
+    if (!member && !(c.kind === 'channel' && c.public && (await workspaceAdmin(ctx)))) return []
     return hookRows(ctx, c.id)
   },
 )
@@ -1346,7 +1358,7 @@ const hooks = defineAction(
 const createHook = defineAction(
   app,
   {
-    description: 'Connects an integration to a channel and returns its address once; other services post messages by sending to it',
+    description: 'Connects an integration and returns its posting address once. Channel admins can connect it to their channel. Workspace admins can connect it to public channels without joining and to private channels they belong to.',
     effect: 'write',
     input: { channel: f.string({ required: true, maxLength: 64 }), name: f.string({ required: true, maxLength: 80 }) },
   },
@@ -1354,11 +1366,22 @@ const createHook = defineAction(
     const c = await channelOf(ctx, input.channel)
     writable(c)
     if (c.kind !== 'channel') throw new OpenBaseError(400, 'invalid', 'Integrations post into channels')
-    await requireAdmin(ctx, c)
+    const m = await membershipOf(ctx, c.id, ctx.user.id)
+    const admin = manages(c, m, ctx.user.id) || (await workspaceAdmin(ctx))
+    if (!canConnectHook(c, Boolean(m), admin)) throw new OpenBaseError(403, 'forbidden', 'Only the admins of the channel or the workspace may do this')
     const name = text(input.name, 80, 'name')
     if (!name) throw new OpenBaseError(400, 'invalid', 'An integration needs a name')
     const made = await ctx.hooks.create({ action: 'incoming', target: hookTarget(c.id, ctx.user.id), name })
-    await systemLine(ctx, c, { kind: 'hookConnected', who: await who(ctx, ctx.user.id), name })
+    // Only members can write a system line. The Webhooks page always records the installer.
+    if (m) {
+      try {
+        await systemLine(ctx, c, { kind: 'hookConnected', who: await who(ctx, ctx.user.id), name })
+      } catch (err) {
+        // The secret cannot be recovered if this action fails before returning it.
+        await ctx.hooks.revoke(made.hook.id)
+        throw err
+      }
+    }
     return { url: made.url, hook: { id: made.hook.id, name: made.hook.name, createdBy: made.hook.createdBy, createdAt: made.hook.createdAt, lastUsedAt: null } satisfies HookRow }
   },
 )
@@ -1374,16 +1397,16 @@ const webhooks = defineAction(
       workspaceAdmin(ctx),
       ctx.db.collection('channels').list({ where: { kind: 'channel' }, limit: LIMIT }) as unknown as Promise<Channel[]>,
     ])
-    const roles = new Map(own.map((m) => [m.channel, m.role]))
-    const byId = new Map(shared.map((c) => [c.id, c]))
-    const manages = (c: Channel | undefined) => Boolean(c && roles.has(c.id) && (roles.get(c.id) === 'admin' || c.owner === me))
+    const memberships = new Map(own.map((m) => [m.channel, m]))
+    const byId = new Map(shared.filter((c) => c.public || memberships.has(c.id)).map((c) => [c.id, c]))
+    const allowed = (c: Channel | undefined) => admin || Boolean(c && manages(c, memberships.get(c.id), me))
     const items = all.flatMap((h): WebhookRow[] => {
       const channel = h.action === 'incoming' ? parseTarget(h.target)?.channel : undefined
-      if (!channel || (!admin && !roles.has(channel))) return []
+      if (!channel || (!admin && !memberships.has(channel))) return []
       const c = byId.get(channel)
-      return [{ id: h.id, name: h.name, createdBy: h.createdBy, createdAt: h.createdAt, lastUsedAt: h.lastUsedAt ?? null, channel, channelName: c?.name ?? null, removable: admin || manages(c) }]
+      return [{ id: h.id, name: h.name, createdBy: h.createdBy, createdAt: h.createdAt, lastUsedAt: h.lastUsedAt ?? null, channel, channelName: c?.name ?? null, removable: allowed(c) }]
     })
-    const channels = shared.filter((c) => !c.archived && manages(c)).map((c) => ({ id: c.id, name: c.name ?? '' }))
+    const channels = shared.filter((c) => canConnectHook(c, memberships.has(c.id), allowed(c))).map((c) => ({ id: c.id, name: c.name ?? '' }))
     return { items, channels: channels.sort((a, b) => a.name.localeCompare(b.name)) }
   },
 )
@@ -1399,7 +1422,7 @@ const revokeHook = defineAction(
     ])
     if (!admin) {
       if (!c) throw new OpenBaseError(404, 'not_found', 'No such channel, or it is not shared with you')
-      if (!m || (m.role !== 'admin' && c.owner !== ctx.user.id)) throw new OpenBaseError(403, 'forbidden', 'Only the admins of the channel or the workspace may do this')
+      if (!manages(c, m, ctx.user.id)) throw new OpenBaseError(403, 'forbidden', 'Only the admins of the channel or the workspace may do this')
     }
     const hook = (await hookRows(ctx, input.channel)).find((h) => h.id === input.id)
     if (!hook) throw new OpenBaseError(404, 'not_found', 'Integration not found')
@@ -1431,12 +1454,10 @@ const incoming = defineAction(
     const { text: body, ...reach } = webhookText(input.payload)
     const clipped = body.slice(0, MAX_TEXT).trim()
     if (!clipped) throw new OpenBaseError(400, 'invalid', 'The message has no text')
-    const author = target.person
     const bot = (ctx.user.agent?.name ?? '').trim().slice(0, 80) || 'Integration'
     const { people } = mentionsIn(clipped)
     const m = (await ctx.db.collection('messages').insert({
       channel: c.id,
-      author,
       kind: 'message',
       text: clipped,
       bot,

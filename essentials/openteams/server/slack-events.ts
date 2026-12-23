@@ -1,6 +1,6 @@
 import { defineTrigger, OpenBaseError } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
-import { shortcodeOf, type MessageRecord } from '../shared/teams'
+import { authorIds, shortcodeOf, type MessageRecord } from '../shared/teams'
 import { callerFor, hasScope, idsFor, kindOf, mentionedApps, messageObject, type Caller } from './slack-api'
 import { allApps, appsInChannel, sendSigned, type SlackAppRecord } from './slack-apps'
 import { channelSlackId, messageTs, newSlackId, slackUserIds, type ChannelRecord, type Ctx } from './slack-ids'
@@ -121,13 +121,13 @@ const reacted = defineTrigger(
     const by = r.app ? apps.find((a) => a.id === r.app) : undefined
     const to = inChannel.filter((a) => subscribed(a, type) && hasScope(a, 'reactions:read') && a.id !== r.app)
     if (!to.length || (r.app && !by)) return
-    const ids = await slackUserIds(ctx, [r.person ?? '', m.author].filter(Boolean))
+    const ids = await slackUserIds(ctx, [r.person ?? '', ...authorIds(m)].filter(Boolean))
     const posting = m.app ? apps.find((a) => a.id === m.app) : undefined
     const event = {
       type,
       user: by ? by.botUser : ids.get(r.person ?? '') ?? null,
       reaction: shortcodeOf(r.emoji),
-      item_user: posting ? posting.botUser : m.bot ? null : ids.get(m.author) ?? null,
+      item_user: posting ? posting.botUser : m.bot || !m.author ? null : ids.get(m.author) ?? null,
       item: { type: 'message', channel: await channelSlackId(ctx, c), ts: await messageTs(ctx, m) },
     }
     for (const a of to) await queue(ctx, await callerFor(ctx, a, apps), event)

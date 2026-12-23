@@ -102,11 +102,13 @@ Reading costs per page, like any web read of the workspace.
 ## Integrations
 
 Channel admins connect an integration in the channel details or on the page Webhooks (`/webhooks`), which
-lists those of every channel the person is in. Workspace admins see and disconnect the webhooks of all
-channels there; a private channel they are not in stays unnamed. To connect one, Teams creates an OS hook
-(`ctx.hooks.create`) whose secret address is shown once. Other services post to it, as text, JSON
+lists those of every channel the person is in. Workspace admins can connect an integration to any active
+public channel without joining it and to private channels they belong to. Workspace admins can see
+and disconnect all webhooks. Private channels they do not belong to stay unnamed. To connect an
+integration, Teams creates an OS hook (`ctx.hooks.create`) whose secret address is shown once.
+Other services post to it, as text, JSON
 with `text`, or Slack-style `blocks` and `attachments`; the action `incoming` turns that into a
-message under the integration's name, written in the name of the admin who connected it. It stops
+message under the integration's own name. The Webhooks page records who connected it. Delivery stops
 when the integration is disconnected or the channel archived.
 
 ## Import from Slack

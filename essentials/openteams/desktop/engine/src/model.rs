@@ -162,7 +162,7 @@ pub struct Message {
     /// The server keeps previews by web address; read here as a list in the order of the text.
     #[serde(deserialize_with = "links_by_url")]
     pub links: Option<Vec<LinkPreview>>,
-    /// The integration that posted it; `author` is the person who connected it.
+    /// The integration that posted it. New webhook messages omit the human author.
     pub bot: Option<String>,
     /// The Slack app that posted it, with its Block Kit layout.
     pub app: Option<String>,
@@ -209,9 +209,13 @@ impl Message {
         self.bot.as_deref().map(str::trim).filter(|b| !b.is_empty())
     }
 
+    pub fn mine(&self, person: &str) -> bool {
+        !self.author.is_empty() && self.author == person && self.bot().is_none()
+    }
+
     /// The person's own message they may still change.
     pub fn editable_by(&self, person: &str) -> bool {
-        self.author == person && self.kind == "message" && !self.deleted() && self.bot().is_none()
+        self.mine(person) && self.kind == "message" && !self.deleted()
     }
 
     /// The text as the person reads it: a line about the conversation in the program's language.

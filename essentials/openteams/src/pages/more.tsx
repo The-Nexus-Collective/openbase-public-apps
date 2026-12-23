@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useAction, useClient, useCollection, useMe, useReadAction, useSearch } from '@openbase/app-sdk/react'
-import type { AppNotification } from '@openbase/app-sdk'
+import type { AppNotification, WhereValue } from '@openbase/app-sdk'
 import { Button, Card, Dialog, EmptyState, Filter, FilterBar, Form, Grid, Icon, List, ListItem, notify, Page, PeopleField, Progress, Section, Stack, Switch, Text, TextField, useNavigate, useShellContext } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { type BrowseRow, type ChannelRow, type MessageRecord, plainText, type Sidebar } from '../../shared/teams'
@@ -251,8 +251,8 @@ export function SearchPage() {
   const sidebar = useSidebar().data
   const title = useTitle()
   const rows = sidebar ? [...sidebar.starred, ...sidebar.channels, ...sidebar.direct] : []
-  const where: Record<string, string | boolean> = {
-    ...(filters.from ? { author: filters.from } : {}),
+  const where: Record<string, WhereValue> = {
+    ...(filters.from ? { author: filters.from, bot: null } : {}),
     ...(filters.in ? { channel: filters.in } : {}),
     ...(filters.mentionsMe && user ? { mentions: user.id } : {}),
     ...(filters.files ? { hasFiles: true } : {}),
@@ -288,7 +288,7 @@ export function SearchPage() {
   )
 }
 
-function WordHits({ query, where }: { query: string; where: Record<string, string | boolean> | null }) {
+function WordHits({ query, where }: { query: string; where: Record<string, WhereValue> | null }) {
   const { t } = useT()
   const search = useSearch(app, 'messages', { query, order: 'relevance', limit: 30, ...(where ? { where } : {}) })
   const hits = search.hits.map((h) => ({ m: h.record as unknown as MessageRecord, snippet: h.snippets[0] ? plainText(h.snippets[0].text, 200) : '' }))
@@ -301,7 +301,7 @@ function WordHits({ query, where }: { query: string; where: Record<string, strin
   )
 }
 
-function LatestHits({ where }: { where: Record<string, string | boolean> }) {
+function LatestHits({ where }: { where: Record<string, WhereValue> }) {
   const latest = useCollection(app, 'messages', { where: { ...where, kind: 'message' }, orderBy: { field: 'createdAt', direction: 'desc' }, limit: 50 })
   const hits = (latest.items as unknown as MessageRecord[]).map((m) => ({ m, snippet: plainText(m.text ?? '', 200) }))
   return <Hits loading={latest.loading} hits={hits} />

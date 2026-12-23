@@ -597,7 +597,7 @@ describe('teams', () => {
     const sent = await hook.deliver({ text: 'Build *grün* <https://ci.example.com/1|#1>' })
     expect(sent.status).toBe(200)
     const id = (sent.body as { result: { id: string } }).result.id
-    expect(await message(colleague(), id)).toMatchObject({ bot: 'CI', author: ADMIN, text: 'Build **grün** [#1](https://ci.example.com/1)', channel: c.id })
+    expect(await message(colleague(), id)).toMatchObject({ bot: 'CI', text: 'Build **grün** [#1](https://ci.example.com/1)', channel: c.id })
     expect((await hook.deliver({ text: '  ' })).status).toBe(400)
     await admin().triggers.settle()
     expect(rowOf(await colleague().action<Sidebar>('sidebar', {}), c.id)?.unread).toBe(1)
@@ -629,6 +629,55 @@ describe('teams', () => {
     expect((await failure(employee().action('revokeHook', { channel: c.id, id: hook.id }))).status).toBe(403)
     await admin().action('revokeHook', { channel: c.id, id: hook.id })
     expect((await createApiTestClient({ hook: url }).deliver('Nach dem Trennen')).status).toBe(404)
+  })
+
+  it('[S71] a workspace admin connects a webhook to a public channel without joining it', async () => {
+    const c = await colleague().action<{ id: string; name: string }>('createChannel', { name: unique('alarme'), public: true, members: [EMPLOYEE] })
+    expect(await admin().action<ChannelDetail>('channel', { id: c.id })).toMatchObject({ member: false, canConnectHook: true })
+    expect((await admin().action<Webhooks>('webhooks', {})).channels).toContainEqual({ id: c.id, name: c.name })
+    expect((await failure(employee().action('createHook', { channel: c.id, name: 'CI' }))).status).toBe(403)
+    const { url } = await admin().action<{ url: string }>('createHook', { channel: c.id, name: 'CI' })
+    const sent = await createApiTestClient({ hook: url }).deliver({ text: 'Build fertig' })
+    expect(sent.status).toBe(200)
+    const posted = await message(colleague(), (sent.body as { result: { id: string } }).result.id)
+    expect(posted).toMatchObject({ bot: 'CI', channel: c.id })
+    expect(posted.author).toBeUndefined()
+    expect(await colleague().collection('messages').list({ where: { channel: c.id, author: ADMIN } })).toEqual([])
+    expect((await failure(admin().action('deleteMessage', { id: posted.id }))).status).toBe(403)
+    expect((await admin().action<ChannelDetail>('channel', { id: c.id })).member).toBe(false)
+    expect(await admin().action<HookRow[]>('hooks', { channel: c.id })).toMatchObject([{ name: 'CI', createdBy: ADMIN }])
+  })
+
+  it('a workspace admin who left their own private channel cannot rejoin it through a webhook', async () => {
+    const c = await newChannel({ public: false, members: [COLLEAGUE] })
+    await admin().action('removeMember', { id: c.id, person: COLLEAGUE, role: 'admin' })
+    await admin().action('leaveChannel', { id: c.id })
+    const { hook } = await colleague().action<{ hook: HookRow }>('createHook', { channel: c.id, name: 'CI' })
+    const seen = await admin().action<Webhooks>('webhooks', {})
+    expect(seen.channels.some((x) => x.id === c.id)).toBe(false)
+    expect(seen.items.find((h) => h.id === hook.id)).toMatchObject({ channelName: null, removable: true })
+    expect((await failure(admin().action('createHook', { channel: c.id, name: 'Alerts' }))).status).toBe(403)
+    expect(await admin().action<ChannelDetail>('channel', { id: c.id })).toMatchObject({ member: false, canConnectHook: false })
+    expect(await colleague().action<HookRow[]>('hooks', { channel: c.id })).toEqual([hook])
+  })
+
+  it('a workspace admin can connect a webhook as a plain member of a private channel', async () => {
+    const c = await colleague().action<{ id: string }>('createChannel', { name: unique('private'), public: false, members: [ADMIN] })
+    expect(await admin().action<ChannelDetail>('channel', { id: c.id })).toMatchObject({ admin: false, canConnectHook: true })
+    expect((await admin().action<Webhooks>('webhooks', {})).channels.some((x) => x.id === c.id)).toBe(true)
+    await admin().action('createHook', { channel: c.id, name: 'CI' })
+    expect(await admin().action<ChannelDetail>('channel', { id: c.id })).toMatchObject({ admin: false, member: true })
+  })
+
+  it('two simultaneous webhook connections return both addresses without joining the admin', async () => {
+    const c = await colleague().action<{ id: string }>('createChannel', { name: unique('builds'), public: true })
+    const connect = (name: string) => admin().action<{ url: string; hook: HookRow }>('createHook', { channel: c.id, name })
+    const [first, second] = await Promise.all([connect('CI'), connect('Alerts')])
+    expect(first.url).not.toBe(second.url)
+    const hooks = await colleague().action<HookRow[]>('hooks', { channel: c.id })
+    expect(hooks.map((h) => h.id).sort()).toEqual([first.hook.id, second.hook.id].sort())
+    const lines = await colleague().collection('messages').list({ where: { channel: c.id, kind: 'system', author: ADMIN } })
+    expect(lines).toHaveLength(0)
   })
 
   it('an integration message in Slack blocks and mrkdwn reads as Markdown', () => {

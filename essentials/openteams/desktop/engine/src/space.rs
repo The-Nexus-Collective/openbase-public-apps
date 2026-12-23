@@ -2002,7 +2002,7 @@ impl Space {
         let Some(me) = self.me.as_deref() else {
             return;
         };
-        if m.author == me || m.deleted() || self.alerted.contains(&m.id) || m.edited.unwrap_or(false) {
+        if m.mine(me) || m.deleted() || self.alerted.contains(&m.id) || m.edited.unwrap_or(false) {
             return;
         }
         if time::seconds_between(&m.created_at, &time::now()).is_none_or(|age| age > ALERT_WITHIN) {
@@ -2213,8 +2213,13 @@ impl Space {
                 Reply::Detail(id, answer(got))
             });
         }
-        let missing: Vec<String> =
-            self.people_wanted.iter().filter(|p| !self.people.contains_key(*p) && !self.people_asked.contains(*p)).take(100).cloned().collect();
+        let missing: Vec<String> = self
+            .people_wanted
+            .iter()
+            .filter(|p| !p.is_empty() && !self.people.contains_key(*p) && !self.people_asked.contains(*p))
+            .take(100)
+            .cloned()
+            .collect();
         if !missing.is_empty() {
             self.people_asked.extend(missing.iter().cloned());
             self.run(move |b| Reply::People(b.people(&missing, None, 100).unwrap_or_default()));
@@ -2374,7 +2379,7 @@ impl Space {
         let Some(last) = c.messages.last() else {
             return;
         };
-        if !c.at_bottom || c.has_after || c.read_sent.as_deref() == Some(last.id.as_str()) || (last.author == me && c.read_sent.is_some()) {
+        if !c.at_bottom || c.has_after || c.read_sent.as_deref() == Some(last.id.as_str()) || (last.mine(&me) && c.read_sent.is_some()) {
             return;
         }
         c.read_sent = Some(last.id.clone());
@@ -2575,6 +2580,7 @@ fn fields(f: &crate::MessageFilter) -> Value {
     }
     if let Some(author) = &f.author {
         filter["author"] = json!(author);
+        filter["bot"] = Value::Null;
     }
     if f.files {
         filter["hasFiles"] = json!(true);

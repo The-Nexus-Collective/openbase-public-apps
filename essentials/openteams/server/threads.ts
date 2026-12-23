@@ -1,7 +1,7 @@
 import { defineAction, OpenBaseError, pageSize } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
-import { type ConversationRef, type FileRef, type MessageRecord, peopleOf, type SavedMessages, type ThreadRow, type Threads } from '../shared/teams'
+import { authorIds, type ConversationRef, type FileRef, type MessageRecord, peopleOf, type SavedMessages, type ThreadRow, type Threads } from '../shared/teams'
 import type { Ctx } from './slack-ids'
 
 /** How many threads or saved messages a list shows at first. */
@@ -48,11 +48,10 @@ export async function bumpMessage(ctx: Ctx, id: string, patch: (m: MessageRecord
 
 /**
  * Who follows a thread: whoever started it, was mentioned in it or replied. They hear about its
- * replies and find it under Threads. An integration's or an imported message carries a person as
- * its author who did not write it, so they do not follow it for that.
+ * replies and find it under Threads. The person who connected an integration does not follow its threads by default.
  */
 export function followersOf(root: MessageRecord): Set<string> {
-  return new Set([...(root.bot || root.from ? [] : [root.author]), ...(root.repliers ?? []), ...(root.mentions ?? []), ...(root.followers ?? [])])
+  return new Set([...authorIds(root), ...(root.repliers ?? []), ...(root.mentions ?? []), ...(root.followers ?? [])])
 }
 
 /** Keeps a new reply on its thread: when it came, who replied (`by`, nobody for an app) and who follows the thread now. */
@@ -90,7 +89,7 @@ export async function countUnread(ctx: Ctx, entries: UnreadEntry[]): Promise<voi
 }
 
 /** Whether a message is hidden from a person who blocked `blocked`; an app's messages never are. */
-const hiddenBy = (blocked: Set<string>, m: Pick<MessageRecord, 'author' | 'bot'>) => !m.bot && blocked.has(m.author)
+const hiddenBy = (blocked: Set<string>, m: Pick<MessageRecord, 'author' | 'bot'>) => Boolean(!m.bot && m.author && blocked.has(m.author))
 
 async function blockedBy(ctx: Ctx): Promise<Set<string>> {
   const rows = (await ctx.db.collection('blocks').list({ where: { person: ctx.user.id }, limit: READ })) as unknown as { blocked: string }[]
