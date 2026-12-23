@@ -59,6 +59,7 @@ final class AppModel {
             case .account:
                 let wasReady = account.phase == .ready
                 assign(\.account, engine.account())
+                updateBadge()
                 #if os(iOS)
                 if account.phase == .ready && !wasReady && !demo {
                     Host.relaxKeychain()
@@ -69,7 +70,6 @@ final class AppModel {
                 #endif
             case .mailboxes:
                 assign(\.mailboxes, engine.mailboxes())
-                updateBadge()
             case .list:
                 let now = engine.list()
                 assign(\.list, now)
@@ -96,14 +96,29 @@ final class AppModel {
         if self[keyPath: key] != value { self[keyPath: key] = value }
     }
 
-    /// The unread mail of every inbox on the app's icon.
+    /// The unread mail of every inbox on the app's icon, also of the workspaces not shown.
     private func updateBadge() {
         guard !demo else { return }
+        let unread = account.workspaces.reduce(0) { $0 + Int($1.unread) }
         #if os(iOS)
-        UNUserNotificationCenter.current().setBadgeCount(Int(mailboxes.inboxUnread))
+        UNUserNotificationCenter.current().setBadgeCount(unread)
         #else
-        NSApp.dockTile.badgeLabel = mailboxes.inboxUnread > 0 ? String(mailboxes.inboxUnread) : nil
+        NSApp.dockTile.badgeLabel = unread > 0 ? String(unread) : nil
         #endif
+    }
+
+    // MARK: Workspaces
+
+    /// The workspaces Mail can show.
+    var workspaces: [WorkspaceView] { account.workspaces.filter { $0.state != .unavailable } }
+
+    /// The workspace in front, whose mail alone shows; none while the mail of all does.
+    var workspace: WorkspaceView? { workspaces.first { $0.id == account.current } }
+
+    /// Unread mail in the workspaces not shown.
+    var unreadElsewhere: Int {
+        guard let workspace else { return 0 }
+        return workspaces.filter { $0.id != workspace.id }.reduce(0) { $0 + Int($1.unread) }
     }
 
     func say(_ text: String, unsend: String? = nil, seconds: Double = 4, undoMove: UInt64? = nil) {
@@ -263,14 +278,27 @@ final class AppModel {
 
     // MARK: Sign-in
 
+    private static let redirect = "openbase://openmail/signed-in"
+
     func signIn() {
-        guard !demo, let address = engine.signInUrl(redirect: "openbase://openmail/signed-in"), let url = URL(string: address) else { return }
+        guard !demo, let address = engine.signInUrl(redirect: Self.redirect) else { return }
+        openSignInSheet(address) { [engine] in engine.cancelSignIn() }
+    }
+
+    /// Signs in to one more workspace; the others stay, also when the sheet is closed.
+    func addWorkspace() {
+        guard !demo, let address = engine.addWorkspaceUrl(redirect: Self.redirect) else { return }
+        openSignInSheet(address) {}
+    }
+
+    private func openSignInSheet(_ address: String, cancelled: @escaping () -> Void) {
+        guard signInSession == nil, let url = URL(string: address) else { return }
         let session = ASWebAuthenticationSession(url: url, callbackURLScheme: "openbase") { [weak self] callback, _ in
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.signInSession = nil
                 if let callback, self.engine.finishSignIn(callback: callback.absoluteString) { return }
-                self.engine.cancelSignIn()
+                cancelled()
             }
         }
         session.presentationContextProvider = anchor
@@ -278,7 +306,7 @@ final class AppModel {
         signInSession = session
         if !session.start() {
             signInSession = nil
-            engine.cancelSignIn()
+            cancelled()
         }
     }
 

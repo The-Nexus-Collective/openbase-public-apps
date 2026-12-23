@@ -30,7 +30,9 @@ import uniffi.openmail_engine.OutgoingMail
 import uniffi.openmail_engine.Phase
 import uniffi.openmail_engine.Place
 import uniffi.openmail_engine.SenderView
+import uniffi.openmail_engine.SpaceState
 import uniffi.openmail_engine.Topic
+import uniffi.openmail_engine.WorkspaceView
 
 /** The notice of the last change at the bottom; `unsend` is the key of a sent mail it can still take back. */
 data class Notice(val text: String, val unsend: String? = null, val undoMove: ULong? = null)
@@ -257,6 +259,17 @@ class AppModel(context: Context, val demo: Boolean) {
 
     fun origin(row: MailRow): MailOrigin? = origin(row.reference, row.origin)
 
+    // Workspaces
+
+    /** The workspaces Mail can show. */
+    val workspaces: List<WorkspaceView> get() = account.workspaces.filter { it.state != SpaceState.UNAVAILABLE }
+
+    /** The workspace in front, whose mail alone shows; none while the mail of all does. */
+    val workspace: WorkspaceView? get() = workspaces.firstOrNull { it.id == account.current }
+
+    /** Unread mail in the workspaces not shown. */
+    val unreadElsewhere: Int get() = workspace?.let { shown -> workspaces.filter { it.id != shown.id }.sumOf { it.unread.toInt() } } ?: 0
+
     /** The folders of the mail's account the person can move it to. */
     fun folders(reference: MessageRef): List<FolderView> {
         val account = reference.mailbox.substringBefore(':')
@@ -291,14 +304,30 @@ class AppModel(context: Context, val demo: Boolean) {
         val activity = host?.get()
         if (address == null || activity == null) return
         signingIn = true
-        try {
-            CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(activity, Uri.parse(address))
-        } catch (_: ActivityNotFoundException) {
+        if (!openSignInTab(activity, address)) {
             signingIn = false
             engine.cancelSignIn()
-            say(app.getString(R.string.no_browser))
         }
     }
+
+    /**
+     * Signs in to one more workspace; the others stay. A tab closed without signing in changes
+     * nothing, so it needs no cancelling.
+     */
+    fun addWorkspace() {
+        val address = if (demo) null else engine.addWorkspaceUrl(REDIRECT)
+        val activity = host?.get()
+        if (address != null && activity != null) openSignInTab(activity, address)
+    }
+
+    private fun openSignInTab(activity: Activity, address: String): Boolean =
+        try {
+            CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(activity, Uri.parse(address))
+            true
+        } catch (_: ActivityNotFoundException) {
+            say(app.getString(R.string.no_browser))
+            false
+        }
 
     /** The sign-in tab came back to the app's address. */
     fun signedIn(callback: Uri): Boolean {

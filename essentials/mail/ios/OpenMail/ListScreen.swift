@@ -68,6 +68,27 @@ struct ListScreen: View {
                     .lineLimit(1).minimumScaleFactor(0.8)
                     .accessibilityElement(children: .combine)
                 }
+            } else if !editing, model.workspaces.count > 1 {
+                // The phone opens on this list, so its title switches and adds workspaces too.
+                ToolbarItem(placement: .principal) {
+                    Menu {
+                        WorkspacePicker()
+                        if !model.demo {
+                            Button { model.addWorkspace() } label: { Label(L("Add workspace"), systemImage: "plus") }
+                        }
+                    } label: {
+                        VStack(spacing: 0) {
+                            Text(list.title).font(.headline).foregroundStyle(.primary)
+                            HStack(spacing: 3) {
+                                Text(model.workspace?.name ?? L("All workspaces"))
+                                Image(systemName: "chevron.down").imageScale(.small)
+                            }
+                            .font(.caption).foregroundStyle(.secondary)
+                        }
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                    }
+                    .buttonStyle(.plain)
+                }
             }
             ToolbarItemGroup(placement: .topBarTrailing) {
                 if !editing { FilterMenu(filters: list.filters) }

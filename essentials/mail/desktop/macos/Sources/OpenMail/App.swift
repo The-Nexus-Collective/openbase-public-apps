@@ -110,5 +110,22 @@ struct MailMenus: Commands {
                 .keyboardShortcut("n", modifiers: [.command, .shift])
                 .disabled(!ready)
         }
+        // ⌘1 shows the mail of all, ⌘2 to ⌘9 one workspace each.
+        CommandMenu(L("Workspaces")) {
+            if ready && model.workspaces.count > 1 {
+                shown(L("All workspaces"), nil, key: 1)
+                ForEach(Array(model.workspaces.prefix(8).enumerated()), id: \.element.id) { index, workspace in
+                    shown(workspace.name, workspace.id, key: index + 2)
+                }
+                Divider()
+            }
+            Button(L("Add workspace")) { model.addWorkspace() }
+                .disabled(!ready || model.demo)
+        }
+    }
+
+    private func shown(_ name: String, _ id: String?, key: Int) -> some View {
+        Toggle(name, isOn: Binding(get: { model.workspace?.id == id }, set: { _ in model.engine.selectWorkspace(id: id) }))
+            .keyboardShortcut(KeyEquivalent(Character(String(key))), modifiers: .command)
     }
 }

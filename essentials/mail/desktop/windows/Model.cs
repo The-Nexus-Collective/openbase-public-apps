@@ -61,7 +61,6 @@ internal sealed class Model
     private readonly Bridge bridge;
     private HashSet<string> picked = [];
     private MessageRef? selected;
-    private string? onlyWorkspace = Store.Get("workspace");
     /// Set when the window closes: changes the engine queued before then are dropped.
     private bool closed;
 
@@ -313,19 +312,14 @@ internal sealed class Model
     /// The workspaces Mail can show.
     public WorkspaceView[] Workspaces => Account.Workspaces.Where(w => w.State != SpaceState.Unavailable).ToArray();
 
-    /// The workspace whose folders the sidebar shows alone, while the account still has it; none
-    /// shows every workspace.
-    public string? ShownWorkspace
-    {
-        get => onlyWorkspace != null && Workspaces.Any(w => w.Id == onlyWorkspace) ? onlyWorkspace : null;
-        set
-        {
-            onlyWorkspace = value;
-            Store.Set("workspace", value);
-            AccountChanged?.Invoke();
-            BoxesChanged?.Invoke();
-        }
-    }
+    /// The workspace in front, whose mail alone shows; none while the mail of all does.
+    public WorkspaceView? Workspace => Workspaces.FirstOrDefault(w => w.Id == Account.Current);
+
+    /// Unread mail in every inbox, also of the workspaces not shown.
+    public uint Unread => (uint)Account.Workspaces.Sum(w => w.Unread);
+
+    /// Unread mail in the workspaces not shown.
+    public uint UnreadElsewhere => Workspace is WorkspaceView shown ? (uint)Workspaces.Where(w => w.Id != shown.Id).Sum(w => w.Unread) : 0;
 
     // Writing
 

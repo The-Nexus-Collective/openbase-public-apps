@@ -118,6 +118,12 @@
     <string name="sign_in">Zaloguj się przez OpenBase.one</string>
     <string name="sign_out">Wyloguj się</string>
     <string name="sign_out_question">Wylogować się z OpenBase.one na tym urządzeniu?</string>
+    <string name="workspaces">Obszary robocze</string>
+    <string name="all_workspaces">Wszystkie obszary robocze</string>
+    <string name="add_workspace">Dodaj obszar roboczy</string>
+    <string name="new_in_others">Nowe w innych obszarach roboczych</string>
+    <string name="sign_out_of">Wyloguj z %1$s</string>
+    <string name="sign_out_of_question">Wylogować się z %1$s na tym urządzeniu?</string>
     <string name="signature">Podpis</string>
     <string name="signature_detail">Podpis jest dodawany pod każdą nową wiadomością. Loty, pociągi, hotele, wynajem aut, stoliki i bilety z potwierdzeń pojawiają się jako karta nad wiadomością. Gdy „Rozpoznawaj rezerwacje za pomocą AI” jest włączone, temat, nadawca i treść innych otwieranych wiadomości są wysyłane przez OpenRouter do AI Claude firmy Anthropic.</string>
     <string name="signing_in">Logowanie …</string>

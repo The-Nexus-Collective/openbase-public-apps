@@ -13,7 +13,6 @@
 "1 older message" = "1 ältere Nachricht";
 "1 stop" = "1 Umstieg";
 "Accept" = "Zusagen";
-"Account" = "Konto";
 "Adapt to dark mode" = "An Dunkelmodus anpassen";
 "Add or manage mail accounts" = "E-Mail-Konten hinzufügen oder verwalten";
 "Add to calendar" = "In Kalender eintragen";
@@ -164,6 +163,11 @@
 "%@ workspaces" = "%@ Workspaces";
 "1 workspace" = "1 Workspace";
 "You and your workspaces" = "Du und deine Workspaces";
+"Workspaces" = "Workspaces";
+"Add workspace" = "Workspace hinzufügen";
+"New in your other workspaces" = "Neu in deinen anderen Workspaces";
+"Sign out of %@" = "Von %@ abmelden";
+"Sign out of %@ on this device?" = "Auf diesem Gerät von %@ abmelden?";
 "Copy link to mail" = "Link zur Mail kopieren";
 "Link copied" = "Link kopiert";
 "No results" = "Keine Ergebnisse";

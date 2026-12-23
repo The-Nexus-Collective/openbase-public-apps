@@ -13,7 +13,6 @@
 "1 older message" = "1 older message";
 "1 stop" = "1 stop";
 "Accept" = "Accept";
-"Account" = "Account";
 "Adapt to dark mode" = "Adapt to dark mode";
 "Add or manage mail accounts" = "Add or manage mail accounts";
 "Add to calendar" = "Add to calendar";
@@ -164,6 +163,11 @@
 "%@ workspaces" = "%@ workspaces";
 "1 workspace" = "1 workspace";
 "You and your workspaces" = "You and your workspaces";
+"Workspaces" = "Workspaces";
+"Add workspace" = "Add workspace";
+"New in your other workspaces" = "New in your other workspaces";
+"Sign out of %@" = "Sign out of %@";
+"Sign out of %@ on this device?" = "Sign out of %@ on this device?";
 "Copy link to mail" = "Copy link to mail";
 "Link copied" = "Link copied";
 "No results" = "No results";

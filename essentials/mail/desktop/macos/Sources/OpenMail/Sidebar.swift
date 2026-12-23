@@ -107,18 +107,39 @@ struct Sidebar: View {
     }
 }
 
-/// You at the foot of the sidebar, as in Teams and Calendar. Its menu holds the settings and
-/// signing out.
+/// You at the foot of the sidebar, as in Teams and Calendar, with the workspace in front. Its menu
+/// switches between the workspaces, adds one, and holds the settings and signing out.
 struct AccountButton: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openSettings) private var openSettings
     @State private var signingOut = false
+    @State private var leaving: WorkspaceView?
 
     var body: some View {
+        let workspaces = model.workspaces
+        let elsewhere = model.unreadElsewhere
         Menu {
+            if workspaces.count > 1 {
+                Picker(L("Workspaces"), selection: Binding(
+                    get: { model.workspace?.id },
+                    set: { model.engine.selectWorkspace(id: $0) }
+                )) {
+                    Text(L("All workspaces")).tag(String?.none)
+                    ForEach(workspaces, id: \.id) { w in
+                        Text(w.unread > 0 && w.id != model.workspace?.id ? "\(w.name)   \(w.unread)" : w.name).tag(Optional(w.id))
+                    }
+                }
+                .pickerStyle(.inline)
+            }
+            if !model.demo {
+                Button(L("Add workspace")) { model.addWorkspace() }
+            }
             Section(model.account.email) {
                 Button(L("Settings")) { openSettings() }
                 if !model.demo {
+                    if workspaces.count > 1, let current = model.workspace {
+                        Button(L("Sign out of %@", current.name)) { leaving = current }
+                    }
                     Button(L("Sign out")) { signingOut = true }
                 }
             }
@@ -130,9 +151,19 @@ struct AccountButton: View {
                     .overlay(Text(Self.initials(of: model.account.name)).font(.system(size: 11, weight: .semibold)).foregroundStyle(.white))
                 VStack(alignment: .leading, spacing: 1) {
                     Text(model.account.name).fontWeight(.semibold).lineLimit(1)
-                    Text(model.account.email).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(line).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 4)
+                if elsewhere > 0 {
+                    Text(elsewhere > 99 ? "99+" : "\(elsewhere)")
+                        .font(.caption.weight(.semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 5)
+                        .frame(minWidth: 17, minHeight: 17)
+                        .background(.tint, in: Capsule())
+                        .help(L("New in your other workspaces"))
+                }
                 Image(systemName: "chevron.up.chevron.down")
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(.secondary)
@@ -145,11 +176,17 @@ struct AccountButton: View {
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .help(model.account.email)
-        .accessibilityLabel(L("Account"))
-        .accessibilityValue(model.account.name)
+        .accessibilityLabel(L("You and your workspaces"))
+        .accessibilityValue("\(model.account.name), \(line)")
         .confirmationDialog(L("Sign out of OpenBase.one on this device?"), isPresented: $signingOut, titleVisibility: .visible) {
             Button(L("Sign out"), role: .destructive) { model.engine.signOut() }
         }
+        .leavingWorkspace($leaving, model)
+    }
+
+    /// Below the name: the workspace in front, or that all are; with a single one, the address.
+    private var line: String {
+        model.workspace?.name ?? (model.workspaces.count > 1 ? L("All workspaces") : model.account.email)
     }
 
     private static let colors: [Color] = [

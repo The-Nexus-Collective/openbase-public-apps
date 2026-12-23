@@ -118,6 +118,12 @@
     <string name="sign_in">Mit OpenBase.one anmelden</string>
     <string name="sign_out">Abmelden</string>
     <string name="sign_out_question">Auf diesem Gerät von OpenBase.one abmelden?</string>
+    <string name="workspaces">Workspaces</string>
+    <string name="all_workspaces">Alle Workspaces</string>
+    <string name="add_workspace">Workspace hinzufügen</string>
+    <string name="new_in_others">Neu in deinen anderen Workspaces</string>
+    <string name="sign_out_of">Von %1$s abmelden</string>
+    <string name="sign_out_of_question">Auf diesem Gerät von %1$s abmelden?</string>
     <string name="signature">Signatur</string>
     <string name="signature_detail">Die Signatur steht unter jeder neuen Mail, die du schreibst. Flüge, Züge, Hotels, Mietwagen, Tische und Tickets aus Bestätigungen erscheinen als Karte über der Mail. Ist „Buchungen mit KI erkennen“ an, gehen Betreff, Absender und Text anderer Mails, die du öffnest, über OpenRouter an die KI Claude von Anthropic.</string>
     <string name="signing_in">Anmeldung …</string>

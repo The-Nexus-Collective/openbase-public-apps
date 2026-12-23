@@ -281,8 +281,7 @@ internal sealed class SettingsDialog(Model model, Dialogs dialogs)
         var ai = new ToggleSwitch { Header = L("Recognise bookings with AI"), IsOn = workspace.AiBookings };
         ai.Toggled += (_, _) => model.Engine.SetAiBookings(id, ai.IsOn);
         section.Children.Add(ai);
-        var accounts = model.Boxes.Sections.FirstOrDefault(s => s.Workspace == id)?.Accounts ?? [];
-        foreach (var account in accounts)
+        foreach (var account in workspace.Accounts)
         {
             var line = new Grid();
             line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });

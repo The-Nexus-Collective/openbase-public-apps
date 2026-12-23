@@ -36,6 +36,8 @@ pub struct AccountView {
     pub name: String,
     pub email: String,
     pub workspaces: Vec<WorkspaceView>,
+    /// The workspace in front, whose mail alone shows; none shows the mail of all.
+    pub current: Option<String>,
     /// The sign-in failed: why, once.
     pub problem: Option<String>,
 }
@@ -124,14 +126,15 @@ pub struct JoinedView {
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct MailboxesView {
-    /// Unread mail in every inbox of every workspace.
+    /// Unread mail in every inbox of the workspaces shown.
     pub inbox_unread: u32,
     /// The joined folders some account has, after the inboxes, unread and starred mail.
     pub joined: Vec<JoinedView>,
+    /// The workspaces shown: the one in front, or all.
     pub sections: Vec<SectionView>,
 }
 
-/// What the list shows.
+/// What the list shows. "Every workspace" is the one in front while there is one.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum Place {
     /// The inbox of every account of every workspace, newest first.
@@ -504,6 +507,8 @@ pub struct WorkspaceSettingsView {
     pub signature: String,
     /// The person allowed AI to read the mail they open for bookings.
     pub ai_bookings: bool,
+    /// The mailboxes the person can use there, also while another workspace is in front.
+    pub accounts: Vec<MailAccountView>,
 }
 
 /// The person's Mail settings. Undo, density and the reading layout are the same in every

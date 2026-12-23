@@ -147,7 +147,12 @@ fun MailList(model: AppModel, menu: (() -> Unit)?) {
                     }
                 }
                 else -> TopAppBar(
-                    title = { Text(list.title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium) },
+                    title = {
+                        Column {
+                            Text(list.title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
+                            model.workspace?.let { Text(it.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        }
+                    },
                     navigationIcon = { if (menu != null) IconButton(onClick = menu) { Icon(Icons.Outlined.Menu, stringResource(R.string.mailboxes)) } },
                     actions = {
                         IconButton(onClick = { searching = true }) { Icon(Icons.Outlined.Search, stringResource(R.string.search)) }

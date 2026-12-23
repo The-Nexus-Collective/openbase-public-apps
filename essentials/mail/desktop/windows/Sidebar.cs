@@ -92,7 +92,7 @@ internal sealed class Sidebar
             if (accounts.Count == 1) open.Add(Key(accounts[0]));
         }
         var folded = Folded();
-        foreach (var section in boxes.Sections.Where(s => model.ShownWorkspace is not string only || only == s.Workspace))
+        foreach (var section in boxes.Sections)
         {
             rows.Children.Add(Heading(section, folded.Contains(section.Workspace)));
             if (folded.Contains(section.Workspace)) continue;
@@ -238,8 +238,8 @@ internal sealed class Sidebar
         return b;
     }
 
-    /// You, with how many workspaces your mail comes from; the menu picks the workspaces the
-    /// sidebar shows and holds the settings and signing out.
+    /// You, with the workspace in front or how many your mail comes from; the menu switches between
+    /// the workspaces, adds one, and holds the settings and signing out.
     private void Account()
     {
         var spaces = model.Workspaces;
@@ -247,20 +247,28 @@ internal sealed class Sidebar
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var badge = Ui.Initials(model.Account.Name, model.Account.Email, 32);
         badge.VerticalAlignment = VerticalAlignment.Center;
         line.Children.Add(badge);
         var who = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         who.Children.Add(Ui.Label(model.Account.Name, 14, bold: true));
-        var shown = model.ShownWorkspace is string id ? spaces.FirstOrDefault(s => s.Id == id)?.Name : null;
-        who.Children.Add(Ui.Label(shown ?? (spaces.Length == 1 ? L("1 workspace") : L("%@ workspaces", N(spaces.Length))), 12, Ui.Secondary));
+        who.Children.Add(Ui.Label(model.Workspace?.Name ?? (spaces.Length == 1 ? L("1 workspace") : L("%@ workspaces", N(spaces.Length))), 12, Ui.Secondary));
         Grid.SetColumn(who, 1);
         line.Children.Add(who);
+        if (model.UnreadElsewhere > 0)
+        {
+            var elsewhere = Ui.Label(N(model.UnreadElsewhere), 12, Ui.AccentText, bold: true);
+            elsewhere.VerticalAlignment = VerticalAlignment.Center;
+            ToolTipService.SetToolTip(elsewhere, L("New in your other workspaces"));
+            Grid.SetColumn(elsewhere, 2);
+            line.Children.Add(elsewhere);
+        }
         var chevron = Ui.Icon("\uE70E", 10, Ui.Secondary);
-        Grid.SetColumn(chevron, 2);
+        Grid.SetColumn(chevron, 3);
         line.Children.Add(chevron);
         account.Content = line;
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(account, L("Account"));
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(account, L("You and your workspaces"));
     }
 
     /// Built as it opens, so a redraw never takes away what the open menu shows.
@@ -270,20 +278,36 @@ internal sealed class Sidebar
         var spaces = model.Workspaces;
         if (spaces.Length > 1)
         {
-            var all = new RadioMenuFlyoutItem { Text = L("All workspaces"), GroupName = "workspace", IsChecked = model.ShownWorkspace == null };
-            all.Click += (_, _) => model.ShownWorkspace = null;
+            var all = new RadioMenuFlyoutItem { Text = L("All workspaces"), GroupName = "workspace", IsChecked = model.Workspace == null };
+            all.Click += (_, _) => model.Engine.SelectWorkspace(null);
             menu.Items.Add(all);
             foreach (var space in spaces)
             {
-                var item = new RadioMenuFlyoutItem { Text = space.Name, GroupName = "workspace", IsChecked = model.ShownWorkspace == space.Id };
-                item.Click += (_, _) => model.ShownWorkspace = space.Id;
+                var item = new RadioMenuFlyoutItem
+                {
+                    Text = space.Unread > 0 && model.Workspace?.Id != space.Id ? space.Name + "   " + N(space.Unread) : space.Name,
+                    GroupName = "workspace",
+                    IsChecked = model.Workspace?.Id == space.Id,
+                };
+                item.Click += (_, _) => model.Engine.SelectWorkspace(space.Id);
                 menu.Items.Add(item);
             }
-            menu.Items.Add(new MenuFlyoutSeparator());
         }
+        if (!model.Demo) menu.Items.Add(Ui.Item(L("Add workspace"), () => model.Engine.AddWorkspaceWithBrowser(), "\uE710"));
+        if (menu.Items.Count > 0) menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(new MenuFlyoutItem { Text = model.Account.Email, IsEnabled = false });
         menu.Items.Add(Ui.Item(L("Settings"), () => SettingsRequested?.Invoke(), "\uE713"));
-        if (!model.Demo) menu.Items.Add(Ui.Item(L("Sign out"), () => _ = SignOut(), "\uF3B1"));
+        if (model.Demo) return;
+        if (spaces.Length > 1 && model.Workspace is WorkspaceView shown)
+        {
+            menu.Items.Add(Ui.Item(L("Sign out of %@", shown.Name), () => _ = SignOutOf(shown), "\uF3B1"));
+        }
+        menu.Items.Add(Ui.Item(L("Sign out"), () => _ = SignOut(), "\uF3B1"));
+    }
+
+    private async Task SignOutOf(WorkspaceView workspace)
+    {
+        if (await dialogs.Confirm(L("Sign out of %@ on this device?", workspace.Name), L("Sign out"))) model.Engine.SignOutOf(workspace.Id);
     }
 
     private async Task SignOut()

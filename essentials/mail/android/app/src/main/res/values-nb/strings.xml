@@ -118,6 +118,12 @@
     <string name="sign_in">Logg inn med OpenBase.one</string>
     <string name="sign_out">Logg ut</string>
     <string name="sign_out_question">Logge ut av OpenBase.one på denne enheten?</string>
+    <string name="workspaces">Arbeidsområder</string>
+    <string name="all_workspaces">Alle arbeidsområder</string>
+    <string name="add_workspace">Legg til arbeidsområde</string>
+    <string name="new_in_others">Nytt i de andre arbeidsområdene dine</string>
+    <string name="sign_out_of">Logg ut av %1$s</string>
+    <string name="sign_out_of_question">Logge ut av %1$s på denne enheten?</string>
     <string name="signature">Signatur</string>
     <string name="signature_detail">Signaturen legges til under hver nye e-post du skriver. Fly, tog, hoteller, leiebiler, bord og billetter fra bekreftelser vises som et kort over e-posten. Når «Gjenkjenn bestillinger med KI» er på, sendes emnet, avsenderen og teksten i annen e-post du åpner, via OpenRouter til KI-en Claude fra Anthropic.</string>
     <string name="signing_in">Logger inn …</string>

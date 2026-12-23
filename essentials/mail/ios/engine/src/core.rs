@@ -49,14 +49,22 @@ pub(crate) const DRAFTS: &str = "drafts";
 /// The store's place for each workspace's settings.
 const PREFS: &str = "prefs";
 const ACCOUNT_LANGUAGE: &str = "account-language";
+/// The workspace in front, beside the settings of each.
+const CURRENT_WORKSPACE: &str = "current-workspace";
 
 pub enum Command {
     Listen(Box<dyn Listener>),
     SigningIn,
     /// A computer without a sign-in sheet: the browser, back to a loopback port.
     SignInWithBrowser,
-    FinishSignIn(Result<Handed, String>, String),
+    /// Signs in to one more workspace, as anyone, keeping the ones there are.
+    AddWorkspaceWithBrowser,
+    FinishSignIn(Result<Handed, String>, SheetSignIn),
     CancelSignIn,
+    /// The workspace whose mail alone shows; none for the mail of all.
+    SelectWorkspace(Option<String>),
+    /// Signs out of one workspace on this device; the others stay.
+    SignOutOf(String),
     SignOut(Option<String>),
     Wake,
     RegisterPush(Value),
@@ -116,6 +124,8 @@ pub struct MoveResult {
 
 pub enum Done {
     SignedIn(Result<(), String>),
+    Added(Result<(), String>),
+    SignedOutOf(String, Result<(), ApiError>),
     AccountLanguage(u64, Option<String>),
     Workspaces(Result<Vec<Workspace>, ApiError>),
     Overview(String, Result<Vec<Account>, ApiError>),
@@ -174,9 +184,19 @@ impl Views {
     }
 }
 
+/// A sign-in running in the system's sheet.
+#[derive(Clone)]
+pub struct SheetSignIn {
+    /// The address the sheet comes back to.
+    pub back: String,
+    pub verifier: String,
+    /// One more account next to the ones there are ("Add workspace"), not the first.
+    pub add: bool,
+}
+
 pub struct Shared {
     views: Mutex<Views>,
-    pub sign_in: Mutex<Option<(String, String)>>,
+    pub sign_in: Mutex<Option<SheetSignIn>>,
     pub unsent: AtomicU32,
 }
 
@@ -261,6 +281,10 @@ pub struct Core {
     phase: Phase,
     problem: Option<String>,
     spaces: Vec<Space>,
+    /// The workspace in front, whose mail alone shows; none shows the mail of all.
+    current: Option<String>,
+    /// "Add workspace" runs in the browser.
+    adding: bool,
     store: Store,
     data_dir: PathBuf,
     place: Place,
@@ -324,6 +348,8 @@ impl Core {
             phase: Phase::Starting,
             problem: None,
             spaces: Vec::new(),
+            current: None,
+            adding: false,
             store,
             data_dir,
             place: Place::AllInboxes,
@@ -399,6 +425,20 @@ impl Core {
         self.spaces.iter().find(|s| s.id == id)
     }
 
+    fn is_shown(&self, workspace: &str) -> bool {
+        self.current.as_deref().is_none_or(|current| current == workspace)
+    }
+
+    /// The workspaces whose mail shows: the one in front, or all.
+    fn shown(&self) -> impl Iterator<Item = &Space> {
+        self.spaces.iter().filter(|s| self.is_shown(&s.id))
+    }
+
+    /// Whether mail of several workspaces shows together, so each says where it is from.
+    fn joins_workspaces(&self) -> bool {
+        self.shown().filter(|s| !s.accounts.is_empty()).count() > 1
+    }
+
     fn say(&mut self, text: impl Into<String>) {
         self.notice = Some(crate::view::Feedback { text: text.into(), undo_move: None });
         self.dirty |= NOTICE;
@@ -420,6 +460,7 @@ impl Core {
         self.phase = Phase::Ready;
         self.problem = None;
         self.dirty |= ACCOUNT | MAILBOXES;
+        self.current = self.store.get(PREFS, CURRENT_WORKSPACE);
         let workspaces = self.workspaces();
         self.adopt(workspaces);
         if let Acct::Server(desktop) = &self.account {
@@ -453,6 +494,7 @@ impl Core {
         self.notice = None;
         self.dirty |= SUGGESTIONS | NOTICE;
         self.spaces.clear();
+        self.current = None;
         self.sources.clear();
         self.open = None;
         self.drafts.clear();
@@ -509,12 +551,146 @@ impl Core {
             }
         }
         if !old.is_empty() {
-            self.rebuild();
+            self.reshow();
         }
         if !fresh.is_empty() {
             self.resume_drafts();
         }
+        if self.current.as_deref().is_some_and(|id| self.space(id).is_none()) {
+            self.select_workspace(None);
+        }
         self.dirty |= ACCOUNT | MAILBOXES | SETTINGS;
+    }
+
+    /// Shows the mail of one workspace, or of all. A joined list or a search stays, now of the
+    /// workspaces shown; what belongs to another workspace closes.
+    fn select_workspace(&mut self, workspace: Option<String>) {
+        if workspace == self.current || workspace.as_deref().is_some_and(|id| self.space(id).is_none()) {
+            return;
+        }
+        match &workspace {
+            Some(id) => self.store.put(PREFS, CURRENT_WORKSPACE, id),
+            None => self.store.forget(PREFS, CURRENT_WORKSPACE),
+        }
+        self.current = workspace;
+        if self.open.as_ref().is_some_and(|open| !self.is_shown(&open.reference.workspace)) {
+            self.open = None;
+            self.drive = None;
+        }
+        self.refinement = None;
+        self.reshow();
+        self.dirty |= ACCOUNT | MAILBOXES | MESSAGE | DRIVE;
+    }
+
+    fn add_workspace_with_browser(&mut self) {
+        let Acct::Server(desktop) = &self.account else { return };
+        if self.adding || self.phase != Phase::Ready {
+            return;
+        }
+        self.adding = true;
+        let (desktop, inbox) = (Arc::clone(desktop), self.inbox.clone());
+        let _ = std::thread::Builder::new().name("openmail-add-workspace".into()).spawn(move || {
+            let done = desktop.add_account().map_err(|e| lang::sign_in_error(&e));
+            let _ = inbox.send(Input::Done(Done::Added(done)));
+        });
+    }
+
+    /// The added workspace joins the mail of all, or comes to the front where one alone shows.
+    fn added(&mut self) {
+        let Acct::Server(desktop) = &self.account else { return };
+        if self.phase != Phase::Ready {
+            self.signed_in();
+            return;
+        }
+        let added = desktop.last_workspace().map(|w| w.tenant_id);
+        // Signed in to again, perhaps as someone else: it starts over with the new sign-in.
+        let again = added.as_deref().is_some_and(|id| self.space(id).is_some());
+        self.spaces.retain(|s| Some(&s.id) != added.as_ref());
+        let workspaces = self.workspaces();
+        self.adopt(workspaces);
+        if again {
+            self.follow_all();
+            self.renew(added.as_deref());
+        }
+        if self.current.is_some() {
+            self.select_workspace(added);
+        }
+    }
+
+    fn sign_out_of(&mut self, tenant: String) {
+        let Acct::Server(desktop) = &self.account else { return };
+        if self.phase != Phase::Ready || self.space(&tenant).is_none() {
+            return;
+        }
+        let token = desktop.tokens().into_iter().find(|t| t.0 == tenant).map(|t| t.1);
+        let installation = self.push.as_ref().and_then(|d| d["installation"].as_str().map(str::to_string));
+        let (desktop, requests) = (Arc::clone(desktop), Arc::clone(&self.push_requests));
+        self.job("sign-out", move || {
+            let result = desktop.sign_out_of(&tenant);
+            if result.is_ok()
+                && let (Some(token), Some(installation)) = (token, installation)
+            {
+                let _guard = requests.lock().unwrap_or_else(PoisonError::into_inner);
+                if let Err(e) = desktop.api().forget_device(&token, &installation) {
+                    log::info!("push device not removed: {e}");
+                }
+            }
+            Done::SignedOutOf(tenant, result)
+        });
+    }
+
+    fn signed_out_of(&mut self, tenant: &str) {
+        if let Acct::Server(desktop) = &self.account
+            && !desktop.signed_in()
+        {
+            self.signed_out();
+            return;
+        }
+        self.forget_workspace(tenant);
+        let workspaces = self.workspaces();
+        self.adopt(workspaces);
+        self.follow_all();
+        // The server forgets the device in every workspace at once: the others take it again.
+        if let Some(device) = self.push.clone() {
+            self.register_all(&device);
+        }
+    }
+
+    /// Nothing of a workspace the person signed out of stays here, nor goes out later.
+    fn forget_workspace(&mut self, tenant: &str) {
+        for (key, _, _) in self.store.queued().into_iter().filter(|q| q.1 == tenant) {
+            self.held.retain(|h| h.key != key);
+            let _ = std::fs::remove_dir_all(self.data_dir.join("outbox").join(key));
+        }
+        for (session, text) in self.store.entries(DRAFTS) {
+            if serde_json::from_str::<Value>(&text).is_ok_and(|kept| kept["tenant"] == tenant) {
+                self.store.forget(DRAFTS, &session);
+            }
+        }
+        self.store.forget(PREFS, tenant);
+        self.store.forget_workspace(tenant);
+        self.shared.unsent.store(self.store.queued().len() as u32, Ordering::Relaxed);
+        self.drafts.retain(|d| d.tenant != tenant);
+        self.undo.retain(|(refs, _)| refs.iter().all(|r| r.workspace != tenant));
+        if self.open.as_ref().is_some_and(|open| open.reference.workspace == tenant) {
+            self.open = None;
+            self.drive = None;
+            self.dirty |= MESSAGE | DRIVE;
+        }
+    }
+
+    /// Follows the live changes of every workspace anew; what followed them before stops.
+    fn follow_all(&self) {
+        self.live.fetch_add(1, Ordering::Relaxed);
+        for s in &self.spaces {
+            self.follow(&s.id);
+        }
+    }
+
+    fn register_all(&self, device: &Value) {
+        for s in &self.spaces {
+            self.register(&s.id, device.clone());
+        }
     }
 
     fn overview(&self, tenant: &str) {
@@ -600,20 +776,21 @@ impl Core {
                 }
             }
             Command::SignInWithBrowser => self.sign_in_with_browser(),
-            Command::FinishSignIn(handed, verifier) => self.finish_sign_in(handed, verifier),
+            Command::AddWorkspaceWithBrowser => self.add_workspace_with_browser(),
+            Command::FinishSignIn(handed, sheet) => self.finish_sign_in(handed, sheet),
             Command::CancelSignIn => {
                 if self.phase == Phase::SigningIn {
                     self.phase = Phase::SignedOut;
                     self.dirty |= ACCOUNT;
                 }
             }
+            Command::SelectWorkspace(workspace) => self.select_workspace(workspace),
+            Command::SignOutOf(tenant) => self.sign_out_of(tenant),
             Command::SignOut(installation) => self.sign_out(installation),
             Command::Wake => self.wake(),
             Command::RegisterPush(device) if self.phase == Phase::Ready => {
-                self.push = Some(device.clone());
-                for id in self.spaces.iter().map(|s| s.id.clone()).collect::<Vec<_>>() {
-                    self.register(&id, device.clone());
-                }
+                self.register_all(&device);
+                self.push = Some(device);
             }
             Command::RegisterPush(_) => {}
             Command::Show(place) => self.show(place),
@@ -688,6 +865,9 @@ impl Core {
                     && self.space(&workspace).is_some()
                     && let Some((mailbox, uid)) = push_target(&path)
                 {
+                    if !self.is_shown(&workspace) {
+                        self.select_workspace(Some(workspace.clone()));
+                    }
                     self.open(MessageRef { workspace, mailbox, uid });
                 }
             }
@@ -758,18 +938,25 @@ impl Core {
         });
     }
 
-    fn finish_sign_in(&mut self, handed: Result<Handed, String>, verifier: String) {
+    /// An added account joins the ones there are, whose workspaces stay open meanwhile.
+    fn finish_sign_in(&mut self, handed: Result<Handed, String>, sheet: SheetSignIn) {
         let Acct::Server(desktop) = &self.account else { return };
         let (desktop, inbox) = (Arc::clone(desktop), self.inbox.clone());
-        self.phase = Phase::SigningIn;
-        self.dirty |= ACCOUNT;
+        if !sheet.add {
+            self.phase = Phase::SigningIn;
+            self.dirty |= ACCOUNT;
+        }
         let _ = std::thread::Builder::new().name("openmail-sign-in".into()).spawn(move || {
             let token = handed.and_then(|h| match h {
-                Handed::Code(code) => signin::exchange(desktop.api().origin(), &code, &verifier).map_err(|e| e.to_string()),
+                Handed::Code(code) => signin::exchange(desktop.api().origin(), &code, &sheet.verifier).map_err(|e| e.to_string()),
                 Handed::Token(token) => Ok(token),
             });
-            let done = token.and_then(|t| desktop.accept_token(&t).map_err(|e| lang::error(&e)));
-            let _ = inbox.send(Input::Done(Done::SignedIn(done)));
+            let done = if sheet.add {
+                Done::Added(token.and_then(|t| desktop.add_token(&t).map_err(|e| lang::error(&e))))
+            } else {
+                Done::SignedIn(token.and_then(|t| desktop.accept_token(&t).map_err(|e| lang::error(&e))))
+            };
+            let _ = inbox.send(Input::Done(done));
         });
     }
 
@@ -792,10 +979,7 @@ impl Core {
             }
         }
         if self.phase == Phase::Ready {
-            self.live.fetch_add(1, Ordering::Relaxed);
-            for id in self.spaces.iter().map(|s| s.id.clone()).collect::<Vec<_>>() {
-                self.follow(&id);
-            }
+            self.follow_all();
             self.refresh();
             self.send_queued();
         }
@@ -848,6 +1032,8 @@ impl Core {
     // MARK: The list
 
     fn show(&mut self, place: Place) {
+        // A folder of a workspace that does not show, as after a search that began before the switch.
+        let place = if self.has_place(&place) { place } else { Place::AllInboxes };
         if place != self.place {
             self.filters = ListFilters::default();
             self.refinement = None;
@@ -866,6 +1052,31 @@ impl Core {
         self.dirty |= LIST;
     }
 
+    fn has_place(&self, place: &Place) -> bool {
+        match place {
+            Place::Folder { workspace, .. } => self.is_shown(workspace) && self.space(workspace).is_some(),
+            _ => true,
+        }
+    }
+
+    /// The list again after the workspaces shown changed: what it had stays, the rest loads.
+    fn reshow(&mut self) {
+        if self.has_place(&self.place) {
+            self.rebuild();
+            self.load_missing();
+        } else {
+            self.show(Place::AllInboxes);
+        }
+    }
+
+    fn load_missing(&mut self) {
+        for i in 0..self.sources.len() {
+            if !self.sources[i].loaded || self.sources[i].again {
+                self.load(i, false);
+            }
+        }
+    }
+
     /// The folders the list is made of, for the place and the accounts known now. Folders the
     /// list had keep what they loaded.
     fn rebuild(&mut self) {
@@ -873,15 +1084,12 @@ impl Core {
             Place::AllInboxes | Place::AllUnread => self.every(FolderRole::Inbox),
             Place::AllOf { role } => self.every(*role),
             Place::AllFlagged => self
-                .spaces
-                .iter()
+                .shown()
                 .filter(|s| s.state != SpaceState::Unavailable)
                 .flat_map(|s| s.accounts.iter().map(|a| (s.id.clone(), a.id.clone())))
                 .collect(),
             Place::Folder { workspace, folder } => vec![(workspace.clone(), folder.clone())],
-            Place::Search { .. } => {
-                self.spaces.iter().filter(|s| s.state != SpaceState::Unavailable).map(|s| (s.id.clone(), String::new())).collect()
-            }
+            Place::Search { .. } => self.shown().filter(|s| s.state != SpaceState::Unavailable).map(|s| (s.id.clone(), String::new())).collect(),
         };
         let unread = self.place == Place::AllUnread;
         let mut old: Vec<Source> = std::mem::take(&mut self.sources);
@@ -912,10 +1120,9 @@ impl Core {
         self.dirty |= LIST;
     }
 
-    /// The folder of the role of every account of every workspace.
+    /// The folder of the role of every account of the workspaces shown.
     fn every(&self, role: FolderRole) -> Vec<(String, String)> {
-        self.spaces
-            .iter()
+        self.shown()
             .filter(|s| s.state != SpaceState::Unavailable)
             .flat_map(|s| s.accounts.iter().filter_map(|a| a.folder(role.key())).map(|f| (s.id.clone(), f.id.clone())))
             .collect()
@@ -998,6 +1205,15 @@ impl Core {
                 self.problem = Some(lang::fill(lang::t().sign_in_failed, &e));
                 self.dirty |= ACCOUNT;
             }
+            Done::Added(result) => {
+                self.adding = false;
+                match result {
+                    Ok(()) => self.added(),
+                    Err(e) => self.say(lang::fill(lang::t().sign_in_failed, &e)),
+                }
+            }
+            Done::SignedOutOf(tenant, Ok(())) => self.signed_out_of(&tenant),
+            Done::SignedOutOf(_, Err(e)) => self.say(lang::error(&e)),
             Done::AccountLanguage(epoch, Some(language)) if self.phase == Phase::Ready && epoch == self.account_epoch.load(Ordering::Relaxed) => {
                 self.language = (!language.is_empty()).then_some(language);
                 if let Some(tag) = &self.language {
@@ -1110,15 +1326,15 @@ impl Core {
             }
             Err(_) => space.state = SpaceState::Failed,
         }
+        // Nothing to show in front: the mail of all shows, and that this workspace has none.
+        if self.current.as_deref() == Some(tenant) && self.space(tenant).is_some_and(|s| s.state == SpaceState::Unavailable) {
+            self.select_workspace(None);
+        }
         self.dirty |= ACCOUNT | MAILBOXES | SETTINGS;
         let before = self.generation;
         self.rebuild();
         if self.generation != before {
-            for i in 0..self.sources.len() {
-                if !self.sources[i].loaded || self.sources[i].again {
-                    self.load(i, false);
-                }
-            }
+            self.load_missing();
         }
     }
 
@@ -1666,6 +1882,11 @@ impl Core {
             return;
         }
         let dir = self.data_dir.join("outbox").join(&key);
+        if self.space(&mail.workspace).is_none() {
+            // The workspace signed out meanwhile: the person picks another sender.
+            self.keep_unsent(mail, &dir);
+            return;
+        }
         let files = match stage_attachments(&dir, &mail.attachments) {
             Ok(files) => files,
             Err(e) => {
@@ -1818,8 +2039,8 @@ impl Core {
     /// writes meanwhile is saved after it, on the draft the first save made. A save the server
     /// could not take waits on the phone and goes again when it is reachable.
     fn save_draft(&mut self, session: String, mail: OutgoingMail, closing: bool) {
-        if self.phase != Phase::Ready {
-            // Written before the account signed out: it is not kept for the next one.
+        if self.phase != Phase::Ready || self.space(&mail.workspace).is_none() {
+            // Written before the account or the workspace signed out: it is not kept for the next one.
             return;
         }
         let mut input = mail_input(&mail);
@@ -2314,6 +2535,7 @@ impl Core {
                     name: s.name.clone(),
                     signature: s.prefs.as_ref().and_then(|p| p.signature.clone()).unwrap_or_default(),
                     ai_bookings: s.prefs.as_ref().and_then(|p| p.ai_bookings) == Some(true),
+                    accounts: accounts_view(s),
                 })
                 .collect(),
         }
@@ -2462,45 +2684,14 @@ impl Core {
                     unread: s.accounts.iter().filter_map(|a| a.folder("inbox")).map(|f| f.unseen).sum(),
                 })
                 .collect(),
+            current: self.current.clone(),
             problem: self.problem.take(),
         }
     }
 
     fn mailboxes_view(&self) -> MailboxesView {
-        let sections: Vec<SectionView> = self
-            .spaces
-            .iter()
-            .map(|s| SectionView {
-                workspace: s.id.clone(),
-                name: s.name.clone(),
-                state: s.state,
-                accounts: s
-                    .accounts
-                    .iter()
-                    .map(|a| MailAccountView {
-                        workspace: s.id.clone(),
-                        id: a.id.clone(),
-                        name: a.name.clone(),
-                        address: a.address(),
-                        shared: a.kind == "shared",
-                        can_send: a.can_send,
-                        unread: a.folder("inbox").map(|f| f.unseen).unwrap_or_default(),
-                        folders: a
-                            .folders
-                            .iter()
-                            .map(|f| FolderView {
-                                workspace: s.id.clone(),
-                                id: f.id.clone(),
-                                name: lang::folder_name(FolderRole::of(&f.role), &f.name),
-                                role: FolderRole::of(&f.role),
-                                unseen: f.unseen,
-                                total: f.messages,
-                            })
-                            .collect(),
-                    })
-                    .collect(),
-            })
-            .collect();
+        let sections: Vec<SectionView> =
+            self.shown().map(|s| SectionView { workspace: s.id.clone(), name: s.name.clone(), state: s.state, accounts: accounts_view(s) }).collect();
         let folders = |role: FolderRole| sections.iter().flat_map(|s| &s.accounts).flat_map(|a| &a.folders).filter(move |f| f.role == role);
         let joined = FolderRole::JOINED
             .into_iter()
@@ -2520,8 +2711,10 @@ impl Core {
 
     fn senders(&self) -> Vec<SenderView> {
         let several = self.spaces.iter().filter(|s| !s.accounts.is_empty()).count() > 1;
-        self.spaces
-            .iter()
+        let (front, others): (Vec<&Space>, Vec<&Space>) = self.spaces.iter().partition(|s| self.is_shown(&s.id));
+        front
+            .into_iter()
+            .chain(others)
             .flat_map(|s| {
                 s.accounts.iter().filter(|a| a.can_send).flat_map(move |a| {
                     a.addresses.iter().map(move |address| SenderView {
@@ -2538,7 +2731,7 @@ impl Core {
     fn origin(&self, workspace: &str, mailbox: &str) -> String {
         let Some(space) = self.space(workspace) else { return String::new() };
         let account = space.account_of(mailbox).map(|a| a.name.clone()).unwrap_or_default();
-        if self.spaces.iter().filter(|s| !s.accounts.is_empty()).count() > 1 { format!("{account} · {}", space.name) } else { account }
+        if self.joins_workspaces() { format!("{account} · {}", space.name) } else { account }
     }
 
     fn role(&self, workspace: &str, mailbox: &str) -> FolderRole {
@@ -2607,8 +2800,7 @@ impl Core {
                 }
             })
             .collect();
-        let loading =
-            self.sources.iter().any(|s| s.loading) || (self.sources.is_empty() && self.spaces.iter().any(|s| s.state == SpaceState::Loading));
+        let loading = self.sources.iter().any(|s| s.loading) || (self.sources.is_empty() && self.shown().any(|s| s.state == SpaceState::Loading));
         let error = if self.sources.iter().any(|s| s.loaded) { None } else { self.list_error.clone() };
         ListView { place: self.place.clone(), title, role, items, loading, more: list::more(&self.sources), error, filters: self.filters }
     }
@@ -2803,6 +2995,34 @@ fn mail_input(mail: &OutgoingMail) -> Value {
         input["draftUid"] = json!(d.uid);
     }
     input
+}
+
+fn accounts_view(space: &Space) -> Vec<MailAccountView> {
+    space
+        .accounts
+        .iter()
+        .map(|a| MailAccountView {
+            workspace: space.id.clone(),
+            id: a.id.clone(),
+            name: a.name.clone(),
+            address: a.address(),
+            shared: a.kind == "shared",
+            can_send: a.can_send,
+            unread: a.folder("inbox").map(|f| f.unseen).unwrap_or_default(),
+            folders: a
+                .folders
+                .iter()
+                .map(|f| FolderView {
+                    workspace: space.id.clone(),
+                    id: f.id.clone(),
+                    name: lang::folder_name(FolderRole::of(&f.role), &f.name),
+                    role: FolderRole::of(&f.role),
+                    unseen: f.unseen,
+                    total: f.messages,
+                })
+                .collect(),
+        })
+        .collect()
 }
 
 fn apply_prefs(prefs: &mut Prefs, patch: &Value) {
@@ -3119,6 +3339,80 @@ mod tests {
         }
         assert!(bench.core.sources.iter().any(|s| s.loading), "the second page is on its way");
         bench.until(|core| core.sources.iter().all(|s| !s.loading));
+    }
+
+    /// The bench with an account of two workspaces whose server does not answer.
+    fn two_workspaces() -> Bench {
+        let mut bench = Bench::new();
+        let workspaces = bench.core.workspaces();
+        bench.core.account = Acct::Server(Desktop::offline("http://127.0.0.1:9", openbase_desktop::Person::default(), workspaces));
+        bench
+    }
+
+    #[test]
+    fn signing_out_of_one_workspace_keeps_the_others_and_nothing_of_it() {
+        let mut bench = two_workspaces();
+        bench.core.select_workspace(Some("acme".into()));
+        bench.core.open(bench.first("anna:inbox"));
+        for (key, tenant) in [("k1", "acme"), ("k2", "nordlicht")] {
+            bench.core.store.queue(key, tenant, "{}", 1.0).unwrap();
+        }
+        bench.core.store.put(DRAFTS, "c1", &json!({ "tenant": "acme" }).to_string());
+        bench.core.sign_out_of("acme".into());
+        bench.until(|core| core.spaces.len() == 1);
+        let core = &bench.core;
+        assert_eq!((core.phase, core.spaces[0].id.as_str(), core.current.as_deref()), (Phase::Ready, "nordlicht", None));
+        assert!(core.open.is_none() && core.sources.iter().all(|s| s.workspace == "nordlicht"));
+        assert_eq!(core.store.queued().into_iter().map(|q| q.0).collect::<Vec<_>>(), ["k2"]);
+        assert!(core.store.entries(DRAFTS).is_empty() && core.store.entries("acme").is_empty());
+    }
+
+    #[test]
+    fn signing_out_of_the_last_workspace_signs_out() {
+        let mut bench = two_workspaces();
+        for tenant in ["acme", "nordlicht"] {
+            bench.core.sign_out_of(tenant.into());
+            bench.until(|core| core.space(tenant).is_none());
+        }
+        assert_eq!(bench.core.phase, Phase::SignedOut);
+    }
+
+    #[test]
+    fn an_added_workspace_comes_to_the_front_only_where_one_alone_shows() {
+        let mut bench = two_workspaces();
+        let added = bench.core.workspaces().remove(0).tenant_id;
+        bench.core.done(Done::Added(Ok(())));
+        assert_eq!((bench.core.current.as_deref(), bench.core.spaces.len()), (None, 2), "the mail of all still shows");
+        bench.core.select_workspace(Some("nordlicht".into()));
+        bench.core.done(Done::Added(Ok(())));
+        assert_eq!(bench.core.current.as_deref(), Some(added.as_str()));
+    }
+
+    #[test]
+    fn a_workspace_that_could_not_be_added_changes_nothing() {
+        let mut bench = two_workspaces();
+        bench.core.done(Done::Added(Err("offline".into())));
+        assert_eq!((bench.core.phase, bench.core.spaces.len()), (Phase::Ready, 2));
+        assert!(bench.notice().0.contains("offline"));
+    }
+
+    #[test]
+    fn a_workspace_without_mail_does_not_stay_in_front() {
+        let mut bench = Bench::new();
+        bench.core.select_workspace(Some("nordlicht".into()));
+        bench.core.overview_done("nordlicht", Err(ApiError::NotFound));
+        assert!(bench.core.current.is_none());
+        assert!(bench.core.sources.iter().any(|s| s.workspace == "acme"));
+    }
+
+    #[test]
+    fn the_workspace_in_front_is_kept_for_the_next_start() {
+        let mut bench = Bench::new();
+        bench.core.select_workspace(Some("nordlicht".into()));
+        bench.core.spaces.clear();
+        bench.core.current = None;
+        bench.core.signed_in();
+        assert_eq!(bench.core.current.as_deref(), Some("nordlicht"));
     }
 
     #[test]

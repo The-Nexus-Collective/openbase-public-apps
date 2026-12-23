@@ -66,6 +66,12 @@ impl Store {
             .unwrap_or_default()
     }
 
+    /// Everything of one workspace: what is kept of its mail and what waits to be sent there.
+    pub fn forget_workspace(&self, tenant: &str) {
+        let _ = self.db.execute("DELETE FROM kv WHERE tenant = ?1", params![tenant]);
+        let _ = self.db.execute("DELETE FROM outbox WHERE tenant = ?1", params![tenant]);
+    }
+
     pub fn forget_all(&self) {
         let _ = self.db.execute_batch("DELETE FROM kv; DELETE FROM outbox;");
     }
@@ -113,6 +119,10 @@ mod tests {
         s.forget("drafts", "a");
         assert_eq!(s.entries("drafts"), [("b".to_string(), "2".to_string())]);
         assert_eq!(s.queued().iter().map(|q| q.0.as_str()).collect::<Vec<_>>(), ["k2"]);
+        s.queue("k3", "other", "{}", 3.0).unwrap();
+        s.forget_workspace("t");
+        assert!(s.get("t", "overview").is_none());
+        assert_eq!(s.queued().iter().map(|q| q.0.as_str()).collect::<Vec<_>>(), ["k3"]);
         s.forget_all();
         assert!(s.queued().is_empty() && s.get("t", "overview").is_none());
     }

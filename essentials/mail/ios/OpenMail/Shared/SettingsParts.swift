@@ -39,12 +39,8 @@ struct SettingsSections: View {
             }
         }
         ForEach(model.settings.workspaces, id: \.workspace) { workspace in
-            WorkspaceSettings(workspace: workspace, accounts: accounts(of: workspace.workspace))
+            WorkspaceSettings(workspace: workspace)
         }
-    }
-
-    private func accounts(of workspace: String) -> [MailAccountView] {
-        model.mailboxes.sections.first { $0.workspace == workspace }?.accounts ?? []
     }
 
     /// Undo, density and the layout change together, the same in every workspace.
@@ -61,7 +57,6 @@ struct SettingsSections: View {
 struct WorkspaceSettings: View {
     @Environment(AppModel.self) private var model
     let workspace: WorkspaceSettingsView
-    let accounts: [MailAccountView]
     @State private var signature = ""
     /// The signature as the engine last had it; text that differs is the person's own edit.
     @State private var known = ""
@@ -78,7 +73,7 @@ struct WorkspaceSettings: View {
             Toggle(L("Recognise bookings with AI"), isOn: Binding(get: { workspace.aiBookings }, set: { on in
                 model.engine.setAiBookings(workspace: workspace.workspace, allowed: on)
             }))
-            ForEach(accounts, id: \.id) { account in
+            ForEach(workspace.accounts, id: \.id) { account in
                 LabeledContent {
                     if !account.canSend { Text(L("read only")).foregroundStyle(.secondary) }
                 } label: {
@@ -182,4 +177,18 @@ struct DriveFolderPicker: View {
     private static let backPlacement = ToolbarItemPlacement.navigation
     private static let savePlacement = ToolbarItemPlacement.confirmationAction
     #endif
+}
+
+extension View {
+    /// Asks before signing out of one workspace; the others stay.
+    func leavingWorkspace(_ leaving: Binding<WorkspaceView?>, _ model: AppModel) -> some View {
+        confirmationDialog(
+            L("Sign out of %@ on this device?", leaving.wrappedValue?.name ?? ""),
+            isPresented: Binding(get: { leaving.wrappedValue != nil }, set: { if !$0 { leaving.wrappedValue = nil } }),
+            titleVisibility: .visible,
+            presenting: leaving.wrappedValue
+        ) { workspace in
+            Button(L("Sign out"), role: .destructive) { model.engine.signOutOf(workspace: workspace.id) }
+        }
+    }
 }

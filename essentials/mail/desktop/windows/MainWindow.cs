@@ -275,10 +275,11 @@ internal sealed class MainWindow : Window
         ShowTitle();
     }
 
-    /// The window's title counts the unread mail of every inbox, as the Mac's Dock does.
+    /// The window's title counts the unread mail of every inbox, also of the workspaces not
+    /// shown, as the Mac's Dock does.
     private void ShowTitle()
     {
-        var unread = model.Ready ? model.Boxes.InboxUnread : 0;
+        var unread = model.Ready ? model.Unread : 0;
         Title = unread > 0 ? L("Mail") + " (" + N(unread) + ")" : L("Mail");
     }
 

@@ -13,7 +13,6 @@
 "1 older message" = "1 eldre melding";
 "1 stop" = "1 stopp";
 "Accept" = "Godta";
-"Account" = "Konto";
 "Adapt to dark mode" = "Tilpass til mørk modus";
 "Add or manage mail accounts" = "Legg til eller administrer e-postkontoer";
 "Add to calendar" = "Legg til i kalenderen";
@@ -164,6 +163,11 @@
 "%@ workspaces" = "%@ arbeidsområder";
 "1 workspace" = "1 arbeidsområde";
 "You and your workspaces" = "Du og arbeidsområdene dine";
+"Workspaces" = "Arbeidsområder";
+"Add workspace" = "Legg til arbeidsområde";
+"New in your other workspaces" = "Nytt i de andre arbeidsområdene dine";
+"Sign out of %@" = "Logg ut av %@";
+"Sign out of %@ on this device?" = "Logge ut av %@ på denne enheten?";
 "Copy link to mail" = "Kopier lenke til e-posten";
 "Link copied" = "Lenken er kopiert";
 "No results" = "Ingen resultater";

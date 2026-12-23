@@ -40,6 +40,7 @@ log = "0.4"
 jiff = "0.2"
 
 [dev-dependencies]
+openbase-desktop = { path = "sdk/openbase-desktop", features = ["offline"] }
 tempfile = "3"
 
 [lints.clippy]

@@ -13,10 +13,17 @@ opens Mail in its own window. The programs register no push device.
   files, with the few differences in `Platform.swift`. What only the Mac draws is in
   `macos/Sources/OpenMail`: the window in Mail's style with three columns, the sidebar with all
   inboxes, unread and starred mail, the sent, drafts, archive, spam and trash folders of every
-  account, the workspaces and their folders and, at its foot as in Teams, you and the menu with
-  the settings and signing out (`Sidebar.swift`), the list (`MessageList.swift`), the reader with
+  account, the workspaces and their folders and, at its foot as in Teams, you and the menu that
+  switches and adds workspaces and holds the settings and signing out (`Sidebar.swift`), the list (`MessageList.swift`), the reader with
   its toolbar (`Reader.swift`) and the composer, a window of its own per mail
   (`ComposeWindow.swift`). What the window has picked and searched is in `Desk.swift`.
+- **Workspaces.** Mail opens on the mail of all workspaces. The menu at the sidebar's foot (or
+  ⌘1 for all, ⌘2 to ⌘9 for one each) brings one to the front: the folders, the joined lists, the
+  counts, the search and the first sender are then that workspace's alone, and a number beside your
+  name counts unread mail in the others. The choice is kept for the next start and is Mail's own;
+  other OpenBase.one programs keep theirs. *Add workspace* signs in to one more, as anyone, while
+  the others stay, and with one in front *Sign out of …* leaves just that one. The engine does all
+  of it (`Engine.select_workspace`, `add_workspace_url`, `sign_out_of`), the same in every app.
 - **Selecting and filing.** With one message open, the toolbar, Message menu and keys act on that
   message, including a reply from another folder. A right click or swipe on a row acts on the
   conversation in the list. ⌘ or ⇧ with a click selects several rows for bulk actions. Swipe right
@@ -39,7 +46,7 @@ opens Mail in its own window. The programs register no push device.
 - **Sign-in.** The account is the one of every OpenBase.one program on the Mac: while the launcher
   runs it hands it over, otherwise the engine reads the keychain. Signing in goes through the
   system's sign-in sheet (`ASWebAuthenticationSession`), as on the phone.
-- **New mail** shows as the number on the Dock icon.
+- **New mail** shows as the number on the Dock icon, counting every workspace.
 
 ## Run it
 
@@ -57,8 +64,8 @@ swift run --package-path macos OpenMail --demo
 `--demo` (or `OPENBASE_DEMO=1`) opens sample mail of two workspaces without an account. Changes
 last until the program quits. The sample itinerary needs no AI access. Search excludes Spam and Trash.
 `OPENMAIL_TOUR=<dir>` with `--demo` walks through all
-inboxes, an open mail, a booking, an invitation, several picked mails, a shared mailbox and a reply
-in its window, keeps a picture of each in `<dir>`, lists them in `tour.txt` and quits.
+inboxes, an open mail, a booking, an invitation, several picked mails, a shared mailbox, a reply
+in its window and one workspace alone, keeps a picture of each in `<dir>`, lists them in `tour.txt` and quits.
 `OPENBASE_ORIGIN=http://localhost:3000` signs in at a local platform instead of openbase.one.
 
 The package, as the desktop build machines build it: `OPENBASE_DESKTOP_SDK=<repo>/desktop
@@ -72,8 +79,8 @@ The package, as the desktop build machines build it: `OPENBASE_DESKTOP_SDK=<repo
 
 - **What it draws.** The title bar on Mica with the search in its middle; the folders on Mica
   with New mail on top, the joined lists, each workspace's accounts and folders and you at the
-  foot, whose menu shows all workspaces or one alone and opens the settings (`Sidebar.cs`); the
-  list on its grey layer, grouped by day, with Select and Filter (`MessageList.cs`); the open mail
+  foot, whose menu shows all workspaces or one alone, adds one and opens the settings
+  (`Sidebar.cs`); the list on its grey layer, grouped by day, with Select and Filter (`MessageList.cs`); the open mail
   on white paper with its command bar, the conversation, the invitation, the booking card
   (`Bookings.cs`) and the attachments (`Reader.cs`); the original, Save to Drive and the settings
   (`Sheets.cs`); and the composer, a window of its own per mail (`ComposeWindow.cs`,
@@ -99,7 +106,8 @@ The package, as the desktop build machines build it: `OPENBASE_DESKTOP_SDK=<repo
   too.
 - **Sign-in.** The account of every OpenBase.one program on the computer, from the launcher's hub or
   the Windows credential store. Signing in opens the browser and comes back on a loopback port
-  (`Engine.SignInWithBrowser`, the desktop SDK's sign-in). Signing out closes every composer
+  (`Engine.SignInWithBrowser`, the desktop SDK's sign-in; `Engine.AddWorkspaceWithBrowser` for one
+  more workspace). Signing out closes every composer
   without keeping or sending what was written.
 
 `build.sh windows-x64 out` (Git Bash on Windows with the MSVC Rust toolchain, the .NET 8 SDK and

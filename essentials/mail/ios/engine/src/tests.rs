@@ -704,3 +704,82 @@ fn refining_search_scopes_actions_to_the_matching_message() {
     engine.show(Place::AllInboxes);
     until("filters cleared", || engine.list().items.len() == 8);
 }
+
+#[test]
+fn a_workspace_in_front_shows_its_mail_alone_until_all_show_again() {
+    let engine = demo();
+    until("the inboxes", || engine.list().items.len() == 8 && !engine.list().loading);
+    engine.select_workspace(Some("nordlicht".into()));
+    until("Nordlicht alone", || engine.list().items.len() == 2 && !engine.list().loading);
+    assert!(engine.list().items.iter().all(|r| r.reference.workspace == "nordlicht" && !r.origin.contains("Nordlicht")));
+    assert_eq!(engine.account().current.as_deref(), Some("nordlicht"));
+    assert_eq!(engine.account().workspaces.len(), 2, "both can still be picked");
+    let mailboxes = engine.mailboxes();
+    assert_eq!(mailboxes.sections.iter().map(|s| s.workspace.as_str()).collect::<Vec<_>>(), ["nordlicht"]);
+    assert_eq!(mailboxes.inbox_unread, engine.account().workspaces[1].unread);
+    assert!(engine.settings().workspaces.iter().all(|w| !w.accounts.is_empty()), "the settings keep every workspace");
+
+    engine.select_workspace(None);
+    until("all again", || engine.list().items.len() == 8 && !engine.list().loading);
+    assert_eq!(engine.mailboxes().sections.len(), 2);
+}
+
+#[test]
+fn new_mail_goes_from_the_workspace_in_front() {
+    let engine = demo();
+    until("the inboxes", || engine.list().items.len() == 8 && !engine.list().loading);
+    engine.select_workspace(Some("nordlicht".into()));
+    until("Nordlicht", || engine.account().current.is_some());
+    assert_eq!(engine.compose(ComposeMode::New).unwrap().sender.unwrap().workspace, "nordlicht");
+    assert!(engine.senders().iter().any(|s| s.workspace == "acme"), "the others can still be picked");
+}
+
+#[test]
+fn switching_closes_the_mail_and_the_folder_of_the_other_workspace() {
+    let engine = demo();
+    until("the inboxes", || engine.list().items.len() == 8 && !engine.list().loading);
+    engine.show(Place::Folder { workspace: "acme".into(), folder: "support:inbox".into() });
+    until("Support", || engine.list().items.len() == 2 && !engine.list().loading);
+    engine.open(engine.list().items[0].reference.clone());
+    until("the mail", || engine.message().is_some_and(|m| !m.loading));
+    engine.select_workspace(Some("nordlicht".into()));
+    until("its inboxes", || engine.list().place == Place::AllInboxes && engine.list().items.len() == 2);
+    assert!(engine.message().is_none());
+    engine.show(Place::Folder { workspace: "acme".into(), folder: "support:inbox".into() });
+    engine.set_filters(ListFilters::default());
+    until("still its inboxes", || engine.list().place == Place::AllInboxes && !engine.list().loading);
+}
+
+#[test]
+fn a_search_follows_the_workspace_in_front() {
+    let engine = demo();
+    until("the inboxes", || engine.list().items.len() == 8 && !engine.list().loading);
+    engine.show(Place::Search { query: "photos".into() });
+    until("found", || engine.list().items.len() == 1 && !engine.list().loading);
+    engine.select_workspace(Some("acme".into()));
+    until("nothing in Acme", || engine.list().items.is_empty() && !engine.list().loading);
+    engine.select_workspace(Some("nordlicht".into()));
+    until("found again", || engine.list().items.len() == 1 && !engine.list().loading);
+}
+
+#[test]
+fn a_notification_brings_its_workspace_to_the_front() {
+    let engine = demo();
+    until("the inboxes", || engine.list().items.len() == 8 && !engine.list().loading);
+    let theirs = engine.list().items.into_iter().find(|r| r.reference.workspace == "nordlicht").unwrap().reference;
+    engine.select_workspace(Some("acme".into()));
+    engine.open_push(theirs.workspace.clone(), format!("/m/{}/{}", theirs.mailbox, theirs.uid));
+    until("the mail", || engine.message().is_some_and(|m| m.reference == theirs));
+    assert_eq!(engine.account().current.as_deref(), Some("nordlicht"));
+}
+
+#[test]
+fn adding_a_workspace_asks_the_sign_in_page_for_another_person() {
+    let dir = tempfile::tempdir().unwrap().keep();
+    let origin = Some("http://127.0.0.1:9".to_string());
+    let engine = Engine::new(Config { data_dir: dir.to_string_lossy().into_owned(), demo: false, origin });
+    let url = engine.add_workspace_url("openbase://openmail/signed-in".into()).unwrap();
+    assert!(url.ends_with("&add=1"));
+    assert!(!engine.sign_in_url("openbase://openmail/signed-in".into()).unwrap().contains("add=1"));
+    assert!(demo().add_workspace_url("openbase://openmail/signed-in".into()).is_none(), "the sample mailboxes take none");
+}

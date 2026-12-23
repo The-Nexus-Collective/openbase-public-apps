@@ -2,8 +2,8 @@ using uniffi.openmail_engine;
 
 namespace MailApp;
 
-/// Where the program keeps the engine's store, the files it attaches and the few choices of its
-/// window (the folded workspaces, the workspace shown alone): %LOCALAPPDATA%\OpenBase.one\Mail.
+/// Where the program keeps the engine's store, the files it attaches and the choice of its window
+/// (the folded workspaces): %LOCALAPPDATA%\OpenBase.one\Mail.
 internal static class Store
 {
     public static string Folder(bool demo)

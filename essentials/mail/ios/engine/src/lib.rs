@@ -34,7 +34,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use openbase_desktop::signin;
 use serde_json::{Value, json};
 
-use crate::core::{Command, Input, Shared};
+use crate::core::{Command, Input, Shared, SheetSignIn};
 pub use crate::secrets::{SecretRead, SecretStore, use_secret_store};
 use crate::view::{
     AccountView, ComposeDraft, ComposeMode, Density, DriveItem, DriveView, FolderRole, ListFilters, ListView, MailboxesView, MessageRef, MessageView,
@@ -105,6 +105,20 @@ impl Engine {
     fn send(&self, command: Command) {
         let _ = self.tx.lock().unwrap_or_else(PoisonError::into_inner).send(Input::Cmd(command));
     }
+
+    /// Starts a sign-in in the system's sheet and answers its page. `add` asks the page for
+    /// another person even when the browser is signed in already, as the web's switcher does.
+    fn sheet_sign_in(&self, redirect: &str, add: bool) -> Option<String> {
+        let origin = self.origin.as_ref()?;
+        let back = format!("{}/{}", redirect.trim_end_matches('/'), signin::random_hex(16));
+        let verifier = signin::verifier();
+        let mut url = signin::start_url(origin, &back, &signin::challenge(&verifier));
+        if add {
+            url.push_str("&add=1");
+        }
+        *self.shared.sign_in.lock().unwrap_or_else(PoisonError::into_inner) = Some(SheetSignIn { back, verifier, add });
+        Some(url)
+    }
 }
 
 impl Drop for Engine {
@@ -132,26 +146,45 @@ impl Engine {
     /// The sign-in page for the system's sign-in sheet, coming back to `redirect` (the app's own
     /// scheme, e.g. `openbase://openmail/signed-in`). None for the sample mailboxes.
     pub fn sign_in_url(&self, redirect: String) -> Option<String> {
-        let origin = self.origin.as_ref()?;
-        let back = format!("{}/{}", redirect.trim_end_matches('/'), signin::random_hex(16));
-        let verifier = signin::verifier();
-        let url = signin::start_url(origin, &back, &signin::challenge(&verifier));
-        *self.shared.sign_in.lock().unwrap_or_else(PoisonError::into_inner) = Some((back, verifier));
+        let url = self.sheet_sign_in(&redirect, false)?;
         self.send(Command::SigningIn);
         Some(url)
+    }
+
+    /// "Add workspace" in the system's sign-in sheet: the page for one more account, as anyone,
+    /// while the workspaces there are stay open. The sheet comes back through
+    /// [`Engine::finish_sign_in`]. None for the sample mailboxes.
+    pub fn add_workspace_url(&self, redirect: String) -> Option<String> {
+        self.sheet_sign_in(&redirect, true)
+    }
+
+    /// "Add workspace" through the browser, as [`Engine::sign_in_with_browser`] signs in.
+    pub fn add_workspace_with_browser(&self) {
+        self.send(Command::AddWorkspaceWithBrowser);
+    }
+
+    /// Brings one workspace to the front: the lists, the mailboxes and the search hold its mail
+    /// alone, until none shows the mail of all again. Kept for the next start.
+    pub fn select_workspace(&self, id: Option<String>) {
+        self.send(Command::SelectWorkspace(id));
+    }
+
+    /// Signs out of one workspace on this device, in every OpenBase.one app; the others stay.
+    pub fn sign_out_of(&self, workspace: String) {
+        self.send(Command::SignOutOf(workspace));
     }
 
     /// The address the sign-in sheet came back with. False when it is not this sign-in's.
     pub fn finish_sign_in(&self, callback: String) -> bool {
         let mut pending = self.shared.sign_in.lock().unwrap_or_else(PoisonError::into_inner);
-        let Some((back, verifier)) = pending.clone() else {
+        let Some(sheet) = pending.clone() else {
             return false;
         };
-        let Some(handed) = signin::parse_app_callback(&callback, &back) else {
+        let Some(handed) = signin::parse_app_callback(&callback, &sheet.back) else {
             return false;
         };
         *pending = None;
-        self.send(Command::FinishSignIn(handed.map_err(|e| e.to_string()), verifier));
+        self.send(Command::FinishSignIn(handed.map_err(|e| e.to_string()), sheet));
         true
     }
 
@@ -207,6 +240,7 @@ impl Engine {
             name: String::new(),
             email: String::new(),
             workspaces: Vec::new(),
+            current: None,
             problem: None,
         })
     }
@@ -269,8 +303,8 @@ impl Engine {
         valid_address(&value)
     }
 
-    /// Shows a list: all inboxes, flagged or unread mail of every workspace, one folder, or
-    /// what a search found in every workspace.
+    /// Shows a list: all inboxes, flagged or unread mail of the workspaces shown, one folder, or
+    /// what a search found in them.
     pub fn show(&self, place: Place) {
         self.send(Command::Show(place));
     }
@@ -424,7 +458,7 @@ impl Engine {
         self.send(Command::SaveToDrive(item, folder));
     }
 
-    /// The addresses the person can send from, in every workspace.
+    /// The addresses the person can send from in every workspace, those of the one in front first.
     pub fn senders(&self) -> Vec<SenderView> {
         self.shared.views().senders.clone()
     }

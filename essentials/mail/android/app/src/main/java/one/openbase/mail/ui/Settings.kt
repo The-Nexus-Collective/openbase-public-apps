@@ -61,7 +61,6 @@ import kotlinx.coroutines.delay
 import one.openbase.mail.AppModel
 import one.openbase.mail.R
 import uniffi.openmail_engine.Density
-import uniffi.openmail_engine.MailAccountView
 import uniffi.openmail_engine.ReadingPane
 import uniffi.openmail_engine.WorkspaceSettingsView
 
@@ -92,7 +91,7 @@ fun SettingsScreen(model: AppModel) {
                 }
                 for (workspace in model.settings.workspaces) {
                     HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                    WorkspaceSettings(model, workspace, model.mailboxes.sections.firstOrNull { it.workspace == workspace.workspace }?.accounts.orEmpty())
+                    WorkspaceSettings(model, workspace)
                 }
             }
         }
@@ -161,7 +160,7 @@ private fun <T> Choice(title: String, detail: String?, options: List<Pair<T, Str
 
 /** One workspace's signature, bookings and mailboxes. */
 @Composable
-private fun WorkspaceSettings(model: AppModel, workspace: WorkspaceSettingsView, accounts: List<MailAccountView>) {
+private fun WorkspaceSettings(model: AppModel, workspace: WorkspaceSettingsView) {
     var signature by remember(workspace.workspace) { mutableStateOf(workspace.signature) }
     // The signature as the engine last had it; text that differs is the person's own edit.
     var known by remember(workspace.workspace) { mutableStateOf(workspace.signature) }
@@ -201,7 +200,7 @@ private fun WorkspaceSettings(model: AppModel, workspace: WorkspaceSettingsView,
                 Switch(workspace.aiBookings, { on -> model.engine.setAiBookings(workspace.workspace, on) })
             },
         )
-        for (account in accounts) {
+        for (account in workspace.accounts) {
             ListItem(
                 headlineContent = { Text(if (account.shared) account.name else stringResource(R.string.your_mailbox)) },
                 supportingContent = { Text(account.address) },

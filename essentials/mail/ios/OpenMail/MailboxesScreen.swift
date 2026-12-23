@@ -2,10 +2,11 @@ import SwiftUI
 
 /// The lists that join every workspace first (every inbox, unread and starred mail, then every
 /// sent, drafts, archive, spam and trash folder), then each workspace with its mail accounts and
-/// their folders.
+/// their folders. The menu at the top switches between the workspaces and adds one.
 struct MailboxesScreen: View {
     @Environment(AppModel.self) private var model
     @State private var signingOut = false
+    @State private var leaving: WorkspaceView?
     @State private var settings = false
 
     var body: some View {
@@ -44,13 +45,25 @@ struct MailboxesScreen: View {
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 Menu {
-                    Text(model.account.email)
-                    Button { settings = true } label: { Label(L("Settings"), systemImage: "gearshape") }
-                    Button(model.demo ? L("Reset demo") : L("Sign out"), role: .destructive) { signingOut = true }
+                    WorkspacePicker()
+                    if !model.demo {
+                        Button { model.addWorkspace() } label: { Label(L("Add workspace"), systemImage: "plus") }
+                    }
+                    Section(model.account.email) {
+                        Button { settings = true } label: { Label(L("Settings"), systemImage: "gearshape") }
+                        if !model.demo, model.workspaces.count > 1, let current = model.workspace {
+                            Button(L("Sign out of %@", current.name), role: .destructive) { leaving = current }
+                        }
+                        Button(model.demo ? L("Reset demo") : L("Sign out"), role: .destructive) { signingOut = true }
+                    }
                 } label: {
                     Image(systemName: "person.crop.circle")
+                        .overlay(alignment: .topTrailing) {
+                            if model.unreadElsewhere > 0 { Circle().fill(.red).frame(width: 8, height: 8).offset(x: 2, y: -2) }
+                        }
                 }
-                .accessibilityLabel(L("Account"))
+                .accessibilityLabel(L("You and your workspaces"))
+                .accessibilityValue(model.unreadElsewhere > 0 ? L("New in your other workspaces") : "")
             }
         }
         .confirmationDialog(model.demo ? L("Reset sample mail and settings?") : L("Sign out of OpenBase.one on this device?"), isPresented: $signingOut, titleVisibility: .visible) {
@@ -63,6 +76,7 @@ struct MailboxesScreen: View {
                 }
             }
         }
+        .leavingWorkspace($leaving, model)
         .sheet(isPresented: $settings) { SettingsScreen().environment(model) }
     }
 
@@ -75,6 +89,26 @@ struct MailboxesScreen: View {
             }
         } icon: {
             Image(systemName: symbol)
+        }
+    }
+}
+
+/// The workspaces to switch between: the mail of all, or one alone. Nothing with a single one.
+struct WorkspacePicker: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if model.workspaces.count > 1 {
+            Picker(L("Workspaces"), selection: Binding(
+                get: { model.workspace?.id },
+                set: { model.engine.selectWorkspace(id: $0) }
+            )) {
+                Text(L("All workspaces")).tag(String?.none)
+                ForEach(model.workspaces, id: \.id) { w in
+                    Text(w.unread > 0 && w.id != model.workspace?.id ? "\(w.name)   \(w.unread)" : w.name).tag(Optional(w.id))
+                }
+            }
+            .pickerStyle(.inline)
         }
     }
 }

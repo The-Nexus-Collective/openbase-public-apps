@@ -2,8 +2,8 @@ import AppKit
 import SwiftUI
 
 /// `OPENMAIL_TOUR=DIR` (with `--demo`): walks through all inboxes, a mail with its conversation,
-/// a booking, an invitation, the sent mail of every account, one account's folder, several picked conversations and a reply in
-/// its window, keeps a picture of each in DIR, lists them in `tour.txt` and quits.
+/// a booking, an invitation, the sent mail of every account, one account's folder, several picked conversations, a reply in
+/// its window and one workspace alone, keeps a picture of each in DIR, lists them in `tour.txt` and quits.
 @MainActor
 enum Tour {
     static func start(model: AppModel, desk: Desk) {
@@ -59,6 +59,11 @@ enum Tour {
         await wait { NSApp.windows.contains { $0.isVisible && $0 !== main() && $0.contentView != nil && $0.frame.width > 300 } }
         if let composer = NSApp.windows.first(where: { $0.isVisible && $0 !== main() && $0.frame.width > 300 }) {
             await shoot("07-reply", window: composer)
+        }
+        if let one = model.workspaces.last {
+            model.engine.selectWorkspace(id: one.id)
+            await wait { model.workspace?.id == one.id && !model.list.loading && model.mailboxes.sections.count == 1 }
+            await shoot("08-workspace")
         }
         try? (shots.joined(separator: "\n") + "\n").write(to: folder.appendingPathComponent("tour.txt"), atomically: true, encoding: .utf8)
     }
