@@ -880,7 +880,7 @@ export function failureOf(err: unknown): { error: string; resumable: boolean } {
   if (err instanceof BadArchive) return { error: err.message, resumable: false }
   if (err instanceof Error && 'issues' in err) return { error: err.message.slice(0, 500), resumable: true }
   console.error('openpages: an import step failed', err)
-  return { error: IMPORT_STOPPED, resumable: true }
+  return { error: err instanceof Error && err.message ? `${IMPORT_STOPPED} (${err.message.slice(0, 200)})` : IMPORT_STOPPED, resumable: true }
 }
 
 export function requireImportable(parent: PageState): void {

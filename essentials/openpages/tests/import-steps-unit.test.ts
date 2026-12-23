@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Ctx } from '../server/engine'
 import { continueImport } from '../server/importing'
-import { fillStep, type ImportRecord, type Plan } from '../server/notion'
+import { failureOf, fillStep, type ImportRecord, type Plan } from '../server/notion'
 
 const saved = vi.hoisted(() => [] as string[])
 vi.mock('../server/engine', async (original) => ({ ...(await original<typeof import('../server/engine')>()), editPage: async (_ctx: unknown, page: { id: string }, input: { body: string }) => (saved.push(input.body), page) }))
@@ -90,6 +90,12 @@ describe('an import at the outbound rate limit', () => {
     await continueImport(both, { id: 'imp' })
     expect(waits.at(-1)).toBe(15_000)
     expect(seen.updates.at(-1)).toMatchObject({ phase: 'filling', filled: 0, running: null })
+  })
+})
+
+describe('an import step that fails', () => {
+  it('[S915] says why it stopped and can be resumed', () => {
+    expect(failureOf(new Error('Confluence answered 500'))).toEqual({ error: 'The import stopped; try again (Confluence answered 500)', resumable: true })
   })
 })
 
