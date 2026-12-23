@@ -594,11 +594,15 @@ function peopleOf(rows: PersonRow[]): ImportPerson[] {
   }))
 }
 
+async function filesApproval(ctx: Ctx): Promise<ImportFiles['approval']> {
+  const origin = (await ctx.http.origins.list().catch(() => [])).find((o) => o.origin === SLACK_FILES)
+  return origin?.status ?? 'none'
+}
+
 async function filesOf(ctx: Ctx, row: ImportRow): Promise<ImportFiles> {
   const list = ctx.db.collection('importFiles')
   const [waiting, done, failed] = await Promise.all((['waiting', 'done', 'failed'] as const).map((status) => list.count({ import: row.id, status })))
-  const origin = (await ctx.http.origins.list().catch(() => [])).find((o) => o.origin === SLACK_FILES)
-  return { origin: SLACK_FILES, links: row.fileLinks ?? 0, waiting: waiting ?? 0, done: done ?? 0, failed: failed ?? 0, approval: origin?.status ?? 'none' }
+  return { origin: SLACK_FILES, links: row.fileLinks ?? 0, waiting: waiting ?? 0, done: done ?? 0, failed: failed ?? 0, approval: await filesApproval(ctx) }
 }
 
 async function viewOf(ctx: Ctx, row: ImportRow): Promise<ImportView> {
@@ -986,7 +990,8 @@ const fetchedFiles = defineTrigger(
           pause = true
           break
         }
-        if (err instanceof OpenBaseError && err.code === 'forbidden') return
+        // Slack redirects a file it does not hand over to a login page, and the platform refuses that address like one nobody approved: only a withdrawn approval stops the rest.
+        if (err instanceof OpenBaseError && err.code === 'forbidden' && (await filesApproval(ctx)) !== 'approved') return
       }
       if (!got?.file) {
         await links.update(l.id, { status: 'failed' })

@@ -574,6 +574,13 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - Then Saved shows the message they may still read
 - Covers: savedMessages
 
+### S70 (R26)
+
+- Given a Slack import whose files are being fetched, one of which Slack redirects to a login page instead of handing over
+- When the app fetches the next files, and later an admin withdraws the approval of Slack's file address
+- Then the redirected file counts as no longer reachable and stays a note, the files after it are attached; without the approval the files left keep waiting
+- Covers: fetchSlackFiles
+
 ## Shared data
 
 - Holds **chat-channel@1** in channels, for Apps of the workspace that post into channels, such as a daily code updates note

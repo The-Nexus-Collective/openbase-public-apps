@@ -142,7 +142,7 @@ importing admin and the app read. After the import the admin asks for the origin
 (`requestSlackFiles`, approved under Admin, Outgoing requests) and starts `fetchSlackFiles`; the
 timer trigger `fetchedFiles` then fetches ten at a time with `ctx.http.download` straight into
 `attachments.file`, replaces the note with the attachment, and pauses when the app's request rate
-is reached. Files Slack no longer gives stay a note.
+is reached. Files Slack no longer gives, or answers with a redirect to a login page, stay a note.
 
 ## Slack apps
 

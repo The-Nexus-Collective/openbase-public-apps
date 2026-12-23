@@ -3,7 +3,7 @@ import { strToU8, zipSync } from 'fflate'
 import { OpenBaseError } from '@openbase/app-sdk/server'
 import { createApiTestClient, createTestClient, TEST_PAGE_SIZE, TEST_PEOPLE } from '@openbase/app-sdk/testing'
 import app from '../openbase.app'
-import { earlierPeople, importAll, peopleRows, removeAll } from '../server/slack'
+import { earlierPeople, importAll, peopleRows, removeAll, slackTriggers } from '../server/slack'
 import { readPatch, unreadOf } from '../server/index'
 import { countUnread, onNewest } from '../server/threads'
 import { channelName, directKey, draftKeyOf, emojify, type HookRow, mentionsIn, mrkdwn, peopleOf, plainText, quote, reactionOf, ringOf, slackReach, urlsIn, webhookText, type BrowseRow, type ChannelDetail, type Extras, type MessageRecord, type Posted, type SavedMessages, type Sidebar, type Thread, type ThreadRow, type Threads, type ImportView, type Webhooks } from '../shared/teams'
@@ -903,6 +903,38 @@ describe('teams', () => {
       const attached = (await admin().collection('attachments').list({ where: { message: built.id } })) as unknown as { file: { name: string; contentType: string } }[]
       expect(attached.map((a) => a.file)).toMatchObject([{ name: 'log.txt', contentType: 'text/plain' }])
       expect(await colleague().collection('importFiles').list({})).toHaveLength(0)
+    })
+
+    /** Two files wait; Slack redirects the first to another origin's login page, which `download` refuses as it does an origin nobody approved. */
+    const fetchWith = async (approval: 'approved' | 'rejected') => {
+      const links = ['fremd.txt', 'eigen.txt'].map((name) => ({ id: name, name, url: `https://files.slack.com/${name}`, message: name, channel: 'c', status: 'waiting' }))
+      const attached: string[] = []
+      const stores: Record<string, unknown> = {
+        importFiles: {
+          list: async () => links.filter((l) => l.status === 'waiting'),
+          update: async (id: string, data: { status: string }) => Object.assign(links.find((l) => l.id === id)!, data),
+        },
+        messages: { get: async (id: string) => ({ id, text: '' }), update: async () => ({}) },
+        attachments: { insert: async (a: { message: string }) => attached.push(a.message) },
+      }
+      const http = {
+        origins: { list: async () => [{ origin: 'https://files.slack.com', status: approval }] },
+        download: async ({ name }: { name: string }) => {
+          if (approval !== 'approved' || name === 'fremd.txt') throw new OpenBaseError(403, 'forbidden', 'not approved for this app')
+          return { status: 200, headers: {}, file: { id: name } }
+        },
+      }
+      const ctx = { db: { collection: (name: string) => stores[name] }, http } as unknown as Parameters<typeof slackTriggers.fetchedFiles>[1]
+      await slackTriggers.fetchedFiles({ kind: 'timer', key: 'files:i:0', at: new Date().toISOString(), data: { import: 'i' } }, ctx)
+      return { statuses: links.map((l) => l.status), attached }
+    }
+
+    it('[S70] a file Slack sends elsewhere instead of handing over stays a note, and the files after it still come', async () => {
+      expect(await fetchWith('approved')).toEqual({ statuses: ['failed', 'done'], attached: ['eigen.txt'] })
+    })
+
+    it('[S70] once the approval of Slack’s file address is withdrawn, the files keep waiting', async () => {
+      expect(await fetchWith('rejected')).toEqual({ statuses: ['waiting', 'waiting'], attached: [] })
     })
 
     it('[S32] messages of someone left out do not come over; the thread they started stays as a removed message', async () => {

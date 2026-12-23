@@ -3024,6 +3024,16 @@
       "given": "a saved message, and more than a page of later ones in a private channel",
       "when": "the person is removed from that channel",
       "then": "Saved shows the message they may still read"
+    },
+    {
+      "id": "S70",
+      "rule": "R26",
+      "covers": [
+        "fetchSlackFiles"
+      ],
+      "given": "a Slack import whose files are being fetched, one of which Slack redirects to a login page instead of handing over",
+      "when": "the app fetches the next files, and later an admin withdraws the approval of Slack's file address",
+      "then": "the redirected file counts as no longer reachable and stays a note, the files after it are attached; without the approval the files left keep waiting"
     }
   ],
   "answers": {},
