@@ -31,6 +31,12 @@ displayed, preserving the instant. When the guests' availability is known and a
 guest is busy, the editor can suggest another slot within the next twelve hours.
 The suggestion also accounts for busy events in the loaded calendars.
 
+## Several workspaces on a phone
+
+The app shows the calendars of every workspace of the account together. *Add workspace* in the
+Calendars sheet signs in to one more, also under another email, and its calendars join the
+others. Each calendar can be hidden there. The demo leaves *Add workspace* out.
+
 ## Mobile demo checks
 
 Use `--demo` on iOS or the boolean `demo` launch extra on Android. Relaunching

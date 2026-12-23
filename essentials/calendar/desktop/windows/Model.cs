@@ -37,6 +37,9 @@ internal sealed class Model
     private DateTime day = Days.Today;
     private string? selected;
     private string? onlyWorkspace = Store.Get("workspace");
+    /// The workspaces there were when the person went to add one: a new one brings back the
+    /// combined view, so its calendars are not hidden behind the workspace shown alone.
+    private HashSet<string>? adding;
     /// Set when the window closes: changes the engine queued before then are dropped.
     private bool closed;
 
@@ -69,7 +72,15 @@ internal sealed class Model
         {
             switch (topic)
             {
-                case Topic.Account: Account = Engine.Account(); AccountChanged?.Invoke(); break;
+                case Topic.Account:
+                    Account = Engine.Account();
+                    if (adding is { } before && Account.Workspaces.Any(w => !before.Contains(w.Id)))
+                    {
+                        adding = null;
+                        if (onlyWorkspace != null) ShownWorkspace = null;
+                    }
+                    AccountChanged?.Invoke();
+                    break;
                 case Topic.Calendars:
                     Calendars = Engine.Calendars();
                     if (OpenEvent()?.Row is EventRow row && Calendars.Sections.SelectMany(s => s.Calendars)
@@ -307,6 +318,14 @@ internal sealed class Model
     public void SignIn()
     {
         if (!Demo) Engine.SignInWithBrowser();
+    }
+
+    /// The browser signs in to one more workspace, as anyone; its calendars join the ones there are.
+    public void AddWorkspace()
+    {
+        if (Demo) return;
+        adding = Account.Workspaces.Select(w => w.Id).ToHashSet();
+        Engine.AddWorkspaceWithBrowser();
     }
 
     /// Hears the engine on its thread and hands over to the UI thread.

@@ -42,6 +42,7 @@ jiff = "0.2"
 # the same version as the desktop SDK's, so both use one default store.
 
 [dev-dependencies]
+openbase-desktop = { path = "sdk/openbase-desktop", features = ["offline"] }
 tempfile = "3"
 
 [lints.clippy]

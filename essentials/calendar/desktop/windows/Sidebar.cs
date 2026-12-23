@@ -307,6 +307,11 @@ internal sealed class Sidebar
             }
             menu.Items.Add(new MenuFlyoutSeparator());
         }
+        if (!model.Demo)
+        {
+            menu.Items.Add(Ui.Item(L("Add workspace"), model.AddWorkspace, "\uE710"));
+            menu.Items.Add(new MenuFlyoutSeparator());
+        }
         menu.Items.Add(Ui.Item(L("Settings"), () => _ = Settings(), "\uE713"));
         if (!model.Demo) menu.Items.Add(Ui.Item(L("Sign out"), () => model.Engine.SignOut(), "\uF3B1"));
         account.Flyout = menu;

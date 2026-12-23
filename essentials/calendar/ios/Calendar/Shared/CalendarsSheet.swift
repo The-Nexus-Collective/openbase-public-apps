@@ -37,6 +37,15 @@ struct CalendarsSheet: View {
                         Text(section.name)
                     }
                 }
+                if !model.demo {
+                    Section {
+                        Button {
+                            model.addWorkspace()
+                        } label: {
+                            Label(L("Add workspace"), systemImage: "plus")
+                        }
+                    }
+                }
                 Section {
                     NavigationLink {
                         SettingsView()
@@ -63,6 +72,8 @@ struct CalendarsSheet: View {
                 }
             }
         }
+        // The sheet covers the window's own notice, and a workspace that could not be added says so.
+        .notice(model, bottom: 24)
     }
 }
 

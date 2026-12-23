@@ -357,15 +357,28 @@ class AppModel(context: Context, val demo: Boolean) {
         val address = if (demo) null else engine.signInUrl(REDIRECT)
         val activity = host?.get()
         if (address == null || activity == null) return
-        signingIn = true
+        signingIn = openSignInTab(activity, address)
+        if (!signingIn) engine.cancelSignIn()
+    }
+
+    /**
+     * Signs in to one more workspace, as anyone; its calendars join the ones there are. A tab
+     * closed without signing in changes nothing, so it needs no cancelling.
+     */
+    fun addWorkspace() {
+        val address = if (demo) null else engine.addWorkspaceUrl(REDIRECT)
+        val activity = host?.get()
+        if (address != null && activity != null) openSignInTab(activity, address)
+    }
+
+    private fun openSignInTab(activity: Activity, address: String): Boolean =
         try {
             CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(activity, Uri.parse(address))
+            true
         } catch (_: ActivityNotFoundException) {
-            signingIn = false
-            engine.cancelSignIn()
             say(app.getString(R.string.no_app_for_link))
+            false
         }
-    }
 
     /** The sign-in tab came back to the app's address. */
     fun signedIn(callback: Uri) {

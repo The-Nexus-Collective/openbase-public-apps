@@ -3,13 +3,13 @@
 //! threads that call the server; after each the views that changed are computed again and the
 //! app is told which.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use openbase_desktop::signin::{self, Handed};
+use openbase_desktop::signin::{self, Handed, SignInError};
 use openbase_desktop::{ApiError, Desktop, Workspace};
 use serde_json::{Value, json};
 
@@ -48,7 +48,9 @@ pub enum Command {
     SigningIn,
     /// A computer without a sign-in sheet: the browser, back to a loopback port.
     SignInWithBrowser,
-    FinishSignIn(Result<Handed, String>, String),
+    /// One more workspace, as anyone, keeping the ones there are.
+    AddWorkspaceWithBrowser,
+    FinishSignIn(Result<Handed, String>, SheetSignIn),
     CancelSignIn,
     SignOut(Vec<String>),
     Wake,
@@ -100,16 +102,55 @@ struct SaveAttempt {
 
 pub enum Done {
     SignedIn(Result<(), String>),
+    /// One more workspace was signed in to.
+    Added(Result<(), String>),
     Workspaces(Result<Vec<Workspace>, ApiError>),
-    Overview(String, Result<Loaded, ApiError>),
-    Events { tenant: String, generation: u64, result: Result<EventsPage, ApiError> },
-    Detail { key: String, result: Box<Result<EventDetail, ApiError>> },
-    Changed { epoch: u64, tenant: String, result: Result<Value, ApiError>, outcome: Outcome, before: Option<Snapshot>, undoing: bool },
+    Overview {
+        tenant: String,
+        asked: u64,
+        result: Result<Loaded, ApiError>,
+    },
+    Events {
+        tenant: String,
+        generation: u64,
+        result: Result<EventsPage, ApiError>,
+    },
+    Detail {
+        key: String,
+        result: Box<Result<EventDetail, ApiError>>,
+    },
+    Changed {
+        epoch: u64,
+        tenant: String,
+        result: Result<Value, ApiError>,
+        outcome: Outcome,
+        before: Option<Snapshot>,
+        undoing: bool,
+    },
     Busy(u64, Option<String>, Vec<AvailabilityView>),
-    Joined { tenant: String, title: String, fallback: Option<String>, result: Result<Option<String>, ApiError> },
-    Pref { tenant: String, result: Result<Value, ApiError> },
+    Joined {
+        tenant: String,
+        title: String,
+        fallback: Option<String>,
+        result: Result<Option<String>, ApiError>,
+    },
+    Pref {
+        tenant: String,
+        result: Result<Value, ApiError>,
+    },
+    CalendarPref {
+        tenant: String,
+        result: Result<Value, ApiError>,
+    },
     Suggested(u64, Option<String>, Vec<SuggestionView>),
-    Pushed { epoch: u64, tenant: String, calendar: String, uid: String, start: i64, result: Result<EventsPage, ApiError> },
+    Pushed {
+        epoch: u64,
+        tenant: String,
+        calendar: String,
+        uid: String,
+        start: i64,
+        result: Result<EventsPage, ApiError>,
+    },
 }
 
 pub enum Input {
@@ -136,9 +177,19 @@ pub struct Views {
     pub prefs: Option<PrefsView>,
 }
 
+/// A sign-in in the system's sheet that has not come back yet.
+#[derive(Clone)]
+pub struct SheetSignIn {
+    /// The address the sheet comes back to.
+    pub back: String,
+    pub verifier: String,
+    /// One more workspace next to the ones there are, not the first.
+    pub add: bool,
+}
+
 pub struct Shared {
     views: Mutex<Views>,
-    pub sign_in: Mutex<Option<(String, String)>>,
+    pub sign_in: Mutex<Option<SheetSignIn>>,
 }
 
 impl Shared {
@@ -163,6 +214,11 @@ struct Space {
     state: SpaceState,
     calendars: Vec<CalendarSummary>,
     prefs: Vec<CalendarPref>,
+    /// Changes of `prefs` (calendar, patch) on their way to the server one at a time, so the
+    /// first creates the calendar's record and the next ones change it. The first is under way.
+    pref_writes: VecDeque<(String, Value)>,
+    /// Counts the overviews asked for: only the last one's answer counts.
+    overviews: u64,
     /// The person's settings in this workspace, once they saved any.
     settings: Option<Prefs>,
     events: Vec<Occurrence>,
@@ -392,6 +448,22 @@ impl Core {
         }
     }
 
+    /// One more workspace was signed in to. When it was there already, another person may have
+    /// signed in to it, so nothing of the one before stays.
+    fn added(&mut self) {
+        if let Acct::Server(desktop) = &self.account
+            && let Some(tenant) = desktop.last_workspace().map(|w| w.tenant_id)
+        {
+            self.spaces.retain(|s| s.id != tenant);
+            self.store.forget(&tenant);
+            if self.open.as_ref().is_some_and(|o| o.workspace == tenant) {
+                self.open = None;
+                self.dirty |= EVENT;
+            }
+        }
+        self.signed_in();
+    }
+
     fn signed_out(&mut self) {
         self.phase = Phase::SignedOut;
         self.account_epoch.fetch_add(1, Ordering::Relaxed);
@@ -439,6 +511,8 @@ impl Core {
                         state: SpaceState::Loading,
                         calendars,
                         prefs,
+                        pref_writes: VecDeque::new(),
+                        overviews: 0,
                         settings,
                         events: page.items,
                         holidays: page.holidays,
@@ -461,9 +535,14 @@ impl Core {
         self.dirty |= ACCOUNT | CALENDARS | EVENTS | PREFS;
     }
 
-    fn overview(&self, tenant: &str) {
-        let Some(space) = self.space(tenant) else { return };
-        let (backend, tenant) = (Arc::clone(&space.backend), tenant.to_string());
+    fn overview(&mut self, tenant: &str) {
+        let Some(space) = self.space_mut(tenant) else { return };
+        // The last change under way asks again when it is done.
+        if !space.pref_writes.is_empty() {
+            return;
+        }
+        space.overviews += 1;
+        let (backend, tenant, asked) = (Arc::clone(&space.backend), tenant.to_string(), space.overviews);
         self.job("overview", move || {
             let result = backend
                 .read("overview", &json!({}))
@@ -477,7 +556,7 @@ impl Core {
                         backend.list("prefs").ok().and_then(|items| items.into_iter().find_map(|v| serde_json::from_value::<Prefs>(v).ok()));
                     (o.calendars, prefs, settings)
                 });
-            Done::Overview(tenant, result)
+            Done::Overview { tenant, asked, result }
         });
     }
 
@@ -523,7 +602,8 @@ impl Core {
                 }
             }
             Command::SignInWithBrowser => self.sign_in_with_browser(),
-            Command::FinishSignIn(handed, verifier) => self.finish_sign_in(handed, verifier),
+            Command::AddWorkspaceWithBrowser => self.add_workspace_with_browser(),
+            Command::FinishSignIn(handed, sheet) => self.finish_sign_in(handed, sheet),
             Command::CancelSignIn => {
                 if self.phase == Phase::SigningIn {
                     self.phase = Phase::SignedOut;
@@ -613,18 +693,41 @@ impl Core {
         });
     }
 
-    fn finish_sign_in(&mut self, handed: Result<Handed, String>, verifier: String) {
+    /// The calendars there are stay open while the browser signs in. A sign-in left there says
+    /// nothing, and the person can start another meanwhile.
+    fn add_workspace_with_browser(&self) {
+        let Acct::Server(desktop) = &self.account else { return };
+        if self.phase != Phase::Ready {
+            return;
+        }
+        let (desktop, inbox) = (Arc::clone(desktop), self.inbox.clone());
+        let _ = std::thread::Builder::new().name("calendar-add-workspace".into()).spawn(move || {
+            let done = match desktop.add_account() {
+                Err(SignInError::TimedOut) => return,
+                done => done.map_err(|e| lang::sign_in_error(&e)),
+            };
+            let _ = inbox.send(Input::Done(Done::Added(done)));
+        });
+    }
+
+    fn finish_sign_in(&mut self, handed: Result<Handed, String>, sheet: SheetSignIn) {
         let Acct::Server(desktop) = &self.account else { return };
         let (desktop, inbox) = (Arc::clone(desktop), self.inbox.clone());
-        self.phase = Phase::SigningIn;
-        self.dirty |= ACCOUNT;
+        if !sheet.add {
+            self.phase = Phase::SigningIn;
+            self.dirty |= ACCOUNT;
+        }
         let _ = std::thread::Builder::new().name("calendar-sign-in".into()).spawn(move || {
             let token = handed.and_then(|h| match h {
-                Handed::Code(code) => signin::exchange(desktop.api().origin(), &code, &verifier).map_err(|e| e.to_string()),
+                Handed::Code(code) => signin::exchange(desktop.api().origin(), &code, &sheet.verifier).map_err(|e| e.to_string()),
                 Handed::Token(token) => Ok(token),
             });
-            let done = token.and_then(|t| desktop.accept_token(&t).map_err(|e| lang::error(&e)));
-            let _ = inbox.send(Input::Done(Done::SignedIn(done)));
+            let done = if sheet.add {
+                Done::Added(token.and_then(|t| desktop.add_token(&t).map_err(|e| lang::error(&e))))
+            } else {
+                Done::SignedIn(token.and_then(|t| desktop.accept_token(&t).map_err(|e| lang::error(&e))))
+            };
+            let _ = inbox.send(Input::Done(done));
         });
     }
 
@@ -694,8 +797,6 @@ impl Core {
             self.open = None;
         }
         let Some(space) = self.space_mut(workspace) else { return };
-        let backend = Arc::clone(&space.backend);
-        let existing = space.pref(calendar).map(|p| p.id.clone());
         let at = match space.prefs.iter().position(|p| p.calendar == calendar) {
             Some(at) => at,
             None => {
@@ -709,8 +810,20 @@ impl Core {
         if let Some(color) = patch.get("color").and_then(Value::as_str) {
             space.prefs[at].color = Some(color.to_string());
         }
-        let (tenant, calendar) = (workspace.to_string(), calendar.to_string());
+        // An overview read before this change would take it back.
+        space.overviews += 1;
+        space.pref_writes.push_back((calendar.to_string(), patch));
+        let idle = space.pref_writes.len() == 1;
         self.dirty |= CALENDARS | EVENTS | EVENT;
+        if idle {
+            self.write_calendar_pref(workspace);
+        }
+    }
+
+    fn write_calendar_pref(&self, tenant: &str) {
+        let Some(space) = self.space(tenant) else { return };
+        let Some((calendar, patch)) = space.pref_writes.front().cloned() else { return };
+        let (backend, existing, tenant) = (Arc::clone(&space.backend), space.pref(&calendar).map(|p| p.id.clone()), tenant.to_string());
         self.job("pref", move || {
             let result = match existing.filter(|id| !id.is_empty()) {
                 Some(id) => backend.update("calendarPrefs", &id, &patch),
@@ -721,8 +834,29 @@ impl Core {
                     backend.insert("calendarPrefs", &record)
                 }),
             };
-            Done::Pref { tenant, result }
+            Done::CalendarPref { tenant, result }
         });
+    }
+
+    fn calendar_pref_done(&mut self, tenant: &str, result: Result<Value, ApiError>) {
+        let Some(space) = self.space_mut(tenant) else { return };
+        let Some((calendar, _)) = space.pref_writes.pop_front() else { return };
+        let more = !space.pref_writes.is_empty();
+        match result {
+            Ok(record) => {
+                if let Some(id) = record["id"].as_str()
+                    && let Some(pref) = space.prefs.iter_mut().find(|p| p.calendar == calendar)
+                {
+                    pref.id = id.to_string();
+                }
+            }
+            Err(e) => self.say(lang::error(&e)),
+        }
+        if more {
+            self.write_calendar_pref(tenant);
+        } else {
+            self.overview(tenant);
+        }
     }
 
     /// The settings the phone follows: those of the first workspace where the person saved any.
@@ -1154,13 +1288,15 @@ impl Core {
                     self.dirty |= ACCOUNT;
                 }
             },
+            Done::Added(Ok(())) => self.added(),
+            Done::Added(Err(e)) => self.say(lang::fill(lang::t().sign_in_failed, &e)),
             Done::Workspaces(result) if self.phase == Phase::Ready => match result {
                 Ok(list) => self.adopt(list),
                 Err(ApiError::Unauthorized) => self.check_signed_in(),
                 Err(e) => log::info!("workspaces not refreshed: {e}"),
             },
             Done::Workspaces(_) => {}
-            Done::Overview(tenant, result) => self.overview_done(&tenant, result),
+            Done::Overview { tenant, asked, result } => self.overview_done(&tenant, asked, result),
             Done::Events { tenant, generation, result } => self.events_done(&tenant, generation, result),
             Done::Detail { key, result } => {
                 if let Some(open) = self.open.as_mut().filter(|o| o.key == key) {
@@ -1225,6 +1361,7 @@ impl Core {
                 Err(ApiError::Unauthorized) => self.check_signed_in(),
                 Err(e) => self.say(lang::fill(lang::t().meeting_failed, &lang::error(&e))),
             },
+            Done::CalendarPref { tenant, result } => self.calendar_pref_done(&tenant, result),
             Done::Pref { tenant, result } => {
                 if let Err(e) = result {
                     self.say(lang::error(&e));
@@ -1267,8 +1404,8 @@ impl Core {
         }
     }
 
-    fn overview_done(&mut self, tenant: &str, result: Result<Loaded, ApiError>) {
-        let Some(space) = self.space_mut(tenant) else { return };
+    fn overview_done(&mut self, tenant: &str, asked: u64, result: Result<Loaded, ApiError>) {
+        let Some(space) = self.space_mut(tenant).filter(|s| s.overviews == asked) else { return };
         match result {
             Ok((calendars, prefs, settings)) => {
                 space.state = SpaceState::Ready;
@@ -1617,6 +1754,72 @@ mod tests {
         let page = events_between(&Full, 0, 100 * DAY).unwrap();
         let keys: HashSet<&str> = page.items.iter().map(|e| e.key.as_str()).collect();
         assert_eq!((page.items.len(), keys.len()), (2400, 2400));
+    }
+
+    /// Signed in on this computer to `workspaces`, the first the one signed in to last; the
+    /// server is out of reach.
+    fn signed_in_to(workspaces: &[&str]) -> Core {
+        let (inbox, _rx) = std::sync::mpsc::channel();
+        let config = Config { data_dir: String::new(), demo: true, origin: None };
+        let mut core = Core::start(&config, inbox, Arc::new(Shared::new()));
+        core.adopt(Vec::new());
+        core.account = Acct::Server(Desktop::offline("http://127.0.0.1:9", openbase_desktop::Person::default(), named(workspaces)));
+        core
+    }
+
+    fn named(workspaces: &[&str]) -> Vec<Workspace> {
+        workspaces.iter().map(|w| Workspace { tenant_id: (*w).into(), slug: (*w).into(), name: (*w).into() }).collect()
+    }
+
+    fn with_an_event(core: &mut Core, tenant: &str) {
+        let item = Occurrence { start: time::iso(core.from), end: time::iso(core.from + 60), ..Default::default() };
+        let generation = core.space(tenant).unwrap().generation;
+        core.events_done(tenant, generation, Ok(EventsPage { items: vec![item], ..Default::default() }));
+    }
+
+    #[test]
+    fn an_added_workspace_joins_the_calendars_there_are() {
+        let mut core = signed_in_to(&["added", "first"]);
+        core.adopt(named(&["first"]));
+        with_an_event(&mut core, "first");
+        core.done(Done::Added(Ok(())));
+        assert_eq!(core.ids(), ["added", "first"]);
+        with_an_event(&mut core, "added");
+        let shown: Vec<String> = core.events_view().items.into_iter().map(|e| e.workspace).collect();
+        assert_eq!(shown, ["added", "first"], "one view of both");
+    }
+
+    #[test]
+    fn a_workspace_signed_in_to_again_keeps_nothing_of_the_person_before() {
+        let mut core = signed_in_to(&["first"]);
+        core.adopt(named(&["first"]));
+        with_an_event(&mut core, "first");
+        core.done(Done::Added(Ok(())));
+        assert_eq!(core.ids(), ["first"]);
+        assert!(core.events_view().items.is_empty());
+    }
+
+    #[test]
+    fn a_workspace_that_could_not_be_added_leaves_the_calendars_open() {
+        let mut core = signed_in_to(&["first"]);
+        core.adopt(named(&["first"]));
+        core.done(Done::Added(Err("no".into())));
+        assert_eq!((core.phase, core.ids()), (Phase::Ready, vec!["first".to_string()]));
+        assert!(core.notice.is_some());
+    }
+
+    #[test]
+    fn a_calendar_hidden_and_shown_at_once_stays_shown() {
+        let (inbox, rx) = std::sync::mpsc::channel();
+        let config = Config { data_dir: String::new(), demo: true, origin: None };
+        let mut core = Core::start(&config, inbox, Arc::new(Shared::new()));
+        core.command(Command::Hide("acme".into(), "acme-team".into(), true));
+        core.command(Command::Hide("acme".into(), "acme-team".into(), false));
+        while let Ok(Input::Done(done)) = rx.recv_timeout(Duration::from_millis(300)) {
+            core.done(done);
+        }
+        assert!(!core.space("acme").unwrap().hidden("acme-team"));
+        assert_eq!(core.space("acme").unwrap().backend.list("calendarPrefs").unwrap().len(), 1, "one record for the calendar");
     }
 
     #[test]

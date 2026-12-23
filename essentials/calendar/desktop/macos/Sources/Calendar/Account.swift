@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// You and the shown workspaces at the foot of the sidebar, as in Teams. Its system menu picks
-/// every workspace together or one alone, and holds the settings and signing out.
+/// every workspace together or one alone, adds another, and holds the settings and signing out.
 struct AccountButton: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openSettings) private var openSettings
@@ -21,6 +21,10 @@ struct AccountButton: View {
                     }
                 }
                 .pickerStyle(.inline)
+                Divider()
+            }
+            if !model.demo {
+                Button(L("Add workspace")) { model.addWorkspace() }
                 Divider()
             }
             Button(L("Settings")) { openSettings() }

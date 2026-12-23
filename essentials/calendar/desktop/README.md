@@ -12,7 +12,7 @@ the launcher opens Calendar in its own window.
   files, with the few differences in `Platform.swift`. What only the Mac draws is in
   `macos/Sources/Calendar`: the window in Finder's style, the sidebar a floating panel with the
   month, the calendars and, at its foot as in Teams, you and the shown workspaces, whose menu
-  picks all workspaces or one alone (`Account.swift`), the day and week as columns of hours (`TimeGrid.swift`), the month (`MonthGrid.swift`), the open event in the
+  picks all workspaces or one alone and adds another (`Account.swift`), the day and week as columns of hours (`TimeGrid.swift`), the month (`MonthGrid.swift`), the open event in the
   inspector (`Inspector.swift`) and the new-event popover (`QuickEditor.swift`).
 - **Views.** ⌘1 opens Day, ⌘2 Week, ⌘3 Month, ⌘4 Three days and ⌘5 Schedule.
   Schedule lists 30 days from the selected date. Click a date heading to open the day or
@@ -40,6 +40,11 @@ the launcher opens Calendar in its own window.
 - **Sign-in.** The account is the one of every OpenBase.one program on the Mac: while the launcher
   runs it hands it over, otherwise the engine reads the keychain. Signing in goes through the
   system's sign-in sheet (`ASWebAuthenticationSession`), as on the phone.
+- **Several workspaces.** Every workspace of the account shows in one calendar. *Add workspace* in
+  the account menu and the View menu signs in to one more, also under another email
+  (`Engine::add_workspace_url`), while the calendars there are stay open. Its calendars join them
+  in the combined view, which comes back when one workspace was shown alone. The account is
+  shared, so the workspace is then in every OpenBase.one program on the computer.
 
 ## Run it
 
@@ -89,7 +94,8 @@ The package, as the desktop build machines build it: `OPENBASE_DESKTOP_SDK=<repo
   too.
 - **Sign-in.** The account of every OpenBase.one program on the computer, from the launcher's hub or
   the Windows credential store. Signing in opens the browser and comes back on a loopback port
-  (`Engine.SignInWithBrowser`, the desktop SDK's sign-in).
+  (`Engine.SignInWithBrowser`, the desktop SDK's sign-in), and so does *Add workspace* in the
+  account menu (`Engine.AddWorkspaceWithBrowser`).
 - **Video meetings** go to Meet through `openmeet://` where Meet is installed, else to the
   meeting's link in the browser.
 

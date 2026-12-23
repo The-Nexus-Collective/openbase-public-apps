@@ -74,6 +74,10 @@ final class AppModel {
         didSet { UserDefaults.standard.set(onlyWorkspace, forKey: "workspace") }
     }
 
+    /// The workspaces there were when the person went to add one: a new one brings back the
+    /// combined view, so its calendars are not hidden behind the workspace shown alone.
+    @ObservationIgnored private var adding: Set<String>?
+
     init() {
         demo = Host.demo
         engine = Host.engine(demo: demo)
@@ -93,6 +97,10 @@ final class AppModel {
                 canRedo = engine.canRedo()
                 let wasReady = account.phase == .ready
                 assign(\.account, engine.account())
+                if let before = adding, account.workspaces.contains(where: { !before.contains($0.id) }) {
+                    adding = nil
+                    onlyWorkspace = nil
+                }
                 #if os(iOS)
                 if account.phase == .ready && !wasReady && !demo {
                     Host.relaxKeychain()
@@ -355,12 +363,26 @@ final class AppModel {
     // MARK: Sign-in
 
     func signIn() {
-        guard !demo, let address = engine.signInUrl(redirect: "openbase://calendar/signed-in"), let url = URL(string: address) else { return }
+        guard !demo, let address = engine.signInUrl(redirect: Self.signedInAddress), let url = URL(string: address) else { return }
+        openSignInSheet(url)
+    }
+
+    /// Signs in to one more workspace, as anyone; its calendars join the ones there are.
+    func addWorkspace() {
+        guard !demo, let address = engine.addWorkspaceUrl(redirect: Self.signedInAddress), let url = URL(string: address) else { return }
+        adding = Set(account.workspaces.map(\.id))
+        openSignInSheet(url)
+    }
+
+    private static let signedInAddress = "openbase://calendar/signed-in"
+
+    private func openSignInSheet(_ url: URL) {
         let session = ASWebAuthenticationSession(url: url, callbackURLScheme: "openbase") { [weak self] callback, _ in
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.signInSession = nil
                 if let callback, self.engine.finishSignIn(callback: callback.absoluteString) { return }
+                self.adding = nil
                 self.engine.cancelSignIn()
             }
         }
@@ -369,6 +391,7 @@ final class AppModel {
         signInSession = session
         if !session.start() {
             signInSession = nil
+            adding = nil
             engine.cancelSignIn()
         }
     }

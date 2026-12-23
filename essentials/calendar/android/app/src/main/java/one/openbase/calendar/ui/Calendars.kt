@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Visibility
@@ -88,6 +89,17 @@ fun CalendarsSheet(model: AppModel) {
                 }
             }
             item {
+                if (!model.demo) {
+                    HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                    ListItem(
+                        leadingContent = { Icon(Icons.Filled.Add, contentDescription = null) },
+                        headlineContent = { Text(stringResource(R.string.add_workspace)) },
+                        modifier = Modifier.clickableRow {
+                            close()
+                            model.addWorkspace()
+                        },
+                    )
+                }
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
                 SheetTitle(stringResource(R.string.settings))
                 Settings(model)

@@ -108,8 +108,12 @@ struct CalendarApp: App {
                         .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: [.control, .command])
                         .disabled(!ready)
                     }
-                    Divider()
                 }
+                if !model.demo {
+                    Button(L("Add workspace")) { model.addWorkspace() }
+                        .disabled(!ready)
+                }
+                if spaces.count > 1 || !model.demo { Divider() }
             }
         }
         Settings {

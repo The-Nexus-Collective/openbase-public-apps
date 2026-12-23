@@ -33,7 +33,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use openbase_desktop::signin;
 use serde_json::{Value, json};
 
-use crate::core::{Command, Input, Shared};
+use crate::core::{Command, Input, Shared, SheetSignIn};
 pub use crate::secrets::{SecretRead, SecretStore, use_secret_store};
 use crate::view::{
     AccountView, AvailabilityView, CalendarView, CalendarsView, EventDraft, EventView, EventsView, GuestAvailability, GuestSuggestions,
@@ -102,6 +102,20 @@ impl Engine {
     fn send(&self, command: Command) {
         let _ = self.tx.lock().unwrap_or_else(PoisonError::into_inner).send(Input::Cmd(command));
     }
+
+    /// Starts a sign-in in the system's sheet and answers its page. `add` asks the page for
+    /// another person even when the browser is signed in already, as the web's switcher does.
+    fn sheet_sign_in(&self, redirect: &str, add: bool) -> Option<String> {
+        let origin = self.origin.as_ref()?;
+        let back = format!("{}/{}", redirect.trim_end_matches('/'), signin::random_hex(16));
+        let verifier = signin::verifier();
+        let mut url = signin::start_url(origin, &back, &signin::challenge(&verifier));
+        if add {
+            url.push_str("&add=1");
+        }
+        *self.shared.sign_in.lock().unwrap_or_else(PoisonError::into_inner) = Some(SheetSignIn { back, verifier, add });
+        Some(url)
+    }
 }
 
 impl Drop for Engine {
@@ -124,26 +138,29 @@ impl Engine {
     /// The sign-in page for the system's sign-in sheet, coming back to `redirect` (the app's own
     /// scheme, e.g. `openbase://calendar/signed-in`). None for the sample calendars.
     pub fn sign_in_url(&self, redirect: String) -> Option<String> {
-        let origin = self.origin.as_ref()?;
-        let back = format!("{}/{}", redirect.trim_end_matches('/'), signin::random_hex(16));
-        let verifier = signin::verifier();
-        let url = signin::start_url(origin, &back, &signin::challenge(&verifier));
-        *self.shared.sign_in.lock().unwrap_or_else(PoisonError::into_inner) = Some((back, verifier));
+        let url = self.sheet_sign_in(&redirect, false)?;
         self.send(Command::SigningIn);
         Some(url)
+    }
+
+    /// "Add workspace": the sign-in page for one more workspace, as anyone, whose calendars join
+    /// the ones there are, which stay on screen meanwhile. The sheet comes back through
+    /// [`Engine::finish_sign_in`]. None for the sample calendars.
+    pub fn add_workspace_url(&self, redirect: String) -> Option<String> {
+        self.sheet_sign_in(&redirect, true)
     }
 
     /// The address the sign-in sheet came back with. False when it is not this sign-in's.
     pub fn finish_sign_in(&self, callback: String) -> bool {
         let mut pending = self.shared.sign_in.lock().unwrap_or_else(PoisonError::into_inner);
-        let Some((back, verifier)) = pending.clone() else {
+        let Some(sheet) = pending.clone() else {
             return false;
         };
-        let Some(handed) = signin::parse_app_callback(&callback, &back) else {
+        let Some(handed) = signin::parse_app_callback(&callback, &sheet.back) else {
             return false;
         };
         *pending = None;
-        self.send(Command::FinishSignIn(handed.map_err(|e| e.to_string()), verifier));
+        self.send(Command::FinishSignIn(handed.map_err(|e| e.to_string()), sheet));
         true
     }
 
@@ -152,6 +169,11 @@ impl Engine {
     /// OpenBase.one program here.
     pub fn sign_in_with_browser(&self) {
         self.send(Command::SignInWithBrowser);
+    }
+
+    /// "Add workspace" through the browser, for a computer without a sign-in sheet.
+    pub fn add_workspace_with_browser(&self) {
+        self.send(Command::AddWorkspaceWithBrowser);
     }
 
     pub fn cancel_sign_in(&self) {

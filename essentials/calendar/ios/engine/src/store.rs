@@ -48,6 +48,10 @@ impl Store {
         }
     }
 
+    pub fn forget(&self, tenant: &str) {
+        let _ = self.db.execute("DELETE FROM kv WHERE tenant = ?1", params![tenant]);
+    }
+
     pub fn forget_all(&self) {
         let _ = self.db.execute_batch("DELETE FROM kv;");
     }

@@ -4,6 +4,7 @@
     <string name="add">Hinzufügen</string>
     <string name="add_guest">Gast hinzufügen</string>
     <string name="add_reminder">Erinnerung hinzufügen</string>
+    <string name="add_workspace">Workspace hinzufügen</string>
     <string name="after">Nach</string>
     <string name="all_day">Ganztägig</string>
     <string name="all_events">Alle Termine</string>
