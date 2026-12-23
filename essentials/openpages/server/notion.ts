@@ -619,6 +619,8 @@ class OutOfTime extends Error {
   }
 }
 
+const rateLimited = (err: unknown) => !!err && typeof err === 'object' && (err as { code?: unknown }).code === 'rate_limited'
+
 const timeLeft = (until: number) => {
   const left = until - Date.now()
   if (left <= 0) throw new OutOfTime()
@@ -730,7 +732,7 @@ async function filledConfluence(ctx: Ctx, source: ConfluenceSource, page: PageSt
       const attachment = path.startsWith(`/wiki/download/attachments/${id}/`) ? attached.get(name) : undefined
       const asked = Date.now()
       const stored = await confluenceFile(ctx, source, attachment ? `/wiki/rest/api/content/${id}/child/attachment/${attachment}/download` : path, name, until).catch((err: unknown) => {
-        if (Date.now() >= until && until - asked < FILE_FAIR_MS) throw new OutOfTime()
+        if (rateLimited(err) || (Date.now() >= until && until - asked < FILE_FAIR_MS)) throw new OutOfTime()
         console.error('openpages: a Confluence file could not be brought in', path, err)
         left.push(`${name} (${(err instanceof Error ? err.message : String(err)).slice(0, 80)})`)
         return null
@@ -807,7 +809,7 @@ export async function fillStep(ctx: Ctx, record: ImportRecord, plan: Plan, budge
       passed.push({ at, save: { page, body } })
       fetched++
     } catch (err) {
-      if (!(err instanceof OutOfTime)) stopped = { reason: err }
+      if (!(err instanceof OutOfTime) && !rateLimited(err)) stopped = { reason: err }
       break
     }
   }
