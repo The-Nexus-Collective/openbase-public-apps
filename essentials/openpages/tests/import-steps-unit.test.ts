@@ -7,10 +7,10 @@ const saved = vi.hoisted(() => [] as string[])
 vi.mock('../server/engine', async (original) => ({ ...(await original<typeof import('../server/engine')>()), editPage: async (_ctx: unknown, page: { id: string }, input: { body: string }) => (saved.push(input.body), page) }))
 
 const source = { kind: 'confluence', account: 'a', site: 'https://acme-test.atlassian.net', space: 'T', spaceId: '1', name: 'Team', homepage: '10' } as const
-const record = { id: 'imp', version: 1, parent: 'space', archive: null, source, phase: 'filling', running: null } as ImportRecord
+const filling = { id: 'imp', version: 1, parent: 'space', archive: null, source, phase: 'filling', running: null } as ImportRecord
 const plan: Plan = { items: [{ key: '10', kind: 'page', title: 'Home', parent: null, md: 'confluence:10', dir: '' }], links: {} }
 const image = (name: string) => `<img src="/wiki/download/attachments/10/${name}" alt="${name[0]}">`
-type Took = { ms: number; fails?: boolean }
+type Took = { ms: number; fails?: boolean; limited?: boolean }
 
 function confluence(html: string, took: Record<string, Took>) {
   const seen = { timeouts: [] as number[], assets: [] as string[] }
@@ -24,6 +24,7 @@ function confluence(html: string, took: Record<string, Took>) {
       download: async ({ name, timeoutMs }: { name: string; timeoutMs: number }) => {
         seen.timeouts.push(timeoutMs)
         vi.setSystemTime(Date.now() + took[name]!.ms)
+        if (took[name]!.limited) throw Object.assign(new Error('An app makes at most 120 requests a minute to one origin'), { code: 'rate_limited' })
         if (took[name]!.fails) throw new Error('timed out')
         return { status: 200, headers: {}, file: { id: `f-${name}`, name } }
       },
@@ -41,20 +42,27 @@ afterEach(() => vi.useRealTimers())
 describe('an import step and its deadline', () => {
   it('[S917] stops at a file started too late for its share of the step, keeps the files before it and saves nothing', async () => {
     const { ctx, seen } = confluence(image('a.png') + image('b.png'), { 'a.png': { ms: 30_000 }, 'b.png': { ms: 20_000, fails: true } })
-    const step = await fillStep(ctx, record, plan, { bytes: 0, input: 0 })
-    expect(step).toEqual({ filled: 0, done: false, left: [], at: { phase: 'filling', index: 0, count: 0 } })
+    const step = await fillStep(ctx, filling, plan, { bytes: 0, input: 0 })
+    expect(step).toEqual({ filled: 0, done: false, left: [], limited: false, at: { phase: 'filling', index: 0, count: 0 } })
     expect([seen.timeouts, seen.assets, saved]).toEqual([[45_000, 15_000], ['f-a.png'], []])
   })
 
   it('[S917] leaves out a file that ran out of a fair share of the step, and saves the page without it', async () => {
     const { ctx, seen } = confluence(`See ${image('a.png')}`, { 'a.png': { ms: 46_000, fails: true } })
-    const step = await fillStep(ctx, record, plan, { bytes: 0, input: 0 })
-    expect(step).toEqual({ filled: 1, done: true, left: ['a.png (timed out)'], at: { phase: 'filling', index: 1, count: 1 } })
+    const step = await fillStep(ctx, filling, plan, { bytes: 0, input: 0 })
+    expect(step).toEqual({ filled: 1, done: true, left: ['a.png (timed out)'], limited: false, at: { phase: 'filling', index: 1, count: 1 } })
     expect([seen.timeouts, seen.assets, saved]).toEqual([[45_000], [], ['See a']])
+  })
+
+  it('[S917] stops at the outbound rate limit without failing or leaving the file out', async () => {
+    const { ctx, seen } = confluence(image('a.png') + image('b.png'), { 'a.png': { ms: 1_000 }, 'b.png': { ms: 0, limited: true } })
+    const step = await fillStep(ctx, filling, plan, { bytes: 0, input: 0 })
+    expect(step).toEqual({ filled: 0, done: false, left: [], limited: true, at: { phase: 'filling', index: 0, count: 0 } })
+    expect([seen.assets, saved]).toEqual([['f-a.png'], []])
   })
 })
 
-function importing(lease: 'refused' | 'free') {
+function importing(lease: 'refused' | 'free', record = filling) {
   const seen = { updates: [] as Record<string, unknown>[], timers: [] as unknown[] }
   const imports = {
     get: async () => record,
@@ -67,6 +75,23 @@ function importing(lease: 'refused' | 'free') {
   const ctx = { db: { collection: () => imports }, timers: { set: async (timer: { data: unknown }) => void seen.timers.push(timer.data) } } as unknown as Ctx
   return { ctx, seen }
 }
+
+describe('an import at the outbound rate limit', () => {
+  it('[S917] waits before its next step and stays in filling', async () => {
+    const { ctx } = confluence(image('a.png'), { 'a.png': { ms: 0, limited: true } })
+    const { ctx: held, seen } = importing('free', { ...filling, plan: { id: 'plan' } } as ImportRecord)
+    const waits: number[] = []
+    const both = {
+      ...ctx,
+      db: { collection: (name: string) => (name === 'imports' ? held : ctx).db.collection(name as 'imports') },
+      files: { readText: async () => ({ text: JSON.stringify(plan) }) },
+      timers: { set: async (timer: { at: Date }) => void waits.push(timer.at.getTime() - Date.now()) },
+    } as unknown as Ctx
+    await continueImport(both, { id: 'imp' })
+    expect(waits.at(-1)).toBe(15_000)
+    expect(seen.updates.at(-1)).toMatchObject({ phase: 'filling', filled: 0, running: null })
+  })
+})
 
 describe('an import that runs out of retries', () => {
   it('[S915] stops as failed, so it can be resumed, when the last try cannot run', async () => {

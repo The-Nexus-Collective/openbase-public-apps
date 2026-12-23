@@ -684,11 +684,15 @@ async function confluenceFile(ctx: Ctx, source: ConfluenceSource, path: string, 
   return stored.file
 }
 
+type Attachments = { results: { id: string; title: string }[]; limit?: number; _links?: { next?: string } }
+
+const allAttachments = (listed: Attachments | undefined): listed is Attachments => !!listed?.limit && listed.results.length < listed.limit && !listed._links?.next
+
 async function attachmentsOf(ctx: Ctx, source: ConfluenceSource, pageId: string, until: number): Promise<Map<string, string>> {
   const found = new Map<string, string>()
   let next: string | undefined = `/wiki/rest/api/content/${pageId}/child/attachment?limit=${CONFLUENCE_ATTACHMENTS}`
   while (next && found.size < CONFLUENCE_ATTACHMENTS_MAX) {
-    const listed: { results: { id: string; title: string }[]; _links?: { next?: string } } = await confluenceJson(ctx, source, next, timeLeft(until))
+    const listed: Attachments = await confluenceJson(ctx, source, next, timeLeft(until))
     for (const a of listed.results) found.set(a.title, a.id)
     const more = listed.results.length ? listed._links?.next : undefined
     next = more && !more.startsWith('/wiki/') ? `/wiki${more}` : more
@@ -700,13 +704,14 @@ const escapeHtml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '
 
 async function filledConfluence(ctx: Ctx, source: ConfluenceSource, page: PageState, item: Planned, claims: Claims, until: number, left: string[]): Promise<string> {
   const id = item.md!.slice(CONFLUENCE_ITEM.length)
-  const data = await confluenceJson<{ title: string; body?: { export_view?: { value?: string } } }>(ctx, source, `/wiki/rest/api/content/${id}?expand=body.export_view`, timeLeft(until))
+  const data = await confluenceJson<{ title: string; body?: { export_view?: { value?: string } }; children?: { attachment?: Attachments } }>(ctx, source, `/wiki/rest/api/content/${id}?expand=body.export_view,children.attachment`, timeLeft(until))
   const html = `<html><head><title>${escapeHtml(data.title)}</title></head><body><div id="main-content">${data.body?.export_view?.value ?? ''}</div></body></html>`
   const body = withoutHead(markdownOfFile(`${id}.html`, new TextEncoder().encode(html), { bytes: 0, input: 0 }), false)
   const swaps = new Map<string, string>()
   const uploads = new Map<string, string>()
   const kept = new Map((await ctx.db.collection('assets').list({ where: { page: page.id }, limit: FILES_PER_PAGE })).map((a) => [a.file.name, a.file.id] as const))
-  const attached = body.includes('/wiki/download/') ? await attachmentsOf(ctx, source, id, until) : new Map<string, string>()
+  const listed = data.children?.attachment
+  const attached = allAttachments(listed) ? new Map(listed.results.map((a) => [a.title, a.id] as const)) : body.includes('/wiki/download/') ? await attachmentsOf(ctx, source, id, until) : new Map<string, string>()
   const matches = [...body.matchAll(LINK)]
   const slugs = await slugsOf(ctx, claims, matches.flatMap((m) => pageIdOf(m[3]!) ?? []))
   for (const m of matches) {
@@ -732,7 +737,8 @@ async function filledConfluence(ctx: Ctx, source: ConfluenceSource, page: PageSt
       const attachment = path.startsWith(`/wiki/download/attachments/${id}/`) ? attached.get(name) : undefined
       const asked = Date.now()
       const stored = await confluenceFile(ctx, source, attachment ? `/wiki/rest/api/content/${id}/child/attachment/${attachment}/download` : path, name, until).catch((err: unknown) => {
-        if (rateLimited(err) || (Date.now() >= until && until - asked < FILE_FAIR_MS)) throw new OutOfTime()
+        if (rateLimited(err)) throw err
+        if (Date.now() >= until && until - asked < FILE_FAIR_MS) throw new OutOfTime()
         console.error('openpages: a Confluence file could not be brought in', path, err)
         left.push(`${name} (${(err instanceof Error ? err.message : String(err)).slice(0, 80)})`)
         return null
@@ -753,7 +759,7 @@ async function filledConfluence(ctx: Ctx, source: ConfluenceSource, page: PageSt
 
 export const budgetOf = (record: ImportRecord): Budget => ({ bytes: record.unpacked ?? 0, input: record.read ?? 0 })
 
-export async function fillStep(ctx: Ctx, record: ImportRecord, plan: Plan, budget: Budget, after?: Cursor): Promise<{ filled: number; done: boolean; left: string[]; at: Cursor }> {
+export async function fillStep(ctx: Ctx, record: ImportRecord, plan: Plan, budget: Budget, after?: Cursor): Promise<{ filled: number; done: boolean; left: string[]; limited: boolean; at: Cursor }> {
   const from = cursorFor('filling', after)
   const [claims, more] = await Promise.all([claimsFrom(ctx, record.id, from), plan.parts ? partsOf(ctx, record) : Promise.resolve([])])
   const files = [record.archive!, ...more]
@@ -778,6 +784,7 @@ export async function fillStep(ctx: Ctx, record: ImportRecord, plan: Plan, budge
   const pages = new Map<string, PageState | null>()
   const passed: { at: Claim | undefined; save: { page: PageState | null; body: string } | null }[] = []
   let stopped: { reason: unknown } | null = null
+  let limited = false
   const left: string[] = []
   const started = Date.now()
   const until = started + FILL_STEP_MS
@@ -809,7 +816,8 @@ export async function fillStep(ctx: Ctx, record: ImportRecord, plan: Plan, budge
       passed.push({ at, save: { page, body } })
       fetched++
     } catch (err) {
-      if (!(err instanceof OutOfTime) && !rateLimited(err)) stopped = { reason: err }
+      if (rateLimited(err)) limited = true
+      else if (!(err instanceof OutOfTime)) stopped = { reason: err }
       break
     }
   }
@@ -833,7 +841,7 @@ export async function fillStep(ctx: Ctx, record: ImportRecord, plan: Plan, budge
   }
   if (stopped) throw stopped.reason
   if (failed) throw failed.reason
-  return { filled: count, done: index === plan.items.length, left, at: { phase: 'filling', index, count } }
+  return { filled: count, done: index === plan.items.length, left, limited, at: { phase: 'filling', index, count } }
 }
 
 export async function holdLease(ctx: Ctx, record: ImportRecord): Promise<ImportRecord | null> {

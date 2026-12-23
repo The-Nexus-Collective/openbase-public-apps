@@ -46,9 +46,9 @@ export async function continueImport(ctx: Ctx, work: Importing): Promise<void> {
     else await stopImport(ctx, work.id)
     return
   }
-  const { state, ran } = step
+  const { state, ran, limited } = step
   const at = ran ? step.at : work.at
-  if (going(state.phase)) return void (await importLater(ctx, { id: work.id, ...(at ? { at } : {}) }, ran ? 0 : IMPORT_BUSY_WAIT_MS))
+  if (going(state.phase)) return void (await importLater(ctx, { id: work.id, ...(at ? { at } : {}) }, ran && !limited ? 0 : IMPORT_BUSY_WAIT_MS))
   if (state.phase !== 'failed' || !state.resumable) return
   const record = await importById(ctx, work.id)
   if (retryWait === undefined || !record.failedIn) return
@@ -56,7 +56,7 @@ export async function continueImport(ctx: Ctx, work: Importing): Promise<void> {
   await importLater(ctx, retry, retryWait)
 }
 
-async function importStep(ctx: Ctx, id: string, after?: Cursor): Promise<{ state: ReturnType<typeof importState>; ran: boolean; at?: Cursor }> {
+async function importStep(ctx: Ctx, id: string, after?: Cursor): Promise<{ state: ReturnType<typeof importState>; ran: boolean; limited?: boolean; at?: Cursor }> {
   const record = await importById(ctx, id)
   if (!going(record.phase)) return { state: importState(record), ran: false }
   const held = await holdLease(ctx, record)
@@ -75,9 +75,9 @@ async function importStep(ctx: Ctx, id: string, after?: Cursor): Promise<{ state
       const { made, done, at } = await createStep(ctx, held, plan, after)
       return { state: importState(await save({ made, phase: done ? 'filling' : 'creating' })), ran: true, ...(done ? {} : { at }) }
     }
-    const { filled, done, left, at } = await fillStep(ctx, held, plan, budget, after)
+    const { filled, done, left, limited, at } = await fillStep(ctx, held, plan, budget, after)
     const skipped = left.length ? { skipped: [...new Set([...(held.skipped ?? []), ...left])].slice(0, 20) } : {}
-    return { state: importState(await save({ filled, phase: done ? 'done' : 'filling', ...skipped })), ran: true, ...(done ? {} : { at }) }
+    return { state: importState(await save({ filled, phase: done ? 'done' : 'filling', ...skipped })), ran: true, limited, ...(done ? {} : { at }) }
   } catch (err) {
     const { error, resumable } = failureOf(err)
     return { state: importState(await save({ phase: 'failed', error, failedIn: resumable ? held.phase : null })), ran: true }
