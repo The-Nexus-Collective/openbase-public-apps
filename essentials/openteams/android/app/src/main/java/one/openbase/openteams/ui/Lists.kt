@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -77,6 +79,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -86,6 +89,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import one.openbase.openteams.Appearance
 import one.openbase.openteams.AppModel
 import one.openbase.openteams.R
@@ -234,36 +238,38 @@ private fun QuickTiles(model: AppModel, unread: List<RowView>, open: (ListSheet)
     val mentioned = model.rows.filter { it.mentions > 0u }
     val mentions = mentioned.sumOf { it.mentions.toInt() }
     val replies = model.sidebar.unreadThreads.toInt()
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Tile(Modifier.weight(1f), Icons.Filled.Inbox, stringResource(R.string.catch_up), if (unread.isEmpty()) stringResource(R.string.all_read) else stringResource(R.string.n_new, unread.size), unread.isNotEmpty()) {
-                model.catchingUp = true
-            }
-            Tile(Modifier.weight(1f), Icons.Filled.Forum, stringResource(R.string.threads), if (replies == 0) stringResource(R.string.all_read) else stringResource(R.string.n_new, replies), replies > 0) {
-                model.open(Showing.THREADS)
-            }
-            Tile(Modifier.weight(1f), Icons.Filled.AlternateEmail, stringResource(R.string.mentions), if (mentions == 0) stringResource(R.string.none_new) else stringResource(R.string.n_new, mentions), mentions > 0) {
-                mentioned.firstOrNull()?.let { model.open(it.id) }
-            }
+    Row(
+        Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Tile(Icons.Filled.Inbox, stringResource(R.string.catch_up), if (unread.isEmpty()) stringResource(R.string.all_read) else stringResource(R.string.n_new, unread.size), unread.isNotEmpty()) {
+            model.catchingUp = true
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Tile(Modifier.weight(1f), Icons.Filled.BookmarkBorder, stringResource(R.string.saved), stringResource(R.string.for_later), false) { model.open(Showing.SAVED) }
-            Tile(Modifier.weight(1f), Icons.Filled.Tag, stringResource(R.string.channels), stringResource(R.string.browse), false) { open(ListSheet.BROWSE) }
-            Tile(Modifier.weight(1f), Icons.Filled.People, stringResource(R.string.people), stringResource(R.string.new_message), false) { open(ListSheet.NEW_DIRECT) }
+        Tile(Icons.Filled.Forum, stringResource(R.string.threads), if (replies == 0) stringResource(R.string.all_read) else stringResource(R.string.n_new, replies), replies > 0) {
+            model.open(Showing.THREADS)
         }
+        Tile(Icons.Filled.AlternateEmail, stringResource(R.string.mentions), if (mentions == 0) stringResource(R.string.none_new) else stringResource(R.string.n_new, mentions), mentions > 0) {
+            mentioned.firstOrNull()?.let { model.open(it.id) }
+        }
+        Tile(Icons.Filled.BookmarkBorder, stringResource(R.string.saved), stringResource(R.string.for_later), false) { model.open(Showing.SAVED) }
+        Tile(Icons.Filled.Tag, stringResource(R.string.channels), stringResource(R.string.browse), false) { open(ListSheet.BROWSE) }
+        Tile(Icons.Filled.People, stringResource(R.string.people), stringResource(R.string.new_message), false) { open(ListSheet.NEW_DIRECT) }
     }
 }
 
 @Composable
-private fun Tile(modifier: Modifier, icon: ImageVector, title: String, detail: String, lit: Boolean, action: () -> Unit) {
+private fun Tile(icon: ImageVector, title: String, detail: String, lit: Boolean, action: () -> Unit) {
     val shape = RoundedCornerShape(14.dp)
+    // One width and one line of text for every card, so all are the same size in every language.
+    val width = with(LocalDensity.current) { 124.sp.toDp() }
     Column(
-        modifier
+        Modifier
             .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
             .clickable(onClick = action)
-            .padding(12.dp),
+            .padding(12.dp)
+            .width(width),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Box {
@@ -271,8 +277,8 @@ private fun Tile(modifier: Modifier, icon: ImageVector, title: String, detail: S
             if (lit) Box(Modifier.align(Alignment.TopEnd).size(7.dp).background(BadgeRed, CircleShape))
         }
         Column {
-            Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

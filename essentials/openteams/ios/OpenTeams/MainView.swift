@@ -456,22 +456,25 @@ private struct QuickTiles: View {
         let mentioned = model.rows.filter { $0.mentions > 0 }
         let mentions = mentioned.reduce(0) { $0 + Int($1.mentions) }
         let replies = model.sidebar.unreadThreads
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 8)], spacing: 8) {
-            Tile(icon: "tray.full", title: L("Catch up"), detail: unread.isEmpty ? L("All read") : L("%@ new", String(unread.count)), lit: !unread.isEmpty) {
-                model.catchingUp = true
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 10) {
+                Tile(icon: "tray.full", title: L("Catch up"), detail: unread.isEmpty ? L("All read") : L("%@ new", String(unread.count)), lit: !unread.isEmpty) {
+                    model.catchingUp = true
+                }
+                Tile(icon: "bubble.left.and.text.bubble.right", title: L("Threads"), detail: replies == 0 ? L("All read") : L("%@ new", String(replies)), lit: replies > 0) {
+                    open(AppModel.threadsRoute)
+                }
+                Tile(icon: "at", title: L("Mentions"), detail: mentions == 0 ? L("None new") : L("%@ new", String(mentions)), lit: mentions > 0) {
+                    if let first = mentioned.first { open(first.id) }
+                }
+                Tile(icon: "bookmark", title: L("Saved"), detail: L("For later"), lit: false) { open(AppModel.savedRoute) }
+                Tile(icon: "number", title: L("Channels"), detail: L("Browse"), lit: false) { sheet = .browse }
+                Tile(icon: "person.2", title: L("People"), detail: L("New message"), lit: false) { sheet = .newDirect }
             }
-            Tile(icon: "bubble.left.and.text.bubble.right", title: L("Threads"), detail: replies == 0 ? L("All read") : L("%@ new", String(replies)), lit: replies > 0) {
-                open(AppModel.threadsRoute)
-            }
-            Tile(icon: "at", title: L("Mentions"), detail: mentions == 0 ? L("None new") : L("%@ new", String(mentions)), lit: mentions > 0) {
-                if let first = mentioned.first { open(first.id) }
-            }
-            Tile(icon: "bookmark", title: L("Saved"), detail: L("For later"), lit: false) { open(AppModel.savedRoute) }
-            Tile(icon: "number", title: L("Channels"), detail: L("Browse"), lit: false) { sheet = .browse }
-            Tile(icon: "person.2", title: L("People"), detail: L("New message"), lit: false) { sheet = .newDirect }
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
     }
 }
 
@@ -481,6 +484,10 @@ private struct Tile: View {
     let detail: String
     let lit: Bool
     let action: () -> Void
+    /// One width, one icon height and one line of text for every card, so all are the same size
+    /// in every language.
+    @ScaledMetric(relativeTo: .subheadline) private var width: CGFloat = 124
+    @ScaledMetric(relativeTo: .body) private var iconHeight: CGFloat = 22
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -495,15 +502,17 @@ private struct Tile: View {
                     .overlay(alignment: .topTrailing) {
                         if lit { Circle().fill(Color.accentColor).frame(width: 7, height: 7).offset(x: 5, y: -3) }
                     }
+                    .frame(height: iconHeight)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title).font(.subheadline.weight(.semibold))
                     Text(detail).font(.footnote).foregroundStyle(.secondary)
                 }
             }
-            .lineLimit(2)
+            .lineLimit(1)
             .minimumScaleFactor(0.85)
-            .frame(maxWidth: .infinity, minHeight: 62, alignment: .leading)
-            .padding(9)
+            .frame(width: width, alignment: .leading)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .padding(12)
             .background(shape.fill(Color(uiColor: .secondarySystemBackground)))
             .overlay(shape.strokeBorder(Color.primary.opacity(0.12)))
         }
