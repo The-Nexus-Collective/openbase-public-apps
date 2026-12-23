@@ -1,0 +1,6 @@
+{
+  "name": "OpenDictate",
+  "subtitle": "Mów do każdego programu na komputerze",
+  "description": "Naciśnij klawisz, mów, a tekst pojawi się tam, gdzie jest kursor: w poczcie, na czacie lub w dokumencie. OpenDictate usuwa wtrącenia, dodaje interpunkcję i poprawnie zapisuje nazwy i terminy zespołu. Zacznij od razu przez OpenBase.one albo zachowaj nagrania na komputerze dzięki raz pobranemu modelowi. Krótkie hasła wstawiają całe teksty. Na Maca i Windows, z programem uruchamiającym OpenBase.one. Oparty na Handy (MIT).",
+  "releaseNotes": "Pierwsza wersja na Maca i Windows."
+}

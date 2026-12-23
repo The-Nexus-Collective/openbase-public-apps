@@ -1,0 +1,18 @@
+{
+  "en": {
+    "microphone": "OpenDictate needs access to your microphone to turn your speech into text.",
+    "accessibility": "OpenDictate needs Accessibility access so your shortcut works in every program and dictated text is typed at the cursor."
+  },
+  "de": {
+    "microphone": "OpenDictate benötigt Zugriff auf dein Mikrofon, um deine Sprache in Text umzuwandeln.",
+    "accessibility": "OpenDictate benötigt Bedienungshilfen-Zugriff, damit dein Tastenkürzel in jedem Programm funktioniert und diktierter Text am Cursor eingefügt wird."
+  },
+  "pl": {
+    "microphone": "OpenDictate potrzebuje dostępu do mikrofonu, aby zamieniać Twoją mowę na tekst.",
+    "accessibility": "OpenDictate potrzebuje dostępu do ułatwień dostępu, aby skrót działał w każdym programie, a dyktowany tekst pojawiał się przy kursorze."
+  },
+  "nb": {
+    "microphone": "OpenDictate trenger tilgang til mikrofonen din for å gjøre tale om til tekst.",
+    "accessibility": "OpenDictate trenger tilgjengelighetstilgang slik at hurtigtasten virker i alle programmer og diktert tekst skrives ved markøren."
+  }
+}

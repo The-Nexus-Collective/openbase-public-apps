@@ -1,0 +1,1016 @@
+{
+  "tray": {
+    "settings": "Innstillinger...",
+    "checkUpdates": "Se etter oppdateringer...",
+    "copyLastTranscript": "Kopier siste transkripsjon",
+    "unloadModel": "Fjern modellen fra minnet",
+    "model": "Modell",
+    "quit": "Avslutt",
+    "cancel": "Avbryt",
+    "secureInputWarning": "⚠ Hurtigtaster er blokkert av sikker inntasting",
+    "language": "Språk",
+    "autoLanguage": "Automatisk",
+    "otherLanguages": "Andre språk"
+  },
+  "sidebar": {
+    "general": "Generelt",
+    "models": "Modeller",
+    "advanced": "Avansert",
+    "postProcessing": "Etterbehandling",
+    "history": "Historikk",
+    "debug": "Feilsøking",
+    "about": "Om"
+  },
+  "onboarding": {
+    "customModelDescription": "Støttes ikke offisielt",
+    "migration": {
+      "title": "Modellene dine må oppdateres",
+      "description": "OpenDictate bruker nå en nyere type modell. Last ned den nye versjonen for å fortsette å transkribere. Gamle versjoner blir fjernet.",
+      "replaces": "Erstatter {{name}}",
+      "oldFormat": "Gammelt format",
+      "failed": "Nedlastingen mislyktes",
+      "retry": "Prøv igjen",
+      "chooseAnother": "Velg en annen modell",
+      "download": "Last ned modeller ({{size}})",
+      "continue": "Fortsett"
+    },
+    "models": {
+      "small": {
+        "name": "Whisper Small",
+        "description": "Rask og ganske nøyaktig."
+      },
+      "medium": {
+        "name": "Whisper Medium",
+        "description": "God nøyaktighet, middels hastighet"
+      },
+      "turbo": {
+        "name": "Whisper Turbo",
+        "description": "God balanse mellom nøyaktighet og hastighet."
+      },
+      "large": {
+        "name": "Whisper Large",
+        "description": "God nøyaktighet, men treg."
+      },
+      "breeze-asr": {
+        "name": "Breeze ASR",
+        "description": "Optimalisert for taiwansk mandarin. Takler at du veksler mellom språk."
+      }
+    },
+    "errors": {
+      "selectModel": "Kunne ikke velge modellen"
+    },
+    "permissions": {
+      "microphone": {
+        "name": "Mikrofon",
+        "why": "OpenDictate trenger tilgang til mikrofonen for å gjøre talen din om til tekst."
+      },
+      "accessibility": {
+        "name": "Tilgjengelighet",
+        "why": "OpenDictate trenger tilgang under Tilgjengelighet for at hurtigtasten skal virke i alle programmer og diktert tekst skal skrives inn ved markøren."
+      },
+      "errors": {
+        "checkFailed": "Kunne ikke kontrollere tillatelsene. Prøv igjen.",
+        "requestFailed": "Kunne ikke be om tillatelse. Prøv igjen."
+      },
+      "titleMac": "To tillatelser, så er du klar",
+      "titleWindows": "Én tillatelse, så er du klar",
+      "subtitleMac": "macOS spør før en app får lytte eller skrive.",
+      "subtitleWindows": "Windows spør før en app får lytte.",
+      "allow": "Tillat",
+      "openSettings": "Åpne innstillinger",
+      "allowed": "Tillatt",
+      "waiting": "Venter",
+      "turnOnMac": "Slå på OpenDictate i Systeminnstillinger, og kom tilbake hit.",
+      "turnOnWindows": "Slå på mikrofontilgang i Innstillinger i Windows, og kom tilbake hit.",
+      "hintBoth": "Tillat begge for å fortsette",
+      "hintMicrophone": "Tillat mikrofonen for å fortsette",
+      "welcomeBack": "Velkommen tilbake. Vi fortsetter der du slapp.",
+      "relaunch": "Virker ikke hurtigtasten etter dette? <relaunch>Start OpenDictate på nytt</relaunch>, så kommer du rett tilbake hit."
+    },
+    "shell": {
+      "back": "Tilbake",
+      "continue": "Fortsett",
+      "progress": "Trinn {{step}} av {{count}}"
+    },
+    "welcome": {
+      "title": "Snakk i stedet for å skrive, i alle apper",
+      "subtitle": "Velg språkene du skal diktere på",
+      "languagesLabel": "Språk",
+      "noMatch": "Ingen språk passer med «{{query}}». Modellene i OpenDictate dekker rundt 100 språk, og du finner flere i innstillingene.",
+      "appLanguage": "Appspråk",
+      "menusIn": "Menyer på <b>{{language}}</b>",
+      "chinese": {
+        "question": "Du snakker {{languages}}. Hvilke tegn skal OpenDictate skrive?",
+        "label": "Kinesiske tegn",
+        "zh-Hans": "Forenklet",
+        "zh-Hant": "Taiwan",
+        "zh-HK": "Hongkong"
+      },
+      "hint": {
+        "pickOne": "Velg minst ett språk",
+        "weak_one": "{{languages}}: ingen modell forstår dette språket godt ennå",
+        "weak_other": "{{languages}}: ingen modell forstår disse språkene godt ennå"
+      }
+    },
+    "download": {
+      "checking": "Kontrollerer nedlastingen…",
+      "ready": "{{name}} er klar",
+      "failed": "Nedlastingen stoppet",
+      "downloading": "Laster ned {{name}}",
+      "progress": "{{done}} av {{total}}",
+      "progressLeft": "{{done}} av {{total}}, {{time}} igjen",
+      "checkingName": "Kontrollerer {{name}}",
+      "checkingDetail": "Sjekker at nedlastingen er fullstendig",
+      "stopped": "Nedlastingen av {{name}} stoppet",
+      "retryDetail": "Prøver du igjen, fortsetter den der den stoppet",
+      "retryDownload": "Prøv nedlastingen igjen",
+      "cardProgress": "Laster ned {{percent}} %, {{done}} av {{total}}",
+      "timeLeft": "{{time}} igjen",
+      "speedLeft": "{{speed}}, {{time}} igjen"
+    },
+    "model": {
+      "title": "Velg en talemodell",
+      "subtitle": "Talemodellen gjør tale om til tekst, rett på denne datamaskinen",
+      "label": "Talemodell",
+      "lines": {
+        "recommended": "Den beste balansen mellom hastighet og nøyaktighet for språkene dine",
+        "faster": "Raskere, med noen flere feil",
+        "accurate": "Færrest feil, men tregere"
+      },
+      "shorts": {
+        "recommended": "Best balanse for deg",
+        "faster": "Raskere, noen flere feil",
+        "accurate": "Færrest feil, men tregere"
+      },
+      "model": "Modell",
+      "showAll": "Vis alle {{count}} modeller",
+      "download": "Last ned {{size}}",
+      "downloadInstead": "Last ned {{size}} i stedet",
+      "pauses": "{{name}} settes på pause ved {{percent}} %",
+      "resumeLater": "Velg den igjen for å fortsette der den slapp",
+      "hint": "Lastes ned mens du gjør deg ferdig med oppsettet"
+    },
+    "demo": {
+      "title": "Snakk i alle apper, med én hurtigtast",
+      "hold": "<0>Klikk der du ville ha skrevet.</0> <1>Hold inne hurtigtasten og snakk.</1> <2>Slipp, så dukker ordene dine opp.</2>",
+      "tap": "<0>Klikk der du ville ha skrevet.</0> <1>Trykk på hurtigtasten og snakk.</1> <2>Trykk igjen, så dukker ordene dine opp.</2>",
+      "apps": {
+        "messages": "Meldinger",
+        "notes": "Notater"
+      },
+      "chat": "Kommer du fortsatt i kveld?",
+      "noteTitle": "Helgeplaner",
+      "screenLabel": "En bærbar datamaskin: Noen klikker i en app, trykker på hurtigtasten og snakker, og ordene dukker opp der de klikket.",
+      "change": "Endre",
+      "yourShortcut": "Hurtigtasten din er",
+      "pressKeys": "Trykk på de nye tastene",
+      "addKey": "Legg nå til en tast",
+      "cancel": "Avbryt",
+      "tryIt": "Prøv selv"
+    },
+    "try": {
+      "title": "Prøv det!",
+      "subtitle": "OpenDictate er i hjørnet og viser deg hvordan du gjør det",
+      "noteLabel": "Notat",
+      "placeholder": "Nytt notat",
+      "hold": "Hold inne <keys/> og snakk.",
+      "tapNext": "Trykk nå på <keys/> én gang, og snakk.",
+      "letGo": "Slipp <keys/> når du er ferdig.",
+      "tapAgain": "Trykk på <keys/> igjen når du er ferdig.",
+      "watch": "Følg med på notatet.",
+      "changeKeys": "Endre hurtigtasten, {{keys}}",
+      "doneHold": "High five! Slik holder du inne.",
+      "doneHoldNext": "Nå prøver vi uten å holde inne.",
+      "doneTap": "Ta den! Slik trykker du.",
+      "doneTapNext": "Prøv nå å holde inne tastene mens du snakker.",
+      "giveFive": "Du fikk det til! Gi meg en high five",
+      "highFive": "High five",
+      "slowLine": "{{name}} brukte {{wait}} på denne datamaskinen. <faster>Prøv en raskere modell</faster>",
+      "nothingTyped": "Hm, det kom ingen tekst.",
+      "nothingTypedSub": "Klikk i notatet først, og prøv igjen.",
+      "silent": "Jeg hørte ingenting.",
+      "silentSub": "Det kom ingen lyd fra denne mikrofonen. Prøv en annen:",
+      "noWords": "Jeg oppfattet ingen ord.",
+      "noWordsSub": "Prøv igjen, og si en hel setning.",
+      "finish": "Fullfør",
+      "skip": "Hopp over",
+      "seconds": "{{value}} s"
+    },
+    "done": {
+      "title": "Alt er klart",
+      "subMac": "OpenDictate ligger nå på menylinjen. Hold inne eller trykk på <keys/> i en hvilken som helst app for å snakke.",
+      "subTray": "OpenDictate ligger nå i systemstatusfeltet. Hold inne eller trykk på <keys/> i en hvilken som helst app for å snakke.",
+      "hint": "Du kan endre dette senere i innstillingene",
+      "highFiveLabel": "High five",
+      "atLogin": "Start OpenDictate når jeg logger på",
+      "finish": "Ferdig",
+      "panel": {
+        "name": "OpenDictate",
+        "ready": "Klar",
+        "languages": "Språk",
+        "model": "Talemodell",
+        "shortcut": "Hurtigtast",
+        "changeLanguages": "Endre språk, {{languages}}",
+        "changeModel": "Endre talemodell, {{model}}"
+      }
+    },
+    "linux": {
+      "tryIt": "Virker det ikke? <guide>Veiledning for Linux</guide>",
+      "done": "Virker det ikke i andre apper? <guide>Veiledning for Linux</guide>"
+    }
+  },
+  "modelTable": {
+    "tags": {
+      "preview": "Sanntidsvisning",
+      "previewTitle": "Viser ordene dine i den flytende sanntidsvisningen mens du snakker, og skriver dem inn når du stopper",
+      "translate": "Oversetter",
+      "translateTitle": "Kan gjøre det du sier om til engelsk tekst. Slå det på i innstillingene"
+    },
+    "rubric": {
+      "gradeTitle": "Nøyaktighet for {{language}}: {{grade}}",
+      "accuracyTitle": "Nøyaktighet for {{language}}",
+      "overallTitle": "Nøyaktighet for språkene dine: {{grade}}",
+      "overall": "Nøyaktighet for språkene dine",
+      "meaning": {
+        "A": "Svært få feil: Ordene blir som regel slik du sa dem",
+        "B": "Noen feil: Regn med å rette et ord her og der",
+        "C": "Hyppige feil: Enkelte detaljer kan gå tapt",
+        "D": "Mange feil: Regn med å måtte kontrollere og rette teksten",
+        "F": "Ofte uklart: Mye av det du sier, kan bli feil"
+      },
+      "unsupported": "Denne modellen forstår ikke {{language}} og kan derfor ikke skrive det",
+      "unrated": "Denne modellen forstår {{language}}, men vi har ikke målt hvor godt ennå",
+      "under": "under {{max}} %",
+      "between": "{{min}} til {{max}} %",
+      "over": "{{min}} % eller mer",
+      "speedTitle": "Hastighet: {{speed}}",
+      "speedName": {
+        "0": "Svært treg",
+        "1": "Treg",
+        "2": "Middels",
+        "3": "Rask",
+        "4": "Svært rask"
+      },
+      "speedMeaning": {
+        "0": "Ordene dine kommer etter lang ventetid",
+        "1": "Ordene dine kommer etter litt venting",
+        "2": "Ordene dine kommer etter kort ventetid",
+        "3": "Ordene dine kommer nesten med en gang",
+        "4": "Ordene dine kommer med en gang"
+      },
+      "speedPreview": "{{meaning}}, med sanntidsvisning mens du snakker",
+      "untimed": "Vi har ikke målt hvor rask den er ennå",
+      "underSeconds": "under {{max}} s",
+      "betweenSeconds": "{{min}} til {{max}} s",
+      "overSeconds": "{{min}} s eller mer"
+    },
+    "roles": {
+      "recommended": "Anbefalt",
+      "faster": "Raskere",
+      "accurate": "Mer nøyaktig",
+      "fromAll": "Fra alle modeller"
+    },
+    "speed": "Hastighet",
+    "size": "Størrelse",
+    "accuracy": "Nøyaktighet",
+    "search": "Søk etter modeller",
+    "allLabel": "Talemodeller",
+    "noMatch": "Ingen treff på «{{query}}». Prøv et språk, eller en modellfamilie som Whisper eller Parakeet",
+    "noFilterMatch": "Ingen modeller passer med disse filtrene",
+    "speedUntested": "Hastigheten er ikke målt ennå",
+    "speedWords": {
+      "0": "Svært treg, ordene kommer etter lang ventetid",
+      "1": "Treg, ordene kommer etter litt venting",
+      "2": "Middels, ordene kommer etter kort ventetid",
+      "3": "Rask, ordene kommer nesten med en gang",
+      "4": "Svært rask, ordene kommer med en gang"
+    },
+    "speedWordsPreview": {
+      "0": "Svært treg, med sanntidsvisning mens du snakker",
+      "1": "Treg, med sanntidsvisning mens du snakker",
+      "2": "Middels, med sanntidsvisning mens du snakker",
+      "3": "Rask, med sanntidsvisning mens du snakker",
+      "4": "Svært rask, med sanntidsvisning mens du snakker"
+    },
+    "missingLanguage": "Mangler et språk",
+    "allLanguages": "Alle",
+    "downloadingLine": "Laster ned {{percent}} % av {{total}}",
+    "customLine": "Lagt til fra modellmappen din. Ikke vurdert.",
+    "legacyLine": "En eldre nedlasting. Ikke vurdert."
+  },
+  "languagePicker": {
+    "search": "Søk etter språk",
+    "addAnother": "Legg til et til",
+    "remove": "Fjern {{language}}",
+    "alreadyAdded_one": "{{languages}} er allerede lagt til.",
+    "alreadyAdded_other": "{{languages}} er allerede lagt til."
+  },
+  "modelSelector": {
+    "custom": "Egendefinert",
+    "streaming": "Strømming",
+    "active": "Aktiv",
+    "noModelsAvailable": "Ingen modeller tilgjengelig",
+    "verifying": "Kontrollerer {{modelName}}...",
+    "verifyingGeneric": "Kontrollerer...",
+    "downloading": "Laster ned {{percentage}} %",
+    "downloadingMultiple": "Laster ned {{count}} modeller...",
+    "modelReady": "Modellen er klar",
+    "loading": "Laster inn {{modelName}}...",
+    "loadingGeneric": "Laster inn...",
+    "modelError": "Modellfeil",
+    "modelUnloaded": "Modellen er fjernet fra minnet",
+    "noModelDownloadRequired": "Ingen modell – må lastes ned",
+    "downloadSpeed": "{{speed}} MB/s",
+    "lockedWhileTranscribing": "Du kan bytte modell når transkriberingen i historikken er ferdig."
+  },
+  "settings": {
+    "modelSettings": {
+      "title": "Innstillinger for {{model}}"
+    },
+    "general": {
+      "title": "Generelt",
+      "shortcut": {
+        "title": "Hurtigtaster for OpenDictate",
+        "description": "Sett opp hurtigtastene som starter opptak av tale til tekst",
+        "loading": "Laster inn hurtigtaster...",
+        "none": "Ingen hurtigtaster er satt opp",
+        "notFound": "Fant ikke hurtigtasten",
+        "pressKeys": "Trykk på tastene...",
+        "bindings": {
+          "transcribe": {
+            "name": "Hurtigtast for transkribering",
+            "description": "Hurtigtasten som tar opp og transkriberer stemmen din."
+          },
+          "cancel": {
+            "name": "Hurtigtast for å avbryte",
+            "description": "Hurtigtasten som avbryter det pågående opptaket."
+          },
+          "transcribe_with_post_process": {
+            "name": "Hurtigtast for etterbehandling",
+            "description": "Valgfritt: en egen hurtigtast som alltid bruker KI-etterbehandling på transkripsjonen."
+          }
+        },
+        "errors": {
+          "set": "Kunne ikke angi hurtigtasten: {{error}}"
+        }
+      },
+      "language": {
+        "title": "Språk",
+        "description": "Velg språket for talegjenkjenning. Med Automatisk finner appen språket selv, men nøyaktigheten kan bli bedre om du velger et bestemt språk.",
+        "searchPlaceholder": "Søk etter språk...",
+        "noResults": "Fant ingen språk",
+        "auto": "Automatisk",
+        "autoUnavailable": {
+          "title": "Automatisk er slått av",
+          "oneLanguage": "Bare ett av språkene dine fungerer med denne modellen",
+          "undetectable": "Ikke tilgjengelig med {{languages}}",
+          "noMatch": "Ingen av språkene dine fungerer med denne modellen"
+        },
+        "detectorMissingTitle": "Automatisk krever en egen nedlasting",
+        "detectorMissing": "Denne modellen kan ikke høre hvilket språk du snakker. Automatisk trenger en liten språkgjenkjenner for å finne det ut",
+        "stopDetectorDownload": "Stopp nedlastingen av språkgjenkjenneren"
+      },
+      "preferredLanguages": {
+        "title": "Foretrukne språk",
+        "description": "Språkene du snakker. OpenDictate bruker dem til å anbefale modeller.",
+        "noMatch": "Ingen språk passer med «{{query}}»",
+        "weak": "Ingen modell gjenkjenner {{languages}} godt ennå."
+      },
+      "shortcutActivation": {
+        "title": "Slik virker hurtigtasten",
+        "description": "Velg hvordan hurtigtasten for transkribering starter og stopper opptaket.",
+        "options": {
+          "holdOrToggle": "Automatisk",
+          "pushToTalk": "Hold inne",
+          "toggle": "Trykk"
+        },
+        "descriptions": {
+          "hold_or_toggle": "Hold inne for å ta opp, eller trykk for å starte og stoppe",
+          "push_to_talk": "Tar opp så lenge du holder inne hurtigtasten",
+          "toggle": "Trykk på hurtigtasten for å starte opptaket, og trykk igjen for å stoppe"
+        }
+      }
+    },
+    "models": {
+      "title": "Modeller",
+      "changeLanguages": "Endre språk",
+      "sections": {
+        "yours": "På denne datamaskinen",
+        "fits": "For språkene dine",
+        "untested": "Ikke testet"
+      },
+      "untestedNote": "Ikke testet med OpenDictate. De kan være tregere eller gjøre flere feil.",
+      "untestedHidden_one": "{{count}} modell til er ikke tilpasset diktering. Søk for å finne den.",
+      "untestedHidden_other": "{{count}} modeller til er ikke tilpasset diktering. Søk for å finne en.",
+      "emptyYours": "Ingen modeller ennå. Velg en nedenfor, så lastes den ned og tas i bruk av OpenDictate.",
+      "showMore": "Vis {{count}} til",
+      "showFewer": "Vis færre",
+      "download": "Last ned og bruk",
+      "downloadingThenUse": "{{percent}} % av {{total}}, deretter byttes det",
+      "loading": "Laster inn…",
+      "deleteAsk": "Vil du slette {{name}}? Det frigjør {{size}}.",
+      "deleteAskActive": "Vil du slette {{name}}? OpenDictate kan ikke transkribere før du velger en annen.",
+      "cancel": "Avbryt",
+      "deleteModel": "Slett {{name}}",
+      "cancelDownload": "Stopp nedlastingen av {{name}}",
+      "legend": {
+        "open": "Slik vurderes modellene",
+        "accuracyNote": "For hvert av språkene dine: hvor mange ord modellen fikk feil i testopptakene våre.",
+        "speedNote": {
+          "accelerated": "Hvor lang tid det tar å skrive ut 30 sekunder tale på grafikkbrikken i den bærbare testmaskinen vår. Det kan være annerledes på denne datamaskinen.",
+          "cpu": "Hvor lang tid det tar å skrive ut 30 sekunder tale på prosessoren i den bærbare testmaskinen vår. Det kan være annerledes på denne datamaskinen."
+        },
+        "marks": "? er ikke målt ennå. — forstår ikke språket."
+      },
+      "retiredNotice": {
+        "title": "Gamle modeller virker ikke lenger med OpenDictate",
+        "description": "De tar opp {{size}} på datamaskinen din.",
+        "delete": "Slett modellene",
+        "deleteFailed": "Noen gamle modeller kunne ikke slettes. Se i loggen for detaljer."
+      },
+      "rescan": {
+        "label": "Søk på nytt",
+        "tooltip": "Søk på nytt etter modeller som er lagt til i modellmappen eller Hugging Face-bufferen utenfor OpenDictate"
+      }
+    },
+    "languages": {
+      "title": "Språk"
+    },
+    "sound": {
+      "title": "Lyd",
+      "microphone": {
+        "title": "Mikrofon",
+        "description": "Velg mikrofonen du vil bruke",
+        "placeholder": "Velg mikrofon...",
+        "loading": "Laster inn..."
+      },
+      "channel": {
+        "title": "Inngangskanal",
+        "description": "Velg hvilken inngangskanal det skal tas opp fra. Bruk dette hvis lydkortet ditt har flere innganger.",
+        "average": "Gjennomsnitt av alle kanaler",
+        "channel": "Kanal {{n}}"
+      },
+      "audioFeedback": {
+        "label": "Lydsignaler",
+        "description": "Spill av en lyd når opptaket starter og stopper"
+      },
+      "outputDevice": {
+        "title": "Utenhet",
+        "description": "Velg hvilken lydenhet lydsignalene skal spilles av på",
+        "placeholder": "Velg utenhet...",
+        "loading": "Laster inn..."
+      },
+      "volume": {
+        "title": "Volum",
+        "description": "Juster volumet på lydsignalene"
+      }
+    },
+    "advanced": {
+      "groups": {
+        "app": "App",
+        "output": "Utdata",
+        "transcription": "Transkribering",
+        "history": "Historikk",
+        "experimental": "Eksperimentelt"
+      },
+      "experimentalToggle": {
+        "label": "Eksperimentelle funksjoner",
+        "description": "Slå på eksperimentelle funksjoner som fortsatt er under utvikling."
+      },
+      "lazyStreamClose": {
+        "label": "Hold mikrofonen åpen mellom transkriberinger",
+        "description": "Holder mikrofonen åpen i 30 sekunder etter at opptaket stopper, slik at det går raskere når du dikterer flere ganger på rad. Kan gi dårligere Bluetooth-lyd så lenge den er åpen."
+      },
+      "airpodsMode": {
+        "label": "AirPods-modus",
+        "description": "Bytter automatisk AirPods over til Mac-en for transkribering når en iPhone spiller av lyd. Uten dette kan opptakene bli uten lyd."
+      },
+      "acceleration": {
+        "transcribe": {
+          "title": "Maskinvareakselerasjon",
+          "description": "Velg maskinvaren som brukes til transkribering. Automatisk bruker GPU-en når den er tilgjengelig, og ellers CPU-en."
+        },
+        "gpuDevice": {
+          "auto": "Automatisk"
+        }
+      },
+      "startHidden": {
+        "label": "Start skjult",
+        "description": "Start uten å åpne vinduet.",
+        "needsTray": "Krever ikonet i systemstatusfeltet. Uten det avsluttes OpenDictate når du lukker vinduet."
+      },
+      "autostart": {
+        "label": "Start ved pålogging",
+        "description": "Start OpenDictate automatisk når du logger på datamaskinen."
+      },
+      "showTrayIcon": {
+        "label": "Vis ikon i systemstatusfeltet",
+        "description": "Vis OpenDictate-ikonet i systemstatusfeltet. Når det er av, avsluttes OpenDictate når du lukker vinduet.",
+        "descriptionMacos": "Vis OpenDictate-ikonet på menylinjen. Når det er av, blir OpenDictate værende i Dock."
+      },
+      "overlay": {
+        "style": {
+          "title": "Flytende visning",
+          "description": "Velg hva som vises under opptak: Ingen skjuler visningen, Minimal viser en liten indikator, og Sanntid viser teksten fortløpende mens du snakker (bare for modeller som støtter strømming – se etter merket Strømming i modellvelgeren). På Linux anbefales «Ingen».",
+          "options": {
+            "none": "Ingen",
+            "minimal": "Minimal",
+            "live": "Sanntid"
+          }
+        },
+        "position": {
+          "title": "Plassering av flytende visning",
+          "description": "Hvor på skjermen visningen ligger under opptak og transkribering.",
+          "options": {
+            "bottom": "Nederst",
+            "top": "Øverst"
+          }
+        }
+      },
+      "pasteMethod": {
+        "title": "Innlimingsmetode",
+        "description": "Velg hvordan teksten settes inn. Direkte: simulerer tasting via systemet. Ingen: limer ikke inn, men oppdaterer bare historikken/utklippstavlen.",
+        "options": {
+          "clipboard": "Utklippstavle ({{modifier}}+V)",
+          "clipboardCtrlShiftV": "Utklippstavle (Ctrl+Shift+V)",
+          "clipboardShiftInsert": "Utklippstavle (Shift+Insert)",
+          "direct": "Direkte",
+          "none": "Ingen",
+          "externalScript": "Eksternt skript"
+        },
+        "externalScriptPlaceholder": "/sti/til/skriptet/ditt.sh"
+      },
+      "typingTool": {
+        "title": "Skriveverktøy",
+        "description": "Velg hvilket skriveverktøy for Linux som skal brukes med innlimingsmetoden Direkte. Automatisk finner og bruker det beste tilgjengelige verktøyet på systemet ditt.",
+        "options": {
+          "auto": "Automatisk (anbefalt)"
+        }
+      },
+      "clipboardHandling": {
+        "title": "Håndtering av utklippstavlen",
+        "description": "«Ikke endre utklippstavlen» beholder det som ligger på utklippstavlen etter transkribering. «Kopier til utklippstavlen» lar transkripsjonen bli liggende på utklippstavlen etter innliming.",
+        "options": {
+          "dontModify": "Ikke endre utklippstavlen",
+          "copyToClipboard": "Kopier til utklippstavlen"
+        }
+      },
+      "autoSubmit": {
+        "title": "Send automatisk",
+        "description": "Trykker automatisk på den valgte tastekombinasjonen etter at teksten er satt inn. Cmd+Enter gjelder for macOS, mens Windows/Linux bruker Super+Enter.",
+        "options": {
+          "off": "Av",
+          "enter": "Enter",
+          "cmdEnter": "Cmd+Enter",
+          "superEnter": "Super+Enter",
+          "ctrlEnter": "Ctrl+Enter"
+        }
+      },
+      "translateToEnglish": {
+        "label": "Oversett til engelsk",
+        "description": "Oversett automatisk tale på andre språk til engelsk under transkribering."
+      },
+      "modelUnload": {
+        "title": "Fjern modellen fra minnet",
+        "description": "Frigjør automatisk GPU-/CPU-minne når modellen ikke har vært brukt i den angitte tiden",
+        "options": {
+          "never": "Aldri",
+          "immediately": "Med en gang",
+          "min2": "Etter 2 minutter",
+          "min5": "Etter 5 minutter",
+          "min10": "Etter 10 minutter",
+          "min15": "Etter 15 minutter",
+          "hour1": "Etter 1 time",
+          "sec15": "Etter 15 sekunder (feilsøking)"
+        }
+      },
+      "customWords": {
+        "title": "Egne ord",
+        "description": "Hjelp modeller som støtter det, med å gjenkjenne navn og faguttrykk. Omtrentlig retting er foreløpig begrenset til ord med A–Z og tall.",
+        "placeholder": "Legg til et ord",
+        "add": "Legg til",
+        "remove": "Fjern {{word}}",
+        "duplicate": "«{{word}}» finnes allerede"
+      },
+      "voiceActivityDetection": {
+        "title": "Registrering av tale",
+        "description": "Filtrerer bort stillhet fra opptak. Modeller som støtter strømming, venter litt lenger før de regner talen som ferdig. Slår du dette av, tas lyden opp ufiltrert."
+      },
+      "longFormChunking": {
+        "title": "Oppdeling av lange opptak",
+        "description": "Deler lange opptak ved pauser før transkribering, noe som vanligvis gir bedre resultat. Transkriberte filer og lange opptak som transkriberes på nytt, deles alltid opp."
+      },
+      "languageDetection": {
+        "title": "Begrens Automatisk til språkene mine",
+        "description": "Automatisk velger bare blant de foretrukne språkene dine, ved hjelp av en liten språkgjenkjenner. Slå dette på hvis Automatisk stadig velger et språk du ikke snakker",
+        "downloadHint": "Når du slår dette på, lastes det ned en liten språkgjenkjenner",
+        "downloadingHint": "Laster ned språkgjenkjenneren. Slå dette av for å avbryte"
+      },
+      "vadBackend": {
+        "title": "Motor for registrering av tale",
+        "description": "Velg hva som skal brukes til å filtrere bort stillhet. Earshot er eksperimentell. Bytt tilbake til Silero hvis tale blir kuttet eller støy blir med.",
+        "options": {
+          "silero": "Silero",
+          "earshot": "Earshot"
+        }
+      },
+      "fillerWordRemoval": {
+        "title": "Fjern fyllord",
+        "description": "Fjerner vanlige nølelyder og fyllord fra transkripsjoner. Slå av for å beholde dem."
+      },
+      "chineseScript": {
+        "title": "Kinesisk skrift",
+        "description": "Skriver transkripsjoner på mandarin og kantonesisk med forenklede tegn, eller med tradisjonelle tegn slik de skrives i Taiwan eller Hongkong. Andre språk endres ikke.",
+        "options": {
+          "asTranscribed": "Som transkribert",
+          "simplified": "Forenklet",
+          "traditionalTw": "Tradisjonell (Taiwan)",
+          "traditionalHk": "Tradisjonell (Hongkong)"
+        }
+      }
+    },
+    "postProcessing": {
+      "hotkey": {
+        "title": "Hurtigtast"
+      },
+      "api": {
+        "title": "API",
+        "provider": {
+          "title": "Leverandør",
+          "description": "Velg en leverandør som er kompatibel med OpenAI eller Anthropic."
+        },
+        "apiFormat": {
+          "title": "API-format",
+          "description": "Forespørselsformatet det egendefinerte endepunktet ditt forventer.",
+          "options": {
+            "openai": "OpenAI-kompatibel (Chat Completions)",
+            "anthropic": "Anthropic Messages"
+          }
+        },
+        "appleIntelligence": {
+          "unavailable": "Apple Intelligence er ikke tilgjengelig på denne enheten. Det krever en Mac med Apple-chip og macOS Tahoe (26.0) eller nyere, med Apple Intelligence slått på i Systeminnstillinger."
+        },
+        "baseUrl": {
+          "title": "Basis-URL",
+          "description": "Basis-URL for API-et til den valgte leverandøren. Kan bare endres for den egendefinerte leverandøren.",
+          "placeholder": "https://api.openai.com/v1",
+          "placeholderAnthropic": "https://api.anthropic.com/v1"
+        },
+        "apiKey": {
+          "title": "API-nøkkel",
+          "description": "API-nøkkel for den valgte leverandøren.",
+          "placeholder": "sk-..."
+        },
+        "model": {
+          "title": "Modell",
+          "descriptionCustom": "Oppgi modell-ID-en det egendefinerte endepunktet ditt forventer.",
+          "descriptionDefault": "Velg en modell fra den valgte leverandøren.",
+          "placeholderWithOptions": "Søk etter eller velg en modell",
+          "placeholderNoOptions": "Skriv inn et modellnavn",
+          "refreshModels": "Oppdater modeller"
+        }
+      },
+      "prompts": {
+        "title": "Instruks",
+        "selectedPrompt": {
+          "title": "Valgt instruks",
+          "description": "Velg en mal for å forbedre transkripsjoner, eller lag en ny. Bruk ${output} i instruksen for å vise til den transkriberte teksten."
+        },
+        "noPrompts": "Ingen instrukser tilgjengelig",
+        "selectPrompt": "Velg en instruks",
+        "createNew": "Lag ny instruks",
+        "promptLabel": "Navn på instruksen",
+        "promptLabelPlaceholder": "Skriv inn et navn",
+        "promptInstructions": "Innhold i instruksen",
+        "promptInstructionsPlaceholder": "Skriv hva som skal gjøres etter transkribering. Eksempel: Forbedre grammatikken og gjør denne teksten tydeligere: ${output}",
+        "promptTip": "Tips: Bruk <code>${output}</code> for å sette inn den transkriberte teksten i instruksen.",
+        "updatePrompt": "Oppdater instruksen",
+        "deletePrompt": "Slett instruksen",
+        "createPrompt": "Lag instruks",
+        "cancel": "Avbryt",
+        "selectToEdit": "Velg en instruks ovenfor for å se og redigere den.",
+        "createFirst": "Klikk på «Lag ny instruks» ovenfor for å lage din første instruks for etterbehandling."
+      }
+    },
+    "history": {
+      "title": "Historikk",
+      "openFolder": "Åpne mappen med opptak",
+      "loading": "Laster inn historikk...",
+      "empty": "Ingen transkripsjoner ennå. Gjør et opptak, så dukker det opp her!",
+      "copyToClipboard": "Kopier transkripsjonen til utklippstavlen",
+      "copyError": "Kunne ikke kopiere transkripsjonen til utklippstavlen.",
+      "save": "Lagre transkripsjonen",
+      "unsave": "Fjern fra lagrede",
+      "delete": "Slett oppføringen",
+      "deleteError": "Kunne ikke slette oppføringen. Prøv igjen.",
+      "retranscribe": "Transkriber på nytt",
+      "cancelTranscription": "Avbryt transkriberingen",
+      "transcribing": "Transkriberer...",
+      "transcriptionFailed": "Transkriberingen mislyktes. Du kan transkribere på nytt med prøv igjen-ikonet.",
+      "notTranscribed": "Ikke transkribert. Du kan transkribere opptaket med prøv igjen-ikonet.",
+      "transcribeFile": "Transkriber fil",
+      "mediaFiles": "Lyd og video",
+      "fileUnsupported": "Kunne ikke lese lyd fra {{name}}.",
+      "transcribeFailed": "Transkriberingen mislyktes. Prøv igjen.",
+      "waiting": "Venter på transkribering",
+      "transcribingPercent": "Transkriberer, {{percent}} %",
+      "readingFile": "Leser filen...",
+      "showMore": "Vis mer",
+      "showLess": "Vis mindre",
+      "dropTitle": "Slipp for å transkribere",
+      "dropDescription": "Teksten dukker opp i historikken."
+    },
+    "debug": {
+      "title": "Feilsøking",
+      "logDirectory": {
+        "title": "Loggmappe",
+        "description": "Stedet der loggfilene lagres"
+      },
+      "logLevel": {
+        "title": "Loggnivå",
+        "description": "Angi hvor detaljert loggen skal være"
+      },
+      "liveLogs": {
+        "title": "Logg i sanntid",
+        "description": "Følg apploggen i sanntid for å finne feil uten å åpne loggfilen. Bare det som logges mens dette panelet er åpent, vises. Loggnivået ovenfor gjelder også her.",
+        "live": "Sanntid",
+        "paused": "På pause",
+        "pause": "Pause",
+        "resume": "Fortsett",
+        "copied": "Kopiert",
+        "lineCount": "{{count}} linjer",
+        "empty": "Venter på logg… Oppføringene vises her etter hvert som appen skriver dem."
+      },
+      "updateChecks": {
+        "label": "Se etter oppdateringer",
+        "description": "Se automatisk etter nye versjoner av OpenDictate",
+        "lockedDescription": "Slått av i systemkonfigurasjonen (HANDY_DISABLE_UPDATER)"
+      },
+      "whatsNewPreview": {
+        "title": "Forhåndsvis nyheter",
+        "description": "Åpne den nyeste medfølgende versjonsmerknaden uten å markere den som sett",
+        "button": "Forhåndsvis"
+      },
+      "onboardingPreview": {
+        "title": "Forhåndsvis oppsettet",
+        "description": "Forhåndsvis skjermbildene i oppsettet uten å endre tillatelser, modeller eller fullføringsstatus",
+        "exitButton": "Avslutt forhåndsvisningen",
+        "choose": "Velg et skjermbilde",
+        "screens": {
+          "welcome": "Velkommen",
+          "permissions": "Tillatelser",
+          "model": "Modell",
+          "demo": "Demo",
+          "try": "Prøv selv",
+          "done": "Alt er klart"
+        }
+      },
+      "onboardingRun": {
+        "title": "Kjør oppsettet",
+        "description": "Gå gjennom oppsettet på ordentlig fra begynnelsen: Det ber om tillatelser, laster ned modeller og lagrer valgene dine",
+        "button": "Start"
+      },
+      "modelMigration": {
+        "title": "Modelloverføring",
+        "description": "Åpne skjermbildet for oppdatering av modeller i gammelt format på ordentlig: Det laster ned nye modeller, bytter til dem og sletter gamle filer",
+        "button": "Åpne"
+      },
+      "soundTheme": {
+        "label": "Lydtema",
+        "description": "Velg et lydtema for signalene når opptaket starter og stopper"
+      },
+      "wordCorrectionThreshold": {
+        "title": "Terskel for ordretting",
+        "description": "Følsomhet for retting av egne ord"
+      },
+      "historyLimit": {
+        "title": "Grense for historikk",
+        "description": "Hvor mange oppføringer som maksimalt beholdes i historikken",
+        "entries": "oppføringer"
+      },
+      "recordingRetention": {
+        "title": "Slett opptak automatisk",
+        "description": "Slett gamle opptak automatisk for å spare plass",
+        "never": "Aldri",
+        "preserveLimit": "Behold de siste {{count}}",
+        "days3": "Etter 3 dager",
+        "weeks2": "Etter 2 uker",
+        "months3": "Etter 3 måneder",
+        "placeholder": "Velg oppbevaringstid..."
+      },
+      "alwaysOnMicrophone": {
+        "label": "Mikrofonen alltid på",
+        "description": "Hold mikrofonen aktiv for raskere respons"
+      },
+      "clamshellMicrophone": {
+        "title": "Mikrofon når lokket er lukket",
+        "description": "Mikrofonen som brukes når lokket på den bærbare datamaskinen er lukket"
+      },
+      "postProcessingToggle": {
+        "label": "Etterbehandling",
+        "description": "Slå på KI-forbedring av teksten etter transkribering"
+      },
+      "muteWhileRecording": {
+        "label": "Demp lyden under opptak",
+        "description": "Demp systemlyden mens det tas opp"
+      },
+      "appendTrailingSpace": {
+        "label": "Legg til mellomrom på slutten",
+        "description": "Legg til et mellomrom etter innlimt transkripsjon"
+      },
+      "keyboardImplementation": {
+        "title": "Tastaturimplementering",
+        "description": "Velg hvilken teknisk løsning som håndterer hurtigtastene.",
+        "bindingsReset": "Hurtigtastene var ikke kompatible og er tilbakestilt til standard"
+      },
+      "pasteDelay": {
+        "title": "Innlimingsforsinkelse (før)",
+        "description": "Forsinkelse (i millisekunder) fra teksten er kopiert til tastetrykket for innliming sendes. Øk den hvis ingenting blir limt inn."
+      },
+      "pasteDelayAfter": {
+        "title": "Innlimingsforsinkelse (etter)",
+        "description": "Forsinkelse (i millisekunder) fra tastetrykket for innliming til det forrige innholdet på utklippstavlen gjenopprettes. Øk den hvis det gamle innholdet blir limt inn i stedet for transkripsjonen."
+      },
+      "holdThreshold": {
+        "title": "Terskel for å holde inne",
+        "description": "Bare i modusen Automatisk: hvor lenge (i millisekunder) hurtigtasten må holdes inne før det regnes som å holde inne og ikke som et trykk. Senk verdien hvis opptaket stadig fortsetter etter at du har holdt inne en kort stund, og øk den hvis vanlige trykk tolkes som å holde inne."
+      },
+      "reliablePaste": {
+        "title": "Pålitelig innliming (beta)",
+        "description": "Gjenopprett utklippstavlen først når målappen faktisk har lest transkripsjonen, i stedet for etter en fast forsinkelse. Skal hindre at gammelt innhold fra utklippstavlen limes inn når systemet er tungt belastet. Krever en innlimingsmetode som bruker utklippstavlen. Bare for macOS og Windows."
+      },
+      "recordingBuffer": {
+        "title": "Ekstra opptakstid",
+        "description": "Ekstra tid (i millisekunder) opptaket fortsetter etter at du slipper tasten, for å få med slutten. 0 = ingen ekstra tid."
+      },
+      "languageDetectionWindow": {
+        "title": "Lyd til språkgjenkjenning",
+        "description": "Hvor mange sekunder tale språkgjenkjenneren hører. Lengre tid er mer nøyaktig, men tregere."
+      },
+      "keyboardDiagnostic": {
+        "title": "Tastaturdiagnose",
+        "description": "Kontrollerer om tastaturhendelser når fram til OpenDictate. Bare antall hendelser registreres – aldri hvilke taster du trykker på.",
+        "run": "Kjør diagnose i 10 s",
+        "running": "Lytter… Trykk på hurtigtasten noen ganger (f.eks. Option+mellomrom)",
+        "secureInputLabel": "Sikker inntasting",
+        "enabled": "på",
+        "disabled": "av",
+        "holder": "brukes av {{name}} (PID {{pid}})",
+        "holderUnknown": "ukjent hvem som bruker det",
+        "keyDown": "Tast ned",
+        "keyUp": "Tast opp",
+        "flagsChanged": "Spesialtaster",
+        "mouse": "Mus",
+        "verdictBlocked": "Sikker inntasting blokkerer tastehendelser – hurtigtaster med vanlige taster virker ikke før dette er løst.",
+        "verdictSuspicious": "Hendelser fra spesialtaster kom fram, men ingen fra vanlige taster – noe holder dem tilbake selv om sikker inntasting er oppgitt som av. Meld gjerne fra om dette på GitHub.",
+        "verdictOk": "Tastehendelser når fram til OpenDictate som normalt.",
+        "verdictNoEvents": "Ingen hendelser ble registrert – trykket du på noen taster under testen?",
+        "failed": "Diagnosen mislyktes: {{error}}"
+      }
+    },
+    "about": {
+      "title": "Om",
+      "version": {
+        "title": "Versjon",
+        "description": "Gjeldende versjon av OpenDictate"
+      },
+      "whatsNewUpdates": {
+        "label": "Vis nyheter",
+        "description": "Vis versjonsmerknader etter at OpenDictate er oppdatert"
+      },
+      "appDataDirectory": {
+        "title": "Mappe for appdata",
+        "description": "Stedet der OpenDictate lagrer dataene sine"
+      },
+      "sourceCode": {
+        "title": "Kildekode",
+        "description": "Se kildekoden og bidra",
+        "button": "Vis på GitHub"
+      },
+      "supportDevelopment": {
+        "title": "Støtt utviklingen",
+        "description": "Hjelp oss med å videreutvikle OpenDictate",
+        "button": "Gi et bidrag"
+      },
+      "acknowledgments": {
+        "title": "Takk til",
+        "ggml": {
+          "title": "ggml",
+          "description": "Tensorbibliotek med høy ytelse for maskinlæring direkte på enheten",
+          "details": "Den lokale tale-til-tekst-funksjonen i OpenDictate bygger på transcribe.cpp og ggml. Takk til Georgi Gerganov og bidragsyterne for det fantastiske arbeidet."
+        }
+      }
+    }
+  },
+  "footer": {
+    "checkingUpdates": "Ser etter oppdateringer...",
+    "updateAvailableShort": "Oppdatering tilgjengelig",
+    "upToDate": "Oppdatert",
+    "updateCheckingDisabled": "Oppdateringssjekk er slått av",
+    "downloading": "Laster ned... {{progress}} %",
+    "installing": "Installerer...",
+    "preparing": "Forbereder...",
+    "checkForUpdates": "Se etter oppdateringer",
+    "portableUpdateTitle": "Må oppdateres manuelt",
+    "portableUpdateMessage": "Portable installasjoner kan ikke oppdateres automatisk. Last ned installasjonsprogrammet for systemet ditt nedenfor, kjør det og installer i samme mappe. Data/-mappen din (innstillinger, modeller, opptak) blir liggende.",
+    "portableUpdateButton": "Last ned installasjonsprogrammet",
+    "portableUpdateBrowseMessage": "Portable installasjoner kan ikke oppdateres automatisk. Last ned den nyeste versjonen for systemet ditt fra GitHub Releases, og installer den i samme mappe. Data/-mappen din (innstillinger, modeller, opptak) blir liggende.",
+    "portableUpdateBrowseButton": "Åpne GitHub Releases"
+  },
+  "whatsNew": {
+    "title": "Nytt i OpenDictate v{{version}}"
+  },
+  "common": {
+    "playbackPosition": "Avspillingsposisjon",
+    "resetSetting": "Tilbakestill {{setting}} til standard",
+    "loading": "Laster inn...",
+    "delete": "Slett",
+    "close": "Lukk",
+    "open": "Åpne",
+    "copy": "Kopier",
+    "clear": "Tøm",
+    "noOptionsFound": "Fant ingen valg"
+  },
+  "errors": {
+    "loadDirectory": "Feil ved innlasting av mappen: {{error}}",
+    "micPermissionDeniedTitle": "Ingen tilgang til mikrofonen",
+    "micPermissionDenied": {
+      "generic": "Operativsystemet ga ikke tilgang til mikrofonen. Gi tilgang til mikrofonen i systeminnstillingene.",
+      "windows": "Slå på mikrofontilgang i Innstillinger → Personvern og sikkerhet → Mikrofon (også for skrivebordsapper).",
+      "macos": "Gi tilgang til mikrofonen i Systeminnstillinger → Personvern og sikkerhet → Mikrofon.",
+      "linux": "Gi tilgang til mikrofonen i systemets innstillinger for lyd eller personvern."
+    },
+    "noInputDeviceTitle": "Fant ingen mikrofon",
+    "noInputDevice": "Fant ingen lydinngang. Koble til en mikrofon eller et headset, og prøv igjen.",
+    "microphoneSilentTitle": "Ingen lyd fra mikrofonen",
+    "microphoneSilent": "Det kom bare stillhet fra mikrofonen. Sjekk at den ikke er dempet, eller velg en annen mikrofon i innstillingene.",
+    "recordingFailedTitle": "Kunne ikke starte opptaket",
+    "modelLoadFailed": "OpenDictate kunne ikke laste inn denne modellen. Prøv igjen, eller velg en annen.",
+    "modelLoadFailedTitle": "Kunne ikke laste inn modellen",
+    "noModelSelected": "Last ned eller velg en modell i Innstillinger > Modeller.",
+    "noModelSelectedTitle": "Ingen modell er valgt",
+    "modelDownloadFailed": "Nedlastingen mislyktes",
+    "pasteFailedTitle": "Kunne ikke lime inn teksten",
+    "pasteFailed": "Teksten kunne ikke limes inn i det aktive programmet.",
+    "pasteBlockedElevatedTitle": "Kan ikke lime inn i apper som kjører som administrator",
+    "pasteBlockedElevated": "Det aktive programmet kjører som administrator, så OpenDictate kan ikke lime inn i det. Du kan kopiere teksten fra historikken.",
+    "postProcessFailedTitle": "Limt inn uten etterbehandling",
+    "postProcessFailed": "Etterbehandlingen ble ikke fullført, så teksten ble limt inn som den er.",
+    "filePostProcessFailedTitle": "Transkribert uten etterbehandling",
+    "filePostProcessFailed": "Etterbehandlingen ble ikke fullført, så teksten ble lagret som den er.",
+    "fileTranscriptionFailedTitle": "Kunne ikke transkribere filen",
+    "transcriptionFailedTitle": "Transkriberingen mislyktes",
+    "noEngineSelectedTitle": "Velg en talemotor",
+    "noEngineSelected": "Åpne OpenDictate og velg OpenBase.one eller en modell på datamaskinen før du dikterer.",
+    "recordingLimitReachedTitle": "Opptaksgrensen er nådd",
+    "recordingLimitReached": "Opptaket stoppet ved grensen på 25 MB for OpenBase.one, og det du har sagt så langt, er transkribert.",
+    "cloudSignedOutTitle": "Du må logge inn",
+    "cloudSignedOut": "Logg inn på OpenBase.one for å diktere via skyen, eller bytt til en lokal modell.",
+    "cloudBudgetExhaustedTitle": "Ingen kreditt igjen til diktering",
+    "cloudBudgetExhausted": "Arbeidsområdet ditt har ikke mer kreditt til diktering via skyen. Opptaket er lagret i historikken.",
+    "cloudUnavailableTitle": "Diktering med OpenBase.one er ikke tilgjengelig",
+    "cloudUnavailable": "Diktering via skyen er ikke tilgjengelig for dette arbeidsområdet akkurat nå. Opptaket er lagret i historikken.",
+    "cloudRateLimitedTitle": "For mange forespørsler",
+    "cloudRateLimited": "Det er stor pågang hos OpenBase.one akkurat nå. Prøv igjen fra historikken om et øyeblikk.",
+    "cloudAudioTooLargeTitle": "Opptaket er for langt",
+    "cloudAudioTooLarge": "Opptaket er større enn grensen på 25 MB for OpenBase.one.",
+    "cloudOfflineTitle": "Ingen internettforbindelse",
+    "cloudOffline": "Fikk ikke kontakt med OpenBase.one. Opptaket er lagret i historikken, så du kan prøve igjen senere."
+  },
+  "notices": {
+    "errorOne": "{{n}} feil",
+    "errorMany": "{{n}} feil",
+    "warningOne": "{{n}} advarsel",
+    "warningMany": "{{n}} advarsler",
+    "errorsAndWarnings": "{{errors}}, {{warnings}}"
+  },
+  "appLanguage": {
+    "title": "Appspråk",
+    "description": "Endre språket i OpenDictate"
+  },
+  "theme": {
+    "title": "Apptema",
+    "description": "Velg om OpenDictate skal følge systemtemaet eller alltid være lyst eller mørkt",
+    "options": {
+      "system": "System",
+      "light": "Lyst",
+      "dark": "Mørkt"
+    }
+  },
+  "overlay": {
+    "transcribing": "Transkriberer...",
+    "processing": "Behandler...",
+    "loadingModel": "Laster inn modell..."
+  },
+  "secureInput": {
+    "blockedWithCulprit_one": "{{name}} blokkerer kanskje 1 hurtigtast",
+    "blockedWithCulprit_other": "{{name}} blokkerer kanskje {{count}} hurtigtaster",
+    "blockedNoCulprit_one": "macOS blokkerer midlertidig 1 hurtigtast",
+    "blockedNoCulprit_other": "macOS blokkerer midlertidig {{count}} hurtigtaster",
+    "recorderBlockedWithCulprit": "{{name}} blokkerer kanskje endring av hurtigtaster",
+    "recorderBlockedNoCulprit": "macOS blokkerer midlertidig endring av hurtigtaster",
+    "learnMore": "Slik løser du det",
+    "recorderBlocked": "Kan ikke registrere hurtigtaster akkurat nå – sikker inntasting i macOS blokkerer tastehendelser. Løs advarselen om sikker inntasting først.",
+    "dismiss": "Lukk"
+  }
+}

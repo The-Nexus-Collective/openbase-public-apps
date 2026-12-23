@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- OpenDictate's Windows installer (WiX v5+), built by build.sh windows-x64 with
+       wix build -arch x64 -d Version=… -d BinDir=… -d IconPath=… -d WebView2Bootstrapper=… -d Site=… opendictate.wxs
+     BinDir holds opendictate.exe, the transcribe/ggml and VC++ runtime DLLs next to it,
+     resources\ (tray icons, sounds, Silero VAD model) and the license files. Dual scope:
+     the launcher asks for a per-machine install (ALLUSERS=1) the first time and keeps the
+     scope on updates. When Microsoft Edge WebView2 Runtime is missing, the bundled evergreen
+     bootstrapper installs it silently. -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="OpenDictate" Manufacturer="OpenBase.one" Version="$(var.Version)" UpgradeCode="7E4D9C2A-8F31-4B6E-9A54-1C7D2E8F4B10"
+           Scope="perUserOrMachine" Compressed="yes" Language="1033">
+    <SummaryInformation Description="OpenDictate" Manufacturer="OpenBase.one" />
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of OpenDictate is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Icon Id="OpenDictate.ico" SourceFile="$(var.IconPath)" />
+    <Property Id="ARPPRODUCTICON" Value="OpenDictate.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="$(var.Site)" />
+    <Property Id="ARPURLUPDATEINFO" Value="$(var.Site)" />
+    <SetProperty Id="ARPINSTALLLOCATION" Value="[INSTALLFOLDER]" After="CostFinalize" />
+
+    <!-- Check whether Microsoft Edge WebView2 Runtime is already installed (machine or user). -->
+    <Property Id="WVRTINSTALLED_HKLM64">
+      <RegistrySearch Id="WebView2Hklm64" Root="HKLM" Key="SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" Name="pv" Type="raw" />
+    </Property>
+    <Property Id="WVRTINSTALLED_HKLM32">
+      <RegistrySearch Id="WebView2Hklm32" Root="HKLM" Key="SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" Name="pv" Type="raw" />
+    </Property>
+    <Property Id="WVRTINSTALLED_HKCU">
+      <RegistrySearch Id="WebView2Hkcu" Root="HKCU" Key="Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" Name="pv" Type="raw" />
+    </Property>
+
+    <Binary Id="WebView2Bootstrapper" SourceFile="$(var.WebView2Bootstrapper)" />
+    <CustomAction Id="InstallWebView2" BinaryRef="WebView2Bootstrapper" ExeCommand="/silent /install" Execute="deferred" Impersonate="yes" Return="check" />
+    <InstallExecuteSequence>
+      <Custom Action="InstallWebView2" Before="InstallFinalize" Condition="NOT Installed AND NOT REMOVE AND NOT WVRTINSTALLED_HKLM64 AND NOT WVRTINSTALLED_HKLM32 AND NOT WVRTINSTALLED_HKCU" />
+    </InstallExecuteSequence>
+
+    <StandardDirectory Id="ProgramFiles6432Folder">
+      <Directory Id="OpenbaseFolder" Name="Openbase">
+        <Directory Id="INSTALLFOLDER" Name="OpenDictate" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="OpenbaseMenuFolder" Name="Openbase" />
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="OpenDictate" Level="1">
+      <ComponentGroupRef Id="OpenDictateFiles" />
+    </Feature>
+  </Package>
+
+  <Fragment>
+    <ComponentGroup Id="OpenDictateFiles" Directory="INSTALLFOLDER">
+      <Component Id="OpenDictateApp" Guid="A3C1E84D-5F2B-4D19-8C0A-6F2E9B1D4A73">
+        <File Id="OpenDictateExe" Name="opendictate.exe" Source="$(var.BinDir)\opendictate.exe" KeyPath="yes" />
+        <RegistryValue Root="HKMU" Key="Software\Microsoft\Windows\CurrentVersion\App Paths\opendictate.exe" Value="[#OpenDictateExe]" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\OpenBase.one\OpenDictate" Name="InstallDir" Value="[INSTALLFOLDER]" Type="string" />
+      </Component>
+
+      <!-- Own component with a registry key path so uninstall removes the Start Menu entry. -->
+      <Component Id="OpenDictateStartMenu" Directory="OpenbaseMenuFolder" Guid="C9F4B218-3A6E-47D2-B501-8D4E2F9A6C35">
+        <Shortcut Id="OpenDictateStartMenuShortcut" Name="OpenDictate" Description="Dictate into any program" Target="[#OpenDictateExe]" WorkingDirectory="INSTALLFOLDER" Icon="OpenDictate.ico" IconIndex="0" />
+        <RemoveFolder Id="RemoveOpenbaseMenuFolder" On="uninstall" />
+        <RegistryValue Root="HKMU" Key="Software\OpenBase.one\OpenDictate\Shortcuts" Name="StartMenu" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+
+      <Files Include="$(var.BinDir)\**">
+        <Exclude Files="$(var.BinDir)\opendictate.exe" />
+      </Files>
+    </ComponentGroup>
+  </Fragment>
+</Wix>

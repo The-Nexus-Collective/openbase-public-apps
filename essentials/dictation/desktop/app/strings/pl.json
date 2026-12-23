@@ -1,0 +1,84 @@
+{
+  "openbase": {
+    "failed": "Nie udało się. Spróbuj ponownie.",
+    "retry": "Spróbuj ponownie",
+    "account": {
+      "label": "Przestrzeń robocza",
+      "title": "Zaloguj się",
+      "subtitle": "Słowa, skróty i styl twojego zespołu pochodzą z przestrzeni roboczej OpenBase.one.",
+      "signIn": "Zaloguj się przez OpenBase.one",
+      "waiting": "Kontynuuj w przeglądarce …",
+      "signedOut": "Nie zalogowano",
+      "signedInAs": "Zalogowano jako {{name}}",
+      "workspace": "Przestrzeń robocza",
+      "choose": "Wybierz przestrzeń roboczą",
+      "workspaceTitle": "Która przestrzeń robocza?",
+      "workspaceSubtitle": "Używane są jej słowa, skróty i środki. Możesz ją zmienić w każdej chwili.",
+      "missing": "OpenDictate nie jest zainstalowany w tej przestrzeni roboczej, więc porządkowanie, słowa i skróty są wyłączone. Administrator może go dodać w App Store."
+    },
+    "engine": {
+      "label": "Mowa na tekst",
+      "title": "Gdzie mowa ma zamieniać się w tekst?",
+      "subtitle": "Ty decydujesz, co opuszcza twój komputer",
+      "hint": "Możesz to zmienić w każdej chwili",
+      "noModel": "Na tym komputerze nie ma jeszcze modelu.",
+      "chooseModel": "Wybierz model",
+      "openbase": {
+        "title": "Zacznij od razu",
+        "short": "Nagranie jest wysyłane, ale OpenBase.one go nie przechowuje.",
+        "one": "Gotowe od razu, bez pobierania",
+        "two": "Nagranie trafia do modelu mowy. OpenBase.one go nie przechowuje",
+        "three": "Korzysta ze środków przestrzeni roboczej",
+        "name": "Przez OpenBase.one"
+      },
+      "local": {
+        "title": "Na tym komputerze",
+        "short": "Nagranie nigdy nie opuszcza komputera.",
+        "one": "Nagranie nigdy nie opuszcza komputera",
+        "two": "Działa bez internetu i nic nie kosztuje",
+        "three": "Wymaga jednorazowego pobrania",
+        "size": "Wymaga jednorazowego pobrania {{size}}",
+        "name": "Na tym komputerze"
+      },
+      "blocked": {
+        "signedOut": "Zaloguj się, aby z tego korzystać.",
+        "offline": "Nie można teraz połączyć się z OpenBase.one.",
+        "workspace": "Niedostępne w tej przestrzeni roboczej. Skończyły się jej środki albo przechowuje dane tylko w UE."
+      }
+    },
+    "text": {
+      "title": "Tekst",
+      "cleanup": "Porządkuj dyktowany tekst",
+      "cleanupHint": "Usuwa wtrącenia i dodaje interpunkcję. Wysyła do modelu AI tekst, nigdy nagranie.",
+      "words": "Słowa, skróty i styl",
+      "wordsHint": "Poprawna pisownia nazw, wstawianie całych tekstów i zakres zmian.",
+      "open": "Otwórz",
+      "signedOut": "Zaloguj się, aby korzystać z porządkowania, słów i skrótów.",
+      "offline": "Nie można połączyć się z OpenBase.one. Tekst jest wstawiany bez porządkowania."
+    }
+  },
+  "onboarding": {
+    "try": {
+      "subtitle": "OpenDictate pokaże ci, jak to działa",
+      "doneHold": "Udało się! To było przytrzymanie.",
+      "doneTap": "Świetnie! To było naciśnięcie.",
+      "giveFive": "Umiesz już wszystko!",
+      "highFive": "Gotowe"
+    },
+    "done": {
+      "highFiveLabel": "Gotowe"
+    }
+  },
+  "settings": {
+    "about": {
+      "sourceCode": {
+        "title": "Oparte na Handy",
+        "description": "OpenDictate bazuje na otwartym programie Handy",
+        "button": "Zobacz Handy na GitHubie"
+      }
+    }
+  },
+  "secureInput": {
+    "learnMore": "Pomoc programu Handy (po angielsku)"
+  }
+}

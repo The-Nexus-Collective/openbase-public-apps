@@ -1,0 +1,225 @@
+{
+  "summary": "OpenDictate lets people dictate into any program on their computer and have their transcript cleaned up with personal and shared team vocabulary. Personal words (myWords), personal snippets (mySnippets) and dictation preferences (prefs) are private to their owner (classification personal, owner: person). Shared team words (teamWords) and team snippets (teamSnippets) are readable by all workspace members and editable only by members with the editor role and workspace admins. All writes go through server actions that trim values, refuse empty inputs, enforce case-insensitive uniqueness per scope and enforce limits of 500 words and 200 snippets per scope. session reads merged words and snippets (personal overriding team), preferences (defaulting to cleanup on and tidy style) and the person’s locale in constant calls. polish cleans up transcripts with openbase:fast without reasoning or storing/logging text, treats the transcript and vocabulary as delimited data, and falls back to the raw transcript on empty or overlong answers.",
+  "roles": {
+    "editor": {
+      "label": "Dictionary editor",
+      "description": "Adds, edits and removes shared team words and snippets.",
+      "default": "admin"
+    }
+  },
+  "collections": {
+    "myWords": {
+      "label": "My words",
+      "classification": "personal",
+      "writes": "actions",
+      "access": {
+        "owner": "person",
+        "read": ["owner"],
+        "write": ["owner"]
+      },
+      "unique": [["person", "wordKey"]],
+      "fields": {
+        "person": { "type": "person", "required": true, "label": "Person" },
+        "word": { "type": "string", "required": true, "maxLength": 80, "label": "Word" },
+        "wordKey": { "type": "string", "required": true, "maxLength": 160, "label": "Normalized word key" },
+        "soundsLike": { "type": "string", "maxLength": 200, "label": "Sounds like" }
+      }
+    },
+    "teamWords": {
+      "label": "Team words",
+      "classification": "internal",
+      "writes": "actions",
+      "access": {
+        "read": ["members"],
+        "write": ["role:editor", "admin"]
+      },
+      "unique": [["wordKey"]],
+      "fields": {
+        "word": { "type": "string", "required": true, "maxLength": 80, "label": "Word" },
+        "wordKey": { "type": "string", "required": true, "maxLength": 160, "label": "Normalized word key" },
+        "soundsLike": { "type": "string", "maxLength": 200, "label": "Sounds like" }
+      }
+    },
+    "mySnippets": {
+      "label": "My snippets",
+      "classification": "personal",
+      "writes": "actions",
+      "access": {
+        "owner": "person",
+        "read": ["owner"],
+        "write": ["owner"]
+      },
+      "unique": [["person", "cueKey"]],
+      "fields": {
+        "person": { "type": "person", "required": true, "label": "Person" },
+        "cue": { "type": "string", "required": true, "maxLength": 80, "label": "Cue" },
+        "cueKey": { "type": "string", "required": true, "maxLength": 160, "label": "Normalized cue key" },
+        "text": { "type": "text", "required": true, "maxLength": 4000, "label": "Text" }
+      }
+    },
+    "teamSnippets": {
+      "label": "Team snippets",
+      "classification": "internal",
+      "writes": "actions",
+      "access": {
+        "read": ["members"],
+        "write": ["role:editor", "admin"]
+      },
+      "unique": [["cueKey"]],
+      "fields": {
+        "cue": { "type": "string", "required": true, "maxLength": 80, "label": "Cue" },
+        "cueKey": { "type": "string", "required": true, "maxLength": 160, "label": "Normalized cue key" },
+        "text": { "type": "text", "required": true, "maxLength": 4000, "label": "Text" }
+      }
+    },
+    "prefs": {
+      "label": "Dictation preferences",
+      "classification": "personal",
+      "writes": "actions",
+      "access": {
+        "owner": "person",
+        "read": ["owner"],
+        "write": ["owner"]
+      },
+      "unique": [["person"]],
+      "fields": {
+        "person": { "type": "person", "required": true, "label": "Person" },
+        "cleanup": { "type": "boolean", "required": true, "label": "Clean-up enabled" },
+        "style": { "type": "enum", "values": ["light", "tidy", "formal"], "required": true, "label": "Clean-up style" }
+      }
+    }
+  },
+  "actions": {
+    "session": {
+      "effect": "read",
+      "description": "Returns the calling person’s merged dictionary words (personal over team), merged snippets (personal over team), dictation preferences with defaults, and locale."
+    },
+    "polish": {
+      "effect": "read",
+      "description": "Cleans up a dictated transcript using the calling person’s style and merged vocabulary via openbase:fast without storing or logging the text."
+    },
+    "saveWord": {
+      "effect": "write",
+      "description": "Adds or updates a word in the calling person’s personal dictionary or the shared team dictionary."
+    },
+    "removeWord": {
+      "effect": "write",
+      "description": "Removes a word from the calling person’s personal dictionary or the shared team dictionary."
+    },
+    "saveSnippet": {
+      "effect": "write",
+      "description": "Adds or updates a text snippet in the calling person’s personal list or the shared team list."
+    },
+    "removeSnippet": {
+      "effect": "write",
+      "description": "Removes a text snippet from the calling person’s personal list or the shared team list."
+    },
+    "savePrefs": {
+      "effect": "write",
+      "description": "Creates or updates the calling person’s dictation preferences, keeping a single record per person."
+    }
+  },
+  "rules": [
+    {
+      "id": "R1",
+      "text": "Personal words, personal snippets, and dictation preferences are strictly private to their owner; only the owner reads or changes them.",
+      "enforcedBy": ["myWords.access", "mySnippets.access", "prefs.access", "session", "saveWord", "removeWord", "saveSnippet", "removeSnippet", "savePrefs"]
+    },
+    {
+      "id": "R2",
+      "text": "Shared team words and team snippets are readable by all workspace members, but only workspace admins and members with the editor role can add, edit, or remove them.",
+      "enforcedBy": ["teamWords.access", "teamSnippets.access", "saveWord", "removeWord", "saveSnippet", "removeSnippet"]
+    },
+    {
+      "id": "R3",
+      "text": "Each person has at most one preferences record (defaulting to cleanup on and tidy style when absent), and session merges personal words and snippets over team entries.",
+      "enforcedBy": ["savePrefs", "session"]
+    },
+    {
+      "id": "R4",
+      "text": "Entries must be non-empty after trimming, unique case-insensitively within each scope, and capped at 500 words and 200 snippets per scope.",
+      "enforcedBy": ["myWords.unique", "teamWords.unique", "mySnippets.unique", "teamSnippets.unique", "saveWord", "saveSnippet"]
+    },
+    {
+      "id": "R5",
+      "text": "polish cleans up dictated text using openbase:fast without reasoning or storing the text, treats the transcript and vocabulary as delimited data, and falls back to the raw transcript when the model answer is empty or overlong.",
+      "enforcedBy": ["polish"]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "S1",
+      "rule": "R1",
+      "covers": ["saveWord", "removeWord", "saveSnippet", "removeSnippet", "savePrefs", "session"],
+      "expect": "allowed",
+      "given": "A signed-in workspace member with no stored preferences",
+      "when": "They save and remove personal words and snippets, save preferences, and load session",
+      "then": "Their own words, snippets, preferences and locale are returned"
+    },
+    {
+      "id": "S2",
+      "rule": "R1",
+      "covers": ["session", "removeWord", "removeSnippet"],
+      "expect": "refused",
+      "given": "A member who saved personal words, personal snippets and preferences",
+      "when": "Another workspace member reads session or collections or tries to remove those records",
+      "then": "None of the owner’s personal records are visible and removal is refused with forbidden"
+    },
+    {
+      "id": "S3",
+      "rule": "R2",
+      "covers": ["saveWord", "removeWord", "saveSnippet", "removeSnippet"],
+      "expect": "refused",
+      "given": "A workspace member without the editor role and existing team words and snippets",
+      "when": "That member tries to add, edit, or remove team words or team snippets",
+      "then": "Every team write is refused with forbidden"
+    },
+    {
+      "id": "S4",
+      "rule": "R2",
+      "covers": ["saveWord", "removeWord", "saveSnippet", "removeSnippet", "session"],
+      "expect": "allowed",
+      "given": "A workspace member assigned the editor role",
+      "when": "They add, update, and remove team words and team snippets while another member calls session",
+      "then": "The editor’s changes succeed and workspace members receive the shared team entries in session"
+    },
+    {
+      "id": "S5",
+      "rule": "R3",
+      "covers": ["saveWord", "saveSnippet", "savePrefs", "session"],
+      "expect": "allowed",
+      "given": "Team words and snippets and a person with matching personal overrides",
+      "when": "The person calls session and saves preferences twice or concurrently",
+      "then": "Personal entries win over team entries in session and only one prefs record exists for the person"
+    },
+    {
+      "id": "S6",
+      "rule": "R4",
+      "covers": ["saveWord", "saveSnippet"],
+      "expect": "refused",
+      "given": "An existing word and snippet in a scope",
+      "when": "A caller submits blank text or a duplicate word or cue differing only in case",
+      "then": "Blank inputs are refused with invalid and case-insensitive duplicates are refused with duplicate"
+    },
+    {
+      "id": "S7",
+      "rule": "R4",
+      "covers": ["saveWord", "saveSnippet"],
+      "expect": "refused",
+      "given": "A scope already holding 500 words or 200 snippets",
+      "when": "A caller tries to add another word or snippet to that scope",
+      "then": "The insert is refused with limit"
+    },
+    {
+      "id": "S8",
+      "rule": "R5",
+      "covers": ["polish"],
+      "expect": "allowed",
+      "given": "A person with dictionary words and scripted openbase:fast responses",
+      "when": "They call polish with a transcript",
+      "then": "Delimited transcript and words reach the model, cleaned text is returned, and empty or overlong answers fall back to the raw transcript"
+    }
+  ],
+  "answers": {},
+  "confirmed": true
+}

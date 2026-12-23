@@ -1,0 +1,84 @@
+{
+  "openbase": {
+    "failed": "Det gikk ikke. Prøv igjen.",
+    "retry": "Prøv igjen",
+    "account": {
+      "label": "Arbeidsområde",
+      "title": "Logg inn",
+      "subtitle": "Teamets ord, tekstsnutter og stil kommer fra arbeidsområdet ditt i OpenBase.one.",
+      "signIn": "Logg inn med OpenBase.one",
+      "waiting": "Fortsett i nettleseren …",
+      "signedOut": "Ikke logget inn",
+      "signedInAs": "Logget inn som {{name}}",
+      "workspace": "Arbeidsområde",
+      "choose": "Velg et arbeidsområde",
+      "workspaceTitle": "Hvilket arbeidsområde?",
+      "workspaceSubtitle": "Ordene, tekstsnuttene og kreditten herfra brukes. Du kan bytte når som helst.",
+      "missing": "OpenDictate er ikke installert i dette arbeidsområdet, så opprydding, ord og tekstsnutter er av. En administrator kan legge den til fra App Store."
+    },
+    "engine": {
+      "label": "Tale til tekst",
+      "title": "Hvor skal tale bli til tekst?",
+      "subtitle": "Du bestemmer hva som forlater datamaskinen",
+      "hint": "Du kan bytte når som helst",
+      "noModel": "Det er ingen modell på denne datamaskinen ennå.",
+      "chooseModel": "Velg en modell",
+      "openbase": {
+        "title": "Kom i gang med en gang",
+        "short": "Opptaket sendes, men lagres ikke av OpenBase.one.",
+        "one": "Klar med en gang, ingenting å laste ned",
+        "two": "Opptaket sendes til en talemodell. OpenBase.one lagrer det ikke",
+        "three": "Bruker av arbeidsområdets kreditt",
+        "name": "Gjennom OpenBase.one"
+      },
+      "local": {
+        "title": "På denne datamaskinen",
+        "short": "Opptaket forlater aldri datamaskinen.",
+        "one": "Opptaket forlater aldri datamaskinen",
+        "two": "Virker uten internett og koster ingenting",
+        "three": "Krever én nedlasting",
+        "size": "Krever én nedlasting på {{size}}",
+        "name": "På denne datamaskinen"
+      },
+      "blocked": {
+        "signedOut": "Logg inn for å bruke dette.",
+        "offline": "Får ikke kontakt med OpenBase.one akkurat nå.",
+        "workspace": "Ikke tilgjengelig i dette arbeidsområdet. Det er tomt for kreditt, eller holder dataene bare i EU."
+      }
+    },
+    "text": {
+      "title": "Tekst",
+      "cleanup": "Rydd opp i dikteringer",
+      "cleanupHint": "Fjerner fyllord og setter tegn. Sender teksten til en KI-modell, aldri opptaket.",
+      "words": "Ord, tekstsnutter og stil",
+      "wordsHint": "Skriv navn riktig, sett inn hele tekster og velg hvor mye som kan endres.",
+      "open": "Åpne",
+      "signedOut": "Logg inn for å bruke opprydding, ord og tekstsnutter.",
+      "offline": "Får ikke kontakt med OpenBase.one. Dikteringer settes inn uten opprydding."
+    }
+  },
+  "onboarding": {
+    "try": {
+      "subtitle": "OpenDictate viser deg hvordan",
+      "doneHold": "Det virket! Det var å holde inne.",
+      "doneTap": "Perfekt! Det var å trykke.",
+      "giveFive": "Nå kan du det!",
+      "highFive": "Ferdig"
+    },
+    "done": {
+      "highFiveLabel": "Ferdig"
+    }
+  },
+  "settings": {
+    "about": {
+      "sourceCode": {
+        "title": "Bygger på Handy",
+        "description": "OpenDictate bygger på det åpne programmet Handy",
+        "button": "Vis Handy på GitHub"
+      }
+    }
+  },
+  "secureInput": {
+    "learnMore": "Hjelp fra Handy (engelsk)"
+  }
+}

@@ -1,0 +1,84 @@
+{
+  "openbase": {
+    "failed": "That didn’t work. Please try again.",
+    "retry": "Try again",
+    "account": {
+      "label": "Workspace",
+      "title": "Sign in",
+      "subtitle": "Your team’s words, snippets and style come from your OpenBase.one workspace.",
+      "signIn": "Sign in with OpenBase.one",
+      "waiting": "Continue in your browser …",
+      "signedOut": "Not signed in",
+      "signedInAs": "Signed in as {{name}}",
+      "workspace": "Workspace",
+      "choose": "Choose a workspace",
+      "workspaceTitle": "Which workspace?",
+      "workspaceSubtitle": "Its words, snippets and credit are used. You can switch at any time.",
+      "missing": "OpenDictate isn’t installed in this workspace, so clean-up, words and snippets are off. An admin can add it from the App Store."
+    },
+    "engine": {
+      "label": "Speech to text",
+      "title": "Where should speech become text?",
+      "subtitle": "You decide what leaves your computer",
+      "hint": "You can switch at any time",
+      "noModel": "There is no model on this computer yet.",
+      "chooseModel": "Choose a model",
+      "openbase": {
+        "title": "Start right away",
+        "short": "The recording is sent, but OpenBase.one does not store it.",
+        "one": "Ready at once, nothing to download",
+        "two": "The recording is sent to a speech model. OpenBase.one does not store it",
+        "three": "Uses your workspace’s credit",
+        "name": "Through OpenBase.one"
+      },
+      "local": {
+        "title": "On this computer",
+        "short": "The recording never leaves your computer.",
+        "one": "The recording never leaves your computer",
+        "two": "Works without internet, at no cost",
+        "three": "Needs a one-time download",
+        "size": "Needs a one-time download of {{size}}",
+        "name": "On this computer"
+      },
+      "blocked": {
+        "signedOut": "Sign in to use this.",
+        "offline": "OpenBase.one can’t be reached right now.",
+        "workspace": "Not available in this workspace. It has no credit left, or keeps its data in the EU only."
+      }
+    },
+    "text": {
+      "title": "Text",
+      "cleanup": "Clean up dictations",
+      "cleanupHint": "Removes filler words and sets the punctuation. Sends the text to an AI model, never the recording.",
+      "words": "Words, snippets and style",
+      "wordsHint": "Spell names right, insert whole texts, choose how much may change.",
+      "open": "Open",
+      "signedOut": "Sign in to use clean-up, words and snippets.",
+      "offline": "OpenBase.one can’t be reached. Dictations are inserted without clean-up."
+    }
+  },
+  "onboarding": {
+    "try": {
+      "subtitle": "OpenDictate walks you through it",
+      "doneHold": "That worked! That was holding.",
+      "doneTap": "Perfect! That was tapping.",
+      "giveFive": "You’ve got it!",
+      "highFive": "Finish"
+    },
+    "done": {
+      "highFiveLabel": "Finish"
+    }
+  },
+  "settings": {
+    "about": {
+      "sourceCode": {
+        "title": "Based on Handy",
+        "description": "OpenDictate builds on the open-source program Handy",
+        "button": "View Handy on GitHub"
+      }
+    }
+  },
+  "secureInput": {
+    "learnMore": "Help from Handy"
+  }
+}

@@ -1,0 +1,87 @@
+{
+  "openbase": {
+    "failed": "Das hat nicht geklappt. Bitte versuch es noch einmal.",
+    "retry": "Noch einmal",
+    "account": {
+      "label": "Workspace",
+      "title": "Anmelden",
+      "subtitle": "Wörter, Textbausteine und Stil deines Teams kommen aus deinem OpenBase.one-Workspace.",
+      "signIn": "Mit OpenBase.one anmelden",
+      "waiting": "Weiter im Browser …",
+      "signedOut": "Nicht angemeldet",
+      "signedInAs": "Angemeldet als {{name}}",
+      "workspace": "Workspace",
+      "choose": "Workspace wählen",
+      "workspaceTitle": "Welcher Workspace?",
+      "workspaceSubtitle": "Seine Wörter, Textbausteine und sein Guthaben werden genutzt. Du kannst jederzeit wechseln.",
+      "missing": "OpenDictate ist in diesem Workspace nicht installiert. Aufräumen, Wörter und Textbausteine sind deshalb aus. Ein Admin kann die App im App Store hinzufügen."
+    },
+    "engine": {
+      "label": "Sprache zu Text",
+      "title": "Wo soll aus Sprache Text werden?",
+      "subtitle": "Du entscheidest, was deinen Computer verlässt",
+      "hint": "Du kannst jederzeit wechseln",
+      "noModel": "Auf diesem Computer ist noch kein Modell.",
+      "chooseModel": "Modell wählen",
+      "openbase": {
+        "title": "Sofort loslegen",
+        "short": "Die Aufnahme wird gesendet, aber von OpenBase.one nicht gespeichert.",
+        "one": "Sofort bereit, nichts herunterzuladen",
+        "two": "Die Aufnahme geht an eine Spracherkennung. OpenBase.one speichert sie nicht",
+        "three": "Kostet Guthaben deines Workspace",
+        "name": "Über OpenBase.one"
+      },
+      "local": {
+        "title": "Auf diesem Computer",
+        "short": "Die Aufnahme verlässt deinen Computer nie.",
+        "one": "Die Aufnahme verlässt deinen Computer nie",
+        "two": "Geht ohne Internet und kostet nichts",
+        "three": "Braucht einen einmaligen Download",
+        "size": "Braucht einen einmaligen Download von {{size}}",
+        "name": "Auf diesem Computer"
+      },
+      "blocked": {
+        "signedOut": "Melde dich an, um das zu nutzen.",
+        "offline": "OpenBase.one ist gerade nicht erreichbar.",
+        "workspace": "In diesem Workspace nicht verfügbar. Er hat kein Guthaben mehr oder hält seine Daten nur in der EU."
+      }
+    },
+    "text": {
+      "title": "Text",
+      "cleanup": "Diktate aufräumen",
+      "cleanupHint": "Entfernt Füllwörter und setzt Satzzeichen. Schickt den Text an ein KI-Modell, nie die Aufnahme.",
+      "words": "Wörter, Textbausteine und Stil",
+      "wordsHint": "Namen richtig schreiben, ganze Texte einfügen, festlegen, wie viel sich ändern darf.",
+      "open": "Öffnen",
+      "signedOut": "Melde dich an, um Aufräumen, Wörter und Textbausteine zu nutzen.",
+      "offline": "OpenBase.one ist nicht erreichbar. Diktate werden ohne Aufräumen eingefügt."
+    }
+  },
+  "onboarding": {
+    "try": {
+      "subtitle": "OpenDictate führt dich durch",
+      "doneHold": "Hat geklappt! Das war Halten.",
+      "doneTap": "Perfekt! Das war Tippen.",
+      "giveFive": "Du hast es drauf!",
+      "highFive": "Fertig"
+    },
+    "done": {
+      "highFiveLabel": "Fertig"
+    }
+  },
+  "modelTable": {
+    "speed": "Tempo"
+  },
+  "settings": {
+    "about": {
+      "sourceCode": {
+        "title": "Basiert auf Handy",
+        "description": "OpenDictate baut auf dem freien Programm Handy auf",
+        "button": "Handy auf GitHub ansehen"
+      }
+    }
+  },
+  "secureInput": {
+    "learnMore": "Hilfe von Handy (Englisch)"
+  }
+}
