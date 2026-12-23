@@ -431,4 +431,5 @@ export default defineApp({
   },
   services: ['web', 'http', 'meetings'],
   desktop: { name: 'Teams', program: true },
+  ios: { url: 'https://apps.apple.com/app/id6844612629' },
 })

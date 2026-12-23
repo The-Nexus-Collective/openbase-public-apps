@@ -54,6 +54,7 @@ export default defineApp({
   color: 'blue',
   category: 'communication',
   desktop: { name: 'Calendar', program: true, targets: ['macos-universal', 'windows-x64'] },
+  ios: { url: 'https://apps.apple.com/app/id6842526464' },
   services: ['calendars', 'contacts', 'meetings'],
   collections: { prefs, calendarPrefs, calls },
   contracts: { asks: ['meeting@1'] },

@@ -152,6 +152,7 @@ export default defineApp({
   color: 'green',
   category: 'communication',
   desktop: { name: 'Meet', program: true, targets: ['macos-universal', 'windows-x64'] },
+  ios: { url: 'https://apps.apple.com/app/id6844612792' },
   services: ['meetings', 'calendars', 'contacts', 'mailboxes', 'ai'],
   collections: { rooms, members, requests, prefs, captures, captureSounds, transcribers },
   contracts: {
