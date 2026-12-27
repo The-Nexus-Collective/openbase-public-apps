@@ -2,5 +2,5 @@
   "name": "OpenBuild",
   "subtitle": "Opisz swój pomysł i wypróbuj aplikację",
   "description": "Powiedz OpenBuild, czego potrzebuje zespół, na przykład aplikacji do rezerwacji sprzętu. OpenBuild dopyta o szczegóły, utworzy aplikację na komputerze i ją przetestuje. Wypróbuj ją w podglądzie, poproś o zmiany i opublikuj w swojej przestrzeni roboczej. OpenBuild instaluje się z programem uruchamiającym OpenBase.one. Administratorzy decydują, kto może tworzyć aplikacje. Koszt użycia AI pokrywa saldo przestrzeni. Na bazie OpenCode (MIT).",
-  "releaseNotes": "Nieaktualne pliki tymczasowe na komputerze nie przerywają już konfiguracji aplikacji. Jeśli konfiguracja mimo to się nie powiedzie, OpenBuild poda teraz przyczynę."
+  "releaseNotes": "Nieaktualne pliki tymczasowe na komputerze nie przerywają już konfiguracji aplikacji. Jeśli konfiguracja mimo to się nie powiedzie, OpenBuild poda teraz przyczynę. Agent może teraz otwierać pliki dołączone do czatu, na przykład arkusze i pliki PDF."
 }

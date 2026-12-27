@@ -2,5 +2,5 @@
   "name": "OpenBuild",
   "subtitle": "Beskriv ideen din og prøv appen",
   "description": "Fortell OpenBuild hva teamet trenger, for eksempel en app for å låne utstyr. OpenBuild stiller spørsmål, lager appen på datamaskinen din og tester den. Prøv forhåndsvisningen, be om endringer og publiser appen i arbeidsområdet når den er klar. OpenBuild følger med OpenBase.one-starteren. Administratorer bestemmer hvem som kan lage apper. KI-bruk trekkes fra saldoen i arbeidsområdet. Basert på OpenCode (MIT).",
-  "releaseNotes": "Utdaterte midlertidige filer på datamaskinen stopper ikke lenger oppsettet av en app. Hvis oppsettet likevel mislykkes, forteller OpenBuild deg nå hvorfor."
+  "releaseNotes": "Utdaterte midlertidige filer på datamaskinen stopper ikke lenger oppsettet av en app. Hvis oppsettet likevel mislykkes, forteller OpenBuild deg nå hvorfor. Agenten kan nå åpne filer du legger ved i en chat, for eksempel regneark og PDF-er."
 }

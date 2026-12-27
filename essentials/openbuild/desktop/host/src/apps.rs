@@ -5,6 +5,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::time::{Duration, SystemTime};
 
 use base64::Engine;
 use openbase_desktop::Desktop;
@@ -156,6 +157,21 @@ pub fn folders(root: &Path) -> Vec<PathBuf> {
         .collect();
     dirs.sort();
     dirs
+}
+
+/// The files the person attached to chats, beside the apps (desktop/app/uploads.ts writes them).
+const UPLOADS: &str = ".uploads";
+const UPLOADS_KEPT: Duration = Duration::from_secs(30 * 24 * 60 * 60);
+
+/// Removes the copies of files attached long ago; the person's own files are elsewhere.
+pub fn remove_old_uploads(root: &Path, now: SystemTime) {
+    let Ok(entries) = std::fs::read_dir(root.join(UPLOADS)) else { return };
+    for entry in entries.flatten() {
+        let old = entry.metadata().and_then(|m| m.modified()).is_ok_and(|at| now.duration_since(at).is_ok_and(|age| age > UPLOADS_KEPT));
+        if old && let Err(e) = std::fs::remove_dir_all(entry.path()) {
+            log::warn!("an old attached file could not be removed: {}", e.kind());
+        }
+    }
 }
 
 /// The platform's list with this computer's folders: an app's or website's folder, and the new apps.
@@ -558,6 +574,21 @@ mod tests {
         assert_eq!(folder_for(&root, "rabc0123456789abcdef0", true).unwrap(), dir);
         assert_eq!(folder_of(&dir), Folder::Site("rabc0123456789abcdef0".into()));
         assert_eq!(read_marker(&dir, MARKER), None);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn attached_files_are_no_app_and_go_after_a_month() {
+        let root = scratch("uploads");
+        let file = root.join(".uploads/u1/products.csv");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, "sku").unwrap();
+        assert!(folders(&root).is_empty());
+        let day = Duration::from_secs(24 * 60 * 60);
+        remove_old_uploads(&root, SystemTime::now() + 29 * day);
+        assert!(file.exists());
+        remove_old_uploads(&root, SystemTime::now() + 31 * day);
+        assert!(!root.join(".uploads/u1").exists());
         std::fs::remove_dir_all(root).unwrap();
     }
 

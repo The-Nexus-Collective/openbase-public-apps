@@ -2,5 +2,5 @@
   "name": "OpenBuild",
   "subtitle": "Describe an app and see it take shape",
   "description": "Tell OpenBuild what your team needs, such as a way to book shared equipment. It asks questions, builds the app on your computer and tests it. Try the preview, ask for changes and publish it to your workspace when it’s ready. OpenBuild comes with the OpenBase.one launcher. Admins decide who can build apps. AI use comes out of your workspace credit. Based on OpenCode (MIT).",
-  "releaseNotes": "Setting up an app no longer fails because of outdated temporary files on your computer. If setup does fail, OpenBuild now tells you why."
+  "releaseNotes": "Setting up an app no longer fails because of outdated temporary files on your computer. If setup does fail, OpenBuild now tells you why. The agent can now open files you attach to a chat, such as spreadsheets and PDFs."
 }

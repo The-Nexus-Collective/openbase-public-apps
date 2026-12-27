@@ -114,6 +114,11 @@ edit "$interaction" 1 's/^(    submit\(options\?.*\) \{\n)/$1      if (dictating
 edit "$editor" 1 's/^(import )/import { Microphone } from "\@\/openbuild\/microphone"\n$1/'
 edit "$editor" 1 's/^(              <ComposerEditorSubmitButton\n)/              <Show when={mode() === "normal" \&\& !props.disabled \&\& !props.readOnly \&\& !view.draftOnly \&\& historyHeight() === undefined}>\n                <Microphone scope={props.controller.dictationScope()} busy={props.controller.setDictating} insert={props.controller.insertDictation} \/>\n              <\/Show>\n$1/m'
 
+# Attached files go beside the workspace's apps, where the agent may read them (desktop/app/uploads.ts).
+destination="$ui/src/composer/attachments/destination.ts"
+edit "$destination" 1 's/^(import )/import { uploadFolder } from "\@\/openbuild\/uploads"\n$1/'
+edit "$destination" 1 's/path: `\$\{info\.paths\.tmp\}\/uploads\/\$\{uuid\(\)\}/path: `\${uploadFolder(server.key) ?? `\${info.paths.tmp}\/uploads`}\/\${uuid()}/'
+
 # One agent, one model: both are OpenBuild's.
 edit "$ui/src/composer/model.ts" 1 's/agents\.visible && agents\.options\.length > 0/false as boolean \&\& agents.visible/'
 edit "$ui/src/composer/editor/editor.tsx" 1 's/<Show when=\{props\.modelControlsVisible \?\? true\}>/<Show when={false}>/'
