@@ -2,5 +2,5 @@
   "name": "OpenBuild",
   "subtitle": "Beschreibe deine Idee und probiere die App aus",
   "description": "Sag OpenBuild, was dein Team braucht, etwa eine App zum Ausleihen von Geräten. OpenBuild stellt Rückfragen, erstellt die App auf deinem Computer und testet sie. Probiere die Vorschau aus, beschreibe Änderungen und veröffentliche die fertige App in deinem Workspace. OpenBuild kommt mit dem OpenBase.one-Launcher. Admins legen fest, wer Apps erstellen darf. Die KI nutzt das Guthaben deines Workspaces. Basiert auf OpenCode (MIT).",
-  "releaseNotes": "Ein Fehler bei der Einrichtung unter Windows wurde behoben. Wenn die Einrichtung scheitert, arbeitest du beim nächsten Versuch im selben Chat an derselben App weiter."
+  "releaseNotes": "Veraltete Zwischenspeicher auf deinem Computer bringen die Einrichtung einer App nicht mehr zum Scheitern. Wenn sie doch einmal scheitert, sagt dir OpenBuild jetzt, woran es liegt."
 }

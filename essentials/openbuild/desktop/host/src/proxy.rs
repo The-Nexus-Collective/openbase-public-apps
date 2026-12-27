@@ -413,8 +413,18 @@ fn chat_folder(ws: &Workspace, base: &str, auth: &str, chat: &str) -> Option<Pat
 
 #[derive(Debug)]
 enum SetupError {
-    Install,
+    Install(InstallFailure),
     Fetch(String),
+}
+
+/// Why npm could not install the app's dependencies, as far as the person can act on it.
+#[derive(Debug, PartialEq, Eq)]
+enum InstallFailure {
+    Network,
+    Permission,
+    DiskFull,
+    /// npm's error code, if it named one, so that a screenshot is enough for support.
+    Other(Option<String>),
 }
 
 impl From<std::io::Error> for SetupError {
@@ -426,13 +436,7 @@ impl From<std::io::Error> for SetupError {
 impl SetupError {
     fn message(&self) -> String {
         match self {
-            Self::Install => t(
-                "OpenBuild could not finish setting up the app on this computer. Try again in this chat. You do not need to create the app again.",
-                "OpenBuild nie mógł dokończyć konfiguracji aplikacji na tym komputerze. Spróbuj ponownie na tym czacie. Nie musisz tworzyć aplikacji od nowa.",
-                "OpenBuild konnte die App auf diesem Computer nicht fertig einrichten. Versuche es in diesem Chat erneut. Du musst die App nicht neu anlegen.",
-                "OpenBuild kunne ikke fullføre oppsettet av appen på denne datamaskinen. Prøv igjen i denne chatten. Du trenger ikke å opprette appen på nytt.",
-            )
-            .into(),
+            Self::Install(failure) => failure.message(),
             Self::Fetch(reason) => fill(
                 t(
                     "The app could not be fetched to this computer ({}). Try again in a moment.",
@@ -443,6 +447,72 @@ impl SetupError {
                 &[reason],
             ),
         }
+    }
+}
+
+impl InstallFailure {
+    /// Reads npm's `npm error code <CODE>` line.
+    fn of(stderr: &str) -> Self {
+        let code = stderr.lines().rev().find_map(|l| l.trim().strip_prefix("npm error code ")).map(str::trim);
+        match code {
+            Some(
+                "ENOTFOUND" | "EAI_AGAIN" | "EAI_FAIL" | "ECONNREFUSED" | "ECONNRESET" | "ETIMEDOUT" | "ERR_SOCKET_TIMEOUT" | "ENETUNREACH"
+                | "EHOSTUNREACH" | "SELF_SIGNED_CERT_IN_CHAIN" | "DEPTH_ZERO_SELF_SIGNED_CERT" | "UNABLE_TO_GET_ISSUER_CERT_LOCALLY"
+                | "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+            ) => Self::Network,
+            Some("EACCES" | "EPERM" | "EROFS") => Self::Permission,
+            Some("ENOSPC") => Self::DiskFull,
+            // Only a plain code may reach the message, never a path or an address.
+            other => Self::Other(
+                other.filter(|c| c.len() <= 40 && c.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')).map(str::to_string),
+            ),
+        }
+    }
+
+    fn message(&self) -> String {
+        let what = match self {
+            Self::Network => t(
+                "OpenBuild could not finish setting up the app because the connection to the internet failed. Check your connection and any VPN or proxy.",
+                "OpenBuild nie mógł dokończyć konfiguracji aplikacji, ponieważ połączenie z internetem nie powiodło się. Sprawdź połączenie oraz VPN lub serwer proxy, jeśli ich używasz.",
+                "OpenBuild konnte die App nicht fertig einrichten, weil die Verbindung zum Internet fehlgeschlagen ist. Prüfe deine Verbindung und, falls du sie nutzt, VPN oder Proxy.",
+                "OpenBuild kunne ikke fullføre oppsettet av appen fordi tilkoblingen til internett mislyktes. Sjekk tilkoblingen og eventuell VPN eller proxy.",
+            ),
+            Self::Permission => t(
+                "OpenBuild could not finish setting up the app because this computer does not let it write to a folder it needs. Ask whoever looks after your computer for help.",
+                "OpenBuild nie mógł dokończyć konfiguracji aplikacji, ponieważ ten komputer nie pozwala mu zapisywać w potrzebnym folderze. Poproś o pomoc osobę, która opiekuje się Twoim komputerem.",
+                "OpenBuild konnte die App nicht fertig einrichten, weil es auf diesem Computer in einen benötigten Ordner nicht schreiben darf. Bitte die Person um Hilfe, die deinen Computer betreut.",
+                "OpenBuild kunne ikke fullføre oppsettet av appen fordi det ikke har lov til å skrive til en mappe det trenger på denne datamaskinen. Be den som har ansvar for datamaskinen din, om hjelp.",
+            ),
+            Self::DiskFull => t(
+                "OpenBuild could not finish setting up the app because this computer has no free storage left. Free up some space.",
+                "OpenBuild nie mógł dokończyć konfiguracji aplikacji, ponieważ na tym komputerze zabrakło wolnego miejsca. Zwolnij trochę miejsca.",
+                "OpenBuild konnte die App nicht fertig einrichten, weil auf diesem Computer kein Speicherplatz mehr frei ist. Gib etwas Speicherplatz frei.",
+                "OpenBuild kunne ikke fullføre oppsettet av appen fordi det ikke er mer ledig lagringsplass på denne datamaskinen. Frigjør litt plass.",
+            ),
+            Self::Other(_) => t(
+                "OpenBuild could not finish setting up the app on this computer.",
+                "OpenBuild nie mógł dokończyć konfiguracji aplikacji na tym komputerze.",
+                "OpenBuild konnte die App auf diesem Computer nicht fertig einrichten.",
+                "OpenBuild kunne ikke fullføre oppsettet av appen på denne datamaskinen.",
+            ),
+        };
+        let retry = t(
+            "Try again in this chat. You do not need to create the app again.",
+            "Spróbuj ponownie na tym czacie. Nie musisz tworzyć aplikacji od nowa.",
+            "Versuche es in diesem Chat erneut. Du musst die App nicht neu anlegen.",
+            "Prøv igjen i denne chatten. Du trenger ikke å opprette appen på nytt.",
+        );
+        let Self::Other(Some(code)) = self else { return format!("{what} {retry}") };
+        let support = fill(
+            t(
+                "If it keeps failing, give support this code: {}.",
+                "Jeśli problem się powtarza, podaj pomocy technicznej ten kod: {}.",
+                "Wenn es weiter scheitert, nenne dem Support diesen Code: {}.",
+                "Hvis det fortsetter å mislykkes, oppgi denne koden til brukerstøtten: {}.",
+            ),
+            &[code],
+        );
+        format!("{what} {retry} {support}")
     }
 }
 
@@ -476,6 +546,10 @@ fn clone_into(ws: &Workspace, turn: &Turn, dir: &Path, site: bool) -> Result<(),
         .output()?;
     if !out.status.success() {
         let stderr = String::from_utf8_lossy(&out.stderr);
+        // The whole output stays on this computer, beside opencode.log: it can contain local paths.
+        if let Err(e) = std::fs::write(ws.state.join("setup.log"), stderr.as_bytes()) {
+            log::warn!("could not keep the setup's log: {e}");
+        }
         return Err(clone_failure(&stderr).unwrap_or_else(|| SetupError::Fetch(format!("openbase clone: {}", out.status))));
     }
     for entry in std::fs::read_dir(&staging)? {
@@ -495,7 +569,7 @@ fn clone_into(ws: &Workspace, turn: &Turn, dir: &Path, site: bool) -> Result<(),
 fn clone_failure(stderr: &str) -> Option<SetupError> {
     let lines: Vec<&str> = stderr.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
     if lines.last()?.starts_with("npm install failed") {
-        return Some(SetupError::Install);
+        return Some(SetupError::Install(InstallFailure::of(stderr)));
     }
     let start = lines.len().saturating_sub(3);
     let reason = lines[start..].join(" ");
@@ -878,9 +952,44 @@ mod tests {
     fn install_failure_hides_the_local_path_and_empty_repository_warning() {
         let stderr = "Cloning into 'C:/Users/example/clone'...\r\nwarning: You appear to have cloned an empty repository.\r\nnpm install failed\r\n";
         let failure = clone_failure(stderr).unwrap();
-        assert!(matches!(failure, SetupError::Install));
+        assert!(matches!(failure, SetupError::Install(InstallFailure::Other(None))));
         let message = failure.message();
         assert!(!message.contains("C:/") && !message.contains("repository") && !message.contains("npm"));
+    }
+
+    #[test]
+    fn a_failed_install_says_what_the_person_can_do() {
+        let of = |code: &str| InstallFailure::of(&format!("npm error code {code}\nnpm error errno {code}\nnpm install failed\n"));
+        assert_eq!(of("ECONNRESET"), InstallFailure::Network);
+        assert_eq!(of("EACCES"), InstallFailure::Permission);
+        assert_eq!(of("ENOSPC"), InstallFailure::DiskFull);
+        assert_eq!(of("ETARGET"), InstallFailure::Other(Some("ETARGET".into())));
+        assert!(of("ETARGET").message().contains("ETARGET"));
+        assert_eq!(of("/Users/mia/x"), InstallFailure::Other(None));
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_failed_setup_keeps_its_whole_output_on_this_computer() {
+        let dir = std::env::temp_dir().join(format!("openbuild-setuplog-{}", turns::uuid()));
+        let app = dir.join("app");
+        std::fs::create_dir_all(&app).unwrap();
+        let desktop = Desktop::offline("http://127.0.0.1:1", Default::default(), vec![]);
+        let script = "echo 'npm error code ETARGET' >&2; echo 'npm error notarget No matching version' >&2; echo 'npm install failed' >&2; exit 1";
+        let cli = ["sh", "-c", script].map(String::from).to_vec();
+        let ws = Workspace::new("t1".into(), "acme".into(), dir.clone(), "127.0.0.1:4100".into(), dir.clone(), desktop, cli);
+
+        let turn: Turn = serde_json::from_value(json!({
+            "session": { "model": "m" }, "app": { "slug": "directory" }, "tenant": { "slug": "acme" },
+            "turn": { "id": "t", "generation": 1 }, "sessionKey": "s", "modelToken": "m"
+        }))
+        .unwrap();
+
+        let failure = clone_into(&ws, &turn, &app, false).unwrap_err();
+
+        assert!(matches!(failure, SetupError::Install(InstallFailure::Other(Some(code))) if code == "ETARGET"));
+        assert!(std::fs::read_to_string(dir.join("setup.log")).unwrap().contains("No matching version"));
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
