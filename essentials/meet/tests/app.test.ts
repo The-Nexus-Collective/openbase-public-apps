@@ -183,9 +183,8 @@ describe('meet', () => {
   })
 
   it('[S7] an event in a calendar the person cannot reach is refused, not shown without its guests', async () => {
-    const r = await newRoom('Fremder Termin')
-    await admin().collection('rooms').update(r.id, { calendar: 'calendar-not-mine', uid: 'event-1' })
-    expect((await failure(admin().action('planned', { id: r.id }))).status).toBe(409)
+    const { id } = await admin().action<{ id: string }>('scheduleMeeting', { title: 'Fremder Termin', calendar: 'calendar-not-mine', event: 'event-1' })
+    expect((await failure(admin().action('planned', { id }))).status).toBe(409)
   })
 
   it('[S8] a deleted meeting comes back with a new guest link', async () => {

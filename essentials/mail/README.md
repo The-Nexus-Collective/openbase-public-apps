@@ -26,9 +26,9 @@ Calendar entries made from booking confirmations are written in the language
 of the person adding them; reply and forward headers stay in English, as mail
 convention has it.
 
-Its tests need the platform's calendars, contacts or meeting rooms, so
-`scripts/essentials/test.ts` skips them and they run on the platform when
-the app is published (see the essentials README).
+Its tests run on a pull request too, where nobody has a mail account
+(see the essentials README); what a real mailbox answers is checked on the
+platform when the app is published.
 
 Android Mail uses the saved account language for text and dates. The phone's language is the fallback before sign-in or while no preference is set.
 

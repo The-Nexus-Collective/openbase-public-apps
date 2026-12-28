@@ -33,6 +33,6 @@ the signed-in member is in the live call, then checks the session and membership
 again when the app starts. A host can stop transcription for the rest of the call.
 This gives the member no recording or moderation rights.
 
-Its tests need the platform's calendars, contacts or meeting rooms, so
-`scripts/essentials/test.ts` skips them and they run on the platform when
-the app is published (see the essentials README).
+Its tests run on a pull request too, where nobody has a mail account
+(see the essentials README); what a real mailbox answers is checked on the
+platform when the app is published.

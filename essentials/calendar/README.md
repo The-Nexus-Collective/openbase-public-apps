@@ -12,9 +12,9 @@ own program (`desktop/`, see its README), all on the same Rust engine
 (`ios/engine`). On Windows
 and Linux the launcher opens it in its own window.
 
-Its tests need the platform's calendars, contacts or meeting rooms, so
-`scripts/essentials/test.ts` skips them and they run on the platform when
-the app is published (see the essentials README).
+Its tests run on a pull request too, where nobody has a mail account
+(see the essentials README); what a real mailbox answers is checked on the
+platform when the app is published.
 
 ## Planning on a phone
 

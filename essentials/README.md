@@ -143,9 +143,12 @@ there and stops the publish. The rules for tests are in
 `packages/reference/guide/sdk.md` ("Fast and easy to keep") and for calls in
 `packages/reference/guide/performance.md`.
 
-An app that uses calendars, contacts or meetings is skipped here: those OS
-services exist only on the platform, so its tests run in the platform's test
-run when it is published, which a publish has to pass.
+The mail service does not run here. For mailboxes, calendars and contacts a
+stand-in (`scripts/essentials/no-mailbox.ts`) answers as the service does for
+people without a mail account: their lists are empty and whatever they name is
+not found. So every app's tests run on its pull request. A test that needs a
+real mailbox is written so that it also passes without one; the rest shows in
+the platform's test run, which a publish has to pass.
 
 ## Publish
 
