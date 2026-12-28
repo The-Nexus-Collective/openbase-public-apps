@@ -4,8 +4,8 @@ import type { Block, Edited, Envelope, Inline, Props, Provenance, StyledText, St
 
 const MAX_BLOCKS = 20_000
 const MAX_DEPTH = 40
-const MAX_INLINE = 5_000
-const MAX_ROWS = 1_000
+const MAX_INLINE = 50_000
+const MAX_ROWS = 20_000
 const MAX_CELLS = 100
 const MAX_COMPARED = 4_000_000
 const MAX_ANCHOR_ROUNDS = 8

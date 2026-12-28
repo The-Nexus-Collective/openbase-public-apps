@@ -502,7 +502,7 @@ const strings: Strings = {
   versionConfirm: 'Gjenopprette siden slik den var i denne versjonen? Alle som redigerer den nå, ser den gjenopprettede siden, og nåværende tilstand blir værende blant versjonene.',
   versionFailed: 'Denne versjonen kunne ikke gjenopprettes.',
   loading: 'Laster…',
-  tooLarge: 'Denne siden inneholder mer enn den kan lagre (en tabell med mer enn 1 000 rader eller 100 kolonner, eller blokker nestet mer enn 40 nivåer). Endringer lagres ikke før den er mindre.',
+  tooLarge: 'Denne siden inneholder mer enn den kan lagre (en tabell med mer enn 20 000 rader eller 100 kolonner, eller blokker nestet mer enn 40 nivåer). Endringer lagres ikke før den er mindre.',
   unsavedTitle: 'De siste endringene dine ble ikke lagret',
   unsavedHint: 'Siden ble endret i mellomtiden, så endringene dine kunne ikke lagres. Siden viser nå gjeldende tilstand igjen; kopier det du vil beholde fra teksten nedenfor.',
   unsavedText: 'Teksten din',

@@ -280,7 +280,7 @@ platform allows whoever may change the page.
   an editor that was already open when it was locked still goes in. Full
   width and small text are kept with the page for everyone and can be
   switched while it is locked.
-- What a content file cannot hold (a table of more than 1,000 rows or 100
+- What a content file cannot hold (a table of more than 20,000 rows or 100
   columns, blocks nested more than 40 deep) is not saved; the page says so
   until it fits. When the page changed under an editor (a server-side change,
   or a line that came back after others saved) and its saves are refused,

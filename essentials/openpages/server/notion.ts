@@ -1,4 +1,5 @@
 import type { FileRef } from '@openbase/app-sdk'
+import { OpenBaseError } from '@openbase/app-sdk/server'
 import { ARCHIVE_LIMITS, BadArchive, entriesOf, inflate, INVISIBLE, parseCsv, textOf, type Budget, type Entry, type Limits } from './archive'
 import { confluencePage, confluenceParent, confluenceSpaceIndex, confluenceTitle, csvOf, docxMarkdown, enexNotes, epubMarkdown, htmlToMarkdown, importsAsText, NOTES_FILE, odsSheets, opmlMarkdown, PAGE_FILE, tsvToCsv, xlsxSheets } from './convert-import'
 import { addProperty, addRow, createDatabase, databaseById } from './database'
@@ -7,7 +8,7 @@ import type { DatabaseProperty, PropertyType } from '../openbase.app'
 import { confluenceJson, confluenceOrder, confluencePages, confluenceRequest, confluenceSpace, downloadPathOf, isMissing, missingContainers, pageIdOf, withContainers, type ConfluenceListed, type ConfluenceSource } from './confluence'
 import { createSpace } from './spaces'
 import { pageIn, writableParent } from './tree'
-import { bodyFits, fitBody, sha256 } from './wiki'
+import { sha256 } from './wiki'
 
 const ID = /\s([0-9a-f]{32})$/
 const CREATE_STEP_MS = 45_000
@@ -671,8 +672,7 @@ async function filledBody(ctx: Ctx, page: PageState, item: Planned, plan: Plan, 
     }
     swaps.set(all, bang ? `![${text}](file:${id})` : `[${text || nameOf(target)}](file:${id})`)
   }
-  const swapped = body.replace(LINK, (all) => swaps.get(all) ?? all)
-  return bodyFits(swapped) ? swapped : fitBody(swapped)
+  return body.replace(LINK, (all) => swaps.get(all) ?? all)
 }
 
 async function confluenceFile(ctx: Ctx, source: ConfluenceSource, path: string, name: string, until: number, hops = CONFLUENCE_FILE_HOPS): Promise<FileRef> {
@@ -759,8 +759,7 @@ async function filledConfluence(ctx: Ctx, source: ConfluenceSource, page: PageSt
     }
     swaps.set(all, bang ? `![${text}](file:${fileId})` : `[${text || name}](file:${fileId})`)
   }
-  const swapped = body.replace(LINK, (all) => swaps.get(all) ?? all)
-  return bodyFits(swapped) ? swapped : fitBody(swapped)
+  return body.replace(LINK, (all) => swaps.get(all) ?? all)
 }
 
 async function filledOrLeftOut(ctx: Ctx, source: ConfluenceSource, page: PageState, item: Planned, claims: Claims, until: number, left: string[], tries = 2): Promise<string> {
@@ -777,6 +776,8 @@ async function filledOrLeftOut(ctx: Ctx, source: ConfluenceSource, page: PageSta
     return ''
   }
 }
+
+const isTooLong = (err: unknown) => err instanceof OpenBaseError && !!err.issues?.includes('page_too_long')
 
 export const budgetOf = (record: ImportRecord): Budget => ({ bytes: record.unpacked ?? 0, input: record.read ?? 0 })
 
@@ -803,7 +804,7 @@ export async function fillStep(ctx: Ctx, record: ImportRecord, plan: Plan, budge
   // A page whose body fails stops the step after the pages before it are saved, as their bytes already count.
   const most = sized(ctx, Number.POSITIVE_INFINITY, 2)
   const pages = new Map<string, PageState | null>()
-  const passed: { at: Claim | undefined; save: { page: PageState | null; body: string } | null }[] = []
+  const passed: { at: Claim | undefined; save: { title: string; page: PageState | null; body: string } | null }[] = []
   let stopped: { reason: unknown } | null = null
   let limited = false
   const left: string[] = []
@@ -834,7 +835,7 @@ export async function fillStep(ctx: Ctx, record: ImportRecord, plan: Plan, budge
     const page = pages.get(at.page) ?? null
     try {
       const body = page && page.status === 'active' ? (record.source?.kind === 'confluence' ? await filledOrLeftOut(ctx, record.source, page, item, claims, until, left) : await filledBody(ctx, page, item, plan, locate, budget, claims, until)) : ''
-      passed.push({ at, save: { page, body } })
+      passed.push({ at, save: { title: item.title, page, body } })
       fetched++
     } catch (err) {
       if (rateLimited(err)) limited = true
@@ -849,7 +850,12 @@ export async function fillStep(ctx: Ctx, record: ImportRecord, plan: Plan, budge
     if (save) {
       if (Date.now() > started + FILL_SAVES_MS) break
       try {
-        if (save.page && save.body.trim()) await editPage(ctx, save.page, { body: save.body })
+        if (save.page && save.body.trim()) {
+          await editPage(ctx, save.page, { body: save.body }).catch((err: unknown) => {
+            if (!isTooLong(err)) throw err
+            left.push(`${save.title} (too long for one page)`)
+          })
+        }
         await ctx.db.collection('importItems').update(at!.id, { filled: true })
         at!.filled = true
       } catch (reason) {

@@ -502,7 +502,7 @@ const strings: Strings = {
   versionConfirm: 'Die Seite so wiederherstellen, wie sie in dieser Version war? Alle, die sie gerade bearbeiten, sehen die wiederhergestellte Seite; der jetzige Stand bleibt bei den Versionen.',
   versionFailed: 'Diese Version ließ sich nicht wiederherstellen.',
   loading: 'Lädt…',
-  tooLarge: 'Diese Seite enthält mehr, als sie speichern kann (eine Tabelle mit mehr als 1.000 Zeilen oder 100 Spalten, oder Blöcke mehr als 40 Ebenen tief). Änderungen werden erst gespeichert, wenn sie kleiner ist.',
+  tooLarge: 'Diese Seite enthält mehr, als sie speichern kann (eine Tabelle mit mehr als 20.000 Zeilen oder 100 Spalten, oder Blöcke mehr als 40 Ebenen tief). Änderungen werden erst gespeichert, wenn sie kleiner ist.',
   unsavedTitle: 'Deine letzten Änderungen wurden nicht gespeichert',
   unsavedHint: 'Die Seite hat sich inzwischen geändert, daher ließen sich deine Änderungen nicht speichern. Die Seite zeigt wieder ihren aktuellen Stand; kopiere aus dem Text unten, was du behalten willst.',
   unsavedText: 'Dein Text',

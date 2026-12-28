@@ -502,7 +502,7 @@ const strings: Strings = {
   versionConfirm: 'Przywrócić stronę do stanu z tej wersji? Wszyscy, którzy ją teraz edytują, zobaczą przywróconą stronę, a obecny stan pozostanie wśród wersji.',
   versionFailed: 'Nie udało się przywrócić tej wersji.',
   loading: 'Wczytywanie…',
-  tooLarge: 'Ta strona zawiera więcej, niż może zapisać (tabela z ponad 1000 wierszy lub 100 kolumn albo bloki zagnieżdżone głębiej niż 40 poziomów). Zmiany nie są zapisywane, dopóki nie będzie mniejsza.',
+  tooLarge: 'Ta strona zawiera więcej, niż może zapisać (tabela z ponad 20 000 wierszy lub 100 kolumn albo bloki zagnieżdżone głębiej niż 40 poziomów). Zmiany nie są zapisywane, dopóki nie będzie mniejsza.',
   unsavedTitle: 'Twoje ostatnie zmiany nie zostały zapisane',
   unsavedHint: 'Strona zmieniła się w międzyczasie, więc nie udało się zapisać twoich zmian. Strona znów pokazuje bieżący stan; skopiuj z tekstu poniżej to, co chcesz zachować.',
   unsavedText: 'Twój tekst',

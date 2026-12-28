@@ -31,12 +31,12 @@ function guarded(answers: boolean[] = []) {
 describe('saving what the editor holds', () => {
   it('stores nothing a content file cannot hold, says so once, and stores again once it fits', async () => {
     const { seen, store } = guarded()
-    for (const [rows, cols] of [[1_001, 3], [5, 101]] as const) expect(await store(bytes([table(rows, cols)]))).toBe(false)
+    for (const [rows, cols] of [[20_001, 3], [5, 101]] as const) expect(await store(bytes([table(rows, cols)]))).toBe(false)
     let nested: Block = { id: 'n41', type: 'bulletListItem', props: {}, content: [], children: [] }
     for (let i = 40; i >= 0; i--) nested = { id: `n${i}`, type: 'bulletListItem', props: {}, content: [], children: [nested] }
     expect(await store(bytes([nested]))).toBe(false)
     expect(seen).toEqual({ saves: 0, large: [true], refused: 0 })
-    expect(await store(bytes([table(1_000, 3)]))).toBe(true)
+    expect(await store(bytes([table(20_000, 3)]))).toBe(true)
     expect(seen).toEqual({ saves: 1, large: [true, false], refused: 0 })
   })
 

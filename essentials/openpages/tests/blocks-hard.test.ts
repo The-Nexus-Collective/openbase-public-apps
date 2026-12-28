@@ -38,9 +38,9 @@ describe('content files nobody can trust', () => {
   })
 
   it('refuses a file too large in any direction without failing on it', () => {
-    const rows = Array.from({ length: 1_001 }, () => ({ cells: [] }))
+    const rows = Array.from({ length: 20_001 }, () => ({ cells: [] }))
     expect(parseEnvelope(file([{ id: 't', type: 'table', content: { type: 'tableContent', rows } }]))).toBeNull()
-    expect(parseEnvelope(file([{ id: 'p', type: 'paragraph', content: Array.from({ length: 6_000 }, () => ({ type: 'text', text: 'a', styles: {} })) }]))).toBeNull()
+    expect(parseEnvelope(file([{ id: 'p', type: 'paragraph', content: Array.from({ length: 50_001 }, () => ({ type: 'text', text: 'a', styles: {} })) }]))).toBeNull()
     expect(parseEnvelope(file([{ id: 't', type: 'table', content: { type: 'tableContent', rows: [{ cells: Array.from({ length: 200 }, () => 'x') }] } }]))).toBeNull()
     const link = `${'{"type":"link","href":"https://example.org","content":['.repeat(5_000)}{"type":"text","text":"leaf","styles":{}}${']}'.repeat(5_000)}`
     const deep = `{"v":1,"blocks":[{"id":"p","type":"paragraph","content":[${link}]}],"provenance":{}}`

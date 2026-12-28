@@ -342,7 +342,7 @@ const editPageAction = defineAction(
       id: f.ref('pages', { required: true }),
       title: f.string({ maxLength: 300 }),
       summary: f.text({ maxLength: 2_000 }),
-      body: f.text({ required: true, maxLength: 50_000 }),
+      body: f.text({ required: true, maxLength: 100_000 }),
     },
   },
   async (input, ctx) => {
@@ -1098,7 +1098,7 @@ const translatePageAction = defineAction(
     effect: 'write',
     input: { page: f.ref('pages', { required: true }), language: f.string({ required: true, maxLength: 40 }), mode: f.enum(['copy', 'replace'] as const, { required: true }) },
   },
-  async (input, ctx) => translatePage(ctx, await requirePage(ctx, input.page), { language: input.language, mode: input.mode }),
+  async (input, ctx) => translatePage(ctx, await hydrate(ctx, await requirePage(ctx, input.page)), { language: input.language, mode: input.mode }),
 )
 
 const turnIntoWikiAction = defineAction(

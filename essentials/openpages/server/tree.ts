@@ -32,7 +32,7 @@ import {
   type Step,
 } from './engine'
 import { keepRulesBelow, requireArrange, requireSpaceAllows, spaceForbids } from './space-rules'
-import { bodyFits, slugify } from './wiki'
+import { MAX_PAGE_CHARS, slugify } from './wiki'
 import type { Stored } from './content'
 
 export type SpaceAccess = (typeof SPACE_ACCESS)[number]
@@ -291,7 +291,7 @@ export async function importFile(ctx: Ctx, input: { parent: string; file: string
   const { name, text } = await readDriveText(ctx, input.file)
   const body = text.trim()
   if (!body) throw refused('empty_file', `${name} has no text to bring in`)
-  if (!bodyFits(body)) throw refused('page_too_long', `${name} is too long for one page`)
+  if (body.length > MAX_PAGE_CHARS) throw refused('page_too_long', `${name} is too long for one page`)
   const title = (name.replace(/\.[a-z0-9]{1,8}$/i, '').trim() || name).slice(0, 300)
   const blank = await newPage(ctx, { parent: input.parent, title })
   try {
