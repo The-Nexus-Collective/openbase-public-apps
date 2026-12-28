@@ -2,26 +2,21 @@ import { createResource, createSignal, For, Show } from "solid-js"
 import { Button } from "@opencode/ui/button"
 import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
 import type { OpenBuild } from "./context"
-import { manageSiteLabel, t } from "./text"
+import { t } from "./text"
 
 function checklistLabel(item: string): string {
   if (item === "readyBuild") return t("site.checklist.readyBuild")
-  if (item === "previewShared") return t("site.checklist.previewShared")
   if (item === "ownDomain") return t("site.checklist.ownDomain")
   if (item === "legalPages") return t("site.checklist.legalPages")
   return item
 }
 
-/**
- * Makes a website live that OpenWebsite still holds, or one chosen version of any website. The platform itself checks that
- * what the website reads from apps is there, so its line of OpenWebsite's list stays out.
- */
+/** Makes one chosen version of a website live. */
 export function GoLiveDialog(props: {
   build: OpenBuild
   slug: string
   name: string
-  /** A chosen ready build. Absent publishes the newest ready build. */
-  deploymentId?: string
+  deploymentId: string
   onClose: () => void
 }) {
   const [busy, setBusy] = createSignal(false)
@@ -37,7 +32,7 @@ export function GoLiveDialog(props: {
     setBusy(true)
     try {
       const result = await props.build.goLive(props.slug, {
-        ...(props.deploymentId ? { deploymentId: props.deploymentId } : {}),
+        deploymentId: props.deploymentId,
         legalPagesConfirmed: legal(),
       })
       if (!result) return
@@ -55,9 +50,7 @@ export function GoLiveDialog(props: {
           title={
             doneUrl() !== null
               ? t("site.goLive.done", { name: props.name })
-              : props.deploymentId
-                ? t("site.goLive.chosen.ask", { name: props.name })
-                : t("site.goLive.ask", { name: props.name })
+              : t("site.goLive.chosen.ask", { name: props.name })
           }
         />
       </DialogHeader>
@@ -66,11 +59,11 @@ export function GoLiveDialog(props: {
           when={doneUrl() !== null}
           fallback={
             <div class="flex flex-col gap-3 text-[13px] leading-[1.5] text-v2-text-text-base">
-              <p>{props.deploymentId ? t("site.goLive.chosen.hint") : t("site.goLive.hint")}</p>
+              <p>{t("site.goLive.chosen.hint")}</p>
               <Show when={detail()?.checklist}>
                 {(list) => (
                   <ul class="flex flex-col gap-1.5">
-                    <For each={list().filter((row) => row.item !== "appContracts")}>
+                    <For each={list()}>
                       {(row) => (
                         <li class="flex items-start gap-2">
                           <span classList={{ "text-v2-state-fg-success": row.done, "text-v2-text-text-faint": !row.done }}>
@@ -122,7 +115,7 @@ export function GoLiveDialog(props: {
               void props.build.manage(props.slug, detail()?.managePath)
             }}
           >
-            {detail() ? manageSiteLabel(detail()!) : t("manage.open")}
+            {t("manage.open")}
           </Button>
         </Show>
       </DialogFooter>

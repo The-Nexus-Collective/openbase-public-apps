@@ -65,7 +65,7 @@ edit "$builtins" 1 's/^import \{ builtins \} from "\@opencode\/gui-plugins\/rend
 edit "$builtins" 1 's/^export \{ builtins \}\n/export const builtins = upstream.filter(\n  (entry) => !OPENBUILD_NEVER.has(entry.id) \&\& (openBuildTechnical() || !OPENBUILD_TECHNICAL.has(entry.id)),\n)\n/m'
 
 # OpenBuild's window (desktop/app): nothing without the OpenBase.one sign-in; then the workspaces in a rail, the
-# current workspace's apps with their chats beside it, and the workspace's start instead of OpenCode's projects,
+# current workspace's chats beside it, and the workspace's start with its apps and websites instead of OpenCode's projects,
 # sessions and tabs.
 copy "$here/app" "$ui/src/openbuild"
 cp "$here/brand/hicolor/256x256/apps/openbuild.png" "$ui/src/openbuild/mark.png"
@@ -155,6 +155,11 @@ edit "$draft" 1 's/<Show when=\{props\.project\.selected\(\)\}>/<Show when={fals
 edit "$draft" 1 's/<Show when=\{props\.project\.empty\(\)\}>/<Show when={false as boolean \&\& props.project.empty()}>/'
 edit "$draft" 1 's/^( *)(<NewSessionTips selection=\{props\.composer\.model\.selection\} onDone=\{props\.composer\.restoreFocus\} \/>\n)/$1<Show when={false as boolean}>\n$1  $2$1<\/Show>\n/m'
 
+# What the agent asks before it changes existing apps stands where OpenCode asks for permissions.
+region="$ui/src/session/composer/session-composer-region.tsx"
+edit "$region" 1 's/^(import )/import { OpenBuildChangeAsk } from "\@\/openbuild\/change-ask"\n$1/'
+edit "$region" 1 's/^( *)(\{props\.above\}\n)/$1$2$1<OpenBuildChangeAsk \/>\n/m'
+
 # The error page shows neither OpenCode's wordmark nor its Discord.
 errors="$ui/src/shell/errors/error.tsx"
 edit "$errors" 1 's/^( *)<Logo class="w-48 sm:w-58\.5 opacity-12 shrink-0" \/>\n/$1<Show when={false as boolean}>\n$1  <Logo class="w-48 sm:w-58.5 opacity-12 shrink-0" \/>\n$1<\/Show>\n/m'
@@ -169,6 +174,8 @@ rename 's/\bOpenCode\b(?! (?:Console|Go|Free|Zen))/OpenBuild/' "${brand[@]}"
 
 edit "$ui/index.html" 1 's/<title data-sm>OpenCode<\/title>/<title data-sm>OpenBuild<\/title>/'
 edit "$ui/src/app.tsx" 1 's/<Title>OpenCode<\/Title>/<Title>OpenBuild<\/Title>/'
+edit "$ui/src/session/route.tsx" 1 's/ · OpenCode`\}<\/Title>/ · OpenBuild`}<\/Title>/'
+edit "$mainshell" 1 's/ · OpenCode`\}<\/Title>/ · OpenBuild`}<\/Title>/'
 
 electron="$dir/packages/desktop"
 # OpenBuild's name and app id; userData, the single-instance lock and the Windows AppUserModelID follow them.

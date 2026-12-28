@@ -1,6 +1,6 @@
 import { createResource, Show } from "solid-js"
 import { openBuildBridge, type BuildableApp } from "@opencode/gui-plugins/openbase/store"
-import type { AppStatus } from "./entries"
+import type { Status } from "./entries"
 import { t } from "./text"
 
 /** The app colours of OpenBase.one (APP_COLORS in the app SDK). */
@@ -16,7 +16,7 @@ const APP_COLORS: Record<BuildableApp["color"], string> = {
   slate: "#64748b",
 }
 
-const NEW_APP_COLOR = "#64748b"
+const PLAIN_COLOR = "#64748b"
 
 export function initials(name: string): string {
   const words = name.split(/\s+/).filter((word) => /^[\p{L}\p{N}]/u.test(word))
@@ -45,8 +45,8 @@ export function Mark(props: { label: string; color: string; size: number; radius
   )
 }
 
-/** An app's own icon image, or its initials on its colour; a website shows its initials; a new app without a name yet draws a plus. */
-export function AppMark(props: { tenant: string; app?: BuildableApp; name: string; size: number; existing?: boolean }) {
+/** An app's own icon image, or its initials on its colour; a website shows its initials. */
+export function AppMark(props: { tenant: string; app?: BuildableApp; name: string; size: number }) {
   const [image] = createResource(
     () => {
       const sha = props.app?.iconImage
@@ -61,8 +61,8 @@ export function AppMark(props: { tenant: string; app?: BuildableApp; name: strin
       when={image()}
       fallback={
         <Mark
-          label={props.app || props.existing ? initials(props.name) : "+"}
-          color={props.app ? APP_COLORS[props.app.color] : NEW_APP_COLOR}
+          label={initials(props.name)}
+          color={props.app ? APP_COLORS[props.app.color] : PLAIN_COLOR}
           size={props.size}
           radius={radius()}
         />
@@ -80,22 +80,19 @@ export function AppMark(props: { tenant: string; app?: BuildableApp; name: strin
   )
 }
 
-export function StatusBadge(props: { status: AppStatus }) {
+export function StatusBadge(props: { status: Status; label?: string }) {
   return (
-    <span
-      data-status={props.status}
-      class="inline-flex h-[18px] shrink-0 items-center gap-1 rounded-full px-1.5 text-[11px] font-medium leading-none text-v2-text-text-muted data-[status=live]:text-v2-state-fg-success"
-    >
+    <span data-status={props.status} class="inline-flex h-[18px] shrink-0 items-center gap-1.5 text-[12px] font-medium leading-none text-v2-text-text-muted">
       <span
         aria-hidden="true"
         class="size-1.5 rounded-full"
         classList={{
           "bg-v2-state-fg-success": props.status === "live",
-          "bg-v2-state-fg-warning": props.status === "preview",
-          "bg-v2-icon-icon-faint": props.status === "new",
+          "bg-v2-state-fg-warning": props.status === "changed",
+          "bg-v2-icon-icon-faint": props.status === "new" || props.status === "building" || props.status === "offline",
         }}
       />
-      {t(props.status === "live" ? "apps.status.live" : props.status === "preview" ? "apps.status.preview" : "apps.status.new")}
+      {props.label ?? t(`parts.status.${props.status}`)}
     </span>
   )
 }

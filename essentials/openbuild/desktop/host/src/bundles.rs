@@ -4,10 +4,8 @@
 
 use std::path::{Path, PathBuf};
 
-use openbase_desktop::i18n::t;
 use openbase_desktop::{ApiError, Desktop};
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
 
 use crate::apps::{Folder, folder_of, folders, read_project};
 
@@ -99,47 +97,6 @@ pub fn is_id(s: &str) -> bool {
     s.len() == 36 && s.bytes().enumerate().all(|(i, b)| if matches!(i, 8 | 13 | 18 | 23) { b == b'-' } else { b.is_ascii_hexdigit() })
 }
 
-/// An empty folder for something new. What it is made of, the agent decides.
-pub fn new_folder(root: &Path) -> std::io::Result<PathBuf> {
-    let dir = free(root, t("New", "Nowe", "Neu", "Nytt"));
-    std::fs::create_dir_all(&dir)?;
-    std::fs::write(dir.join(MARKER), NEW)?;
-    Ok(dir)
-}
-
-/// The folder of a bundle, made now when it has none on this computer yet.
-pub fn folder_for(root: &Path, id: &str, name: &str) -> std::io::Result<PathBuf> {
-    if !is_id(id) {
-        return Err(std::io::Error::other("not a bundle"));
-    }
-    if let Some(dir) = folders(root).into_iter().find(|d| folder_of(d) == Folder::Bundle(Some(id.to_string()))) {
-        return Ok(dir);
-    }
-    let dir = free(root, &folder_name(name));
-    std::fs::create_dir_all(&dir)?;
-    remember(&dir, id)?;
-    Ok(dir)
-}
-
-/// A name people gave, as a folder every system takes.
-fn folder_name(name: &str) -> String {
-    let kept: String = name.chars().map(|c| if c.is_alphanumeric() || matches!(c, ' ' | '-' | '_' | '&') { c } else { ' ' }).collect();
-    let short: String = kept.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(60).collect();
-    let short = short.trim().to_string();
-    if short.is_empty() || reserved(&short) { t("New", "Nowe", "Neu", "Nytt").to_string() } else { short }
-}
-
-/// Names Windows keeps for its devices.
-fn reserved(name: &str) -> bool {
-    let name = name.to_ascii_uppercase();
-    matches!(name.as_str(), "CON" | "PRN" | "AUX" | "NUL")
-        || ((name.starts_with("COM") || name.starts_with("LPT")) && name.len() == 4 && name.ends_with(|c: char| c.is_ascii_digit()))
-}
-
-fn free(parent: &Path, base: &str) -> PathBuf {
-    (1..).map(|n| parent.join(if n == 1 { base.to_string() } else { format!("{base} {n}") })).find(|d| !d.exists()).expect("a free name")
-}
-
 /// The parts the agent changes that have no folder in the bundle's folder yet, each with the one it gets.
 pub fn missing(dir: &Path, parts: &[Part]) -> Vec<(String, PathBuf)> {
     let present: Vec<String> = folders(dir).iter().filter_map(|d| read_project(d)).map(|(slug, _, _)| slug).collect();
@@ -151,46 +108,6 @@ pub fn missing(dir: &Path, parts: &[Part]) -> Vec<(String, PathBuf)> {
             (p.slug.clone(), to.expect("a free name"))
         })
         .collect()
-}
-
-fn path(id: &str) -> Result<String, ApiError> {
-    if is_id(id) { Ok(format!("/api/openbuild/bundles/{id}")) } else { Err(ApiError::Invalid("not a bundle".into())) }
-}
-
-pub fn create(desktop: &Desktop, tenant: &str, name: &str, parts: &[String]) -> Result<Value, ApiError> {
-    desktop.call(tenant, |api, token| api.call_json("POST", "/api/openbuild/bundles", token, &json!({ "name": name, "parts": parts })))
-}
-
-/// What changes in a bundle, one at a time: its name, a part the agent may change from now on, one it only uses, or one that leaves.
-#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
-pub struct Change {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub add: Option<String>,
-    #[serde(default, rename = "use", skip_serializing_if = "Option::is_none")]
-    pub only_use: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub remove: Option<String>,
-}
-
-pub fn change(desktop: &Desktop, tenant: &str, id: &str, change: &Change) -> Result<Value, ApiError> {
-    let path = path(id)?;
-    desktop.call(tenant, |api, token| api.call_json("PATCH", &path, token, &json!(change)))
-}
-
-/// Only the common name goes. The apps, the websites and the folder stay.
-pub fn dissolve(desktop: &Desktop, tenant: &str, id: &str) -> Result<Value, ApiError> {
-    let path = path(id)?;
-    desktop.call(tenant, |api, token| api.call_json("DELETE", &path, token, &json!({})))
-}
-
-/// A one-time address that opens the bundle's page on OpenBase.one.
-pub fn manage_entry(desktop: &Desktop, tenant: &str, id: &str) -> Result<String, ApiError> {
-    if !is_id(id) {
-        return Err(ApiError::Invalid("not a bundle".into()));
-    }
-    desktop.call(tenant, |api, token| api.web_entry(token, &format!("/apps/manage/bundle/{id}")))
 }
 
 #[cfg(test)]
@@ -210,31 +127,21 @@ mod tests {
     }
 
     #[test]
-    fn a_new_folder_becomes_the_bundle_of_its_first_message() {
-        let root = scratch("new");
-        let dir = new_folder(&root).unwrap();
+    fn a_folder_without_a_first_message_becomes_the_bundle_of_it() {
+        let dir = scratch("new");
+        std::fs::write(dir.join(MARKER), NEW).unwrap();
         assert_eq!(folder_of(&dir), Folder::Bundle(None));
-        assert_ne!(new_folder(&root).unwrap(), dir);
         remember(&dir, ID).unwrap();
         assert_eq!(folder_of(&dir), Folder::Bundle(Some(ID.into())));
-        assert_eq!(folder_for(&root, ID, "Orders").unwrap(), dir);
-        std::fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn a_bundle_from_another_computer_gets_a_folder_under_its_name() {
-        let root = scratch("name");
-        assert_eq!(folder_for(&root, ID, "Bestellungen: Nord/Süd").unwrap(), root.join("Bestellungen Nord Süd"));
-        assert!(folder_for(&root, "../etc", "x").is_err());
-        assert!(!folder_name("...").is_empty());
-        assert_ne!(folder_name("con"), "con");
-        std::fs::remove_dir_all(root).unwrap();
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
     fn the_list_joins_the_folders() {
         let root = scratch("list");
-        let dir = folder_for(&root, ID, "Orders").unwrap();
+        let dir = root.join("Orders");
+        std::fs::create_dir_all(&dir).unwrap();
+        remember(&dir, ID).unwrap();
         let other = "00000000-0000-4000-8000-000000000000";
         let remote = |id: &str| Remote { id: id.into(), name: "Orders".into(), parts: vec![part("stock", true)] };
         let out = merge(&root, vec![remote(ID), remote(other)]);
@@ -255,9 +162,8 @@ mod tests {
     }
 
     #[test]
-    fn an_id_never_leaves_its_path() {
+    fn an_id_is_no_path() {
         assert!(is_id(ID));
         assert!(!is_id("../../admin") && !is_id(&ID.replace('-', "/")));
-        assert!(path("x/../y").is_err());
     }
 }

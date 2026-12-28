@@ -1,102 +1,115 @@
-import type { AppListing, BuildableApp, BuildableBundle, BuildableSite, BundlePart, Whole } from "@opencode/gui-plugins/openbase/store"
+import type { AppListing, BuildableApp, BuildableSite, Change, Overview, Whole } from "@opencode/gui-plugins/openbase/store"
 
-/** What the sidebar lists: an app, a website, several of them under one name, or a new folder before its first message. */
-export type AppEntry = {
+export type Kind = "app" | "site"
+
+/** An app or a website of the workspace: what is live of it, what is not yet, and who uses it. */
+export type Part = {
   key: string
+  slug: string
   name: string
+  kind: Kind
   app?: BuildableApp
   site?: BuildableSite
-  bundle?: BuildableBundle
+  /** Its folder from before chats belonged to the workspace, or the one a chat fetched it into. */
   directory?: string
-  /** Every folder whose chats are this entry's. A bundle keeps the chats its parts had on their own. */
-  folders: string[]
+  live: boolean
+  offline: boolean
+  /** There is a version to look at. */
+  built: boolean
+  busy: boolean
+  building: boolean
+  changes: readonly Change[]
+  usedBy: readonly string[]
+  unfinished: Overview["parts"][number]["unfinished"]
 }
 
-export type AppStatus = "live" | "preview" | "new"
+/** What the preview and the publish button are about: one app or website, or all that a chat changed. */
+export type Work = { key: string; name: string; whole: Whole; parts: Part[]; app?: BuildableApp; site?: BuildableSite }
 
-export type Entries = { building: AppEntry[]; published: AppEntry[] }
+export type Status = "offline" | "building" | "new" | "changed" | "live"
 
-/** A website that has not moved out of OpenWebsite yet (ADR 0126). It goes live there. */
-export const heldByOpenWebsite = (site: Pick<BuildableSite, "managePath">) => site.managePath.startsWith("/apps/openwebsite/")
+export const folderKey = (path: string) => path.replace(/[\\/]+$/, "").replaceAll("\\", "/")
 
-/** What the person publishes when they publish this entry. */
-export function wholeOf(entry: AppEntry | undefined): Whole | undefined {
-  if (entry?.bundle) return { bundle: entry.bundle.id }
-  if (entry?.app) return { part: entry.app.slug }
-  return entry?.site && !heldByOpenWebsite(entry.site) ? { part: entry.site.slug } : undefined
+export function sameFolder(a: string | undefined, b: string | undefined): boolean {
+  return !!a && !!b && folderKey(a) === folderKey(b)
 }
 
-/** What opens in a test environment. `change` tells the parts built here from those only used. */
-export type Tryable = { key: string; whole: Whole; parts: { slug: string; name: string; change: boolean }[] }
+const NOTHING = { offline: false, busy: false, building: false, changes: [], usedBy: [], unfinished: null }
+
+/** All apps and websites the person may change. What waits to go live comes first, the newest change on top. */
+export function partsOf(listing: AppListing | undefined, language?: string): Part[] {
+  if (!listing) return []
+  const known = new Map(listing.overview?.parts.map((part) => [part.slug, part]))
+  const of = (single: BuildableApp | BuildableSite, kind: Kind): Part => {
+    const more = known.get(single.slug)
+    known.delete(single.slug)
+    return {
+      ...NOTHING,
+      ...more,
+      key: `${kind}:${single.slug}`,
+      slug: single.slug,
+      name: single.name,
+      kind,
+      directory: single.directory,
+      live: more?.live ?? single.published,
+      built: single.published || single.hasPreview,
+    }
+  }
+  const parts = [
+    ...listing.apps.map((app) => ({ ...of(app, "app"), app })),
+    ...listing.sites.map((site) => ({ ...of(site, "site"), site })),
+    // A website that is offline is in no list of what can be built on.
+    ...[...known.values()].map((part) => ({ ...part, key: `${part.kind}:${part.slug}`, built: part.state !== "unbuilt" })),
+  ]
+  const newest = (part: Part) => part.changes[0]?.at ?? ""
+  return parts.sort((a, b) => newest(b).localeCompare(newest(a)) || a.name.localeCompare(b.name, language))
+}
+
+export const unpublished = (parts: readonly Part[]) => parts.filter((part) => part.changes.length > 0)
+
+export function statusOf(parts: readonly Part[]): Status {
+  const each = new Set(
+    parts.map((part): Status => {
+      if (part.offline) return "offline"
+      if (!part.live) return part.built ? "new" : "building"
+      return part.changes.length ? "changed" : "live"
+    }),
+  )
+  // Several that stand differently are, together, something that is not live yet.
+  return each.size === 1 ? [...each][0]! : "changed"
+}
+
+export function workOn(part: Part): Work {
+  return { key: part.key, name: part.name, whole: { part: part.slug }, parts: [part], app: part.app, site: part.site }
+}
+
+const together = (key: string, whole: Whole, parts: Part[], name = parts.map((part) => part.name).join(", ")): Work => ({ key, name, whole, parts })
+
+/** Several at once, as the overview publishes them. */
+export const workOnAll = (parts: Part[]): Work => (parts.length === 1 ? workOn(parts[0]!) : together("parts", { parts: parts.map((part) => part.slug) }, parts))
+
+export type Chat = { id?: string; directory?: string }
+
+/** What a chat changed. A chat from before belongs to the folder it runs in, whatever it changed there. */
+export function workOf(listing: AppListing | undefined, parts: readonly Part[], chat: Chat): Work | undefined {
+  if (!listing) return undefined
+  const known = listing.overview?.chats.find((one) => one.key === chat.id)
+  const named = (slugs: readonly string[]) => parts.filter((part) => slugs.includes(part.slug))
+  if (known) {
+    const changed = named(known.parts.filter((part) => part.changed).map((part) => part.slug))
+    if (changed.length > 1) return together(`chat:${known.key}`, { parts: changed.map((part) => part.slug) }, changed)
+    return changed[0] && workOn(changed[0])
+  }
+  const own = parts.find((part) => sameFolder(part.directory, chat.directory))
+  if (own) return workOn(own)
+  const bundle = listing.bundles.find((one) => sameFolder(one.directory, chat.directory))
+  return bundle && together(`bundle:${bundle.id}`, { bundle: bundle.id }, named(bundle.parts.filter((part) => part.change).map((part) => part.slug)), bundle.name)
+}
+
+/** What opens in a test environment. */
+export type Tryable = { key: string; whole: Whole; parts: { slug: string; name: string }[] }
 
 /** A single website is not tried this way: its preview shows the workspace's live data (ADR 0123). */
-export function tryableOf(entry: AppEntry | undefined): Tryable | undefined {
-  if (entry?.bundle) return { key: entry.key, whole: { bundle: entry.bundle.id }, parts: [...entry.bundle.parts] }
-  if (entry?.app) return { key: entry.key, whole: { part: entry.app.slug }, parts: [{ slug: entry.app.slug, name: entry.app.name, change: true }] }
-  return undefined
-}
-
-export function entryStatus(entry: AppEntry | undefined): AppStatus {
-  if (entry?.bundle) {
-    const own = entry.bundle.parts.filter((part) => part.change)
-    if (!own.length) return "new"
-    return own.every((part) => part.live) ? "live" : "preview"
-  }
-  const single = entry?.app ?? entry?.site
-  if (single?.published) return "live"
-  return single?.hasPreview ? "preview" : "new"
-}
-
-const only = (directory: string | undefined) => (directory ? [directory] : [])
-
-/**
- * Apps and websites are one list. What is built in one bundle and used nowhere else shows there alone. A part a bundle
- * only uses, or that several share, belongs to none of them and keeps its own row.
- */
-export function arrange(listing: AppListing | undefined): Entries {
-  if (!listing) return { building: [], published: [] }
-  const { bundles } = listing
-  const uses = new Map<string, number>()
-  for (const part of bundles.flatMap((bundle) => bundle.parts)) uses.set(part.slug, (uses.get(part.slug) ?? 0) + 1)
-  const onlyHere = (part: BundlePart) => part.change && uses.get(part.slug) === 1
-  const inside = new Set(bundles.flatMap((bundle) => bundle.parts.filter(onlyHere).map((part) => part.slug)))
-  const folderOf = new Map([...listing.apps, ...listing.sites].map((single) => [single.slug, single.directory]))
-
-  const drafts = listing.drafts.map((draft): AppEntry => ({ key: `draft:${draft.directory}`, name: draft.name, directory: draft.directory, folders: only(draft.directory) }))
-  const groups = bundles.map((bundle): AppEntry => ({
-    key: `bundle:${bundle.id}`,
-    name: bundle.name,
-    bundle,
-    directory: bundle.directory,
-    folders: [bundle.directory, ...bundle.parts.filter(onlyHere).map((part) => folderOf.get(part.slug))].filter((dir) => dir !== undefined),
-  }))
-  const apps = listing.apps
-    .filter((app) => !inside.has(app.slug))
-    .map((app): AppEntry => ({ key: `app:${app.slug}`, name: app.name, app, directory: app.directory, folders: only(app.directory) }))
-  const sites = listing.sites
-    .filter((site) => !inside.has(site.slug))
-    .map((site): AppEntry => ({ key: `site:${site.slug}`, name: site.name, site, directory: site.directory, folders: only(site.directory) }))
-
-  const built = [...groups, ...apps, ...sites]
-  const live = (entry: AppEntry) => entryStatus(entry) === "live"
-  return {
-    building: [...drafts, ...built.filter((entry) => !live(entry))],
-    published: built.filter(live),
-  }
-}
-
-export type Joinable = { slug: string; name: string; kind: "app" | "site"; build: boolean; use: boolean }
-
-/** What the person may still take into a bundle, or combine with a single app or website, and how: to build on here, or only to use. */
-export function joinable(listing: AppListing | undefined, inside: readonly string[]): Joinable[] {
-  if (!listing) return []
-  const taken = new Set(inside)
-  const usable = new Set(listing.usable.map((app) => app.slug))
-  const own = [
-    ...listing.apps.map((app) => ({ slug: app.slug, name: app.name, kind: "app" as const, build: true, use: usable.has(app.slug) })),
-    ...listing.sites.filter((site) => site.canChange).map((site) => ({ slug: site.slug, name: site.name, kind: "site" as const, build: true, use: false })),
-  ]
-  const built = new Set(own.map((single) => single.slug))
-  const others = listing.usable.filter((app) => !built.has(app.slug)).map((app) => ({ ...app, kind: "app" as const, build: false, use: true }))
-  return [...own, ...others].filter((single) => !taken.has(single.slug))
+export function tryableOf(work: Work | undefined): Tryable | undefined {
+  return work && !work.site ? { key: work.key, whole: work.whole, parts: work.parts } : undefined
 }

@@ -38,7 +38,7 @@ export function createTrial(input: {
   const parts = createMemo((): TrialPart[] => {
     const names = new Map(input.target()?.parts.map((part) => [part.slug, part.name]))
     return (trial()?.parts ?? [])
-      .map((part) => ({ slug: part.slug, name: names.get(part.slug) ?? part.slug, people: TRIAL_PEOPLE.filter((who) => part.links[who]) }))
+      .map((part) => ({ slug: part.slug, name: names.get(part.slug) ?? part.name ?? part.slug, people: TRIAL_PEOPLE.filter((who) => part.links[who]) }))
       .filter((part) => part.people.length > 0)
   })
   const part = createMemo(() => parts().find((item) => item.slug === picked().slug) ?? parts()[0])
@@ -70,7 +70,7 @@ export function createTrial(input: {
     const mine = ++ticket
     clearTimeout(expiry)
     setFailed(false)
-    if (!target || !tenant || !target.parts.some((item) => item.change)) {
+    if (!target || !tenant || !target.parts.length) {
       setLoading(false)
       return
     }
@@ -100,18 +100,24 @@ export function createTrial(input: {
     if (!known || ended(known)) void start()
   }
 
+  // One effect, not two: the order in which two of them run is not given, and clearing after starting would drop what was just asked for.
   createEffect(
-    on(key, () => {
-      ticket++
-      clearTimeout(expiry)
-      setHeld(undefined)
-      setPicked({})
-      setLoading(false)
-      setFailed(false)
-    }),
+    on(
+      // The first part of something new arrives while its preview is already open.
+      () => [key(), input.shown(), !!input.target()?.parts.length] as const,
+      ([now], before) => {
+        if (now !== before?.[0]) {
+          ticket++
+          clearTimeout(expiry)
+          setHeld(undefined)
+          setPicked({})
+          setLoading(false)
+          setFailed(false)
+        }
+        renew()
+      },
+    ),
   )
-  // The first part of something new arrives while its preview is already open.
-  createEffect(on(() => [key(), input.shown(), input.target()?.parts.some((item) => item.change)] as const, renew))
   onCleanup(() => {
     ticket++
     clearTimeout(expiry)
@@ -131,7 +137,12 @@ export function createTrial(input: {
     /** Forgets the environment, so the next look at it starts with the newest builds. */
     outdate: () => {
       if (untrack(input.shown)) void start()
-      else setHeld(undefined)
+      else {
+        // One still on its way was started before this, with the builds of then.
+        ticket++
+        setLoading(false)
+        setHeld(undefined)
+      }
     },
   }
 }

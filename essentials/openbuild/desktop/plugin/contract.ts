@@ -15,6 +15,8 @@ export const BridgeWorkspace = Schema.Struct({
   revision: Schema.Number,
   /** A turn runs on this computer; main keeps the computer from sleeping meanwhile. */
   building: Schema.Boolean,
+  /** The chat whose agent waits for the person's yes or no, and the question. */
+  asking: Schema.optional(Schema.Struct({ chat: Schema.String, question: Schema.String })),
   error: Schema.optional(Schema.String),
   url: Schema.optional(Schema.String),
   password: Schema.optional(Schema.String),
@@ -40,11 +42,14 @@ export const BridgeState = Schema.Struct({
 export type BridgeState = typeof BridgeState.Type
 
 const Tenant = Schema.Struct({ tenant: Schema.NonEmptyString })
-/** `bundle` and not `id`: the bridge numbers its requests with `id`. */
-const TenantBundle = Schema.Struct({ tenant: Schema.NonEmptyString, bundle: Schema.NonEmptyString })
+const TenantSlug = Schema.Struct({ tenant: Schema.NonEmptyString, slug: Schema.NonEmptyString })
 
-/** What the person tries and publishes: a bundle, or one app or website on its own (ADR 0129). */
-export const Whole = Schema.Union([Schema.Struct({ bundle: Schema.NonEmptyString }), Schema.Struct({ part: Schema.NonEmptyString })])
+/** What the person tries and publishes: what a chat works on (a bundle), one app or website, or several at once (ADR 0129, ADR 0133). */
+export const Whole = Schema.Union([
+  Schema.Struct({ bundle: Schema.NonEmptyString }),
+  Schema.Struct({ part: Schema.NonEmptyString }),
+  Schema.Struct({ parts: Schema.Array(Schema.NonEmptyString) }),
+])
 
 export type Whole = typeof Whole.Type
 
@@ -54,8 +59,6 @@ export const Dictation = Schema.Union([
   Schema.Struct({ text: Schema.NonEmptyString }),
   Schema.Struct({ error: Schema.Literals(["unavailable", "silent", "failed", "retryable"]) }),
 ])
-
-export const Directory = Schema.Struct({ directory: Schema.String })
 
 export const AppColor = Schema.Literals(["blue", "green", "orange", "red", "purple", "teal", "amber", "pink", "slate"])
 
@@ -106,7 +109,7 @@ export const BundlePart = Schema.Struct({
 
 export type BundlePart = typeof BundlePart.Type
 
-/** Apps and websites under one name, with one folder, one chat and one publish (ADR 0125). */
+/** Apps and websites that were built together in one folder before chats belonged to the workspace (ADR 0125). */
 export const BuildableBundle = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
@@ -116,12 +119,65 @@ export const BuildableBundle = Schema.Struct({
 
 export type BuildableBundle = typeof BuildableBundle.Type
 
+/**
+ * All that one message of a chat changed, or one push without a chat (packages/apps-core/src/overview.ts). `chat`: the
+ * key of the person's own chat it came from, which is OpenCode's id of it; of anyone else's only the name is told.
+ */
+export const Change = Schema.Struct({
+  at: Schema.String,
+  by: Schema.String,
+  mine: Schema.Boolean,
+  chat: Schema.NullOr(Schema.String),
+  what: Schema.Array(Schema.String),
+})
+
+export type Change = typeof Change.Type
+
+/** What of the workspace's apps and websites is not live yet, and what each of the person's chats changed (ADR 0133). */
+export const Overview = Schema.Struct({
+  viewer: Schema.Struct({ isAdmin: Schema.Boolean }),
+  parts: Schema.Array(
+    Schema.Struct({
+      slug: Schema.String,
+      name: Schema.String,
+      kind: Schema.Literals(["app", "site"]),
+      live: Schema.Boolean,
+      /** An admin took the website offline. */
+      offline: Schema.Boolean,
+      state: Schema.Literals(["new", "current", "unbuilt"]),
+      busy: Schema.Boolean,
+      /** A pushed version is still being built. */
+      building: Schema.Boolean,
+      /** Newest first; empty while the newest version is live. */
+      changes: Schema.Array(Change),
+      usedBy: Schema.Array(Schema.String),
+      /** The agent stopped halfway and said so; it does not go live like this. */
+      unfinished: Schema.NullOr(Schema.Struct({ note: Schema.String, by: Schema.String, mine: Schema.Boolean, chat: Schema.NullOr(Schema.String) })),
+    }),
+  ),
+  chats: Schema.Array(
+    Schema.Struct({
+      key: Schema.String,
+      /** The bundle behind the chat, to try and publish what it works on. */
+      id: Schema.String,
+      parts: Schema.Array(
+        Schema.Struct({ slug: Schema.String, name: Schema.String, kind: Schema.Literals(["app", "site"]), changed: Schema.Boolean }),
+      ),
+    }),
+  ),
+})
+
+export type Overview = typeof Overview.Type
+
 /** The parts of a whole in one test environment with example data (ADR 0127). */
 export const Trial = Schema.Struct({
   sandbox: Schema.Struct({ id: Schema.String, expiresAt: Schema.String }),
   parts: Schema.Array(
     Schema.Struct({
       slug: Schema.String,
+      /** Opened beside the others because they need it; an older portal opens none and names none. */
+      name: Schema.optional(Schema.String),
+      used: Schema.optional(Schema.Boolean),
       kind: Schema.Literals(["app", "site"]),
       commit: Schema.String,
       /** An address per test person that opens the part without a sign-in. */
@@ -163,6 +219,10 @@ export const ReviewPart = Schema.Struct({
   reasons: Schema.Array(Schema.String),
   kinds: Schema.Array(Schema.String),
   design: Schema.NullOr(PartDesign),
+  /** What of it is not live yet, and whose work that is. */
+  pending: Schema.optional(Schema.Array(Change)),
+  /** Why it comes along although nobody chose it: these need its new version. */
+  neededBy: Schema.optional(Schema.Array(Schema.String)),
   site: Schema.NullOr(Schema.Struct({ url: Schema.NullOr(Schema.String), missing: Schema.Array(Schema.Literals(["domain", "imprint", "privacy"])) })),
 })
 
@@ -174,6 +234,10 @@ export const Release = Schema.Struct({
   at: Schema.String,
   by: Schema.String,
   undoneById: Schema.NullOr(Schema.String),
+  /** What would stop working, when this were taken back. */
+  losers: Schema.optional(Schema.Array(Schema.String)),
+  /** False when something went live with it that the person may not change; an older portal does not say. */
+  mayTakeBack: Schema.optional(Schema.Boolean),
   parts: Schema.Array(
     Schema.Struct({
       slug: Schema.String,
@@ -220,23 +284,32 @@ export const PublishResult = Schema.Struct({ published: Schema.Boolean })
 
 export type PublishResult = typeof PublishResult.Type
 
-/** A new app's folder before its first message made the app. */
-export const DraftApp = Schema.Struct({ directory: Schema.String, name: Schema.String })
-
-export type DraftApp = typeof DraftApp.Type
-
 export const AppListing = Schema.Struct({
   build: Schema.Struct({ canStart: Schema.Boolean, reason: Schema.NullOr(Schema.String) }),
   apps: Schema.Array(BuildableApp),
   sites: Schema.Array(BuildableSite),
-  drafts: Schema.Array(DraftApp),
   bundles: Schema.Array(BuildableBundle),
-  /** Live apps that share what they keep, installed ones included. A bundle can use them without changing them. */
-  usable: Schema.Array(Schema.Struct({ slug: Schema.String, name: Schema.String })),
+  /** Older portals have none. */
+  overview: Schema.optional(Overview),
 })
 
-/** One change to a bundle at a time. */
-export type BundleChange = { name?: string; add?: string; use?: string; remove?: string }
+/** What the agent wants to change that existed before its chat (packages/apps-core/src/change-asks.ts). The names and who uses each come from the platform, the reason from the agent. */
+export const Question = Schema.Struct({
+  id: Schema.String,
+  state: Schema.Literals(["open", "allowed", "declined", "withdrawn"]),
+  reason: Schema.String,
+  parts: Schema.Array(
+    Schema.Struct({
+      slug: Schema.String,
+      name: Schema.String,
+      kind: Schema.Literals(["app", "site"]),
+      live: Schema.Boolean,
+      usedBy: Schema.Array(Schema.String),
+    }),
+  ),
+})
+
+export type Question = typeof Question.Type
 
 export type AppListing = typeof AppListing.Type
 
@@ -277,6 +350,28 @@ export const GoLiveResult = Schema.Struct({
 
 export type GoLiveResult = typeof GoLiveResult.Type
 
+export const WebsiteDomain = Schema.Struct({
+  domain: Schema.String,
+  url: Schema.String,
+  state: Schema.Literals(["proof", "certificate", "reach", "serving"]),
+  /** What to enter where the domain is managed. */
+  records: Schema.Array(Schema.Struct({ type: Schema.String, name: Schema.String, value: Schema.String })),
+  checkedAt: Schema.NullOr(Schema.String),
+})
+
+export type WebsiteDomain = typeof WebsiteDomain.Type
+
+/** A website as its page on OpenBase.one shows it (apps/workspace-portal/src/lib/websites/types.ts), as far as OpenBuild does. */
+export const Website = Schema.Struct({
+  slug: Schema.String,
+  /** The address it always has. */
+  address: Schema.String,
+  domains: Schema.Array(WebsiteDomain),
+  mayManageDomains: Schema.Boolean,
+})
+
+export type Website = typeof Website.Type
+
 /** What a delete did: the app is gone, or it stayed and `reason` says why (`admin`, `retained`, `revision`, `retained,revision`, `blocked`). */
 export const Removal = Schema.Struct({
   removed: Schema.Boolean,
@@ -303,15 +398,6 @@ export const OpenBase = Ipc.define({
       input: Schema.Struct({ tenant: Schema.NonEmptyString, audio: Schema.NonEmptyString, durationMs: Schema.Number }),
       output: Dictation,
     },
-    openApp: {
-      input: Schema.Struct({
-        tenant: Schema.NonEmptyString,
-        slug: Schema.NonEmptyString,
-        /** A website, whose folder and first message are a website's, not an app's. */
-        site: Schema.optional(Schema.Boolean),
-      }),
-      output: Directory,
-    },
     icon: { input: Schema.Struct({ tenant: Schema.NonEmptyString, sha: Schema.String }), output: Schema.String },
     manage: {
       input: Schema.Struct({
@@ -322,7 +408,7 @@ export const OpenBase = Ipc.define({
       }),
       output: Schema.String,
     },
-    siteDetail: { input: Schema.Struct({ tenant: Schema.NonEmptyString, slug: Schema.NonEmptyString }), output: SiteDetail },
+    siteDetail: { input: TenantSlug, output: SiteDetail },
     goLive: {
       input: Schema.Struct({
         tenant: Schema.NonEmptyString,
@@ -333,12 +419,12 @@ export const OpenBase = Ipc.define({
       output: GoLiveResult,
     },
     rollback: {
-      input: Schema.Struct({ tenant: Schema.NonEmptyString, slug: Schema.NonEmptyString }),
+      input: TenantSlug,
       output: Schema.Struct({ liveUrl: Schema.NullOr(Schema.String) }),
     },
     /** The website checkout's current commit, when the folder is already on this computer. */
     siteHead: {
-      input: Schema.Struct({ tenant: Schema.NonEmptyString, slug: Schema.NonEmptyString }),
+      input: TenantSlug,
       output: Schema.NullOr(Schema.String),
     },
     /** Commit subjects from the local website folder, for the builds list. Missing commits are omitted. */
@@ -350,46 +436,38 @@ export const OpenBase = Ipc.define({
       }),
       output: Schema.Array(Schema.Struct({ commit: Schema.String, subject: Schema.String })),
     },
-    /** An empty folder for something new; its first message makes the bundle. */
-    newBundle: { input: Tenant, output: Directory },
-    openBundle: {
-      input: Schema.Struct({ tenant: Schema.NonEmptyString, bundle: Schema.NonEmptyString, name: Schema.String }),
-      output: Directory,
-    },
-    createBundle: {
-      input: Schema.Struct({ tenant: Schema.NonEmptyString, name: Schema.NonEmptyString, parts: Schema.Array(Schema.String) }),
-      output: Schema.Struct({ bundle: BuildableBundle }),
-    },
-    changeBundle: {
-      input: Schema.Struct({
-        tenant: Schema.NonEmptyString,
-        bundle: Schema.NonEmptyString,
-        name: Schema.optional(Schema.String),
-        /** Adds a part the agent may change, or lets it change one that is only used so far. */
-        add: Schema.optional(Schema.String),
-        /** A part it only uses, also when the agent changed it before. */
-        use: Schema.optional(Schema.String),
-        remove: Schema.optional(Schema.String),
-      }),
-    },
-    /** Only the common name goes; the apps and websites stay. */
-    dissolveBundle: { input: TenantBundle },
     /** Opens every part with a build in a new test environment. */
     tryOut: { input: TenantWhole, output: Trial },
     review: { input: TenantWhole, output: Review },
     publish: { input: Schema.Struct({ tenant: Schema.NonEmptyString, whole: Whole, read: ReadParts }), output: PublishResult },
     takeBack: { input: Schema.Struct({ tenant: Schema.NonEmptyString, whole: Whole, release: Schema.NonEmptyString }) },
-    /** A one-time address of the bundle's page on OpenBase.one. */
-    manageBundle: { input: TenantBundle, output: Schema.String },
+    question: { input: Schema.Struct({ tenant: Schema.NonEmptyString, question: Schema.NonEmptyString }), output: Question },
+    /** The person's click on it, with their own sign-in. */
+    answer: { input: Schema.Struct({ tenant: Schema.NonEmptyString, question: Schema.NonEmptyString, allow: Schema.Boolean }) },
     reveal: { input: Schema.Struct({ tenant: Schema.NonEmptyString, directory: Schema.String }) },
-    rename: { input: Schema.Struct({ tenant: Schema.NonEmptyString, slug: Schema.NonEmptyString, name: Schema.NonEmptyString }) },
-    remove: {
+    rename: {
       input: Schema.Struct({
         tenant: Schema.NonEmptyString,
-        directory: Schema.optional(Schema.String),
-        slug: Schema.optional(Schema.String),
+        slug: Schema.NonEmptyString,
+        name: Schema.NonEmptyString,
+        site: Schema.Boolean,
       }),
+    },
+    remove: {
+      input: Schema.Struct({ tenant: Schema.NonEmptyString, slug: Schema.NonEmptyString, directory: Schema.optional(Schema.String) }),
       output: Removal,
+    },
+    website: { input: TenantSlug, output: Website },
+    setOffline: { input: Schema.Struct({ tenant: Schema.NonEmptyString, slug: Schema.NonEmptyString, offline: Schema.Boolean }) },
+    /** Answers with the website after it. */
+    domain: {
+      input: Schema.Struct({
+        tenant: Schema.NonEmptyString,
+        slug: Schema.NonEmptyString,
+        action: Schema.Literals(["add", "check", "remove"]),
+        domain: Schema.NonEmptyString,
+      }),
+      output: Website,
     },
   },
 })

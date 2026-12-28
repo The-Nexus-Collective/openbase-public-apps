@@ -99,30 +99,53 @@ pub fn refusal(e: &ApiError) -> String {
     }
 }
 
-/// Why something with a bundle did not work, in the person's language.
-pub fn bundle_refusal(e: &ApiError) -> String {
+/// Why a chat of the workspace could not go on, in the person's language.
+pub fn chat_refusal(e: &ApiError) -> String {
     match e {
-        ApiError::NotFound | ApiError::Forbidden => t(
-            "This is not there anymore, or you may not change it.",
-            "Tego już nie ma albo nie możesz tego zmieniać.",
-            "Das gibt es nicht mehr, oder du darfst es nicht ändern.",
-            "Dette finnes ikke lenger, eller du kan ikke endre det.",
+        ApiError::Forbidden | ApiError::NotFound => t(
+            "You may not build in this workspace. Admins decide who builds, under Admin → Builder keys.",
+            "Nie możesz budować w tej przestrzeni roboczej. O tym, kto buduje, decydują administratorzy w Administracja → Klucze buildera.",
+            "Du darfst in diesem Workspace nicht bauen. Wer bauen darf, legen Admins unter Admin → Builder-Keys fest.",
+            "Du kan ikke bygge i dette arbeidsområdet. Administratorer bestemmer hvem som bygger, under Admin → Byggenøkler.",
         )
         .to_string(),
         ApiError::Status(409, _) => t(
-            "The agent is working on it right now. Try again when it is done.",
-            "Agent właśnie nad tym pracuje. Spróbuj ponownie, gdy skończy.",
-            "Der Agent arbeitet gerade daran. Versuch es wieder, wenn er fertig ist.",
-            "Agenten arbeider med dette akkurat nå. Prøv igjen når den er ferdig.",
+            "Your previous message in this chat is still being worked on. Try again in a moment.",
+            "Twoja poprzednia wiadomość na tym czacie jest jeszcze przetwarzana. Spróbuj ponownie za chwilę.",
+            "Deine vorige Nachricht in diesem Chat wird noch bearbeitet. Versuch es gleich noch einmal.",
+            "Den forrige meldingen din i denne chatten behandles fortsatt. Prøv igjen om et øyeblikk.",
         )
         .to_string(),
         other => other.to_string(),
     }
 }
 
-/// What the turn builds: an ordinary app, a website repository (`siteSlug`), or a bundle of them.
+/// Why the person's answer to the agent did not count.
+pub fn question_refusal(e: &ApiError) -> String {
+    match e {
+        ApiError::Forbidden => t(
+            "You may no longer change one of these.",
+            "Nie możesz już zmieniać jednej z tych rzeczy.",
+            "Eines davon darfst du nicht mehr ändern.",
+            "Du kan ikke lenger endre en av disse.",
+        )
+        .to_string(),
+        ApiError::NotFound | ApiError::Status(409, _) => t(
+            "The agent is no longer waiting for this answer.",
+            "Agent nie czeka już na tę odpowiedź.",
+            "Der Agent wartet nicht mehr auf diese Antwort.",
+            "Agenten venter ikke lenger på dette svaret.",
+        )
+        .to_string(),
+        other => other.to_string(),
+    }
+}
+
+/// Where the message belongs: a chat of the workspace, by OpenCode's id of it, or, in a folder from before chats, an
+/// app, a website repository (`siteSlug`) or a bundle of them.
 #[derive(Debug, Clone, Copy)]
 pub enum Target<'a> {
+    Chat(&'a str),
     App(&'a str),
     Site(&'a str),
     Bundle(&'a str),
@@ -132,6 +155,7 @@ pub enum Target<'a> {
 pub fn start(desktop: &Desktop, tenant: &str, text: &str, client_id: &str, target: Option<Target<'_>>) -> Result<Turn, ApiError> {
     let mut body = json!({ "text": text, "clientId": client_id });
     match target {
+        Some(Target::Chat(id)) => body["chat"] = json!(id),
         Some(Target::App(slug)) => body["appSlug"] = json!(slug),
         Some(Target::Site(slug)) => body["siteSlug"] = json!(slug),
         Some(Target::Bundle(id)) => body["bundleId"] = json!(id),

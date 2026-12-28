@@ -1,5 +1,5 @@
 import { createSignal, type Accessor } from "solid-js"
-import type { AppListing, BridgeState, BundleChange } from "./contract"
+import type { AppListing, BridgeState } from "./contract"
 import type en from "./i18n/en"
 
 export type {
@@ -9,12 +9,13 @@ export type {
   BuildableApp,
   BuildableBundle,
   BuildableSite,
-  BundleChange,
   BundlePart,
-  DraftApp,
+  Change,
   GoLiveResult,
+  Overview,
   PartDesign,
   PublishResult,
+  Question,
   ReadParts,
   Release,
   Review,
@@ -22,6 +23,8 @@ export type {
   SiteBuild,
   SiteDetail,
   Trial,
+  Website,
+  WebsiteDomain,
   Whole,
 } from "./contract"
 
@@ -40,7 +43,6 @@ export type OpenBuildBridge = {
   signOut(): Promise<void>
   /** Resolves once the workspace's server is ready, false when it could not start. */
   connect(tenant: string): Promise<boolean>
-  openApp(tenant: string, slug: string, site?: boolean): Promise<{ directory: string }>
   apps(tenant: string): Promise<AppListing>
   canDictate(tenant: string): Promise<boolean>
   transcribe(tenant: string, audio: string, durationMs: number): Promise<typeof import("./contract").Dictation.Type>
@@ -49,7 +51,7 @@ export type OpenBuildBridge = {
   manage(tenant: string, slug: string, path?: string): Promise<string>
   /** One website's go-live checklist. */
   siteDetail(tenant: string, slug: string): Promise<import("./contract").SiteDetail>
-  /** Makes one chosen version of a website live, or the newest one of a website OpenWebsite still holds. */
+  /** Makes one chosen version of a website live. */
   goLive(
     tenant: string,
     slug: string,
@@ -61,14 +63,6 @@ export type OpenBuildBridge = {
   siteHead(tenant: string, slug: string): Promise<string | null>
   /** Subjects of commits the local website folder already has. Commits it does not have are omitted. */
   siteSubjects(tenant: string, slug: string, commits: readonly string[]): Promise<{ commit: string; subject: string }[]>
-  /** An empty folder for something new, which its first message makes a bundle. */
-  newBundle(tenant: string): Promise<{ directory: string }>
-  openBundle(tenant: string, bundle: string, name: string): Promise<{ directory: string }>
-  createBundle(tenant: string, name: string, parts: readonly string[]): Promise<{ bundle: import("./contract").BuildableBundle }>
-  /** `add` takes a part in, or lets the agent change one that is in it. */
-  changeBundle(tenant: string, bundle: string, change: BundleChange): Promise<void>
-  /** Only the common name goes; the apps and websites stay. */
-  dissolveBundle(tenant: string, bundle: string): Promise<void>
   /** Opens every part with a build in a new test environment with example data. */
   tryOut(tenant: string, whole: import("./contract").Whole): Promise<import("./contract").Trial>
   /** What would go live, what is missing, and what went live before. */
@@ -76,16 +70,19 @@ export type OpenBuildBridge = {
   /** Takes exactly what the person read live, or asks the admins to. */
   publish(tenant: string, whole: import("./contract").Whole, read: import("./contract").ReadParts): Promise<import("./contract").PublishResult>
   takeBack(tenant: string, whole: import("./contract").Whole, release: string): Promise<void>
-  /** A one-time address of the bundle's page on OpenBase.one, signed in. */
-  manageBundle(tenant: string, bundle: string): Promise<string>
-  rename(tenant: string, slug: string, name: string): Promise<void>
+  /** What the agent asks before it changes existing apps and websites. */
+  question(tenant: string, question: string): Promise<import("./contract").Question>
+  answer(tenant: string, question: string, allow: boolean): Promise<void>
+  rename(tenant: string, slug: string, name: string, site: boolean): Promise<void>
+  website(tenant: string, slug: string): Promise<import("./contract").Website>
+  /** Takes a website offline or brings it back as it was. Admins only. */
+  setOffline(tenant: string, slug: string, offline: boolean): Promise<void>
+  /** Adds a domain, looks at it now, or takes it off, and answers with the website after it. */
+  domain(tenant: string, slug: string, action: "add" | "check" | "remove", domain: string): Promise<import("./contract").Website>
   /** Opens one app's folder in the file manager, when it sits in the workspace folder. */
   reveal(tenant: string, directory: string): Promise<void>
-  /**
-   * Deletes a draft's folder, or asks the platform to delete an app and then removes its folder.
-   * A refusal keeps both and names why.
-   */
-  remove(tenant: string, input: { directory?: string; slug?: string }): Promise<{ removed: boolean; reason?: string }>
+  /** Asks the platform to delete an app and then removes its folder. A refusal keeps both and names why. */
+  remove(tenant: string, slug: string, directory?: string): Promise<{ removed: boolean; reason?: string }>
   openFolder(tenant: string): Promise<void>
   /** Shows an error the person can act on. */
   fail(cause: unknown): void
