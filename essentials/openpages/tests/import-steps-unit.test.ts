@@ -24,7 +24,7 @@ function confluence(html: string, took: Record<string, Took>, missing = 0) {
   const ctx = {
     env: 'live',
     db: { collection: (name: string) => ({ list: async () => rows(name), insert: async (data: { file: { id: string } }) => (seen.assets.push(data.file.id), data), update: async (id: string) => ({ id }) }) },
-    connectors: { request: async ({ url }: { url: string }) => (url.includes('/wiki/download/') ? { status: 302, headers: { location: `https://media.test/${url.split('/').at(-1)}` }, body: '' } : { status: missing-- > 0 ? 404 : 200, headers: {}, body: JSON.stringify(answer(url)) }) },
+    connectors: { request: async ({ url }: { url: string }) => (/\/download(\/|$)/.test(url) ? { status: 302, headers: { location: `https://media.test/${url.split('/').at(-1)}` }, body: '' } : { status: missing-- > 0 ? 404 : 200, headers: {}, body: JSON.stringify(answer(url)) }) },
     http: {
       download: async ({ name, timeoutMs }: { name: string; timeoutMs: number }) => {
         seen.timeouts.push(timeoutMs)
@@ -64,6 +64,14 @@ describe('an import step and its deadline', () => {
     const step = await fillStep(ctx, filling, plan, { bytes: 0, input: 0 })
     expect(step).toEqual({ filled: 0, done: false, left: [], limited: true, at: { phase: 'filling', index: 0, count: 0 } })
     expect([seen.assets, saved]).toEqual([['f-a.png'], []])
+  })
+
+  it('[S917] brings in the file a card shows, under its whole name, instead of a link to its own page', async () => {
+    const card = '<a href="/wiki/spaces/T/pages/10/Home?preview=%2F10%2F501%2FThe+team+plan.pdf"><span>The team p…</span></a>'
+    const { ctx, seen } = confluence(card, { 'The team plan.pdf': { ms: 1_000 } })
+    const step = await fillStep(ctx, filling, plan, { bytes: 0, input: 0 })
+    expect([step.filled, step.left, seen.assets]).toEqual([1, [], ['f-The team plan.pdf']])
+    expect(saved).toEqual(['[The team plan.pdf](file:f-The team plan.pdf)'])
   })
 })
 

@@ -5,7 +5,7 @@ import { confluencePage, confluenceParent, confluenceSpaceIndex, confluenceTitle
 import { addProperty, addRow, createDatabase, databaseById } from './database'
 import { archivePage, editPage, isConflict, pageById, pagesByIds, refused, sized, type Ctx, type PageState } from './engine'
 import type { DatabaseProperty, PropertyType } from '../openbase.app'
-import { confluenceJson, confluenceOrder, confluencePages, confluenceRequest, confluenceSpace, downloadPathOf, isMissing, missingContainers, pageIdOf, withContainers, type ConfluenceListed, type ConfluenceSource } from './confluence'
+import { confluenceJson, confluenceOrder, confluencePages, confluenceRequest, confluenceSpace, downloadPathOf, isMissing, missingContainers, pageIdOf, shownFileOf, withContainers, type ConfluenceListed, type ConfluenceSource } from './confluence'
 import { createSpace } from './spaces'
 import { pageIn, writableParent } from './tree'
 import { sha256 } from './wiki'
@@ -723,21 +723,23 @@ async function filledConfluence(ctx: Ctx, source: ConfluenceSource, page: PageSt
   for (const m of matches) {
     const [all, bang, text, href] = m as unknown as [string, string, string, string]
     if (swaps.has(all)) continue
-    const linkedId = pageIdOf(href)
+    const shown = shownFileOf(href, source.site)
+    const linkedId = shown ? null : pageIdOf(href)
     const to = linkedId ? claims.get(linkedId)?.page : undefined
     if (to) {
       const slug = slugs.get(to)
       if (slug) swaps.set(all, `[[${slug}${text ? `|${text.replace(/[|\]]/g, ' ')}` : ''}]]`)
       continue
     }
-    const path = downloadPathOf(href, source.site)
+    const path = shown?.path ?? downloadPathOf(href, source.site)
     if (!path) continue
-    const name = decodeURIComponent(nameOf(path.split('?')[0]!)).slice(0, 200)
+    const name = (shown?.name ?? decodeURIComponent(nameOf(path.split('?')[0]!))).slice(0, 200)
+    const label = shown && text.endsWith('…') ? name : text
     let fileId = uploads.get(path) ?? kept.get(name)
     if (!fileId) {
       if (Date.now() > until) throw new OutOfTime()
       if (kept.size + uploads.size >= FILES_PER_PAGE) {
-        swaps.set(all, text)
+        swaps.set(all, label)
         continue
       }
       const attachment = path.startsWith(`/wiki/download/attachments/${id}/`) ? attached.get(name) : undefined
@@ -750,14 +752,14 @@ async function filledConfluence(ctx: Ctx, source: ConfluenceSource, page: PageSt
         return null
       })
       if (!stored) {
-        swaps.set(all, text || name)
+        swaps.set(all, label || name)
         continue
       }
       await ctx.db.collection('assets').insert({ page: page.id, file: stored })
       fileId = stored.id
       uploads.set(path, fileId)
     }
-    swaps.set(all, bang ? `![${text}](file:${fileId})` : `[${text || name}](file:${fileId})`)
+    swaps.set(all, bang ? `![${label}](file:${fileId})` : `[${label || name}](file:${fileId})`)
   }
   return body.replace(LINK, (all) => swaps.get(all) ?? all)
 }

@@ -136,3 +136,11 @@ export const downloadPathOf = (href: string, site: string): string | null => {
   const path = href.startsWith(site) ? href.slice(site.length) : href
   return /^\/wiki\/download\/(attachments|thumbnails)\//.test(path) ? path : null
 }
+
+export const shownFileOf = (href: string, site: string): { path: string; name: string } | null => {
+  const path = href.startsWith(site) ? href.slice(site.length) : href
+  if (!path.startsWith('/wiki/')) return null
+  const shown = new globalThis.URL(path, site).searchParams.get('preview') ?? ''
+  const [, page, file, name] = /^\/(\d+)\/(\d+)\/(.+)$/.exec(shown) ?? []
+  return page && file && name ? { path: `/wiki/rest/api/content/${page}/child/attachment/att${file}/download`, name } : null
+}
