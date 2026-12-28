@@ -1,344 +1,53 @@
 {
-  "apps/workspace-portal/src/app/api/assistant/threads/[id]/store-installs/__tests__/route.test.ts": {
-    "tests": {
-      "POST /api/assistant/threads/[id]/store-installs installs an offered app, appends a platform note in a transaction, runs side effects, and releases the lease": {
-        "lines": 31
-      },
-      "POST /api/assistant/threads/[id]/store-installs keeps partial results for bundles with skipped, installed, and failed members": {
-        "lines": 41
-      }
-    }
-  },
-  "apps/workspace-portal/src/app/api/mcp/delegations/__tests__/route.test.ts": {
-    "tests": {
-      "GET /api/mcp/delegations returns v2 scope with service ids and names, legacy scope as null, and app clients with null scope": {
-        "lines": 69
-      }
-    }
-  },
-  "apps/workspace-portal/src/app/api/me/calendar-grants/__tests__/route.test.ts": {
-    "tests": {
-      "GET /api/me/calendar-grants lists grants with calendar names and still answers when mail is unavailable": {
-        "lines": 31
-      }
-    }
-  },
-  "apps/workspace-portal/src/app/connect/agent/__tests__/page.test.ts": {
-    "tests": {
-      "ConnectAgentPage re-validates chosen apps and services on the server in decide, issues a v2 scope, and audits ids only": {
-        "lines": 32
-      }
-    }
-  },
-  "apps/workspace-portal/src/components/apps/native/__tests__/app-frame-startup.test.ts": {
-    "tests": {
-      "starts a new frame, session and connection for another %s at the same frame URL": {
-        "lines": 32
-      }
-    }
-  },
-  "apps/workspace-portal/src/components/apps/native/__tests__/app-host-pool.test.ts": {
-    "tests": {
-      "keeps live apps mounted when switching back and forth and toggles active state": {
-        "lines": 34
-      }
-    }
-  },
-  "apps/workspace-portal/src/components/apps/native/__tests__/app-navigation.test.ts": {
-    "tests": {
-      "parseAppNavigation reads sections with identity, state and menus": {
-        "lines": 34
-      }
-    }
-  },
-  "apps/workspace-portal/src/components/apps/native/__tests__/dialog-popover.test.ts": {
-    "waits": 1,
-    "tests": {
-      "a picker inside a dialog takes a real pointer selection without closing the dialog": {
-        "lines": 32
-      }
-    }
-  },
-  "apps/workspace-portal/src/components/apps/native/__tests__/host-layer-press.test.ts": {
-    "waits": 2
-  },
-  "apps/workspace-portal/src/components/apps/native/__tests__/host-table.test.ts": {
-    "waits": 2
-  },
-  "apps/workspace-portal/src/components/apps/native/__tests__/host-view-groups.test.ts": {
-    "tests": {
-      "Table cells with the app own elements draws allowed elements in the cell, not others, and a press inside does not press the row": {
-        "lines": 34
-      }
-    }
-  },
-  "apps/workspace-portal/src/components/apps/native/__tests__/remote-tree.test.ts": {
-    "tests": {
-      "redraws only the element that changed, not its ancestors, siblings or descendants": {
-        "lines": 32
-      }
-    }
-  },
-  "apps/workspace-portal/src/components/assistant/__tests__/approval-card.test.ts": {
-    "tests": {
-      "ApprovalCard shows concrete outside sources, fields, expandable long text, and no redundant row checkbox for a single change": {
-        "lines": 35
-      },
-      "ApprovalCard formats numbers in German locale, nested booleans via yes/no, dates, cleared, references, truncation, and hidden count": {
-        "lines": 45
-      },
-      "ApprovalCard shows resolved contract record labels with localized type hints and graceful fallbacks for missing refs": {
-        "lines": 69
-      },
-      "ApprovalCard shows instant in-progress approved state, disables buttons, and updates each row as outcomes arrive": {
-        "lines": 39
-      }
-    }
-  },
-  "apps/workspace-portal/src/components/assistant/__tests__/credit-card.test.ts": {
-    "tests": {
-      "CreditCard renders balance, runout, packs, fee total, and auto top-up link for admins; choosing an amount sends nothing": {
-        "lines": 32
-      },
-      "CreditCard prefills custom non-pack amounts, validates range, and sends custom cents only on top-up click": {
-        "lines": 32
-      }
-    }
-  },
-  "apps/workspace-portal/src/components/assistant/__tests__/use-assistant-thread.test.ts": {
-    "tests": {
-      "useAssistantThread.decide sets optimistic progress immediately, prevents double submit, streams per-change outcomes, and continues the turn": {
-        "lines": 81
-      },
-      "useAssistantThread.decide keeps going, not back to pending, when the stream breaks after the server claimed the changes": {
-        "lines": 37
-      }
-    }
-  },
-  "apps/workspace-portal/src/components/billing/__tests__/auto-topup-card.test.ts": {
-    "tests": {
-      "AutoTopupCard sends enabled:true with the typed amounts when Switch on auto top-up is pressed and follows reloaded props": {
-        "lines": 35
-      }
-    }
-  },
-  "apps/workspace-portal/src/components/billing/__tests__/billing-refresh.test.ts": {
-    "tests": {
-      "billing summary auto-refresh refreshes on focus, tab visibility, 60s timer, and explicit refresh while throttling within 5s and stopping when hidden or unmounted": {
-        "lines": 87,
-        "awaits": 22
-      },
-      "billing summary auto-refresh coalesces concurrent requests and follows an explicit refresh with exactly one fresh read": {
-        "lines": 35
-      }
-    }
-  },
-  "apps/workspace-portal/src/components/search/__tests__/global-search-palette.test.ts": {
-    "tests": {
-      "shows matching dock apps at 0ms before the server responds and answers apps scope locally without fetching": {
-        "lines": 37
-      }
-    }
-  },
-  "apps/workspace-portal/src/lib/__tests__/invite-names.integration.test.ts": {
-    "tests": {
-      "names of invited people and guests (OPEN-221, OPEN-222) resolves old and new links only for the invited guest and exact live record": {
-        "lines": 53,
-        "awaits": 23
-      }
-    }
-  },
-  "apps/workspace-portal/src/lib/app-ai/__tests__/gateway-core.test.ts": {
-    "tests": {
-      "requests against the chosen model spells schema limits out in descriptions without mutating the original schema": {
-        "lines": 61
-      }
-    }
-  },
-  "apps/workspace-portal/src/lib/app-ai/__tests__/transcription.test.ts": {
-    "tests": {
-      "transcribeSpeech segments transport requests verbose_json with segment granularities and parses segments + usage.cost": {
-        "lines": 36
-      }
-    }
-  },
-  "apps/workspace-portal/src/lib/app-ai/__tests__/web-core.test.ts": {
-    "tests": {
-      "provider answers re-checks redirect targets in web/read and refuses redirects into platform or internal hosts": {
-        "lines": 36
-      }
-    }
-  },
-  "apps/workspace-portal/src/lib/apps/__tests__/app-plan.test.ts": {
-    "tests": {
-      "planAppCall action input validation prevents approval cards and skips direct writes when action input is invalid": {
-        "lines": 46
-      }
-    }
-  },
-  "apps/workspace-portal/src/lib/assistant/__tests__/action-details.test.ts": {
-    "tests": {
-      "extractActionFields labels proposed action args from the manifest, preserves order, and represents references visibly": {
-        "lines": 37
-      },
-      "extractActionFields keeps long emails, filenames, and business keys while redacting only true secrets and counting them": {
-        "lines": 31
-      },
-      "extractActionFields unpacks generic ___change data and journal entries labelled from their collection schemas": {
-        "lines": 54
-      },
-      "extractActionFields keeps strict money/period shortcuts, shows overflow/depth caps visibly, and recognises ISO dates": {
-        "lines": 51
-      },
-      "extractActionFields collects and resolves contract references to human labels and never leaks raw refs": {
-        "lines": 87
-      }
-    }
-  },
-  "apps/workspace-portal/src/lib/assistant/__tests__/app-grants.test.ts": {
-    "tests": {
-      "decideActions with grantFor emits per-change running and outcome events in decision order without changing idempotency": {
-        "lines": 34
-      }
-    }
-  },
-  "apps/workspace-portal/src/lib/assistant/__tests__/computer-capabilities-gate.test.ts": {
-    "tests": {
-      "computerCapabilities + gate enforcement switches the session to person control and emits computerHandoff card on computer_handoff": {
-        "lines": 38
-      }
-    }
-  },
-  "apps/workspace-portal/src/lib/assistant/__tests__/store-install-capability.test.ts": {
-    "tests": {
-      "store_install_offer capability builds a bundle card in member order, marks experimental if any member is experimental, and skips card when all are installed": {
-        "lines": 41
-      }
-    }
-  },
-  "apps/workspace-portal/src/lib/assistant/__tests__/view.test.ts": {
-    "tests": {
-      "outgoingIn dedupes outgoing cards on a reply by appSlug with last wins": {
-        "lines": 38
-      }
-    }
-  },
-  "apps/workspace-portal/src/lib/assistant/tasks/__tests__/runner.integration.test.ts": {
-    "tests": {
-      "assistant task runs with PostgreSQL reports the reply, stays silent when there is nothing to report, and waits on approvals": {
-        "lines": 36,
-        "awaits": 19
-      }
-    }
-  },
-  "apps/workspace-portal/src/lib/connectors/__tests__/app-requests.test.ts": {
-    "tests": {
-      "http_api app requests refuses older member-made http_api grants for requests, while allowing creator or current admin grants": {
-        "lines": 31
-      }
-    }
-  },
-  "apps/workspace-portal/src/lib/mcp/__tests__/agent-surface.test.ts": {
-    "tests": {
-      "filterAgentCapabilities keeps only granted apps (actions + ___read, no ___change), allowed files/docs (no files_run), and personal granted services": {
-        "lines": 42
-      }
-    }
-  },
-  "apps/workspace-portal/src/lib/mcp/__tests__/apps-delegation.test.ts": {
-    "tests": {
-      "appCapabilities with ctx.delegation passes agent without idempotency-key on reads when delegated, and keeps through: assistant when not delegated": {
-        "lines": 35
-      }
-    }
-  },
-  "apps/workspace-portal/src/lib/members/__tests__/address.integration.test.ts": {
-    "tests": {
-      "a member without mail gets a mail address later replaces the reserved address only once the person enters the mailed code, and keeps the phone": {
-        "lines": 31
-      }
-    }
-  },
-  "apps/workspace-portal/src/lib/members/__tests__/codes.integration.test.ts": {
-    "tests": {
-      "members without mail and their phones requires the phone lock when the workspace asks for it, and lets a phone that gets one sign in again": {
-        "awaits": 22
-      }
-    }
-  },
-  "apps/workspace-portal/src/lib/members/__tests__/sign-in-email.integration.test.ts": {
-    "tests": {
-      "changing a sign-in email and making a guest a member (ADR 0079) makes a guest a member at once on the workspace domain: same id, records kept, old email ended, code mailed to it": {
-        "lines": 39
-      }
-    }
-  },
-  "apps/workspace-portal/src/lib/openbuild/__tests__/sites.test.ts": {
-    "tests": {
-      "openBuildSites fills canChange and repoSlug from siteStatus when the list omits them": {
-        "lines": 35
-      },
-      "openBuildSites falls back to liveUrl when minting a preview link fails for a live site": {
-        "lines": 32
-      }
-    }
-  },
-  "apps/workspace-portal/src/lib/passwords/__tests__/passwords.integration.test.ts": {
-    "tests": {
-      "Workspace passwords with PostgreSQL creates a person with a start password that must be changed, then ends older sessions": {
-        "awaits": 16
-      }
-    }
-  },
   "essentials/ads/tests/ads.test.ts": {
     "tests": {
+      "Ads (campaigns, hashed audiences, ad clicks and won deals sent through connected accounts) [S10] [S11] reconciles won deal@2 once (B2B + B2C), converts currency minor units by fraction digits, and returns 4-language hints without holders": {
+        "awaits": 19,
+        "lines": 162,
+        "scenarios": 2
+      },
       "Ads (campaigns, hashed audiences, ad clicks and won deals sent through connected accounts) [S1] [S2] admins choose connected Meta ad accounts and pixels per market; networks without a connector stay in Ads": {
-        "lines": 86,
         "awaits": 16,
+        "lines": 86,
         "scenarios": 2
       },
       "Ads (campaigns, hashed audiences, ad clicks and won deals sent through connected accounts) [S3] [S4] creates campaigns, generates Brain-grounded creatives, logs spend metrics & enforces transitions": {
-        "lines": 216,
         "awaits": 44,
+        "lines": 216,
         "scenarios": 2
       },
       "Ads (campaigns, hashed audiences, ad clicks and won deals sent through connected accounts) [S5] [S6] sends audiences to Meta only as hashed emails, leaves out and removes suppressed contacts, and says why when nothing was sent": {
-        "lines": 145,
         "awaits": 29,
+        "lines": 145,
         "scenarios": 2
       },
       "Ads (campaigns, hashed audiences, ad clicks and won deals sent through connected accounts) [S7] [S8] sends a won deal from an ad click to the Meta pixel, retries it under the same event ID and counts it once": {
-        "lines": 137,
         "awaits": 29,
-        "scenarios": 2
-      },
-      "Ads (campaigns, hashed audiences, ad clicks and won deals sent through connected accounts) [S10] [S11] reconciles won deal@2 once (B2B + B2C), converts currency minor units by fraction digits, and returns 4-language hints without holders": {
-        "lines": 162,
-        "awaits": 19,
+        "lines": 137,
         "scenarios": 2
       }
     }
   },
   "essentials/approvals/tests/languages.test.ts": {
     "tests": {
-      "each reader’s language (OPEN-226) [S35] an app asks with its words per language, the period and typed lines; approvers read them in their language, with dates as they write them": {
+      "each reader\u2019s language (OPEN-226) [S35] an app asks with its words per language, the period and typed lines; approvers read them in their language, with dates as they write them": {
         "lines": 34
       }
     }
   },
   "essentials/booking/tests/app.test.ts": {
     "tests": {
-      "booking app (platform) [S1] shows an active host and active event types to visitors while hiding inactive ones": {
-        "lines": 42
-      },
-      "booking app (platform) [S7][S8] keeps bookings private to the host owner and admin, and masks manageToken from all people": {
-        "scenarios": 2
-      },
       "booking app (platform) [S11] supports member actions myCalendars, publicAddress, deleteEventType and cancelBooking": {
         "lines": 83
       },
       "booking app (platform) [S12] refuses visitor access to member actions and cross-host modifications": {
         "lines": 31
+      },
+      "booking app (platform) [S1] shows an active host and active event types to visitors while hiding inactive ones": {
+        "lines": 42
+      },
+      "booking app (platform) [S7][S8] keeps bookings private to the host owner and admin, and masks manageToken from all people": {
+        "scenarios": 2
       }
     }
   },
@@ -388,10 +97,10 @@
   },
   "essentials/calendar/tests/app.test.ts": {
     "tests": {
-      "calendar [S7][S14] calendar preferences are the person’s own": {
+      "calendar [S13][S15] changing \"this and following\" of a series with a video meeting gives the new series a meeting of its own": {
         "scenarios": 2
       },
-      "calendar [S13][S15] changing \"this and following\" of a series with a video meeting gives the new series a meeting of its own": {
+      "calendar [S7][S14] calendar preferences are the person\u2019s own": {
         "scenarios": 2
       }
     }
@@ -416,8 +125,8 @@
   "essentials/coach/tests/coach.test.ts": {
     "tests": {
       "coach app (platform) [S1] runs start -> heartbeat -> lines -> tick -> feedback -> stop -> report -> CRM push -> purge end-to-end": {
-        "lines": 209,
-        "awaits": 30
+        "awaits": 30,
+        "lines": 209
       },
       "coach app (platform) [S2] keeps coaching sessions, lines, cards and notes strictly private to their owner": {
         "lines": 57
@@ -432,48 +141,48 @@
   },
   "essentials/compensation/tests/council.test.ts": {
     "tests": {
-      "works council (EntgTranspG §§ 13, 14) [S70][S71] where the employer took answering over, the request goes to HR and the works council is told of it and of the answer, never who asked": {
+      "works council (EntgTranspG \u00a7\u00a7 13, 14) [S70][S71] where the employer took answering over, the request goes to HR and the works council is told of it and of the answer, never who asked": {
         "scenarios": 2
       }
     }
   },
   "essentials/compensation/tests/cycles.test.ts": {
     "tests": {
-      "review cycles [S81][S82] HR sees before completing whether proposals widen a gap between women and men in a category; managers never do": {
-        "scenarios": 2
+      "pay changes outside a cycle (C8) [S19] with the Approvals app the change waits; approved it can be written, rejected not; whoever asked withdraws an open one": {
+        "settles": 3
       },
       "review cycles [S14][S32] closing sends what is left to HR and takes the pay away from the managers; completing locks it; writing back calls HR Core once per change with a key, and again writes nothing twice": {
         "awaits": 20,
         "scenarios": 2
       },
-      "pay changes outside a cycle (C8) [S19] with the Approvals app the change waits; approved it can be written, rejected not; whoever asked withdraws an open one": {
-        "settles": 3
+      "review cycles [S81][S82] HR sees before completing whether proposals widen a gap between women and men in a category; managers never do": {
+        "scenarios": 2
       },
-      "reward letters [S86] once letters are made, exactly the managers who read the person’s pay in HR Core read the row and its letter, read only; when HR Core says nobody, nobody": {
+      "reward letters [S86] once letters are made, exactly the managers who read the person\u2019s pay in HR Core read the row and its letter, read only; when HR Core says nobody, nobody": {
         "settles": 3
       }
     }
   },
   "essentials/compensation/tests/erase.test.ts": {
     "tests": {
-      "a person HR Core erases (OPEN-295) [S90] their pay information requests, the one through the works council and their statement are gone for good; a colleague’s statement stays": {
+      "a person HR Core erases (OPEN-295) [S90] their pay information requests, the one through the works council and their statement are gone for good; a colleague\u2019s statement stays": {
         "lines": 35
       }
     }
   },
   "essentials/compensation/tests/gap.test.ts": {
     "tests": {
-      "gender pay gap report [S63][S64] a worker or representative asks HR about a shared report, including the reasons for a difference; only they and HR read it, HR answers once": {
-        "awaits": 18,
-        "scenarios": 2
-      },
-      "a person HR Core erases (OPEN-295) [S90] their question on a shared gap report goes with their pay information request; a colleague’s question stays": {
+      "a person HR Core erases (OPEN-295) [S90] their question on a shared gap report goes with their pay information request; a colleague\u2019s question stays": {
         "awaits": 16
       },
       "gap report sign-off and method [S65] confirming asks management to sign the report off in the Approvals app; rejected it is a draft again, approved it is confirmed with its gaps; HR makes the method as a PDF and records when the assessment went to the monitoring body": {
-        "lines": 41,
         "awaits": 28,
+        "lines": 41,
         "settles": 5
+      },
+      "gender pay gap report [S63][S64] a worker or representative asks HR about a shared report, including the reasons for a difference; only they and HR read it, HR answers once": {
+        "awaits": 18,
+        "scenarios": 2
       }
     }
   },
@@ -486,21 +195,21 @@
   },
   "essentials/compensation/tests/requests.test.ts": {
     "tests": {
-      "pay information: due dates and figures [S61][S62] reminds HR once of unanswered requests due within two weeks; the comparison job is done mainly by a sex when more than half are of it": {
-        "scenarios": 2
-      },
-      "pay information requests [S27][S29] HR drafts the answer from pay and gender read as HR, keeps only figures, leaves out groups too small, and sends it in the person’s language": {
+      "pay information requests [S27][S29] HR drafts the answer from pay and gender read as HR, keeps only figures, leaves out groups too small, and sends it in the person\u2019s language": {
         "scenarios": 2
       },
       "pay information requests [S60] a person asks HR to clarify an answer, linked to it; HR tells of a delay with a reason and answers for a comparable job instead of the one named, saying why": {
-        "lines": 32,
-        "awaits": 18
+        "awaits": 18,
+        "lines": 32
+      },
+      "pay information: due dates and figures [S61][S62] reminds HR once of unanswered requests due within two weeks; the comparison job is done mainly by a sex when more than half are of it": {
+        "scenarios": 2
       }
     }
   },
   "essentials/compensation/tests/statement.test.ts": {
     "tests": {
-      "yearly statements [S49][S51] HR sets what the employer adds and makes the year’s statements; each person reads only theirs, and the notice of the year counts as sent": {
+      "yearly statements [S49][S51] HR sets what the employer adds and makes the year\u2019s statements; each person reads only theirs, and the notice of the year counts as sent": {
         "scenarios": 2
       }
     }
@@ -510,54 +219,54 @@
       "country packs and duties [S21] each legal entity gets the duties of its country packs and headcount, with the source and whether it is law or only the Directive": {
         "lines": 39
       },
-      "each person’s own band [S33][S34] only the person reads their own band; HR and colleagues read nothing of it; with the setting off there are no copies": {
+      "each person\u2019s own band [S33][S34] only the person reads their own band; HR and colleagues read nothing of it; with the setting off there are no copies": {
         "scenarios": 2
       },
-      "each person’s own band [S35][S36] a job change in HR Core shows the new job’s band; a band edit updates every copy it affects": {
+      "each person\u2019s own band [S35][S36] a job change in HR Core shows the new job\u2019s band; a band edit updates every copy it affects": {
         "scenarios": 2
       },
-      "each person’s own band [S37][S38] erasure in HR Core removes the person’s copy; the nightly reconcile fixes a copy that missed an event": {
-        "settles": 3,
-        "scenarios": 2
+      "each person\u2019s own band [S37][S38] erasure in HR Core removes the person\u2019s copy; the nightly reconcile fixes a copy that missed an event": {
+        "scenarios": 2,
+        "settles": 3
       }
     }
   },
   "essentials/contacts/tests/app.test.ts": {
     "tests": {
-      "contacts [S5][S14] favourites, labels and preferences are the person’s own": {
-        "scenarios": 2
-      },
       "contacts [S12] favourites and labels come back with an undone deletion": {
-        "lines": 31,
-        "awaits": 17
+        "awaits": 17,
+        "lines": 31
+      },
+      "contacts [S5][S14] favourites, labels and preferences are the person\u2019s own": {
+        "scenarios": 2
       }
     }
   },
   "essentials/creators/tests/creators.test.ts": {
     "tests": {
+      "Creators (External Creator Portal, AI Compliance & Disclosure Review, UTM Commissions & Customer Advocacy) [S10] forgets payoutLedger entries via ctx.db.forget and purges creator, brief & deliverable copies on person@1 erased": {
+        "awaits": 24,
+        "lines": 111
+      },
       "Creators (External Creator Portal, AI Compliance & Disclosure Review, UTM Commissions & Customer Advocacy) [S1] [S2] configures referral webhooks (admin only), enrolls creators, enforces roster transitions and mints server-key portal tokens": {
-        "lines": 66,
         "awaits": 17,
+        "lines": 66,
         "scenarios": 2
       },
       "Creators (External Creator Portal, AI Compliance & Disclosure Review, UTM Commissions & Customer Advocacy) [S3] [S4] runs external Creator Portal workflow, checks #ad disclosure & Brain compliance, enforces revision/approval & logs immutable payouts": {
-        "lines": 184,
         "awaits": 28,
+        "lines": 184,
         "scenarios": 2
       },
       "Creators (External Creator Portal, AI Compliance & Disclosure Review, UTM Commissions & Customer Advocacy) [S5] [S6] attributes UTM referral signups & commissions via webhook and auto-invites customer champions when deal@2 raises won": {
-        "lines": 173,
         "awaits": 21,
+        "lines": 173,
         "scenarios": 2
       },
       "Creators (External Creator Portal, AI Compliance & Disclosure Review, UTM Commissions & Customer Advocacy) [S8] [S9] reconciles won deal@2 once (incl. B2C), maps legacy refs in resumable batches, and returns 4-language hints without holders": {
-        "lines": 155,
         "awaits": 18,
+        "lines": 155,
         "scenarios": 2
-      },
-      "Creators (External Creator Portal, AI Compliance & Disclosure Review, UTM Commissions & Customer Advocacy) [S10] forgets payoutLedger entries via ctx.db.forget and purges creator, brief & deliverable copies on person@1 erased": {
-        "lines": 111,
-        "awaits": 24
       }
     }
   },
@@ -570,12 +279,12 @@
         "lines": 37
       },
       "activities, 1:1 mail, notes, tasks, views and reader vs caller grants [S25] separates reader grants from caller grants: readers read/match/history without writing, callers write": {
-        "lines": 33,
-        "awaits": 16
+        "awaits": 16,
+        "lines": 33
       },
       "activities, 1:1 mail, notes, tasks, views and reader vs caller grants keeps readerGrants.apps as union of readers and callers, points every hold at it, and enforces reader vs caller boundaries": {
-        "lines": 48,
-        "awaits": 21
+        "awaits": 21,
+        "lines": 48
       },
       "activities, 1:1 mail, notes, tasks, views and reader vs caller grants saveReaderGrants always restamps drifted records on retry and daily run reconciles grants and readerApps": {
         "lines": 87
@@ -590,36 +299,33 @@
       "consent, direct marketing objections and mayContact [S35] records objections via person@1.object without moving earlier dates, logs activities, and lets editors clear with reason": {
         "lines": 53
       },
-      "consent, direct marketing objections and mayContact [S37] evaluates person@1.mayContact for consumers: UWG § 7(3), consent and objections": {
-        "lines": 85,
-        "awaits": 17
-      },
       "consent, direct marketing objections and mayContact [S37] evaluates person@1.mayContact for B2B, unknown addresses and revoked reader grants": {
         "lines": 41
       },
+      "consent, direct marketing objections and mayContact [S37] evaluates person@1.mayContact for consumers: UWG \u00a7 7(3), consent and objections": {
+        "awaits": 17,
+        "lines": 85
+      },
       "consent, direct marketing objections and mayContact applies objection by shared email to every live holder and blocks mayContact when any holder objected or is disallowed": {
-        "lines": 58,
-        "awaits": 19
+        "awaits": 19,
+        "lines": 58
       }
     }
   },
   "essentials/crm/tests/contract-refs.test.ts": {
     "tests": {
-      "contract ref inputs across held contract actions resolves contract refs (including namespaced refs) for every mapped contract action": {
-        "lines": 108,
-        "awaits": 19
-      },
       "contract ref inputs across held contract actions refuses malformed ref values with 400 invalid naming the offending field": {
-        "lines": 114,
-        "awaits": 16
+        "awaits": 16,
+        "lines": 114
+      },
+      "contract ref inputs across held contract actions resolves contract refs (including namespaced refs) for every mapped contract action": {
+        "awaits": 19,
+        "lines": 108
       }
     }
   },
   "essentials/crm/tests/deals-and-pipelines.test.ts": {
     "tests": {
-      "pipelines, stages, deals, history and organization lifecycle [S9] seeds default pipeline with 4-language labels and lets admins create custom pipelines and stages and delete empty stages": {
-        "lines": 32
-      },
       "pipelines, stages, deals, history and organization lifecycle [S10] refuses non-admin pipeline/stage changes and refuses deleting a stage that still holds a deal": {
         "lines": 35
       },
@@ -630,12 +336,15 @@
         "lines": 51
       },
       "pipelines, stages, deals, history and organization lifecycle [S29] drives person and organization lifecycle on won/reopen deals and supports single/bulk former and reactivate": {
-        "lines": 60,
-        "awaits": 31
+        "awaits": 31,
+        "lines": 60
       },
       "pipelines, stages, deals, history and organization lifecycle [S31] issues unique sequential workspace-wide customer numbers to orgs and private people (even with an affiliation), never to business contacts": {
-        "lines": 50,
-        "awaits": 25
+        "awaits": 25,
+        "lines": 50
+      },
+      "pipelines, stages, deals, history and organization lifecycle [S9] seeds default pipeline with 4-language labels and lets admins create custom pipelines and stages and delete empty stages": {
+        "lines": 32
       }
     }
   },
@@ -644,21 +353,12 @@
       "organizations, people, identity protocol and affiliations [S1] creates an organization atomically with normalized domains, matches by primary or secondary domain, and adds/removes domains": {
         "lines": 34
       },
-      "organizations, people, identity protocol and affiliations [S4] supports shared emails across people, returns candidates on ambiguous match, refuses ambiguous upsert with candidates, disambiguates by name and honors explicit person": {
-        "lines": 64
-      },
-      "organizations, people, identity protocol and affiliations [S5] upsert fills only empty non-locked fields and respects fields explicitly cleared by a person": {
-        "lines": 45
-      },
-      "organizations, people, identity protocol and affiliations [S8] job change preserves affiliation history, derives person.organization, and daily schedule ends expired affiliations": {
-        "lines": 66
-      },
       "organizations, people, identity protocol and affiliations [S38] matches uniquely via normalized name/LinkedIn keys and returns null when ambiguous (never guesses)": {
         "lines": 52
       },
       "organizations, people, identity protocol and affiliations [S41] stores normalized external IDs atomically, matches on them before domain/email, and manages add/remove": {
-        "lines": 54,
-        "awaits": 18
+        "awaits": 18,
+        "lines": 54
       },
       "organizations, people, identity protocol and affiliations [S42] refuses external ID conflicts across records, duplicate assignments and malformed external IDs": {
         "lines": 42
@@ -669,18 +369,27 @@
       "organizations, people, identity protocol and affiliations [S45] derives person name from given/family name, normalizes language, handles salutation/formOfAddress and activity author defaults": {
         "lines": 55
       },
-      "organizations, people, identity protocol and affiliations removing the last email or phone locks primaryEmail / primaryPhone so upserts do not refill them": {
-        "lines": 58,
-        "awaits": 17
+      "organizations, people, identity protocol and affiliations [S4] supports shared emails across people, returns candidates on ambiguous match, refuses ambiguous upsert with candidates, disambiguates by name and honors explicit person": {
+        "lines": 64
       },
-      "organizations, people, identity protocol and affiliations editing primaryPhone via updatePerson syncs personPhones, enforces uniqueness and removes replaced phone rows": {
-        "lines": 41
+      "organizations, people, identity protocol and affiliations [S5] upsert fills only empty non-locked fields and respects fields explicitly cleared by a person": {
+        "lines": 45
+      },
+      "organizations, people, identity protocol and affiliations [S8] job change preserves affiliation history, derives person.organization, and daily schedule ends expired affiliations": {
+        "lines": 66
       },
       "organizations, people, identity protocol and affiliations defaults person kind by organization presence, edits kind, and fills/locks person postal address": {
         "lines": 48
       },
+      "organizations, people, identity protocol and affiliations editing primaryPhone via updatePerson syncs personPhones, enforces uniqueness and removes replaced phone rows": {
+        "lines": 41
+      },
       "organizations, people, identity protocol and affiliations reads and configures OpenCRM setup for start-simple grow-on-demand (member read, admin write, deals still accepted when inquiries is off)": {
         "lines": 48
+      },
+      "organizations, people, identity protocol and affiliations removing the last email or phone locks primaryEmail / primaryPhone so upserts do not refill them": {
+        "awaits": 17,
+        "lines": 58
       }
     }
   },
@@ -708,20 +417,20 @@
   "essentials/crm/tests/merge-and-erasure.test.ts": {
     "tests": {
       "merge provenance and GDPR erasure [S16] merges organizations and people, moves identities and refs, preserves activity provenance on survivor timeline": {
-        "lines": 81,
-        "awaits": 25
+        "awaits": 25,
+        "lines": 81
       },
       "merge provenance and GDPR erasure [S18] erasePerson purges data for survivor and merged records, keeps deal amounts, transitions to erased and forgets activities": {
-        "lines": 81,
-        "awaits": 26
-      },
-      "merge provenance and GDPR erasure erasePerson purges already-deleted dependents and is idempotent when rerun on an erased person": {
-        "lines": 38,
-        "awaits": 17,
-        "settles": 3
+        "awaits": 26,
+        "lines": 81
       },
       "merge provenance and GDPR erasure daily run finishes dependent purges, clears mergedInto refs, and purges erased people and their history on the following day": {
         "lines": 162
+      },
+      "merge provenance and GDPR erasure erasePerson purges already-deleted dependents and is idempotent when rerun on an erased person": {
+        "awaits": 17,
+        "lines": 38,
+        "settles": 3
       }
     }
   },
@@ -734,11 +443,11 @@
   },
   "essentials/events/tests/landing.test.ts": {
     "tests": {
-      "the visitor canvas hides irrelevant answers, switches to a decline and never shows an admission code for it": {
-        "lines": 34
-      },
       "the visitor canvas filters, clears and auto-selects choices in %s mode": {
         "lines": 40
+      },
+      "the visitor canvas hides irrelevant answers, switches to a decline and never shows an admission code for it": {
+        "lines": 34
       }
     }
   },
@@ -752,31 +461,31 @@
   "essentials/events/tests/rsvp.test.ts": {
     "tests": {
       "keeps replies, companion seats and the private link when switching admission on and off": {
-        "lines": 42,
-        "awaits": 18
+        "awaits": 18,
+        "lines": 42
       }
     }
   },
   "essentials/events/tests/team.test.ts": {
     "tests": {
       "[S32] limits a guest agency to one event, changes their role and revokes existing bookings immediately": {
-        "lines": 52,
-        "awaits": 18
+        "awaits": 18,
+        "lines": 52
       }
     }
   },
   "essentials/events/tests/variants.test.ts": {
     "tests": {
       "[S38] projects only the chosen form and enforces names, questions, shared capacity, deduplication and revocation": {
-        "lines": 41,
-        "awaits": 24
+        "awaits": 24,
+        "lines": 41
+      },
+      "[S40] accepts distinct email-free guests across links without touching older reservations or bypassing invitations": {
+        "awaits": 19,
+        "lines": 34
       },
       "accepts the code sent by the test mailbox only for the invited address, live link and validity period": {
         "lines": 39
-      },
-      "[S40] accepts distinct email-free guests across links without touching older reservations or bypassing invitations": {
-        "lines": 34,
-        "awaits": 19
       },
       "promotes guests without email and skips confirmations and reminders": {
         "settles": 3
@@ -792,16 +501,13 @@
   },
   "essentials/hr-analytics/tests/reports.test.ts": {
     "tests": {
-      "saved reports [S14][S23] a report is the saver’s own until they share it; only they change or delete it": {
+      "saved reports [S14][S23] a report is the saver\u2019s own until they share it; only they change or delete it": {
         "scenarios": 2
       }
     }
   },
   "essentials/hr-core/tests/access.test.ts": {
     "tests": {
-      "who sees what [S136][S137] a planned move is seen by the person and HR, never by their manager": {
-        "scenarios": 2
-      },
       "field access and HR of one legal entity [S61][S129] managers see how someone works here, not the terms of their contract": {
         "scenarios": 2
       },
@@ -821,6 +527,9 @@
       },
       "field access and HR of one legal entity [S77] only an HR team with the deletion right deletes a hire, and that right needs the personal-details right": {
         "settles": 3
+      },
+      "who sees what [S136][S137] a planned move is seen by the person and HR, never by their manager": {
+        "scenarios": 2
       }
     }
   },
@@ -828,16 +537,16 @@
     "tests": {
       "Openbase accounts HR invites (ADR 0063) [S259][S260] HR turns the guest a future employee was into a member at the work email and gets the first code once; nobody else can": {
         "awaits": 18,
-        "settles": 4,
-        "scenarios": 2
+        "scenarios": 2,
+        "settles": 4
       }
     }
   },
   "essentials/hr-core/tests/bulk.test.ts": {
     "tests": {
-      "changing several people at once [S92] a bulk change can go back to each start, also for working time, and stays within the HR team’s people": {
-        "lines": 31,
-        "awaits": 17
+      "changing several people at once [S92] a bulk change can go back to each start, also for working time, and stays within the HR team\u2019s people": {
+        "awaits": 17,
+        "lines": 31
       }
     }
   },
@@ -867,13 +576,16 @@
   },
   "essentials/hr-core/tests/documents.test.ts": {
     "tests": {
+      "the personnel file [S109] a manager whose account is linked later reads the reports\u2019 documents the category shows managers, without another round of follow-up on the reports": {
+        "settles": 3
+      },
       "the personnel file [S109] the category decides who besides HR reads a document: the person, their managers, nobody": {
         "awaits": 16
       },
       "the personnel file [S111][S133] health documents: only HR with the personal-details right, never managers": {
         "awaits": 19,
-        "settles": 3,
-        "scenarios": 2
+        "scenarios": 2,
+        "settles": 3
       },
       "the personnel file [S118] a document that expires reminds its readers before and after, once, unless a later one renewed it": {
         "awaits": 20,
@@ -881,17 +593,14 @@
       },
       "the personnel file [S120] HR is told about a document the person added and reviews it; accepted, only HR deletes it": {
         "awaits": 16
-      },
-      "the personnel file [S109] a manager whose account is linked later reads the reports’ documents the category shows managers, without another round of follow-up on the reports": {
-        "settles": 3
       }
     }
   },
   "essentials/hr-core/tests/dok.test.ts": {
     "tests": {
-      "the export of a Polish file as the regulation on employee documentation says [S275] each document of a Polish file has a kind as the regulation codes it, and HR exports the file or some parts with the XML metadata of the ministry’s specification": {
-        "lines": 55,
-        "awaits": 21
+      "the export of a Polish file as the regulation on employee documentation says [S275] each document of a Polish file has a kind as the regulation codes it, and HR exports the file or some parts with the XML metadata of the ministry\u2019s specification": {
+        "awaits": 21,
+        "lines": 55
       }
     }
   },
@@ -908,15 +617,15 @@
   "essentials/hr-core/tests/extra-leave.test.ts": {
     "tests": {
       "extra leave for a disability, for Leave (LD20, PL17) [S278] employment@1 extraLeave says yes or no and from when: Germany a degree of 50 or more, never equal status alone; Poland moderate or severe one year after recognition; never the degree or the class": {
-        "lines": 41,
         "awaits": 21,
+        "lines": 41,
         "settles": 4
       }
     }
   },
   "essentials/hr-core/tests/file-from-app.test.ts": {
     "tests": {
-      "filing from another app (employee@1 file) [S261] a Polish file keeps documents in parts A to E, by default their category’s; a German file has none": {
+      "filing from another app (employee@1 file) [S261] a Polish file keeps documents in parts A to E, by default their category\u2019s; a German file has none": {
         "awaits": 17
       }
     }
@@ -924,22 +633,22 @@
   "essentials/hr-core/tests/file-holds.test.ts": {
     "tests": {
       "proceedings holding a Polish file, and its destruction (OP34) [S283] proceedings keep a Polish file until 12 months after they ended and the person was told they may collect it; then HR has 12 months to destroy it": {
-        "lines": 31,
-        "awaits": 16
+        "awaits": 16,
+        "lines": 31
       }
     }
   },
   "essentials/hr-core/tests/import-dated.test.ts": {
     "tests": {
-      "import of dated entries, pay, documents and added fields [S222] HR imports the org history valid since past dates; today’s values follow it, and an undo takes the new entries back": {
+      "import of dated entries, pay, documents and added fields [S222] HR imports the org history valid since past dates; today\u2019s values follow it, and an undo takes the new entries back": {
         "lines": 33
       },
       "import of dated entries, pay, documents and added fields [S223] working time and base pay valid since past dates; an HR team without the pay right imports the working time and no pay": {
         "lines": 40
       },
       "import of dated entries, pay, documents and added fields [S224] HR files documents uploaded with a list into the personnel file without telling anyone; health documents need the personal-details right": {
-        "lines": 42,
         "awaits": 20,
+        "lines": 42,
         "settles": 3
       }
     }
@@ -949,13 +658,13 @@
       "import [S219] an HR team imports only with the import right and only into the legal entities it covers; others are refused": {
         "lines": 32
       },
+      "import [S221] an Excel workbook stops at the end of a step, then runs in steps of at most a page of rows, and the time per hire row leaves room in a step": {
+        "awaits": 16,
+        "lines": 42,
+        "settles": 3
+      },
       "import [S291] under a finished import HR invites the people it created or matched, once each; an unfinished run invites nobody": {
         "lines": 38
-      },
-      "import [S221] an Excel workbook stops at the end of a step, then runs in steps of at most a page of rows, and the time per hire row leaves room in a step": {
-        "lines": 42,
-        "awaits": 16,
-        "settles": 3
       }
     }
   },
@@ -976,34 +685,34 @@
     "tests": {
       "facts for the country packs (O18) [S256][S257] work permit and severe disability as yes or no: the permit for apps HR lets read people, the disability only for HR": {
         "awaits": 20,
-        "settles": 4,
-        "scenarios": 2
+        "scenarios": 2,
+        "settles": 4
       },
       "facts of the job and the employer for the legal packs (OD9, OD11, OD14, OP4, OP9) [S269] job titles say whether they are food work and which check-ups they have; legal entities say monitoring and postings; open values stay open": {
-        "lines": 37,
         "awaits": 21,
+        "lines": 37,
         "settles": 3
       }
     }
   },
   "essentials/hr-core/tests/pay.test.ts": {
     "tests": {
-      "pay [S124][S134] the person reads their own pay and may not change it": {
-        "scenarios": 2
+      "pay [S124][S134] HR reads and sets pay only with the pay right": {
+        "scenarios": 2,
+        "settles": 3
       },
       "pay [S124][S134] a manager neither reads nor sets the pay of a report": {
         "scenarios": 2
       },
-      "pay [S124][S134] HR reads and sets pay only with the pay right": {
-        "settles": 3,
+      "pay [S124][S134] the person reads their own pay and may not change it": {
         "scenarios": 2
+      },
+      "pay [S126] pay goes with a hire deleted by mistake, also when HR who deletes may not read pay": {
+        "settles": 3
       },
       "pay [S128] a legal entity lets the line manager or everyone above read the pay of its people, read only; off again, nobody": {
         "awaits": 23,
         "settles": 4
-      },
-      "pay [S126] pay goes with a hire deleted by mistake, also when HR who deletes may not read pay": {
-        "settles": 3
       }
     }
   },
@@ -1021,16 +730,16 @@
         "scenarios": 2
       },
       "personal-details@1 [S246][S247][S248] apps HR lets read people ask which details are missing and whether an age is reached; managers and other apps are refused": {
-        "lines": 34,
         "awaits": 22,
-        "settles": 4,
-        "scenarios": 3
+        "lines": 34,
+        "scenarios": 3,
+        "settles": 4
       }
     }
   },
   "essentials/hr-core/tests/polish-retention.test.ts": {
     "tests": {
-      "how long a Polish employment’s documentation is kept, for other apps (PL32) [S277] employment@1 polishRetention gives 10 or 50 years and the first day after the collection month, null outside Poland; apps HR lets read people ask it": {
+      "how long a Polish employment\u2019s documentation is kept, for other apps (PL32) [S277] employment@1 polishRetention gives 10 or 50 years and the first day after the collection month, null outside Poland; apps HR lets read people ask it": {
         "settles": 3
       }
     }
@@ -1038,8 +747,8 @@
   "essentials/hr-core/tests/proposals.test.ts": {
     "tests": {
       "proposed changes [S171] an org change with pay waits as one: HR without the pay right does not read it, approvers read pay confidentially, approved both take effect from the date": {
-        "lines": 38,
         "awaits": 23,
+        "lines": 38,
         "settles": 5
       }
     }
@@ -1064,24 +773,24 @@
       },
       "reminders [S89][S132] reminders about a birthday or a work permit stay with HR that has the personal-details right": {
         "awaits": 16,
-        "settles": 4,
-        "scenarios": 2
+        "scenarios": 2,
+        "settles": 4
       }
     }
   },
   "essentials/hr-core/tests/retention.test.ts": {
     "tests": {
       "retention and deletion [S267] reducing a person raises employee@1 reduced and deleting them raises erased, so apps keeping copies erase theirs": {
-        "lines": 44,
-        "awaits": 18
-      },
-      "retention and deletion [S286] OPEN-234: by default the daily run tells HR and takes nothing; only HR of the whole company lets HR Core take the steps": {
-        "lines": 35,
-        "awaits": 21,
-        "settles": 3
+        "awaits": 18,
+        "lines": 44
       },
       "retention and deletion [S286] OPEN-234: by default HR is reminded every Monday and nothing goes; once HR lets HR Core take the steps, it reduces, later deletes, and tells HR when a kept document stops it": {
         "lines": 48
+      },
+      "retention and deletion [S286] OPEN-234: by default the daily run tells HR and takes nothing; only HR of the whole company lets HR Core take the steps": {
+        "awaits": 21,
+        "lines": 35,
+        "settles": 3
       }
     }
   },
@@ -1094,35 +803,35 @@
   },
   "essentials/hr-core/tests/schedule.test.ts": {
     "tests": {
-      "the daily schedule [S28] on each day it starts and ends employments, applies changes that take effect and keeps people and reporting lines": {
-        "lines": 32
-      },
       "the daily schedule [S28] fired on the platform, it runs as the app and leaves every state as its dates say": {
         "settles": 3
+      },
+      "the daily schedule [S28] on each day it starts and ends employments, applies changes that take effect and keeps people and reporting lines": {
+        "lines": 32
       }
     }
   },
   "essentials/hr-core/tests/scopes.test.ts": {
     "tests": {
-      "HR teams for their own place, and team leads [S101] an HR team may cover each member’s own location, and follows the member when they move": {
+      "HR teams for their own place, and team leads [S101] an HR team may cover each member\u2019s own location, and follows the member when they move": {
         "awaits": 17,
         "settles": 3
       },
       "HR teams for their own place, and team leads [S104][S206] HR lets another app read people, employments, teams, legal entities and locations; the list reaches every record, and taking the app away while upkeep runs leaves it on none": {
-        "lines": 43,
         "awaits": 24,
-        "settles": 4,
-        "scenarios": 2
+        "lines": 43,
+        "scenarios": 2,
+        "settles": 4
+      },
+      "HR teams for their own place, and team leads [S241][S242] HR lets an app read pay apart from people; every pay record names it, new ones too, until HR takes it away": {
+        "awaits": 28,
+        "lines": 36,
+        "scenarios": 2,
+        "settles": 6
       },
       "HR teams for their own place, and team leads [S287] an HR team member without the HR role hires, and the new person and employment name the apps HR lets read people at once": {
         "awaits": 16,
         "settles": 3
-      },
-      "HR teams for their own place, and team leads [S241][S242] HR lets an app read pay apart from people; every pay record names it, new ones too, until HR takes it away": {
-        "lines": 36,
-        "awaits": 28,
-        "settles": 6,
-        "scenarios": 2
       }
     }
   },
@@ -1138,20 +847,20 @@
       "statement of the essential terms (NachwG) [S175] HR reads every item HR Core holds for the statement, and the document names them in the order of the law": {
         "lines": 57
       },
-      "statement of the essential terms (NachwG) [S271] for a Polish legal entity the statement is the information on the terms of employment (art. 29 § 3 KP), with the norm, the part of full time and the notice period": {
+      "statement of the essential terms (NachwG) [S271] for a Polish legal entity the statement is the information on the terms of employment (art. 29 \u00a7 3 KP), with the norm, the part of full time and the notice period": {
         "lines": 38
       }
     }
   },
   "essentials/hr-core/tests/term-changes.test.ts": {
     "tests": {
-      "statements of changed terms (§ 3 and § 5 NachwG, art. 29 § 3² KP) [S280] a change of pay, working time, leave, job or contract dates after the start asks HR for the statement by the day it takes effect; the agreement’s own pay scale and corrections do not": {
-        "lines": 38,
-        "awaits": 22
+      "statements of changed terms (\u00a7 3 and \u00a7 5 NachwG, art. 29 \u00a7 3\u00b2 KP) [S280] a change of pay, working time, leave, job or contract dates after the start asks HR for the statement by the day it takes effect; the agreement\u2019s own pay scale and corrections do not": {
+        "awaits": 22,
+        "lines": 38
       },
-      "statements of changed terms (§ 3 and § 5 NachwG, art. 29 § 3² KP) [S285] HR records statements as given outside Openbase, one at a time or up to a date, apart from those given in Openbase and with who marked them and when": {
-        "lines": 33,
-        "awaits": 19
+      "statements of changed terms (\u00a7 3 and \u00a7 5 NachwG, art. 29 \u00a7 3\u00b2 KP) [S285] HR records statements as given outside Openbase, one at a time or up to a date, apart from those given in Openbase and with who marked them and when": {
+        "awaits": 19,
+        "lines": 33
       }
     }
   },
@@ -1184,11 +893,11 @@
   },
   "essentials/karten/tests/cards.test.ts": {
     "tests": {
-      "making a card [S7] paints surroundings around the frames of a photo card and keeps the photos out of it": {
-        "awaits": 16
-      },
       "making a card [S17][S30] keeps cards, versions and the address book private to the person who made them": {
         "scenarios": 2
+      },
+      "making a card [S7] paints surroundings around the frames of a photo card and keeps the photos out of it": {
+        "awaits": 16
       }
     }
   },
@@ -1211,12 +920,12 @@
   },
   "essentials/leave/tests/absences.test.ts": {
     "tests": {
-      "requests [S5] the manager approves in Leave; the days are booked on the account and the person is told; the person cannot approve their own": {
-        "settles": 3
-      },
       "Approvals (L13) [S10] a request goes to Approvals as the app; its decision approves the absence": {
         "awaits": 16,
         "settles": 4
+      },
+      "requests [S5] the manager approves in Leave; the days are booked on the account and the person is told; the person cannot approve their own": {
+        "settles": 3
       }
     }
   },
@@ -1277,7 +986,7 @@
   },
   "essentials/leave/tests/in-lieu.test.ts": {
     "tests": {
-      "time off in lieu (L27) [S38] takes its hours from Time’s overtime account: refused beyond it, drawn when approved (by the employer when HR sets it), released when cancelled": {
+      "time off in lieu (L27) [S38] takes its hours from Time\u2019s overtime account: refused beyond it, drawn when approved (by the employer when HR sets it), released when cancelled": {
         "settles": 4
       }
     }
@@ -1292,14 +1001,14 @@
   "essentials/leave/tests/policies.test.ts": {
     "tests": {
       "policies (L1, L7, L20) [S55] HR names policies per legal entity and per person, copies, archives and deletes them; a company type gets its yearly days by policy": {
-        "lines": 35,
-        "awaits": 30
+        "awaits": 30,
+        "lines": 35
       }
     }
   },
   "essentials/leave/tests/recount.test.ts": {
     "tests": {
-      "counting again (L1, Till 2026-12-03) [S59] when HR Core’s planned days change, absences from today on are counted again, booked again with the reason, and HR is told": {
+      "counting again (L1, Till 2026-12-03) [S59] when HR Core\u2019s planned days change, absences from today on are counted again, booked again with the reason, and HR is told": {
         "settles": 3
       }
     }
@@ -1311,25 +1020,25 @@
         "settles": 3
       },
       "requests (section 4) [S58] a pending request is edited and asked again in Approvals; a cancellation is its own kind there": {
-        "lines": 31,
         "awaits": 20,
+        "lines": 31,
         "settles": 5
       }
     }
   },
   "essentials/leave/tests/returns.test.ts": {
     "tests": {
-      "returns from maternity, paternity, parental or carers’ leave (leave-return@1, CE27) [S125][S126] Leave keeps the day people came back from such leave, never which leave; leave that follows on the next day is one return; only HR for leave reads them": {
+      "returns from maternity, paternity, parental or carers\u2019 leave (leave-return@1, CE27) [S125][S126] Leave keeps the day people came back from such leave, never which leave; leave that follows on the next day is one return; only HR for leave reads them": {
         "scenarios": 2
       },
-      "returns from maternity, paternity, parental or carers’ leave (leave-return@1, CE27) [S127] the night run after a return passes: the return stays one, every account is brought in line and no run fails (OPEN-305)": {
+      "returns from maternity, paternity, parental or carers\u2019 leave (leave-return@1, CE27) [S127] the night run after a return passes: the return stays one, every account is brought in line and no run fails (OPEN-305)": {
         "settles": 3
       }
     }
   },
   "essentials/leave/tests/seniority.test.ts": {
     "tests": {
-      "Poland with HR Core’s seniority [S39] reaching 10 years by HR Core’s day brings supplementary leave on that day, moved later by recorded unpaid leave (PL2, PL4)": {
+      "Poland with HR Core\u2019s seniority [S39] reaching 10 years by HR Core\u2019s day brings supplementary leave on that day, moved later by recorded unpaid leave (PL2, PL4)": {
         "settles": 3
       }
     }
@@ -1343,7 +1052,7 @@
   },
   "essentials/mail/tests/app.test.ts": {
     "tests": {
-      "mail [S1][S12] a signature is the person’s own": {
+      "mail [S1][S12] a signature is the person\u2019s own": {
         "scenarios": 2
       }
     }
@@ -1357,36 +1066,36 @@
   },
   "essentials/meet/tests/app.test.ts": {
     "tests": {
-      "meet [S9][S20] join preferences are the person’s own": {
+      "meet [S9][S20] join preferences are the person\u2019s own": {
         "scenarios": 2
       },
       "meet admins manage transcriber allowlist, retention days, and room plugins stay in sync": {
-        "lines": 46,
         "awaits": 28,
+        "lines": 46,
         "settles": 4
       }
     }
   },
   "essentials/meet/tests/plugins.test.ts": {
     "tests": {
-      "meeting@1 phase lifecycle and events starts in unmapped phase new and raises started/ended on goLive/goIdle transitions": {
-        "lines": 35
-      },
-      "captureMeeting authorization, states and host opt-out enforces host/cohost vs non-host/guest vs allowed/disallowed app and video: false audio-only capture": {
-        "lines": 71
-      },
-      "transcribed trigger, meetingOccurrence selection, paging and access control selects captures by capture/session/at/latest, pages passages and enforces app readers and room access": {
-        "lines": 122,
-        "awaits": 20
-      },
-      "transcribed trigger, meetingOccurrence selection, paging and access control pages passages by count (<=1000) and byte budget (~256 KiB)": {
-        "lines": 34
+      "allowlist sync and sound retention purges sound immediately when soundDays is 0 and deletes+purges old sound on daily retention schedule": {
+        "lines": 60
       },
       "allowlist sync and sound retention syncs rooms.plugins when transcribers change and enforces admin checks": {
         "lines": 33
       },
-      "allowlist sync and sound retention purges sound immediately when soundDays is 0 and deletes+purges old sound on daily retention schedule": {
-        "lines": 60
+      "captureMeeting authorization, states and host opt-out enforces host/cohost vs non-host/guest vs allowed/disallowed app and video: false audio-only capture": {
+        "lines": 71
+      },
+      "meeting@1 phase lifecycle and events starts in unmapped phase new and raises started/ended on goLive/goIdle transitions": {
+        "lines": 35
+      },
+      "transcribed trigger, meetingOccurrence selection, paging and access control pages passages by count (<=1000) and byte budget (~256 KiB)": {
+        "lines": 34
+      },
+      "transcribed trigger, meetingOccurrence selection, paging and access control selects captures by capture/session/at/latest, pages passages and enforces app readers and room access": {
+        "awaits": 20,
+        "lines": 122
       }
     }
   },
@@ -1403,18 +1112,18 @@
         "lines": 47,
         "settles": 3
       },
+      "Polling, generation, access isolation, editing, regeneration and sharing [S13] sharing within limit notifies and mails once per person, and tightening limit removes viewers": {
+        "lines": 36
+      },
       "Polling, generation, access isolation, editing, regeneration and sharing [S6] ended polls processing (reschedules) and then generates notes once occurrence is done": {
-        "lines": 121,
         "awaits": 22,
+        "lines": 121,
         "settles": 7
       },
       "Polling, generation, access isolation, editing, regeneration and sharing [S8] poll marks skipped/budget and 403/not_allowed accurately": {
-        "lines": 55,
         "awaits": 20,
+        "lines": 55,
         "settles": 9
-      },
-      "Polling, generation, access isolation, editing, regeneration and sharing [S13] sharing within limit notifies and mails once per person, and tightening limit removes viewers": {
-        "lines": 36
       },
       "Polling, generation, access isolation, editing, regeneration and sharing [S9] host edits note and regenerates from stored transcript while preserving done state on matching items": {
         "lines": 56
@@ -1430,7 +1139,7 @@
   },
   "essentials/offboarding/tests/documents.test.ts": {
     "tests": {
-      "exit documents (O12, OD22, OP23–OP26) [S61] the Polish work certificate takes garnishments, unpaid dues, the children and the closed month’s pay from HR Payroll data; HR still corrects them": {
+      "exit documents (O12, OD22, OP23\u2013OP26) [S61] the Polish work certificate takes garnishments, unpaid dues, the children and the closed month\u2019s pay from HR Payroll data; HR still corrects them": {
         "lines": 50
       }
     }
@@ -1438,20 +1147,20 @@
   "essentials/offboarding/tests/notice.test.ts": {
     "tests": {
       "the notice day (OPEN-233) [S64] HR Core shares the notice-received day only with HR, not with the app: the run takes it over when HR opens it or the list, its notice deadlines follow, a sync as the app keeps it, and a day HR records wins": {
-        "lines": 37,
-        "awaits": 24
+        "awaits": 24,
+        "lines": 37
       }
     }
   },
   "essentials/offboarding/tests/reminders.test.ts": {
     "tests": {
-      "reminders (O14, OPEN-237) [S66] a person gets one reminder a day naming all their steps; a closed run takes its reminders back": {
-        "settles": 5
-      },
       "reminders (O14, OPEN-237) [S66] HR Core erasing the person takes their reminders back (OPEN-263)": {
         "settles": 3
       },
-      "reminders (O14, OPEN-237) [S67] only the current Monday digest is unread: the next week’s digest withdraws the one before, and a digest whose steps are all finished is withdrawn": {
+      "reminders (O14, OPEN-237) [S66] a person gets one reminder a day naming all their steps; a closed run takes its reminders back": {
+        "settles": 5
+      },
+      "reminders (O14, OPEN-237) [S67] only the current Monday digest is unread: the next week\u2019s digest withdraws the one before, and a digest whose steps are all finished is withdrawn": {
         "settles": 5
       }
     }
@@ -1468,22 +1177,22 @@
       "runs (O7, O8, O9, O19) [S16] the morning reminder tells responsible people of steps due within a week, and the Monday digest lists them": {
         "settles": 4
       },
-      "runs (O7, O8, O9, O19) [S51] [S52] [S72] an export is a file with every run the caller may see, in their language, read only by the person who asked, kept a day": {
-        "awaits": 18,
-        "settles": 3,
-        "scenarios": 3
-      },
       "runs (O7, O8, O9, O19) [S23] only HR closes or cancels a run; a manual mail to the leaver waits for the release, then its responsible person sends it": {
         "awaits": 18
       },
       "runs (O7, O8, O9, O19) [S24] [S50] another template replaces the open steps of a run; finished steps stay, and the run never looks finished in between": {
         "scenarios": 2
+      },
+      "runs (O7, O8, O9, O19) [S51] [S52] [S72] an export is a file with every run the caller may see, in their language, read only by the person who asked, kept a day": {
+        "awaits": 18,
+        "scenarios": 3,
+        "settles": 3
       }
     }
   },
   "essentials/offboarding/tests/scopes.test.ts": {
     "tests": {
-      "HR per legal entity (OPEN-242) [S63] each legal entity’s notices, HR steps and run list go to its own HR; nobody named falls to company-wide HR; only HR names them, only role holders and shared legal entities": {
+      "HR per legal entity (OPEN-242) [S63] each legal entity\u2019s notices, HR steps and run list go to its own HR; nobody named falls to company-wide HR; only HR names them, only role holders and shared legal entities": {
         "lines": 40
       }
     }
@@ -1491,8 +1200,8 @@
   "essentials/offboarding/tests/sign.test.ts": {
     "tests": {
       "a document to sign (O11) [S43] HR sends a hand-over protocol to sign once the run is shown to the person; signed, it is filed and the step is done; a declined one is forgotten and HR told": {
-        "lines": 31,
-        "awaits": 27
+        "awaits": 27,
+        "lines": 31
       }
     }
   },
@@ -1510,8 +1219,8 @@
         "settles": 3
       },
       "steps finished at the same moment [S72] HR gives runs another template while the trigger of the step just finished counts them; the runs stay open with the new steps": {
-        "lines": 39,
-        "awaits": 18
+        "awaits": 18,
+        "lines": 39
       }
     }
   },
@@ -1529,24 +1238,24 @@
   "essentials/onboarding/tests/legal.test.ts": {
     "tests": {
       "legal steps that follow the person after the start (OD2, OD3, OD8, OD11, OP2) [S50] the yearly safety instruction falls due again a year after it was given: in the open run, or in a run of its own once the onboarding closed": {
-        "lines": 34,
         "awaits": 19,
+        "lines": 34,
         "settles": 5
       }
     }
   },
   "essentials/onboarding/tests/payroll.test.ts": {
     "tests": {
-      "the new hire’s payroll data goes to HR Payroll data (OPEN-245) [S90] without HR Payroll data the step stays a checkbox with a hint; once it takes them, the new hire enters tax and bank data, Onboarding hands them in as their proposal and the step is done; only the new hire hands them in": {
-        "lines": 38,
-        "awaits": 24
+      "the new hire\u2019s payroll data goes to HR Payroll data (OPEN-245) [S90] without HR Payroll data the step stays a checkbox with a hint; once it takes them, the new hire enters tax and bank data, Onboarding hands them in as their proposal and the step is done; only the new hire hands them in": {
+        "awaits": 24,
+        "lines": 38
       },
-      "the new hire’s payroll data goes to HR Payroll data (OPEN-245) [S91] a guest before the start enters the data and Onboarding hands it in for the guest, the run’s person; whether Payroll data takes a guest is Payroll data’s check": {
-        "lines": 32,
+      "the new hire\u2019s payroll data goes to HR Payroll data (OPEN-245) [S91] a guest before the start enters the data and Onboarding hands it in for the guest, the run\u2019s person; whether Payroll data takes a guest is Payroll data\u2019s check": {
         "awaits": 18,
+        "lines": 32,
         "settles": 3
       },
-      "the new hire’s payroll data goes to HR Payroll data (OPEN-245) [S92] [S93] the new hire and HR read the step’s payroll record; a colleague and the manager read nothing of it, and the entered values are the new hire’s and the app’s alone": {
+      "the new hire\u2019s payroll data goes to HR Payroll data (OPEN-245) [S92] [S93] the new hire and HR read the step\u2019s payroll record; a colleague and the manager read nothing of it, and the entered values are the new hire\u2019s and the app\u2019s alone": {
         "scenarios": 2
       }
     }
@@ -1559,7 +1268,7 @@
       "reminders (O14, OPEN-237) [S94] a reminder is taken back when its run ends": {
         "settles": 3
       },
-      "reminders (O14, OPEN-237) [S96] only the current Monday digest is unread: the next week’s digest withdraws the one before, and a digest whose steps are all finished is withdrawn": {
+      "reminders (O14, OPEN-237) [S96] only the current Monday digest is unread: the next week\u2019s digest withdraws the one before, and a digest whose steps are all finished is withdrawn": {
         "settles": 5
       }
     }
@@ -1577,14 +1286,14 @@
       "runs (O7, O8, O9) [S16] the morning reminder tells responsible people of steps due within a week, and the Monday digest lists them": {
         "settles": 4
       },
-      "runs (O7, O8, O9) [S19][S100] lists, the person-page tab, my tasks and the export show what the caller may see; the export in the reader’s language": {
+      "runs (O7, O8, O9) [S19][S100] lists, the person-page tab, my tasks and the export show what the caller may see; the export in the reader\u2019s language": {
         "scenarios": 2
       }
     }
   },
   "essentials/onboarding/tests/scopes.test.ts": {
     "tests": {
-      "HR per legal entity (OPEN-242) [S87] each legal entity’s notices, HR steps and run list go to its own HR; nobody named falls to company-wide HR; only HR names them, only role holders and shared legal entities": {
+      "HR per legal entity (OPEN-242) [S87] each legal entity\u2019s notices, HR steps and run list go to its own HR; nobody named falls to company-wide HR; only HR names them, only role holders and shared legal entities": {
         "lines": 40
       }
     }
@@ -1650,14 +1359,14 @@
   },
   "essentials/openpages/tests/blocks-hard.test.ts": {
     "tests": {
-      "content files nobody can trust reads a long page in parts and still as one page": {
-        "lines": 38
+      "blocks and markdown, the awkward cases lets nothing in a block write markup of its own": {
+        "lines": 76
       },
       "blocks and markdown, the awkward cases settles list items without text, and a source under a nested item, a toggle or a table cell": {
         "lines": 52
       },
-      "blocks and markdown, the awkward cases lets nothing in a block write markup of its own": {
-        "lines": 76
+      "content files nobody can trust reads a long page in parts and still as one page": {
+        "lines": 38
       }
     }
   },
@@ -1712,11 +1421,11 @@
   },
   "essentials/openpages/tests/embeds.test.ts": {
     "tests": {
-      "embeds from share links turns the share links of every known provider into its official embed address": {
-        "lines": 31
-      },
       "embeds from share links refuses unknown hosts, look-alike hosts, other schemes and malformed ids": {
         "lines": 42
+      },
+      "embeds from share links turns the share links of every known provider into its official embed address": {
+        "lines": 31
       }
     }
   },
@@ -1743,10 +1452,10 @@
   },
   "essentials/openpages/tests/look.test.ts": {
     "tests": {
-      "how a page looks and is kept [S90] [S96] copies a page without the pages inside it unless asked, and with what they say in their order when asked, leaving the originals where they are": {
+      "favourites and recent pages [S92] [S93] keeps recent pages for each person alone, newest first, names the page opened last when they enter so the app opens it in one call, and lists no page that was deleted": {
         "scenarios": 2
       },
-      "favourites and recent pages [S92] [S93] keeps recent pages for each person alone, newest first, names the page opened last when they enter so the app opens it in one call, and lists no page that was deleted": {
+      "how a page looks and is kept [S90] [S96] copies a page without the pages inside it unless asked, and with what they say in their order when asked, leaving the originals where they are": {
         "scenarios": 2
       }
     }
@@ -1770,13 +1479,13 @@
   },
   "essentials/openpages/tests/pages.test.ts": {
     "tests": {
-      "pages [S6] [S7] restores a revision as a new one, and archives the page when going back to its creation": {
-        "scenarios": 2
-      },
       "pages [S1] [S2] [S5] lets every member read pages, changes them only through the actions, and edits a page by hand with a revision and keeps links in step": {
         "scenarios": 3
       },
       "pages [S36] [S26] lists backlinks and reads a page as markdown, and drops the backlink when the linking page is archived": {
+        "scenarios": 2
+      },
+      "pages [S6] [S7] restores a revision as a new one, and archives the page when going back to its creation": {
         "scenarios": 2
       }
     }
@@ -1790,10 +1499,10 @@
   },
   "essentials/openpages/tests/property-settings.test.ts": {
     "tests": {
-      "property settings reminds the people of a row when a date property with a reminder is due": {
+      "property settings reminds about rows dated before the reminder was turned on": {
         "settles": 3
       },
-      "property settings reminds about rows dated before the reminder was turned on": {
+      "property settings reminds the people of a row when a date property with a reminder is due": {
         "settles": 3
       }
     }
@@ -1820,14 +1529,14 @@
   },
   "essentials/openpages/tests/saving.test.ts": {
     "tests": {
+      "saving in a room goes quiet again after members told each other different things about what is stored": {
+        "settles": 3
+      },
       "saving in a room stores nothing from a member whose line dropped for a moment, and the merged text once": {
         "settles": 4
       },
       "saving in a room stores nothing from a reader whose line stays down, while the one who types keeps storing": {
         "settles": 5
-      },
-      "saving in a room goes quiet again after members told each other different things about what is stored": {
-        "settles": 3
       },
       "saving in a room stores the text everyone sees, also after a change that was taken back while the leader stored": {
         "settles": 4
@@ -1887,11 +1596,11 @@
   },
   "essentials/openpages/tests/trash.test.ts": {
     "tests": {
-      "moving, deleting and placing pages [S51] [S52] [S54] moves a page with everything inside it, which then follows its new place, and refuses a move into a place the person may not change, below itself, or of a space, and deleting the spaces people rely on": {
-        "scenarios": 3
-      },
       "deleted pages: finding them and bringing them back elsewhere [S163] [S164] lists the deleted pages with who deleted them and where they were, found by title, person and space, and refuses restoring into a place the person may not change, a deleted one or with a page deleted with others": {
         "scenarios": 2
+      },
+      "moving, deleting and placing pages [S51] [S52] [S54] moves a page with everything inside it, which then follows its new place, and refuses a move into a place the person may not change, below itself, or of a space, and deleting the spaces people rely on": {
+        "scenarios": 3
       }
     }
   },
@@ -1919,12 +1628,12 @@
   },
   "essentials/openpages/tests/web.test.ts": {
     "tests": {
+      "pages on the web [S140] [S145] writes a page the editor saved on the web once its text is read out of the content, and lets admins take any page off the web": {
+        "scenarios": 2,
+        "settles": 3
+      },
       "pages on the web [S140] publishes a page with the pages inside it, without people, ids or unpublished pages, the same for members, writes it again when a page inside changes, lists it once published to be found, and takes it off the web at once": {
         "lines": 31
-      },
-      "pages on the web [S140] [S145] writes a page the editor saved on the web once its text is read out of the content, and lets admins take any page off the web": {
-        "settles": 3,
-        "scenarios": 2
       },
       "pages on the web [S145] [S550] lets admins keep publishing, share links and forms for anyone to themselves, and puts no new page on the web meanwhile": {
         "scenarios": 2
@@ -1940,21 +1649,21 @@
   },
   "essentials/openteams/tests/app.test.ts": {
     "tests": {
-      "teams [S23] a workspace admin makes a channel one everyone is in, and nobody leaves it": {
-        "awaits": 16
-      },
-      "teams [S25] files wait in the draft until the message is sent, and are then held once, by the message": {
-        "awaits": 21
-      },
       "teams Slack import [S28] an admin brings a Slack workspace over with its authors, times, threads and reactions": {
-        "lines": 44,
-        "awaits": 16
+        "awaits": 16,
+        "lines": 44
       },
       "teams Slack import [S32] messages of someone left out do not come over; the thread they started stays as a removed message": {
         "lines": 33
       },
       "teams Slack import [S56] an export of a workspace with many people is read, decided and brought over, without accounts that left no trace": {
         "lines": 36
+      },
+      "teams [S23] a workspace admin makes a channel one everyone is in, and nobody leaves it": {
+        "awaits": 16
+      },
+      "teams [S25] files wait in the draft until the message is sent, and are then held once, by the message": {
+        "awaits": 21
       }
     }
   },
@@ -1968,8 +1677,8 @@
   "essentials/openteams/tests/slack-apps.test.ts": {
     "tests": {
       "Slack apps [S37] an app reads and writes only in conversations it was added to": {
-        "lines": 57,
-        "awaits": 24
+        "awaits": 24,
+        "lines": 57
       },
       "Slack apps [S39] an app opens a direct message with a person, and joins public channels itself": {
         "awaits": 16
@@ -1979,8 +1688,8 @@
   "essentials/openteams/tests/slack-bolt.test.ts": {
     "tests": {
       "a Bolt app in HTTP mode gets events, answers with say, respond and a form through the Teams Slack API; removing it closes the form": {
-        "lines": 74,
         "awaits": 23,
+        "lines": 74,
         "settles": 3
       }
     }
@@ -2002,113 +1711,66 @@
         "lines": 34
       },
       "Slack commands, clicks and forms [S48] the app opens a form with the trigger id of a click once; errors, update and closing work as in Slack": {
-        "lines": 44,
-        "awaits": 24
+        "awaits": 24,
+        "lines": 44
       }
     }
   },
   "essentials/outreach/tests/crm-v2.test.ts": {
     "tests": {
+      "ADR 0095 OpenCRM + Pipeline v2 migration [S23] opens deal@2 in default pipeline first open stage on positive reply and calls lead@2.suppress + person@1.object on unsubscribe webhook": {
+        "awaits": 16,
+        "lines": 129
+      },
+      "ADR 0095 OpenCRM + Pipeline v2 migration [S23] persists pending objection when person@1 holder is unavailable and retries it on dailyCrmMaintenance until accepted or not_found": {
+        "awaits": 18,
+        "lines": 82,
+        "settles": 4
+      },
       "ADR 0095 OpenCRM + Pipeline v2 migration [S23] writes only new ref fields on enroll and sendLog and resolves recordEnrollmentsView for person@1 and organization@1": {
         "lines": 119
-      },
-      "ADR 0095 OpenCRM + Pipeline v2 migration [S23] opens deal@2 in default pipeline first open stage on positive reply and calls lead@2.suppress + person@1.object on unsubscribe webhook": {
-        "lines": 129,
-        "awaits": 16
-      },
-      "ADR 0095 OpenCRM + Pipeline v2 migration [S24] reconciles stored legacy lead@1/account@1 refs via legacyLead/legacyAccount while leaving old deal@1 refs untouched": {
-        "lines": 114
-      },
-      "ADR 0095 OpenCRM + Pipeline v2 migration [S24] forgets sendLog via ctx.db.forget and purges personal copies on person@1 erased trigger": {
-        "lines": 95,
-        "awaits": 19
       },
       "ADR 0095 OpenCRM + Pipeline v2 migration [S24] catches missed person@1 erasures via daily changes reconcile and purges all keyed collections": {
         "lines": 75
       },
-      "ADR 0095 OpenCRM + Pipeline v2 migration [S25] never crashes when OpenCRM or Pipeline is absent and returns localized hints/refusals in en, de, pl and nb": {
-        "lines": 103
-      },
-      "ADR 0095 OpenCRM + Pipeline v2 migration [S23] persists pending objection when person@1 holder is unavailable and retries it on dailyCrmMaintenance until accepted or not_found": {
-        "lines": 82,
-        "awaits": 18,
-        "settles": 4
-      },
       "ADR 0095 OpenCRM + Pipeline v2 migration [S24] forgets pre-upgrade sendLog entries lacking personRef via legacy keys and scrubs blocked enrollments without aborting purges": {
         "lines": 106
+      },
+      "ADR 0095 OpenCRM + Pipeline v2 migration [S24] forgets sendLog via ctx.db.forget and purges personal copies on person@1 erased trigger": {
+        "awaits": 19,
+        "lines": 95
+      },
+      "ADR 0095 OpenCRM + Pipeline v2 migration [S24] reconciles stored legacy lead@1/account@1 refs via legacyLead/legacyAccount while leaving old deal@1 refs untouched": {
+        "lines": 114
+      },
+      "ADR 0095 OpenCRM + Pipeline v2 migration [S25] never crashes when OpenCRM or Pipeline is absent and returns localized hints/refusals in en, de, pl and nb": {
+        "lines": 103
       }
     }
   },
   "essentials/outreach/tests/orders.test.ts": {
     "tests": {
       "InboxKit sending domain orders, app-password externalMail & InboxKit reply reading [S21] orders mailboxes, waits for smtp approval, connects via externalMail.check, sends steps & follow-up, matches reply/bounce/unsubscribe, keeps OAuth on Gmail API, and connects hand-bought mailboxes via pool sync": {
-        "lines": 636,
         "awaits": 82,
+        "lines": 636,
         "settles": 17
       },
       "InboxKit sending domain orders, app-password externalMail & InboxKit reply reading [S22] enforces purchase safety guards, stops enrollment on outcome_unknown, and refuses restricted actions/transitions": {
-        "lines": 281,
         "awaits": 54,
+        "lines": 281,
         "settles": 5
       },
       "InboxKit sending domain orders, app-password externalMail & InboxKit reply reading verifies exact POST /api/orders payload, externalMail error mapping, rate_limited claim release + OAuth isolation, follow-up threading, InboxKit 1 MB retry, OOO without headers, and 48h timeout": {
-        "lines": 664,
-        "awaits": 18
+        "awaits": 18,
+        "lines": 664
       }
     }
   },
   "essentials/outreach/tests/outreach.test.ts": {
     "tests": {
-      "Outreach (InboxKit + Path A Gmail/Graph HTTPS) [S1] [S2] [S3] [S4] configures InboxKit, syncs Google & Microsoft pools, initiates OAuth and keeps mailbox changes with admins": {
-        "lines": 129,
-        "awaits": 40,
-        "scenarios": 4
-      },
-      "Outreach (InboxKit + Path A Gmail/Graph HTTPS) [S5] [S6] [S7] creates US sequences, blocks unconsented leads, drafts 1:1 with Playbooks+Brain, and sends only approved steps via Gmail & Graph within the daily cap": {
-        "lines": 224,
-        "awaits": 68,
-        "settles": 6,
-        "scenarios": 3
-      },
-      "Outreach (InboxKit + Path A Gmail/Graph HTTPS) [S8] stops sequences on Gmail replies, \"unsubscribe\" answers and Graph bounces, handles unsubscribe & InfraGuard webhooks, and reconciles lead@2 feed changes": {
-        "lines": 212,
-        "awaits": 52,
-        "settles": 7
-      },
-      "Outreach (InboxKit + Path A Gmail/Graph HTTPS) [S9] [S10] escalates unanswered reply questions to Brain (knowledge@1.contribute), queues warm workspace emails and enforces operator role": {
-        "lines": 199,
-        "awaits": 46,
-        "settles": 6,
-        "scenarios": 2
-      },
-      "Outreach (InboxKit + Path A Gmail/Graph HTTPS) [S11] sends automatically: drafts due steps, waits for Pipeline approval, sends one email per mailbox slot inside the market's hours and schedules the follow-up": {
-        "lines": 111,
-        "awaits": 27
-      },
-      "Outreach (InboxKit + Path A Gmail/Graph HTTPS) [S12] never sends without approval, outside the sending hours or to someone suppressed meanwhile, and keeps the switch with admins": {
-        "lines": 104,
-        "awaits": 51,
-        "settles": 3
-      },
-      "Outreach (InboxKit + Path A Gmail/Graph HTTPS) [S13] [S14] enrolls a selection or a whole market at once, skipping suppressed, unconsented and already contacted people, spread over mailboxes with room": {
-        "lines": 84,
-        "awaits": 22,
-        "scenarios": 2
-      },
-      "Outreach (InboxKit + Path A Gmail/Graph HTTPS) [S15] [S16] [S17] lets admins paste many mailboxes at once, keeps credentials from operators but shows them to admins, and ramps each new mailbox up from 10 a day": {
-        "lines": 40,
-        "awaits": 16,
-        "scenarios": 3
-      },
-      "sending hours, spacing and the warmup ramp uses OS http_api connections for InboxKit, removes inboxkitApiKey, and pauses sync cleanly when unconnected": {
-        "lines": 64
-      },
-      "sending hours, spacing and the warmup ramp selects same-origin InboxKit http_api accounts by full route coverage, specificity and newest timestamp, and pauses with needs_setup on request-time revocation": {
-        "lines": 71
-      },
-      "sending hours, spacing and the warmup ramp [S20] previews grounded sample emails for real leads without creating sequences, enrollments, proposals or sending mail": {
-        "lines": 239,
-        "awaits": 19
+      "InboxKit real API contract, workspace resolution, paging, warmup gates and OAuth enforces warmup day >= 14 and score >= 80, skips unknown cancelled mailboxes, pauses known cancelled mailboxes, heals placeholder workspace ID, and never calls InboxKit for hand-pasted mailboxes": {
+        "awaits": 19,
+        "lines": 125
       },
       "InboxKit real API contract, workspace resolution, paging, warmup gates and OAuth replaces a placeholder workspace ID, sends POST + X-Workspace-Id + paged bodies across 2 pages, and handles multi-workspace, empty-workspace, 401 and warmup errors": {
         "lines": 195
@@ -2116,21 +1778,61 @@
       "InboxKit real API contract, workspace resolution, paging, warmup gates and OAuth sends the real Google and Microsoft/Azure client-id-request bodies and treats already-in-progress 400/409 as initiated": {
         "lines": 52
       },
-      "InboxKit real API contract, workspace resolution, paging, warmup gates and OAuth enforces warmup day >= 14 and score >= 80, skips unknown cancelled mailboxes, pauses known cancelled mailboxes, heals placeholder workspace ID, and never calls InboxKit for hand-pasted mailboxes": {
-        "lines": 125,
-        "awaits": 19
+      "Outreach (InboxKit + Path A Gmail/Graph HTTPS) [S11] sends automatically: drafts due steps, waits for Pipeline approval, sends one email per mailbox slot inside the market's hours and schedules the follow-up": {
+        "awaits": 27,
+        "lines": 111
+      },
+      "Outreach (InboxKit + Path A Gmail/Graph HTTPS) [S12] never sends without approval, outside the sending hours or to someone suppressed meanwhile, and keeps the switch with admins": {
+        "awaits": 51,
+        "lines": 104,
+        "settles": 3
+      },
+      "Outreach (InboxKit + Path A Gmail/Graph HTTPS) [S13] [S14] enrolls a selection or a whole market at once, skipping suppressed, unconsented and already contacted people, spread over mailboxes with room": {
+        "awaits": 22,
+        "lines": 84,
+        "scenarios": 2
+      },
+      "Outreach (InboxKit + Path A Gmail/Graph HTTPS) [S15] [S16] [S17] lets admins paste many mailboxes at once, keeps credentials from operators but shows them to admins, and ramps each new mailbox up from 10 a day": {
+        "awaits": 16,
+        "lines": 40,
+        "scenarios": 3
+      },
+      "Outreach (InboxKit + Path A Gmail/Graph HTTPS) [S1] [S2] [S3] [S4] configures InboxKit, syncs Google & Microsoft pools, initiates OAuth and keeps mailbox changes with admins": {
+        "awaits": 40,
+        "lines": 129,
+        "scenarios": 4
+      },
+      "Outreach (InboxKit + Path A Gmail/Graph HTTPS) [S5] [S6] [S7] creates US sequences, blocks unconsented leads, drafts 1:1 with Playbooks+Brain, and sends only approved steps via Gmail & Graph within the daily cap": {
+        "awaits": 68,
+        "lines": 224,
+        "scenarios": 3,
+        "settles": 6
+      },
+      "Outreach (InboxKit + Path A Gmail/Graph HTTPS) [S8] stops sequences on Gmail replies, \"unsubscribe\" answers and Graph bounces, handles unsubscribe & InfraGuard webhooks, and reconciles lead@2 feed changes": {
+        "awaits": 52,
+        "lines": 212,
+        "settles": 7
+      },
+      "Outreach (InboxKit + Path A Gmail/Graph HTTPS) [S9] [S10] escalates unanswered reply questions to Brain (knowledge@1.contribute), queues warm workspace emails and enforces operator role": {
+        "awaits": 46,
+        "lines": 199,
+        "scenarios": 2,
+        "settles": 6
+      },
+      "sending hours, spacing and the warmup ramp [S20] previews grounded sample emails for real leads without creating sequences, enrollments, proposals or sending mail": {
+        "awaits": 19,
+        "lines": 239
+      },
+      "sending hours, spacing and the warmup ramp selects same-origin InboxKit http_api accounts by full route coverage, specificity and newest timestamp, and pauses with needs_setup on request-time revocation": {
+        "lines": 71
+      },
+      "sending hours, spacing and the warmup ramp uses OS http_api connections for InboxKit, removes inboxkitApiKey, and pauses sync cleanly when unconnected": {
+        "lines": 64
       }
     }
   },
   "essentials/outreach/tests/w5.test.ts": {
-    "waits": 1,
     "tests": {
-      "W5 pure helpers: drafter prompts, reply rules and return-date parsing builds dossier-grounded prompts, validates usedFactIndices and rejects past call times": {
-        "lines": 188
-      },
-      "W5 pure helpers: drafter prompts, reply rules and return-date parsing classifies structural rules, strips quoted history/signatures/forwards and parses future return dates": {
-        "lines": 57
-      },
       "W5 Outreach: capacity reporter, reviewed angles, dossier drafter, pre-send gates and unified replies [S19] reports ordered missing Outreach setup steps and pending OAuth in setupStatus before configuration": {
         "lines": 52
       },
@@ -2142,104 +1844,111 @@
         "lines": 154
       },
       "W5 Outreach: capacity reporter, reviewed angles, dossier drafter, pre-send gates and unified replies [W5-3] drafts with dossier facts (no idempotencyKey on dossier read), skips noFit leads, and writes thread-aware follow-ups": {
-        "lines": 205,
-        "awaits": 23
+        "awaits": 23,
+        "lines": 205
       },
       "W5 Outreach: capacity reporter, reviewed angles, dossier drafter, pre-send gates and unified replies [W5-4] enforces market binding at enrollment, rechecks basis/approval/suppression right before send, and restricts warm mail to warm bases with proposal approval": {
-        "lines": 171,
         "awaits": 33,
+        "lines": 171,
         "settles": 4
       },
       "W5 Outreach: capacity reporter, reviewed angles, dossier drafter, pre-send gates and unified replies [W5-5] handles every inbound class, deduplicates across both inbound paths, resumes after mid-flow crash without duplicates, and opens at most one deal per lead (only when account matched)": {
-        "lines": 565,
         "awaits": 59,
+        "lines": 565,
         "settles": 7
       },
       "W5 Outreach: capacity reporter, reviewed angles, dossier drafter, pre-send gates and unified replies [W5-6] mail:received trigger adapter hands off to app-run processInboundTimer under the provider-independent canonical receipt key": {
         "lines": 60
       },
-      "W5 review findings regression tests (Fixes 1–10) [Fix-1] & [Fix-6] re-reads sequence and angle right before dispatch in shared delivery path and strictly rejects null/wrong-market/non-message@1 angles": {
-        "lines": 137
+      "W5 pure helpers: drafter prompts, reply rules and return-date parsing builds dossier-grounded prompts, validates usedFactIndices and rejects past call times": {
+        "lines": 188
       },
-      "W5 review findings regression tests (Fixes 1–10) [Fix-2] computes provider-independent canonical receipt identity with fallback hash only when RFC Message-ID is absent": {
-        "lines": 49
+      "W5 pure helpers: drafter prompts, reply rules and return-date parsing classifies structural rules, strips quoted history/signatures/forwards and parses future return dates": {
+        "lines": 57
       },
-      "W5 review findings regression tests (Fixes 1–10) [Fix-3] persists reply proposal input BEFORE Pipeline call, reuses it identically on retry without re-calling AI, and writes sendLog idempotently by deterministic key": {
-        "lines": 143
-      },
-      "W5 review findings regression tests (Fixes 1–10) [Fix-4] prevents false suppression from signatures/forwards/negations, low-confidence AI unsubscribe, and non-DSN AI bounce": {
-        "lines": 87
-      },
-      "W5 review findings regression tests (Fixes 1–10) [Fix-5] refuses marketless cold leads on enrollment and pauses legacy marketless cold enrollments with clear reason until market is assigned": {
-        "lines": 106,
-        "awaits": 19
-      },
-      "W5 review findings regression tests (Fixes 1–10) [Fix-7] ignores inbound mail from non-sending mailboxes, unsent leads, and unrelated threads; correlates via In-Reply-To/References": {
-        "lines": 108,
-        "awaits": 23,
-        "settles": 3
-      },
-      "W5 review findings regression tests (Fixes 1–10) [Fix-8] enforces strict draft schema (no raw fallback), validates reply nextStep constraints, and defers cold drafting when briefing or dossier is unavailable": {
-        "lines": 95
-      },
-      "W5 review findings regression tests (Fixes 1–10) [Fix-9] skips pre-upgrade messages already present in legacy sendLog during the poll overlap window without creating duplicate effects": {
-        "lines": 51
-      },
-      "W5 review findings regression tests (Fixes 1–10) [Fix-10] resumes pending warm messages automatically on regular tick once approved, and routes pre-upgrade queued warm rows through approval instead of blocking them": {
+      "W5 review findings regression tests (Fixes 1\u201310) [Fix-10] resumes pending warm messages automatically on regular tick once approved, and routes pre-upgrade queued warm rows through approval instead of blocking them": {
         "lines": 121,
         "settles": 3
       },
-      "W5 round-2 review fixes (Findings 1–8) [R2-1] re-checks sequence active + angle testing/scaling AFTER enrollment claim and lead/market/suppression checks, releasing claim without sending": {
+      "W5 review findings regression tests (Fixes 1\u201310) [Fix-1] & [Fix-6] re-reads sequence and angle right before dispatch in shared delivery path and strictly rejects null/wrong-market/non-message@1 angles": {
+        "lines": 137
+      },
+      "W5 review findings regression tests (Fixes 1\u201310) [Fix-2] computes provider-independent canonical receipt identity with fallback hash only when RFC Message-ID is absent": {
+        "lines": 49
+      },
+      "W5 review findings regression tests (Fixes 1\u201310) [Fix-3] persists reply proposal input BEFORE Pipeline call, reuses it identically on retry without re-calling AI, and writes sendLog idempotently by deterministic key": {
+        "lines": 143
+      },
+      "W5 review findings regression tests (Fixes 1\u201310) [Fix-4] prevents false suppression from signatures/forwards/negations, low-confidence AI unsubscribe, and non-DSN AI bounce": {
+        "lines": 87
+      },
+      "W5 review findings regression tests (Fixes 1\u201310) [Fix-5] refuses marketless cold leads on enrollment and pauses legacy marketless cold enrollments with clear reason until market is assigned": {
+        "awaits": 19,
+        "lines": 106
+      },
+      "W5 review findings regression tests (Fixes 1\u201310) [Fix-7] ignores inbound mail from non-sending mailboxes, unsent leads, and unrelated threads; correlates via In-Reply-To/References": {
+        "awaits": 23,
+        "lines": 108,
+        "settles": 3
+      },
+      "W5 review findings regression tests (Fixes 1\u201310) [Fix-8] enforces strict draft schema (no raw fallback), validates reply nextStep constraints, and defers cold drafting when briefing or dossier is unavailable": {
+        "lines": 95
+      },
+      "W5 review findings regression tests (Fixes 1\u201310) [Fix-9] skips pre-upgrade messages already present in legacy sendLog during the poll overlap window without creating duplicate effects": {
+        "lines": 51
+      },
+      "W5 round-2 review fixes (Findings 1\u20138) [R2-1] re-checks sequence active + angle testing/scaling AFTER enrollment claim and lead/market/suppression checks, releasing claim without sending": {
         "lines": 185
       },
-      "W5 round-2 review fixes (Findings 1–8) [R2-2] prevents opt-out false positives (curly apostrophes, negations, keep-me, Re: Unsubscribe, flattened previews) while catching true opt-outs": {
+      "W5 round-2 review fixes (Findings 1\u20138) [R2-2] prevents opt-out false positives (curly apostrophes, negations, keep-me, Re: Unsubscribe, flattened previews) while catching true opt-outs": {
         "lines": 89
       },
-      "W5 round-2 review fixes (Findings 1–8) [R2-3] embeds a per-send opaque token in List-Unsubscribe mailto and unsubscribes on token match from that recipient without reply headers": {
-        "lines": 104,
+      "W5 round-2 review fixes (Findings 1\u20138) [R2-3] embeds a per-send opaque token in List-Unsubscribe mailto and unsubscribes on token match from that recipient without reply headers": {
         "awaits": 19,
+        "lines": 104,
         "settles": 3
       },
-      "W5 round-2 review fixes (Findings 1–8) [R2-4] stores the RFC Message-ID on warm sends and correlates replies directly by indexed RFC Message-ID without scanning 500 sends": {
+      "W5 round-2 review fixes (Findings 1\u20138) [R2-4] stores the RFC Message-ID on warm sends and correlates replies directly by indexed RFC Message-ID without scanning 500 sends": {
         "lines": 124
       },
-      "W5 round-2 review fixes (Findings 1–8) [R2-5] claims receipt lease with expectedVersion so two concurrent processors produce exactly one journal entry, reuses prepared proposal once, and reclaims expired leases": {
+      "W5 round-2 review fixes (Findings 1\u20138) [R2-5] claims receipt lease with expectedVersion so two concurrent processors produce exactly one journal entry, reuses prepared proposal once, and reclaims expired leases": {
         "lines": 161
       },
-      "W5 round-2 review fixes (Findings 1–8) [R2-6] avoids double-counting Playbooks outcomes when lead@2.touch carries message, and marks explicit recordOutcome complete only after success": {
+      "W5 round-2 review fixes (Findings 1\u20138) [R2-6] avoids double-counting Playbooks outcomes when lead@2.touch carries message, and marks explicit recordOutcome complete only after success": {
         "lines": 122
       },
-      "W5 round-2 review fixes (Findings 1–8) [R2-7] rejects conflicting drafter asks, rejects past written call times, and defers cold drafting when lead has zero usable dossier facts": {
+      "W5 round-2 review fixes (Findings 1\u20138) [R2-7] rejects conflicting drafter asks, rejects past written call times, and defers cold drafting when lead has zero usable dossier facts": {
         "lines": 240
       },
-      "W5 round-2 review fixes (Findings 1–8) [R2-8] pages through queued warm rows ordered by nextCheckAt so an approved message beyond the first 50 pending rows is delivered": {
+      "W5 round-2 review fixes (Findings 1\u20138) [R2-8] pages through queued warm rows ordered by nextCheckAt so an approved message beyond the first 50 pending rows is delivered": {
         "lines": 108
       },
-      "W5 round-2 review fixes (Findings 1–8) keeps unmatched receipts only for Outreach mailboxes without body excerpt, exposes details only to admins, and leaves non-Outreach mail unrecorded": {
-        "lines": 154,
-        "awaits": 19
+      "W5 round-2 review fixes (Findings 1\u20138) keeps unmatched receipts only for Outreach mailboxes without body excerpt, exposes details only to admins, and leaves non-Outreach mail unrecorded": {
+        "awaits": 19,
+        "lines": 154
       },
-      "W5 round-2 review fixes (Findings 1–8) promotes an unmatched receipt atomically when a later poll delivers In-Reply-To, stopping the sequence with exactly one journal entry": {
-        "lines": 148,
+      "W5 round-2 review fixes (Findings 1\u20138) promotes an unmatched receipt atomically when a later poll delivers In-Reply-To, stopping the sequence with exactly one journal entry": {
         "awaits": 22,
+        "lines": 148,
         "settles": 3
       },
-      "W5 round-2 review fixes (Findings 1–8) skips poll-created unmatched receipts in seen() without re-fetching details while keeping manual unmatched receipts eligible for promotion": {
+      "W5 round-2 review fixes (Findings 1\u20138) reports not ready in setupStatus when connected mailboxes are still warming with 0 sendable slots, then ready once active capacity exists": {
+        "lines": 102
+      },
+      "W5 round-2 review fixes (Findings 1\u20138) skips poll-created unmatched receipts in seen() without re-fetching details while keeping manual unmatched receipts eligible for promotion": {
         "lines": 103
       },
-      "W5 round-2 review fixes (Findings 1–8) throws when unmatched receipt insert fails without a canonical receipt so poll does not advance lastPolledAt, and recovers when raced receipt exists": {
+      "W5 round-2 review fixes (Findings 1\u20138) throws when unmatched receipt insert fails without a canonical receipt so poll does not advance lastPolledAt, and recovers when raced receipt exists": {
         "lines": 107
-      },
-      "W5 round-2 review fixes (Findings 1–8) reports not ready in setupStatus when connected mailboxes are still warming with 0 sendable slots, then ready once active capacity exists": {
-        "lines": 102
       }
-    }
+    },
+    "waits": 1
   },
   "essentials/payroll-data/tests/close.test.ts": {
     "tests": {
       "the month close (P7, P8) [S77] OPEN-230: with four eyes a close never closes by itself; when Approvals refuses, the month waits, HR hears why and takes the close back": {
-        "lines": 39,
         "awaits": 24,
+        "lines": 39,
         "settles": 3
       }
     }
@@ -2253,7 +1962,7 @@
   },
   "essentials/payroll-data/tests/facts.test.ts": {
     "tests": {
-      "payroll-facts@1: narrow answers for Leave and Time [S75] in a sector of § 2a SchwarzArbG records are required unless the MiLoDokV pay exception lifts them, and Time never learns the pay": {
+      "payroll-facts@1: narrow answers for Leave and Time [S75] in a sector of \u00a7 2a SchwarzArbG records are required unless the MiLoDokV pay exception lifts them, and Time never learns the pay": {
         "lines": 33
       }
     }
@@ -2261,8 +1970,8 @@
   "essentials/payroll-data/tests/handover.test.ts": {
     "tests": {
       "another app hands in payroll data for a person (payroll-proposal@1, OPEN-245) [S84] only an app a payroll admin named, only for the person the employment belongs to, checked, and nothing applies before payroll confirms": {
-        "lines": 52,
         "awaits": 33,
+        "lines": 52,
         "settles": 3
       }
     }
@@ -2284,9 +1993,9 @@
   },
   "essentials/payroll-data/tests/retention-access.test.ts": {
     "tests": {
-      "answers and reviews while they are kept (section 13) [S108] only payroll and the legal entity’s team read answers and reviews; the night and HR Core erasing the person keep them through their period": {
-        "lines": 40,
+      "answers and reviews while they are kept (section 13) [S108] only payroll and the legal entity\u2019s team read answers and reviews; the night and HR Core erasing the person keep them through their period": {
         "awaits": 20,
+        "lines": 40,
         "settles": 5
       }
     }
@@ -2318,53 +2027,98 @@
       "Pipeline OpenCRM bridge (target-account@1, lead@2, deal@2, activity@1, erasure) [S35] forgets journal entries via ctx.db.forget and purges lead, proposal & dossier copies on person@1 erased": {
         "lines": 54
       },
-      "Pipeline OpenCRM bridge (target-account@1, lead@2, deal@2, activity@1, erasure) [S35] scrubs personal call notes on calls keyed to an erased person@1 ref": {
-        "lines": 36
-      },
       "Pipeline OpenCRM bridge (target-account@1, lead@2, deal@2, activity@1, erasure) [S35] handles pre-upgrade journal entries without personRef on person@1 erasure, attempting legacy keys and completing downstream purges": {
         "lines": 128
+      },
+      "Pipeline OpenCRM bridge (target-account@1, lead@2, deal@2, activity@1, erasure) [S35] scrubs personal call notes on calls keyed to an erased person@1 ref": {
+        "lines": 36
       }
     }
   },
   "essentials/pipeline/tests/crm-move.test.ts": {
-    "waits": 1,
     "tests": {
+      "Pipeline moveToCrm data move & daily retry [S36] continues unfinished moves via daily retry schedule without re-upserting moved rows": {
+        "lines": 32
+      },
       "Pipeline moveToCrm data move & daily retry [S36] dryRun writes nothing and reports counts per kind plus conflicts": {
         "lines": 82
+      },
+      "Pipeline moveToCrm data move & daily retry [S36] leaves leads pending when their account has not moved yet and links organization once the account moves": {
+        "awaits": 16,
+        "lines": 75
       },
       "Pipeline moveToCrm data move & daily retry [S36] moves legacy accounts/leads/deals with stage & minor-unit mapping and records crm_moves": {
         "lines": 36
       },
-      "Pipeline moveToCrm data move & daily retry [S36] records partial failure in crm_moves and resumes cleanly on next batch": {
-        "lines": 32
-      },
-      "Pipeline moveToCrm data move & daily retry [S36] continues unfinished moves via daily retry schedule without re-upserting moved rows": {
-        "lines": 32
-      },
-      "Pipeline moveToCrm data move & daily retry [S36] leaves leads pending when their account has not moved yet and links organization once the account moves": {
-        "lines": 75,
-        "awaits": 16
-      },
       "Pipeline moveToCrm data move & daily retry [S36] persists dealRef immediately after open so a failed close or mid-save crash reuses it without duplicating deals": {
         "lines": 53
+      },
+      "Pipeline moveToCrm data move & daily retry [S36] records partial failure in crm_moves and resumes cleanly on next batch": {
+        "lines": 32
       },
       "Pipeline moveToCrm data move & daily retry [S36] uses deterministic open/close idempotency keys and creates exactly one deal across a crash between open and deal update": {
         "lines": 103
       }
-    }
+    },
+    "waits": 1
   },
   "essentials/pipeline/tests/pipeline.test.ts": {
     "tests": {
-      "Pipeline (account@1, lead@1, deal@1) [S28] reports ordered Pipeline setup progress and nextStep through setupStatus": {
-        "lines": 60
+      "Pipeline (account@1, lead@1, deal@1) [S14] [S15] shows suppressions, touches, proposals, deal room buyers and deal calls to Account Executives only": {
+        "awaits": 20,
+        "lines": 49,
+        "scenarios": 2
+      },
+      "Pipeline (account@1, lead@1, deal@1) [S17] [S18] stores personal dossier facts, merges lead and account facts in getLeadDossier, restricts reads to owner/analyst/admin and erases on delete": {
+        "awaits": 29,
+        "lines": 156,
+        "scenarios": 2
+      },
+      "Pipeline (account@1, lead@1, deal@1) [S19] checks domain eligibility and aggregates 30-day policyStats for a market": {
+        "lines": 82
+      },
+      "Pipeline (account@1, lead@1, deal@1) [S1] [S2] deduplicates accounts by domain, appends signals & facts, synthesizes dossiers and enforces rep/admin role on transitions": {
+        "awaits": 17,
+        "lines": 76,
+        "scenarios": 2
       },
       "Pipeline (account@1, lead@1, deal@1) [S21] enforces 90-day domain contact cap (day 89 blocked, day 91 eligible), market blocklist (domains & place types) and suppression expiry": {
         "lines": 76
       },
-      "Pipeline (account@1, lead@1, deal@1) [S1] [S2] deduplicates accounts by domain, appends signals & facts, synthesizes dossiers and enforces rep/admin role on transitions": {
-        "lines": 76,
-        "awaits": 17,
+      "Pipeline (account@1, lead@1, deal@1) [S22] atomically prevents two sourcing plans racing for the same domain from creating two leads": {
+        "lines": 34
+      },
+      "Pipeline (account@1, lead@1, deal@1) [S23] enforces consent_required fallback call/LinkedIn tasks, opt_out & legitimate_interest cold email, per-market policy fallback and 15m/4h veto windows": {
+        "awaits": 23,
+        "lines": 161
+      },
+      "Pipeline (account@1, lead@1, deal@1) [S24] blocks approved and veto-pending proposals when market contactBasis changes to consent_required after approval": {
+        "lines": 76
+      },
+      "Pipeline (account@1, lead@1, deal@1) [S25] counts only human decisions in policyStats, not auto-approved or veto-expired proposals": {
+        "lines": 87
+      },
+      "Pipeline (account@1, lead@1, deal@1) [S25] moves leads on auto, neutral, positive and negative replies and stamps dossierRequestedAt on neutral and positive ones": {
+        "lines": 75
+      },
+      "Pipeline (account@1, lead@1, deal@1) [S25] runs per-market rehab on bounce/unsubscribe thresholds, recovers at 30 clean sends, handles new touch kinds & dossierRequestedAt, and counts human-only policyStats": {
+        "awaits": 23,
+        "lines": 115,
+        "settles": 6
+      },
+      "Pipeline (account@1, lead@1, deal@1) [S26] [S27] enforces separate dossierReaders grant, contact isolation, sensitive history masking, strict atomic addAccountFacts, decideProposal null subject/edited immutability and full account+leads dossier erasure": {
+        "awaits": 26,
+        "lines": 162,
         "scenarios": 2
+      },
+      "Pipeline (account@1, lead@1, deal@1) [S28] reports ordered Pipeline setup progress and nextStep through setupStatus": {
+        "lines": 60
+      },
+      "Pipeline (account@1, lead@1, deal@1) [S38] logs deal notes and next steps via deal@1.log (logDeal), setting earliest nextStep and recording dealActivities": {
+        "lines": 70
+      },
+      "Pipeline (account@1, lead@1, deal@1) [S39] refuses unauthorized callers, app callers and invalid inputs on logDeal and hides dealActivities from non-reps": {
+        "lines": 65
       },
       "Pipeline (account@1, lead@1, deal@1) [S3] [S4] ingests and CSV-imports leads, links corporate domains, derives score & SLA from touches and restricts transitions": {
         "lines": 78,
@@ -2374,107 +2128,82 @@
         "lines": 85
       },
       "Pipeline (account@1, lead@1, deal@1) [S6] [S7] [S10] [S11] enforces market consent regime, manual queue, veto_15m timer, daily-capped auto policy and app grants": {
-        "lines": 172,
         "awaits": 34,
+        "lines": 172,
         "scenarios": 4
       },
       "Pipeline (account@1, lead@1, deal@1) [S8] [S9] [S12] [S13] opens deals, advances stages, operates Customer-Token Deal Rooms and analyzes Deal Calls": {
-        "lines": 130,
         "awaits": 28,
+        "lines": 130,
         "scenarios": 4
-      },
-      "Pipeline (account@1, lead@1, deal@1) [S14] [S15] shows suppressions, touches, proposals, deal room buyers and deal calls to Account Executives only": {
-        "lines": 49,
-        "awaits": 20,
-        "scenarios": 2
-      },
-      "Pipeline (account@1, lead@1, deal@1) [S17] [S18] stores personal dossier facts, merges lead and account facts in getLeadDossier, restricts reads to owner/analyst/admin and erases on delete": {
-        "lines": 156,
-        "awaits": 29,
-        "scenarios": 2
-      },
-      "Pipeline (account@1, lead@1, deal@1) [S19] checks domain eligibility and aggregates 30-day policyStats for a market": {
-        "lines": 82
-      },
-      "Pipeline (account@1, lead@1, deal@1) [S22] atomically prevents two sourcing plans racing for the same domain from creating two leads": {
-        "lines": 34
-      },
-      "Pipeline (account@1, lead@1, deal@1) [S23] enforces consent_required fallback call/LinkedIn tasks, opt_out & legitimate_interest cold email, per-market policy fallback and 15m/4h veto windows": {
-        "lines": 161,
-        "awaits": 23
-      },
-      "Pipeline (account@1, lead@1, deal@1) [S24] blocks approved and veto-pending proposals when market contactBasis changes to consent_required after approval": {
-        "lines": 76
-      },
-      "Pipeline (account@1, lead@1, deal@1) [S25] runs per-market rehab on bounce/unsubscribe thresholds, recovers at 30 clean sends, handles new touch kinds & dossierRequestedAt, and counts human-only policyStats": {
-        "lines": 115,
-        "awaits": 23,
-        "settles": 6
-      },
-      "Pipeline (account@1, lead@1, deal@1) [S25] moves leads on auto, neutral, positive and negative replies and stamps dossierRequestedAt on neutral and positive ones": {
-        "lines": 75
-      },
-      "Pipeline (account@1, lead@1, deal@1) [S25] counts only human decisions in policyStats, not auto-approved or veto-expired proposals": {
-        "lines": 87
-      },
-      "Pipeline (account@1, lead@1, deal@1) [S26] [S27] enforces separate dossierReaders grant, contact isolation, sensitive history masking, strict atomic addAccountFacts, decideProposal null subject/edited immutability and full account+leads dossier erasure": {
-        "lines": 162,
-        "awaits": 26,
-        "scenarios": 2
-      },
-      "Pipeline (account@1, lead@1, deal@1) prevents direct proposal transition/update bypasses and fails closed with market_unavailable when market is missing or unreadable (Findings 1 & 2)": {
-        "lines": 125,
-        "awaits": 24
-      },
-      "Pipeline (account@1, lead@1, deal@1) enforces policy dailyCap in getProposalStatus and markProposalExecuted by send/execution day (Finding 3)": {
-        "lines": 86
       },
       "Pipeline (account@1, lead@1, deal@1) enforces daily cap (both rehab cap and policy dailyCap) in getProposalStatus and markProposalExecuted by send/execution day (Finding 3)": {
         "lines": 91
       },
-      "Pipeline (account@1, lead@1, deal@1) updates pending veto deadlines when the veto window changes and cancels their timers when the policy turns manual (Finding 6)": {
-        "lines": 69
+      "Pipeline (account@1, lead@1, deal@1) enforces policy dailyCap in getProposalStatus and markProposalExecuted by send/execution day (Finding 3)": {
+        "lines": 86
       },
       "Pipeline (account@1, lead@1, deal@1) keeps configured policy untouched during rehab, never clears rehab on policy edit, serializes concurrent evaluations, and updates/cancels pending veto timers (Findings 4 & 6)": {
-        "lines": 123,
         "awaits": 21,
+        "lines": 123,
         "settles": 4
+      },
+      "Pipeline (account@1, lead@1, deal@1) prevents direct proposal transition/update bypasses and fails closed with market_unavailable when market is missing or unreadable (Findings 1 & 2)": {
+        "awaits": 24,
+        "lines": 125
       },
       "Pipeline (account@1, lead@1, deal@1) releases activeDomainClaim in the same write/transition on close/suppress and reconciles stale claims in daily sweep (Finding 5)": {
         "lines": 59
       },
-      "Pipeline (account@1, lead@1, deal@1) [S38] logs deal notes and next steps via deal@1.log (logDeal), setting earliest nextStep and recording dealActivities": {
-        "lines": 70
-      },
-      "Pipeline (account@1, lead@1, deal@1) [S39] refuses unauthorized callers, app callers and invalid inputs on logDeal and hides dealActivities from non-reps": {
-        "lines": 65
+      "Pipeline (account@1, lead@1, deal@1) updates pending veto deadlines when the veto window changes and cancels their timers when the policy turns manual (Finding 6)": {
+        "lines": 69
       }
     }
   },
   "essentials/pipeline/tests/rules.test.ts": {
     "tests": {
-      "W4 pure pipeline rules derives effective policy from single rehab state and migrates legacy policy rows without stranding": {
-        "lines": 53
-      },
       "W4 pure pipeline rules approves on veto timer only when pending, deadline matches timer data, and deadline is in the past": {
         "lines": 39
       },
-      "W4 pure pipeline rules enforces strict ISO date-time validation (rejecting Feb 31) and fills collectedAt when omitted": {
-        "lines": 33
-      },
       "W4 pure pipeline rules declares optional person-only deal@1.log contract and validates/formats deal log inputs": {
         "lines": 65
+      },
+      "W4 pure pipeline rules derives effective policy from single rehab state and migrates legacy policy rows without stranding": {
+        "lines": 53
+      },
+      "W4 pure pipeline rules enforces strict ISO date-time validation (rejecting Feb 31) and fills collectedAt when omitted": {
+        "lines": 33
       }
     }
   },
   "essentials/playbooks/tests/intelligence.test.ts": {
     "tests": {
-      "Product intelligence drops product and competitor claims whose URL or verbatim excerpt is unsupported, and generates gap labels in code": {
-        "lines": 87
+      "Angle evaluation [S17] proposes stop and scale from the outcomes journal, changes nothing by itself, and does not repeat a dismissed proposal": {
+        "awaits": 18,
+        "lines": 45
+      },
+      "Angle proposals and sourcing hints [S15] proposes draft angles with sourcing hints from profile, confirmed personas, USP matrix and Company Brain, and gates hints until accepted": {
+        "lines": 102
+      },
+      "Assistant usability (W6a) Defect 2: resolves market code (case-insensitive), record id, and market@1 ref across actions, and returns 400 with valid codes on unknown market": {
+        "lines": 73
+      },
+      "Assistant usability (W6a) Defect 4 & Fix 1-2: derives country timeZone/currency, refuses opt_out without postalAddress, and market form prefills unambiguous time zones while omitting untouched currency": {
+        "lines": 100
+      },
+      "Assistant usability (W6a) Defect 5 & Fix 3-4: tracks team vs website profileSource, stops automatic briefing retries on permanent URL refusal, and labels team profiles honestly in prompts": {
+        "awaits": 20,
+        "lines": 233
+      },
+      "Assistant usability (W6a) Defect 8 & Fix 5 & workerd hygiene: server entry exports only default, all actions have distinct person-word descriptions, and grantApps documents full-list replacement": {
+        "lines": 40
+      },
+      "Assistant usability (W6a) [S33] Defect 7 & Fix 6: appAccessChoices lists the apps, and the USP matrix stays fresh with 9 confirmed competitors": {
+        "lines": 32
       },
       "Competitors and USP matrix [S26] suggests, confirms idempotently, researches with citation checks, builds USP matrix and excludes unconfirmed/dismissed from briefing": {
-        "lines": 172,
         "awaits": 21,
+        "lines": 172,
         "settles": 3
       },
       "ICP and buying personas [S28] derives versioned ICP suggestions, keeps unconfirmed data out of getBriefing, confirms idempotently and keeps history": {
@@ -2484,23 +2213,16 @@
         "lines": 32,
         "scenarios": 2
       },
-      "Trust-level promotion suggestions [S32] reads lead@2.policyStats and returns promotion suggestions without changing policies (and localized hint when no holder)": {
-        "lines": 50
-      },
-      "Angle proposals and sourcing hints [S15] proposes draft angles with sourcing hints from profile, confirmed personas, USP matrix and Company Brain, and gates hints until accepted": {
-        "lines": 102
-      },
-      "Angle evaluation [S17] proposes stop and scale from the outcomes journal, changes nothing by itself, and does not repeat a dismissed proposal": {
-        "lines": 45,
-        "awaits": 18
-      },
       "Market facts, lessons and the market@1 briefing [S19] passes active facts and lessons to writers through market@1 and drops retired ones": {
-        "lines": 44,
-        "awaits": 17
+        "awaits": 17,
+        "lines": 44
       },
       "Market facts, lessons and the market@1 briefing [S20] keeps the active blocks in step with direct confirm and retire, and suggests lessons from outcomes as proposals": {
-        "lines": 46,
-        "awaits": 20
+        "awaits": 20,
+        "lines": 46
+      },
+      "Product intelligence drops product and competitor claims whose URL or verbatim excerpt is unsupported, and generates gap labels in code": {
+        "lines": 87
       },
       "Review fixes: grounding, guards, jobs, upgrades, USP, ICP atomicity Finding 1 (integration): drops invented claims citing read URLs and ignores model free-text gaps end-to-end": {
         "lines": 45
@@ -2512,35 +2234,22 @@
         "lines": 40
       },
       "Review fixes: grounding, guards, jobs, upgrades, USP, ICP atomicity Finding 4: claims one active job atomically, discards results when target changes, and enforces failure retry cooldown": {
-        "lines": 94,
         "awaits": 22,
+        "lines": 94,
         "settles": 3
       },
       "Review fixes: grounding, guards, jobs, upgrades, USP, ICP atomicity Finding 5: withholds legacy ungrounded profiles from getBriefing and queues upgrade re-research with bounded concurrency": {
         "lines": 196
       },
       "Review fixes: grounding, guards, jobs, upgrades, USP, ICP atomicity Finding 6: withholds USP matrix from getBriefing and marks stale when a competitor is dismissed or product is relinked": {
-        "lines": 104,
-        "awaits": 23
+        "awaits": 23,
+        "lines": 104
       },
       "Review fixes: grounding, guards, jobs, upgrades, USP, ICP atomicity Finding 7: confirms ICP atomically with expected-version check, recovers market pointer on retry after partial failure, and never rewrites suggestions on edit": {
         "lines": 149
       },
-      "Assistant usability (W6a) Defect 2: resolves market code (case-insensitive), record id, and market@1 ref across actions, and returns 400 with valid codes on unknown market": {
-        "lines": 73
-      },
-      "Assistant usability (W6a) Defect 4 & Fix 1-2: derives country timeZone/currency, refuses opt_out without postalAddress, and market form prefills unambiguous time zones while omitting untouched currency": {
-        "lines": 100
-      },
-      "Assistant usability (W6a) Defect 5 & Fix 3-4: tracks team vs website profileSource, stops automatic briefing retries on permanent URL refusal, and labels team profiles honestly in prompts": {
-        "lines": 233,
-        "awaits": 20
-      },
-      "Assistant usability (W6a) [S33] Defect 7 & Fix 6: appAccessChoices lists the apps, and the USP matrix stays fresh with 9 confirmed competitors": {
-        "lines": 32
-      },
-      "Assistant usability (W6a) Defect 8 & Fix 5 & workerd hygiene: server entry exports only default, all actions have distinct person-word descriptions, and grantApps documents full-list replacement": {
-        "lines": 40
+      "Trust-level promotion suggestions [S32] reads lead@2.policyStats and returns promotion suggestions without changing policies (and localized hint when no holder)": {
+        "lines": 50
       }
     }
   },
@@ -2548,6 +2257,10 @@
     "tests": {
       "Playbooks (market@1 & message@1) [S1] requires US timeZone and opt_out postal address (CAN-SPAM), and inherits defaults on child markets": {
         "lines": 72
+      },
+      "Playbooks (market@1 & message@1) [S24] [S25] persists reported market capacity into briefings, returns angle sourcing hints, and refuses ungranted caller apps": {
+        "lines": 65,
+        "scenarios": 2
       },
       "Playbooks (market@1 & message@1) [S3] [S7] pauses and resumes a market for strategists while refusing employees": {
         "scenarios": 2
@@ -2563,23 +2276,28 @@
       "Playbooks (market@1 & message@1) [S6] [S9] [S11] allocates channel budgets, enforces admin approval and logs weekly GTM council reviews": {
         "lines": 41,
         "scenarios": 3
-      },
-      "Playbooks (market@1 & message@1) [S24] [S25] persists reported market capacity into briefings, returns angle sourcing hints, and refuses ungranted caller apps": {
-        "lines": 65,
-        "scenarios": 2
       }
     }
   },
   "essentials/playbooks/tests/setup-status.test.ts": {
     "tests": {
       "Assistant usability (W6a) [S33] Defect 6 & Fix 6-7: gtmSetupStatus walks a fresh market to Playbooks-complete (including 9 confirmed competitors USP freshness and Outreach setupStatus step)": {
-        "lines": 124,
-        "awaits": 25
+        "awaits": 25,
+        "lines": 124
       }
     }
   },
   "essentials/project/tests/app.test.ts": {
     "tests": {
+      "comments and subscribers [S28][S154] each person keeps their own last filters per view, which nobody else sees": {
+        "scenarios": 2
+      },
+      "spaces in the navigation and the spaces list [S111] an admin deletes a space with its tasks, their comments and relations, its cycles, modules, views, drafts and members; others may not": {
+        "lines": 38
+      },
+      "spaces in the navigation and the spaces list [S115] each person orders their favourites and keeps them in folders only they see; a folder goes with the favourites in it": {
+        "lines": 34
+      },
       "tasks [S17] the list filters by state, assignee, priority and label and orders by priority": {
         "lines": 38
       },
@@ -2589,20 +2307,11 @@
       "tasks [S48] the board groups tasks by priority, assignee or label with lanes, hides empty groups on request, and lists filter by due dates, dated and top-level tasks or the subtasks of one": {
         "lines": 39
       },
-      "tasks [S81] the intake filters, orders and pages its requests": {
-        "lines": 33
-      },
       "tasks [S64] filters take several values, created by and date ranges; order flips on request; lists count subtasks, files and links; empty stages hide on request": {
         "lines": 36
       },
-      "comments and subscribers [S28][S154] each person keeps their own last filters per view, which nobody else sees": {
-        "scenarios": 2
-      },
-      "spaces in the navigation and the spaces list [S111] an admin deletes a space with its tasks, their comments and relations, its cycles, modules, views, drafts and members; others may not": {
-        "lines": 38
-      },
-      "spaces in the navigation and the spaces list [S115] each person orders their favourites and keeps them in folders only they see; a folder goes with the favourites in it": {
-        "lines": 34
+      "tasks [S81] the intake filters, orders and pages its requests": {
+        "lines": 33
       }
     }
   },
@@ -2619,13 +2328,13 @@
   "essentials/rankings/tests/rankings.test.ts": {
     "tests": {
       "Rankings (SEO + GEO/AEO Citations, page@1 Server HTML/Sitemap/llms.txt, URL Auditor & Calculators) [S1] [S2] configures brand domain, AI crawlers and page@1 callers (admin only) and tracks organic + GEO/AEO citations": {
-        "lines": 47,
         "awaits": 18,
+        "lines": 47,
         "scenarios": 2
       },
       "Rankings (SEO + GEO/AEO Citations, page@1 Server HTML/Sitemap/llms.txt, URL Auditor & Calculators) [S3] [S4] turns buyer objections into Brain-grounded page@1 pages, renders HTML + JSON-LD + /sitemap.xml + /llms.txt, and enforces caller/editor access": {
-        "lines": 142,
         "awaits": 30,
+        "lines": 142,
         "scenarios": 2
       },
       "Rankings (SEO + GEO/AEO Citations, page@1 Server HTML/Sitemap/llms.txt, URL Auditor & Calculators) [S5] [S6] audits live URLs for SEO/GEO readiness, provisions interactive campaign calculators with repos: true, and serves rankingsOverview": {
@@ -2653,7 +2362,7 @@
   },
   "essentials/references/tests/reading-and-notices.test.ts": {
     "tests": {
-      "the final text, the opening, the wording and the notices (OPEN-293) [S29] [S31] a reference reaches only HR of the person’s legal entity; HR named for none hears of the others": {
+      "the final text, the opening, the wording and the notices (OPEN-293) [S29] [S31] a reference reaches only HR of the person\u2019s legal entity; HR named for none hears of the others": {
         "awaits": 20,
         "scenarios": 2
       }
@@ -2661,19 +2370,19 @@
   },
   "essentials/references/tests/references.test.ts": {
     "tests": {
-      "references (§18, O23–O27) [S5] HR prints the final reference and records it issued with the signed scan: it is filed under reference, the person reads the text, and the draft and the assessment are gone": {
-        "awaits": 16
-      },
-      "references (§18, O23–O27) [S12] [S13] HR picks the signer from the reporting line, nearest first, with their job titles; nobody else sees whom it suggests": {
+      "references (\u00a718, O23\u2013O27) [S12] [S13] HR picks the signer from the reporting line, nearest first, with their job titles; nobody else sees whom it suggests": {
         "scenarios": 2
+      },
+      "references (\u00a718, O23\u2013O27) [S5] HR prints the final reference and records it issued with the signed scan: it is filed under reference, the person reads the text, and the draft and the assessment are gone": {
+        "awaits": 16
       }
     }
   },
   "essentials/signals/tests/crm-migration.test.ts": {
     "tests": {
       "OpenCRM & Pipeline v2 contract migration (reconcile, surfaces, no-holder hints) [S20] reconciles legacy account@1/lead@1 stored refs in resumable batches, catches up lead@2 changes, and serves record:organization@1 & record:person@1": {
-        "lines": 313,
-        "awaits": 16
+        "awaits": 16,
+        "lines": 313
       },
       "OpenCRM & Pipeline v2 contract migration (reconcile, surfaces, no-holder hints) [S21] refuses reconcileCrmRefs to employees and returns a four-language Pipeline+OpenCRM hint without crashing when no holders exist": {
         "lines": 73
@@ -2682,12 +2391,6 @@
   },
   "essentials/signals/tests/lead-sourcing.test.ts": {
     "tests": {
-      "Lead sourcing (Google Places, optional Apollo, MillionVerifier, Pipeline lead@2) returns ordered missing items, per-provider connection state, and nextStep in leadSourcingSetup before any connections, approvals, plans, caps or active angles exist": {
-        "lines": 54
-      },
-      "Lead sourcing (Google Places, optional Apollo, MillionVerifier, Pipeline lead@2) [S9] an admin configures lookup budget and requests provider origins; no key fields exist and setup reports per-provider state": {
-        "lines": 40
-      },
       "Lead sourcing (Google Places, optional Apollo, MillionVerifier, Pipeline lead@2) [S10] enforces admin/analyst access, requires active angles, and refuses duplicate (marketRef, messageRef, source) tuples": {
         "lines": 54
       },
@@ -2695,12 +2398,12 @@
         "lines": 91
       },
       "Lead sourcing (Google Places, optional Apollo, MillionVerifier, Pipeline lead@2) [S12] blocks suppressed leads, refuses stopped angles, and holds Places candidates when checkDomain is unavailable": {
-        "lines": 67,
-        "awaits": 17
+        "awaits": 17,
+        "lines": 67
       },
       "Lead sourcing (Google Places, optional Apollo, MillionVerifier, Pipeline lead@2) [S13] stops at daily lookup budget and retries timed-out or 429 MillionVerifier checks later (never invalid)": {
-        "lines": 84,
-        "awaits": 19
+        "awaits": 19,
+        "lines": 84
       },
       "Lead sourcing (Google Places, optional Apollo, MillionVerifier, Pipeline lead@2) [S14] suggests Apollo filters from market profile, runs daily timer as analyst, and pauses/resumes": {
         "lines": 34
@@ -2708,39 +2411,45 @@
       "Lead sourcing (Google Places, optional Apollo, MillionVerifier, Pipeline lead@2) [S16] runs Google Places end-to-end across opt_out, legitimate_interest and consent_required markets with gates, replay idempotency and funnel": {
         "lines": 134
       },
-      "Lead sourcing (Google Places, optional Apollo, MillionVerifier, Pipeline lead@2) runs Google Places sourcing in a legitimate_interest market using Playbooks getSourcingHints": {
-        "lines": 55
-      },
-      "Lead sourcing (Google Places, optional Apollo, MillionVerifier, Pipeline lead@2) reconsiders held Places candidates once checkDomain recovers and prevents concurrent active runs atomically": {
-        "lines": 84
-      },
       "Lead sourcing (Google Places, optional Apollo, MillionVerifier, Pipeline lead@2) [S17] runs weekly LLM research once per week (replay dedup), drops fabricated citations, verifies judge, and writes cited dossiers": {
-        "lines": 292,
         "awaits": 20,
+        "lines": 292,
         "settles": 3
       },
       "Lead sourcing (Google Places, optional Apollo, MillionVerifier, Pipeline lead@2) [S18] stops at 8-round ceiling, fails closed when judge breaks, refuses employee budget edit, and respects dossier erasure": {
-        "lines": 179,
-        "awaits": 18
+        "awaits": 18,
+        "lines": 179
       },
       "Lead sourcing (Google Places, optional Apollo, MillionVerifier, Pipeline lead@2) [S19] configures market caps, surfaces capacity in setup, enforces 0-slot allocator stop, and refreshes dossier on newer dossierRequestedAt": {
-        "lines": 206,
         "awaits": 20,
+        "lines": 206,
         "settles": 3
       },
-      "Lead sourcing (Google Places, optional Apollo, MillionVerifier, Pipeline lead@2) non-admin member starts a run that progresses under actor identity while other members cannot read its workspace": {
-        "lines": 179,
-        "awaits": 19
+      "Lead sourcing (Google Places, optional Apollo, MillionVerifier, Pipeline lead@2) [S9] an admin configures lookup budget and requests provider origins; no key fields exist and setup reports per-provider state": {
+        "lines": 40
       },
-      "Lead sourcing (Google Places, optional Apollo, MillionVerifier, Pipeline lead@2) validates onlyThesePlaces on saveLeadSourcing and reports ready in leadSourcingSetup once configured": {
-        "lines": 94,
-        "awaits": 16
+      "Lead sourcing (Google Places, optional Apollo, MillionVerifier, Pipeline lead@2) non-admin member starts a run that progresses under actor identity while other members cannot read its workspace": {
+        "awaits": 19,
+        "lines": 179
       },
       "Lead sourcing (Google Places, optional Apollo, MillionVerifier, Pipeline lead@2) pauses sourcing with needs_setup and nextStep (no error loop, zero lookups) when a required OS key connection is missing, and resumes once connected": {
         "lines": 41
       },
+      "Lead sourcing (Google Places, optional Apollo, MillionVerifier, Pipeline lead@2) reconsiders held Places candidates once checkDomain recovers and prevents concurrent active runs atomically": {
+        "lines": 84
+      },
+      "Lead sourcing (Google Places, optional Apollo, MillionVerifier, Pipeline lead@2) returns ordered missing items, per-provider connection state, and nextStep in leadSourcingSetup before any connections, approvals, plans, caps or active angles exist": {
+        "lines": 54
+      },
+      "Lead sourcing (Google Places, optional Apollo, MillionVerifier, Pipeline lead@2) runs Google Places sourcing in a legitimate_interest market using Playbooks getSourcingHints": {
+        "lines": 55
+      },
       "Lead sourcing (Google Places, optional Apollo, MillionVerifier, Pipeline lead@2) selects same-origin provider accounts by full route coverage, specificity and newest timestamp, and pauses on request-time revocation": {
         "lines": 64
+      },
+      "Lead sourcing (Google Places, optional Apollo, MillionVerifier, Pipeline lead@2) validates onlyThesePlaces on saveLeadSourcing and reports ready in leadSourcingSetup once configured": {
+        "awaits": 16,
+        "lines": 94
       }
     }
   },
@@ -2753,35 +2462,35 @@
   },
   "essentials/signals/tests/places.test.ts": {
     "tests": {
-      "Google Places HTTP client calls Google Places through ctx.connectors.request without sending X-Goog-Api-Key, sends the field mask, and parses one page": {
-        "lines": 56
-      },
-      "Google Places gates, platform domains, ICP gate and scoring enforces gates in order: operational -> website -> platform domain -> blocklist": {
-        "lines": 35
-      },
-      "Contact extraction from realistic Markdown fixtures & pickBestEmail ranking extracts footer email, mailto links, and (at)/(dot) obfuscated addresses from realistic Markdown": {
-        "lines": 36
-      },
       "Contact extraction from realistic Markdown fixtures & pickBestEmail ranking attaches a named owner only when the fetched contact lines evidence the name and link them to the picked address": {
         "lines": 53
       },
       "Contact extraction from realistic Markdown fixtures & pickBestEmail ranking enforces registrable domain on homepage and contact-page redirects, and handles web.read limit/forbidden/transient failures": {
         "lines": 123
       },
+      "Contact extraction from realistic Markdown fixtures & pickBestEmail ranking extracts footer email, mailto links, and (at)/(dot) obfuscated addresses from realistic Markdown": {
+        "lines": 36
+      },
+      "Google Places HTTP client calls Google Places through ctx.connectors.request without sending X-Goog-Api-Key, sends the field mask, and parses one page": {
+        "lines": 56
+      },
+      "Google Places gates, platform domains, ICP gate and scoring enforces gates in order: operational -> website -> platform domain -> blocklist": {
+        "lines": 35
+      },
       "Legacy plan schema upgrade declarations and pause pauses legacy plans without a messageRef, backfills source=apollo, and cancels their daily timer": {
         "lines": 42
-      },
-      "Shared hosting redirect gate and single-call ticks (W3 review #10, #11) treats shared hosting suffixes as private suffixes so unrelated tenants never match": {
-        "lines": 50
-      },
-      "Shared hosting redirect gate and single-call ticks (W3 review #10, #11) persists Places initialization phases so each tick makes at most one model call": {
-        "lines": 125
       },
       "Shared hosting redirect gate and single-call ticks (W3 review #10, #11) advances at most one MillionVerifier check per tick even when multiple rows are queued": {
         "lines": 85
       },
+      "Shared hosting redirect gate and single-call ticks (W3 review #10, #11) persists Places initialization phases so each tick makes at most one model call": {
+        "lines": 125
+      },
       "Shared hosting redirect gate and single-call ticks (W3 review #10, #11) skips adding ~25 major market cities when onlyThesePlaces is true on the plan": {
         "lines": 73
+      },
+      "Shared hosting redirect gate and single-call ticks (W3 review #10, #11) treats shared hosting suffixes as private suffixes so unrelated tenants never match": {
+        "lines": 50
       }
     }
   },
@@ -2792,13 +2501,13 @@
         "scenarios": 2
       },
       "Signals (Waterfall TAM, Community/Job Listening, PLG & Session Replay) [S3] [S4] queues TAM accounts & champion job changes, runs 3-step waterfall enrichment, promotes to Pipeline and enforces analyst role": {
-        "lines": 254,
         "awaits": 35,
+        "lines": 254,
         "scenarios": 2
       },
       "Signals (Waterfall TAM, Community/Job Listening, PLG & Session Replay) [S5] [S6] creates & scans community/job listening streams, filters noise, proposes social replies to Pipeline and enforces stream transitions": {
-        "lines": 137,
         "awaits": 20,
+        "lines": 137,
         "scenarios": 2
       },
       "Signals (Waterfall TAM, Community/Job Listening, PLG & Session Replay) [S7] [S8] ingests PLG milestones & privacy-masked session-replay friction via webhooks and renders accountSignalsView + signalsOverview": {
@@ -2809,51 +2518,51 @@
   },
   "essentials/signals/tests/w3-research-dossier.test.ts": {
     "tests": {
-      "W3 pure units: atomic budget, rollover, allocator, citations, judge and erasure reserves authoritative upper bound max(gatewayPrice, estimate), keeps full reservation when billed error has no costCents, and settles explicit costCents": {
-        "lines": 97
-      },
-      "W3 pure units: atomic budget, rollover, allocator, citations, judge and erasure concurrent rollover across midnight AND month-end never erases booked spend (W3 review #2)": {
-        "lines": 69
-      },
-      "W3 pure units: atomic budget, rollover, allocator, citations, judge and erasure handles UTC day rollover, month rollover, and uncertain outcome retention": {
-        "lines": 57
-      },
       "W3 pure units: atomic budget, rollover, allocator, citations, judge and erasure aborts in-flight dossier refresh with zero Pipeline writes when lead is erased, deleted, or superseded (W3 review #3)": {
         "lines": 157
-      },
-      "W3 pure units: atomic budget, rollover, allocator, citations, judge and erasure classifies contact-specific facts vs company-scoped facts via a single classifier (W3 review #4)": {
-        "lines": 41
-      },
-      "W3 pure units: atomic budget, rollover, allocator, citations, judge and erasure expires and purges stale run working data and keeps public runState free of excerpts/contacts (W3 review #5)": {
-        "lines": 75
-      },
-      "W3 pure units: atomic budget, rollover, allocator, citations, judge and erasure rejects claims whose excerpt does not occur verbatim in the exact cited page, delimits untrusted pages, and keys judge verdicts strictly by candidateId (W3 review #6, #7)": {
-        "lines": 198
-      },
-      "W3 pure units: atomic budget, rollover, allocator, citations, judge and erasure reserves run cap across search, read, emission, and judge and stops evidence collection with closing headroom (W3 review #8)": {
-        "lines": 147
-      },
-      "W3 pure units: atomic budget, rollover, allocator, citations, judge and erasure allocator pages through lead@2 (<=100/page) until target reached or exhausted and aborts on read failure (W3 review #9)": {
-        "lines": 127
-      },
-      "W3 pure units: atomic budget, rollover, allocator, citations, judge and erasure requires verbatim role excerpts on the direct owner/role path and leaves dossier not ready when no fact qualifies (no firmographic fallback)": {
-        "lines": 120
-      },
-      "W3 pure units: atomic budget, rollover, allocator, citations, judge and erasure scopes sourcingRunWorkspaces to owner/admin/app and sets initiator for human runs": {
-        "lines": 50
       },
       "W3 pure units: atomic budget, rollover, allocator, citations, judge and erasure allocator distinguishes no capacity report, 0 mailboxes (seed 10), 0 slots (0), and explore/exploit weights": {
         "lines": 54
       },
+      "W3 pure units: atomic budget, rollover, allocator, citations, judge and erasure allocator pages through lead@2 (<=100/page) until target reached or exhausted and aborts on read failure (W3 review #9)": {
+        "lines": 127
+      },
+      "W3 pure units: atomic budget, rollover, allocator, citations, judge and erasure classifies contact-specific facts vs company-scoped facts via a single classifier (W3 review #4)": {
+        "lines": 41
+      },
+      "W3 pure units: atomic budget, rollover, allocator, citations, judge and erasure concurrent rollover across midnight AND month-end never erases booked spend (W3 review #2)": {
+        "lines": 69
+      },
+      "W3 pure units: atomic budget, rollover, allocator, citations, judge and erasure expires and purges stale run working data and keeps public runState free of excerpts/contacts (W3 review #5)": {
+        "lines": 75
+      },
+      "W3 pure units: atomic budget, rollover, allocator, citations, judge and erasure handles UTC day rollover, month rollover, and uncertain outcome retention": {
+        "lines": 57
+      },
+      "W3 pure units: atomic budget, rollover, allocator, citations, judge and erasure rejects claims whose excerpt does not occur verbatim in the exact cited page, delimits untrusted pages, and keys judge verdicts strictly by candidateId (W3 review #6, #7)": {
+        "lines": 198
+      },
+      "W3 pure units: atomic budget, rollover, allocator, citations, judge and erasure requires verbatim role excerpts on the direct owner/role path and leaves dossier not ready when no fact qualifies (no firmographic fallback)": {
+        "lines": 120
+      },
+      "W3 pure units: atomic budget, rollover, allocator, citations, judge and erasure reserves authoritative upper bound max(gatewayPrice, estimate), keeps full reservation when billed error has no costCents, and settles explicit costCents": {
+        "lines": 97
+      },
+      "W3 pure units: atomic budget, rollover, allocator, citations, judge and erasure reserves run cap across search, read, emission, and judge and stops evidence collection with closing headroom (W3 review #8)": {
+        "lines": 147
+      },
       "W3 pure units: atomic budget, rollover, allocator, citations, judge and erasure respects erasure rule on refresh timestamps and computes ISO week keys": {
         "lines": 42
+      },
+      "W3 pure units: atomic budget, rollover, allocator, citations, judge and erasure scopes sourcingRunWorkspaces to owner/admin/app and sets initiator for human runs": {
+        "lines": 50
       }
     }
   },
   "essentials/signature/tests/crm.test.ts": {
     "tests": {
-      "OpenCRM subject linking and requestsForSubject [S46] links requests to deal@2 and organization@1, lists newest first with paging and enforces read access": {
-        "lines": 48
+      "OpenCRM activity@1 timeline writes [S48] keeps activity@1 retries idempotent with deterministic payload and idempotency key": {
+        "lines": 34
       },
       "OpenCRM activity@1 timeline writes [S48] writes activity@1 entries on sent and completed for a deal@2 subject": {
         "lines": 39
@@ -2861,18 +2570,18 @@
       "OpenCRM activity@1 timeline writes [S48] writes activity@1 entries on sent and completed for an organization@1 subject": {
         "lines": 31
       },
-      "OpenCRM activity@1 timeline writes [S48] keeps activity@1 retries idempotent with deterministic payload and idempotency key": {
-        "lines": 34
+      "OpenCRM subject linking and requestsForSubject [S46] links requests to deal@2 and organization@1, lists newest first with paging and enforces read access": {
+        "lines": 48
       }
     }
   },
   "essentials/signature/tests/mail.test.ts": {
     "tests": {
-      "OpenSignature mail notifications mails the creator on send and completion (with signed PDF + certificate) even when the creator is not a signer": {
-        "lines": 47
-      },
       "OpenSignature mail notifications keeps the creator updated as each signer signs and emails internal signers too": {
         "lines": 48
+      },
+      "OpenSignature mail notifications mails the creator on send and completion (with signed PDF + certificate) even when the creator is not a signer": {
+        "lines": 47
       }
     }
   },
@@ -2919,10 +2628,10 @@
   },
   "essentials/time/tests/days.test.ts": {
     "tests": {
-      "workdays under the country rules [S30][S31] the manager reads an employee’s workday, a colleague does not": {
+      "flags [S28][S29] a warning that follows from a flag reaches the person and HR, never the manager": {
         "scenarios": 2
       },
-      "flags [S28][S29] a warning that follows from a flag reaches the person and HR, never the manager": {
+      "workdays under the country rules [S30][S31] the manager reads an employee\u2019s workday, a colleague does not": {
         "scenarios": 2
       }
     }
@@ -2930,8 +2639,8 @@
   "essentials/time/tests/erase.test.ts": {
     "tests": {
       "a person HR Core erases (OPEN-263) [S140] Time deletes the workday past its retention and the flag, keeps the one still under it, and records both": {
-        "lines": 45,
         "awaits": 20,
+        "lines": 45,
         "settles": 6
       },
       "a person HR Core erases (OPEN-263) [S145] with no working-time record left, nothing of the ended employment stays, not even on a later night": {
@@ -2954,16 +2663,16 @@
   },
   "essentials/time/tests/months.test.ts": {
     "tests": {
+      "retention [S61][S67] HR holds a person\u2019s records during a dispute": {
+        "scenarios": 2
+      },
       "the month close [S57][S62] HR reopens a closed month only with a reason, changes it and closes it again": {
         "scenarios": 2
       },
       "the month close [S58][S59] the person and HR read a month; a colleague does not": {
         "scenarios": 2
       },
-      "the month export [S60][S149] HR exports a legal entity’s month as a CSV file for payroll, in their language": {
-        "scenarios": 2
-      },
-      "retention [S61][S67] HR holds a person’s records during a dispute": {
+      "the month export [S60][S149] HR exports a legal entity\u2019s month as a CSV file for payroll, in their language": {
         "scenarios": 2
       }
     }
@@ -2977,38 +2686,38 @@
   },
   "essentials/time/tests/permissions.test.ts": {
     "tests": {
-      "HR for some legal entities [S90][S91] HR for the German GmbH reads and corrects its people’s time, and nothing outside it": {
+      "HR for some legal entities [S90][S91] HR for the German GmbH reads and corrects its people\u2019s time, and nothing outside it": {
         "scenarios": 2
       }
     }
   },
   "essentials/time/tests/policies.test.ts": {
     "tests": {
-      "policies [S83][S84] the manager reads a member’s policy assignments, a colleague does not": {
+      "policies [S83][S84] the manager reads a member\u2019s policy assignments, a colleague does not": {
         "scenarios": 2
       }
     }
   },
   "essentials/time/tests/protection.test.ts": {
     "tests": {
-      "HR of the person’s own legal entity only (OPEN-241, Art. 9 GDPR) [S136] a pregnant employee’s finding reaches HR named for her company, not a Time admin for the whole workspace nor the workspace admin": {
+      "HR of the person\u2019s own legal entity only (OPEN-241, Art. 9 GDPR) [S136] a pregnant employee\u2019s finding reaches HR named for her company, not a Time admin for the whole workspace nor the workspace admin": {
         "settles": 3
       }
     }
   },
   "essentials/time/tests/recalc.test.ts": {
     "tests": {
-      "recalculation [S86] after a closed month’s target changes in HR Core, the nightly run shows what would change; reopening clears it": {
+      "recalculation [S135] the nightly run takes a changed target from HR Core into an open day, each employment in a run of its own": {
         "settles": 3
       },
-      "recalculation [S135] the nightly run takes a changed target from HR Core into an open day, each employment in a run of its own": {
+      "recalculation [S86] after a closed month\u2019s target changes in HR Core, the nightly run shows what would change; reopening clears it": {
         "settles": 3
       }
     }
   },
   "essentials/time/tests/recording.test.ts": {
     "tests": {
-      "who reads time [S17][S18] the manager and HR read an employee’s entries, a colleague does not": {
+      "who reads time [S17][S18] the manager and HR read an employee\u2019s entries, a colleague does not": {
         "scenarios": 2
       }
     }
@@ -3016,21 +2725,21 @@
   "essentials/time/tests/rest.test.ts": {
     "tests": {
       "the remaining rows [S93][S100] a week asked about and not decided within its days expires: the request is withdrawn and its change counts for nothing": {
-        "settles": 6,
-        "scenarios": 2
+        "scenarios": 2,
+        "settles": 6
       }
     }
   },
   "essentials/time/tests/retention-months.test.ts": {
     "tests": {
-      "months past the retention of working time (OPEN-236) [S134] a German month closed more than two years after its year is deleted at night with its record for payroll; a held person’s stays": {
+      "months past the retention of working time (OPEN-236) [S134] a German month closed more than two years after its year is deleted at night with its record for payroll; a held person\u2019s stays": {
         "settles": 4
       }
     }
   },
   "essentials/time/tests/retention-sweep.test.ts": {
     "tests": {
-      "the nightly retention reaches every expired record (OPEN-236) [S139] old entries of a Polish employee still kept do not hold back a German leaver’s expired workday and week": {
+      "the nightly retention reaches every expired record (OPEN-236) [S139] old entries of a Polish employee still kept do not hold back a German leaver\u2019s expired workday and week": {
         "settles": 3
       }
     }
@@ -3043,7 +2752,7 @@
       "approvals of exceptions [S38][S44] without Approvals the manager decides in Time; the person and a colleague cannot": {
         "scenarios": 2
       },
-      "approvals of exceptions [S41][S42] the manager reads an employee’s week, a colleague does not": {
+      "approvals of exceptions [S41][S42] the manager reads an employee\u2019s week, a colleague does not": {
         "scenarios": 2
       }
     }
@@ -3064,11 +2773,11 @@
   },
   "essentials/trends/tests/run.test.ts": {
     "tests": {
-      "a run [S1] finds Shorts candidates, measures the creators' usual views, scores within the platform and suggests creators": {
-        "lines": 39
-      },
       "Apify [S6] polls a started actor run, reads its items and maps Reels and TikTok videos": {
         "lines": 31
+      },
+      "a run [S1] finds Shorts candidates, measures the creators' usual views, scores within the platform and suggests creators": {
+        "lines": 39
       },
       "heartbeat [S11] leaves a run whose next step is not overdue alone and starts nothing while it waits": {
         "settles": 3
@@ -3081,8 +2790,8 @@
   "essentials/trends/tests/transcripts.test.ts": {
     "tests": {
       "transcripts [S33] buys transcripts of the posts about to be analysed on Instagram and TikTok, and the analysis reads them": {
-        "lines": 50,
-        "awaits": 16
+        "awaits": 16,
+        "lines": 50
       }
     }
   },
@@ -3096,12 +2805,12 @@
   "essentials/vault/browser/e2e/create-item.spec.ts": {
     "tests": {
       "create a login with a generated password, then create and copy a secure note": {
-        "lines": 36,
-        "awaits": 31
+        "awaits": 31,
+        "lines": 36
       },
       "warns before saving a multilingual note that exceeds the sealed item limit": {
-        "lines": 35,
-        "awaits": 21
+        "awaits": 21,
+        "lines": 35
       }
     }
   },
@@ -3115,23 +2824,23 @@
   "essentials/vault/browser/e2e/error-states.spec.ts": {
     "tests": {
       "keeps Vault open while unlocking another connected workspace with a different password": {
-        "lines": 37,
-        "awaits": 22
+        "awaits": 22,
+        "lines": 37
       }
     }
   },
   "essentials/vault/browser/e2e/flow.spec.ts": {
-    "waits": 1,
     "tests": {
-      "connect, unlock, search, fill a local page, copy and lock": {
-        "lines": 78,
-        "awaits": 62
-      },
       "Open and fill waits for a form on an allowed redirect without filling the current tab": {
-        "lines": 31,
-        "awaits": 19
+        "awaits": 19,
+        "lines": 31
+      },
+      "connect, unlock, search, fill a local page, copy and lock": {
+        "awaits": 62,
+        "lines": 78
       }
-    }
+    },
+    "waits": 1
   },
   "essentials/vault/browser/e2e/inline.spec.ts": {
     "tests": {
@@ -3146,16 +2855,16 @@
   "essentials/vault/browser/e2e/menu-keyboard.spec.ts": {
     "tests": {
       "keyboard navigation moves through Vault options, escapes and fills with Enter": {
-        "lines": 49,
-        "awaits": 38
+        "awaits": 38,
+        "lines": 49
       }
     }
   },
   "essentials/vault/browser/e2e/new-item-draft.spec.ts": {
     "tests": {
       "starts with the current site and keeps the fixture draft until Vault locks": {
-        "lines": 41,
-        "awaits": 35
+        "awaits": 35,
+        "lines": 41
       }
     }
   },
@@ -3176,8 +2885,8 @@
   "essentials/vault/browser/e2e/popup-keyboard.spec.ts": {
     "tests": {
       "Vault search supports keyboard navigation and keeps its query on Back, but not after locking": {
-        "lines": 37,
-        "awaits": 31
+        "awaits": 31,
+        "lines": 37
       }
     }
   },
@@ -3198,48 +2907,48 @@
   "essentials/vault/browser/e2e/prompt-overlap.spec.ts": {
     "tests": {
       "shows only one prompt while a login offer and passkey prompt are pending": {
-        "lines": 35,
-        "awaits": 30
+        "awaits": 30,
+        "lines": 35
       }
     }
   },
   "essentials/vault/browser/e2e/row-actions.spec.ts": {
     "tests": {
       "Vault list actions fill a matching login and copy chosen fields without opening their items": {
-        "lines": 35,
-        "awaits": 28
+        "awaits": 28,
+        "lines": 35
       }
     }
   },
   "essentials/vault/browser/e2e/save-offer.spec.ts": {
     "tests": {
-      "edit the title and username before saving a new login": {
-        "awaits": 17
-      },
       "a password-only form lets the user choose an existing site login to update": {
         "awaits": 24
+      },
+      "edit the title and username before saving a new login": {
+        "awaits": 17
       }
     }
   },
   "essentials/vault/browser/e2e/visual-polish.spec.ts": {
     "tests": {
       "German save prompt": {
-        "lines": 46,
-        "awaits": 32
+        "awaits": 32,
+        "lines": 46
       }
     }
   },
   "essentials/vault/browser/store/assets.spec.ts": {
     "tests": {
       "locale": {
-        "lines": 46,
-        "awaits": 26
+        "awaits": 26,
+        "lines": 46
       }
     }
   },
   "essentials/vault/tests/unit/onepux.test.ts": {
     "tests": {
-      "maps SSH keys, bank accounts, databases, identities and email accounts by 1Password’s field ids, with dates, IBANs, emails and phones typed": {
+      "maps SSH keys, bank accounts, databases, identities and email accounts by 1Password\u2019s field ids, with dates, IBANs, emails and phones typed": {
         "lines": 38
       }
     }
@@ -3255,886 +2964,6 @@
     "tests": {
       "share snapshot allowlist includes allowlisted fields and excludes passkey, tags, flags, internal links and TOTP by default": {
         "lines": 33
-      }
-    }
-  },
-  "extensions/launcher/e2e/flow.spec.ts": {
-    "tests": {
-      "shows sign-in, then the workspace apps after connecting": {
-        "lines": 70
-      }
-    }
-  },
-  "extensions/launcher/store/assets.spec.ts": {
-    "tests": {
-      "store screenshots": {
-        "lines": 79,
-        "awaits": 17
-      }
-    }
-  },
-  "packages/app-sdk/test/audit-log.test.tsx": {
-    "waits": 1
-  },
-  "packages/app-sdk/test/call-state.test.tsx": {
-    "waits": 1,
-    "tests": {
-      "reads the call and shares one caption stream between hooks, only where the shell offers it, and forwards the calls": {
-        "lines": 83,
-        "awaits": 20
-      }
-    }
-  },
-  "packages/app-sdk/test/canvas-assist.test.ts": {
-    "waits": 1
-  },
-  "packages/app-sdk/test/collection-live.test.tsx": {
-    "waits": 1,
-    "tests": {
-      "applies changes from others without reloading, and reloads when the list itself may change": {
-        "lines": 42,
-        "settles": 4
-      },
-      "reloads a list ordered by several fields when any of them changes, and only then": {
-        "lines": 32,
-        "settles": 4
-      }
-    }
-  },
-  "packages/app-sdk/test/collection-window.test.tsx": {
-    "waits": 1,
-    "tests": {
-      "keeps a window current: patches edits, drops deletions, appends new records at the end": {
-        "lines": 47,
-        "settles": 5
-      }
-    }
-  },
-  "packages/app-sdk/test/device-store.test.ts": {
-    "tests": {
-      "keeps nothing outside a shell, reads and writes through the shell, and answers null and false when the shell call fails": {
-        "lines": 34
-      }
-    }
-  },
-  "packages/app-sdk/test/external-mail.test.ts": {
-    "tests": {
-      "ctx.externalMail and OpenBaseError.details forwards check and send to the gateway with the attested actor": {
-        "lines": 36
-      },
-      "ctx.externalMail and OpenBaseError.details delivers error details (reason, smtpCode, retryAfterSeconds) onto OpenBaseError inside app code": {
-        "lines": 58
-      }
-    }
-  },
-  "packages/app-sdk/test/form-factor.test.tsx": {
-    "waits": 1
-  },
-  "packages/app-sdk/test/headless.test.ts": {
-    "waits": 1
-  },
-  "packages/app-sdk/test/import-engine.test.ts": {
-    "tests": {
-      "defineImport maps, dry-runs without writing, lists missing values, runs in order and undoes what is unchanged": {
-        "lines": 52
-      },
-      "defineImport counts the app’s own upkeep as unchanged, matches on a second run, and keeps internals out of reasons": {
-        "awaits": 17
-      }
-    }
-  },
-  "packages/app-sdk/test/list-order.test.ts": {
-    "tests": {
-      "carries where conditions and the order fields from the browser client through the worker to the platform": {
-        "lines": 41
-      }
-    }
-  },
-  "packages/app-sdk/test/navigation-layout.test.tsx": {
-    "waits": 1,
-    "tests": {
-      "reads the layout the shell reports, passes it to onNavigation and hands changes to the shell": {
-        "lines": 39
-      }
-    }
-  },
-  "packages/app-sdk/test/outbox.test.ts": {
-    "tests": {
-      "outbox keeps calls while offline, keeps the order and sends them when the connection is back": {
-        "lines": 31
-      }
-    }
-  },
-  "packages/app-sdk/test/page-ready.test.tsx": {
-    "waits": 1,
-    "tests": {
-      "tells the shell a page is ready once its first loads arrived, including loads its content started, and at once when they are cached": {
-        "lines": 41
-      }
-    }
-  },
-  "packages/app-sdk/test/page-stack.test.tsx": {
-    "waits": 1,
-    "tests": {
-      "opens each page in its own tree with its own path, knows whether it is on top, waits for a refresh, and closes one page without touching the others": {
-        "lines": 55
-      }
-    }
-  },
-  "packages/app-sdk/test/query-cache.test.tsx": {
-    "waits": 1,
-    "tests": {
-      "shows the last result at once when a screen opens again, and reloads quietly": {
-        "lines": 31
-      }
-    }
-  },
-  "packages/app-sdk/test/read-action-shared.test.tsx": {
-    "waits": 1,
-    "tests": {
-      "reads once for every screen part that shows the same reading action": {
-        "settles": 3
-      }
-    }
-  },
-  "packages/app-sdk/test/read-action.test.tsx": {
-    "waits": 1,
-    "tests": {
-      "runs again only for changes of the named collections, once per burst": {
-        "lines": 42,
-        "settles": 6
-      }
-    }
-  },
-  "packages/app-sdk/test/share-link-open.test.tsx": {
-    "waits": 1,
-    "tests": {
-      "useFragment and openLink hands fragment to the visitor page, clears it on navigation to another path, and refetches hooks after openLink()": {
-        "lines": 95
-      }
-    }
-  },
-  "packages/app-sdk/test/warm-cache.test.tsx": {
-    "waits": 1,
-    "tests": {
-      "search keeps hits, total and the next page per query across query changes and remounts, until access changes": {
-        "lines": 57,
-        "awaits": 18
-      }
-    }
-  },
-  "packages/app-sdk/test/widgets.test.tsx": {
-    "waits": 1
-  },
-  "packages/apps-core/test/access-grants.test.ts": {
-    "tests": {
-      "access grants (ADR 0103) nothing outlives the grant (review of #2134) refuses a person whose membership may still be restored, and undoes the guest a rejected grant made": {
-        "awaits": 16
-      }
-    }
-  },
-  "packages/apps-core/test/action-input.test.ts": {
-    "tests": {
-      "validateActionInput accepts valid values across field types": {
-        "lines": 46
-      }
-    }
-  },
-  "packages/apps-core/test/app-lifecycle.test.ts": {
-    "tests": {
-      "lifecycle of apps that hold data delete marks for 30 days, undoes to the state before, and purges after the date": {
-        "lines": 48,
-        "awaits": 29
-      }
-    }
-  },
-  "packages/apps-core/test/custom-fields-more.test.ts": {
-    "tests": {
-      "custom field options against PostgreSQL (ADR 0043) lets the named readers read an archived field, nobody change it, and nobody else see it": {
-        "awaits": 22
-      }
-    }
-  },
-  "packages/apps-core/test/custom-fields.test.ts": {
-    "tests": {
-      "custom fields against PostgreSQL deletes the values of an archived field for good, from the records and their history": {
-        "awaits": 16
-      }
-    }
-  },
-  "packages/apps-core/test/customers.test.ts": {
-    "waits": 2
-  },
-  "packages/apps-core/test/design-contracts.test.ts": {
-    "tests": {
-      "shared data in the design recognizes asks keys and resemblances past the 50th contract": {
-        "lines": 31
-      }
-    }
-  },
-  "packages/apps-core/test/desktop.test.ts": {
-    "tests": {
-      "desktop builds hands each job to one runner, takes its package, and offers it to the launcher": {
-        "lines": 34,
-        "awaits": 20
-      }
-    }
-  },
-  "packages/apps-core/test/drive.test.ts": {
-    "tests": {
-      "OS files for builder apps gives apps the person's drive: places with roles, versions, shares and trash": {
-        "awaits": 16
-      }
-    }
-  },
-  "packages/apps-core/test/format-record-label.test.ts": {
-    "tests": {
-      "formatRecordDisplayLabel never returns masked, sensitive, or raw contract ref values": {
-        "lines": 39
-      }
-    }
-  },
-  "packages/apps-core/test/format-refs.test.ts": {
-    "tests": {
-      "a parent across holders and moves of knowledge@1 points a moved parent at its copy, also one moved before, and empties one that went elsewhere": {
-        "awaits": 16
-      }
-    }
-  },
-  "packages/apps-core/test/http-origins.test.ts": {
-    "tests": {
-      "origins an admin approves calls an origin only once an admin approved it for that app, and waits again when the purpose changes": {
-        "awaits": 20
-      }
-    }
-  },
-  "packages/apps-core/test/maker-rows.test.ts": {
-    "tests": {
-      "rows for their maker against PostgreSQL lets a page’s own flag cut everything, the parent’s flag leave its writers": {
-        "awaits": 17
-      }
-    }
-  },
-  "packages/apps-core/test/meeting-triggers.test.ts": {
-    "tests": {
-      "transcribed triggers validates optional passages (JSON) and sound (audio/ogg) destinations, including cross-collection": {
-        "lines": 57
-      }
-    }
-  },
-  "packages/apps-core/test/notifications.test.ts": {
-    "tests": {
-      "notification delivery pushes to a native iOS app through Apple, only what comes from its own app": {
-        "lines": 48,
-        "awaits": 20
-      },
-      "notification delivery rings a call on the iPhone program through PushKit until it is read or withdrawn": {
-        "lines": 56,
-        "awaits": 26
-      },
-      "notification delivery pushes to a native Android app through Firebase and rings its calls there": {
-        "lines": 45,
-        "awaits": 20
-      },
-      "notification delivery counts live notifications on the app icon and leaves muted and preview ones off it": {
-        "lines": 45,
-        "awaits": 18
-      }
-    }
-  },
-  "packages/apps-core/test/openapi.test.ts": {
-    "tests": {
-      "the OpenAPI document types requests from the input and responses from the declared output": {
-        "lines": 32
-      }
-    }
-  },
-  "packages/apps-core/test/publisher.test.ts": {
-    "tests": {
-      "requests to a publisher chooses the only app that can hold the service, unless an admin chose nobody or two apps could": {
-        "awaits": 20
-      }
-    }
-  },
-  "packages/apps-core/test/record-purge.test.ts": {
-    "tests": {
-      "purging deleted records against PostgreSQL erases a deleted record with what inherits from it, its history and its files, and audits it without content": {
-        "awaits": 17
-      }
-    }
-  },
-  "packages/apps-core/test/record-where.test.ts": {
-    "tests": {
-      "where with operators against PostgreSQL refuses what it cannot answer": {
-        "lines": 33,
-        "awaits": 30
-      },
-      "where with operators against PostgreSQL lists records by their own id, only those the person may read, with the other conditions": {
-        "awaits": 18
-      }
-    }
-  },
-  "packages/apps-core/test/repo-resources.test.ts": {
-    "tests": {
-      "repository resources hands out preview links to readers of the record, revoked by those who may change it": {
-        "awaits": 16
-      }
-    }
-  },
-  "packages/apps-core/test/semantic-index.test.ts": {
-    "tests": {
-      "workspace index embeds with the embedder picked for the workspace, and everything again when the pick changes": {
-        "lines": 35
-      }
-    }
-  },
-  "packages/apps-core/test/share-links.test.ts": {
-    "tests": {
-      "reading through a share link reads only records that hold the values of links.where, and nothing below one that does not": {
-        "awaits": 21
-      },
-      "share links limited by maxOpens allows exactly one winner under concurrent admissions for the last open and stays idempotent for that open": {
-        "lines": 46,
-        "awaits": 25
-      }
-    }
-  },
-  "packages/apps-core/test/storage-copy.test.ts": {
-    "tests": {
-      "copying an object in the file store copies up to one part in one request and a larger object in ranges, giving the copy up when a range fails": {
-        "lines": 34
-      }
-    }
-  },
-  "packages/apps-core/test/store-meaning.test.ts": {
-    "waits": 6,
-    "tests": {
-      "canonical store text and public filtering produces identical text and hash regardless of locale or contract key order and excludes tenant registry labels": {
-        "lines": 41
-      },
-      "store_text_vectors DB roundtrip caches vectors in Postgres, reuses them across searches, and writes a new row when text changes": {
-        "lines": 57
-      }
-    }
-  },
-  "packages/apps-core/test/team-keeper.test.ts": {
-    "tests": {
-      "an app keeping the workspace teams applies small writes, holds a large widening one, and never holds removals": {
-        "awaits": 16
-      }
-    }
-  },
-  "packages/apps-core/test/test-slot.test.ts": {
-    "tests": {
-      "test environments on the gateway pool makes work a scope left running queue anew once its slot is released": {
-        "settles": 3
-      }
-    }
-  },
-  "packages/apps-core/test/visitor-files.test.ts": {
-    "tests": {
-      "files visitors read keeps the files a text names and opens them to visitors; the file belongs to the text, not to a file field": {
-        "awaits": 20
-      }
-    }
-  },
-  "packages/cli/test/inspect.test.ts": {
-    "tests": {
-      "openbase_inspect formatting and post-deploy smoke check saves screenshots to disk, omits base64 from JSON text, and returns MCP image blocks": {
-        "lines": 54
-      },
-      "openbase_inspect formatting and post-deploy smoke check surfaces errors and collapsed canvases in deploySmokeCheck and never fails deploy when unavailable": {
-        "lines": 58
-      }
-    }
-  },
-  "packages/cli/test/store.test.ts": {
-    "tests": {
-      "openbase store CLI formats apps with badges, subtitle, shared data, URL and bundles": {
-        "lines": 52
-      }
-    }
-  },
-  "packages/connectors/src/__tests__/github.test.ts": {
-    "tests": {
-      "tool handlers list_github_commits encodes per_page, branch, and since correctly": {
-        "lines": 36
-      },
-      "tool handlers get_github_pull_request fetches extra files only when include_files is true": {
-        "lines": 44
-      },
-      "tool handlers list_github_activity posts one GraphQL query and drops empty / stale repos": {
-        "lines": 113
-      }
-    }
-  },
-  "packages/connectors/src/__tests__/notion.test.ts": {
-    "tests": {
-      "exchangeAuthorizationCode sends Basic auth + JSON body and returns account info from the response": {
-        "lines": 36
-      },
-      "tool handlers search_notion posts query + filter and trims results": {
-        "lines": 36
-      }
-    }
-  },
-  "packages/connectors/src/__tests__/scope-check.test.ts": {
-    "tests": {
-      "computeScopeCheck reproduces the production Slack drift scenario": {
-        "lines": 48
-      }
-    }
-  },
-  "packages/connectors/src/mcp-servers/__tests__/credentials.integration.test.ts": {
-    "waits": 1
-  },
-  "packages/files/test/files.test.ts": {
-    "waits": 1,
-    "tests": {
-      "`files service on ${s.name}` lets agents act for their person only, turns confirmed changes into approval cards a person releases, and stops them at once": {
-        "lines": 33,
-        "awaits": 19
-      },
-      "`files service on ${s.name}` saves a version only on the version it was made from and never past another person’s edit lock": {
-        "awaits": 17
-      },
-      "`files service on ${s.name}` keeps folders and shared drives like a drive: access holds down the tree, owners own their files, a folder never moves into itself": {
-        "lines": 62,
-        "awaits": 47
-      },
-      "`files service on ${s.name}` hands a person’s own items to another person with shares and history, leaves shared drives alone, and empties the trash after 30 days": {
-        "lines": 39,
-        "awaits": 32
-      },
-      "`files service on ${s.name}` counts the trash from when an item went in, and frees content nothing else needs when it is purged": {
-        "lines": 64,
-        "awaits": 40
-      },
-      "`files service on ${s.name}` purges a folder with everything in it at once and frees content nothing else needs": {
-        "awaits": 21
-      },
-      "`files service on ${s.name}` finds and reads the text of files only for those who may read the file, at once after a share or revoke": {
-        "lines": 52,
-        "awaits": 38
-      },
-      "`files service on ${s.name}` reads documents through the extraction port on first read, scans through OCR, and pages through hits": {
-        "lines": 38
-      },
-      "`files service on ${s.name}` keeps files of records apps hold with the record's rights, takes large files in parts and streams them checked": {
-        "lines": 115,
-        "awaits": 70
-      },
-      "`files service on ${s.name}` records a text form while another write of the workspace runs, never over newer content": {
-        "lines": 35
-      }
-    }
-  },
-  "packages/gateway/test/build-route.test.ts": {
-    "tests": {
-      "build model gateway rewrites existing cache breakpoints to ttl 1h without adding new ones": {
-        "lines": 31
-      }
-    }
-  },
-  "packages/gateway/test/messages.test.ts": {
-    "tests": {
-      "withCacheTtl rewrites existing breakpoints in system, tools, messages and nested tool_result content without adding new ones or mutating input": {
-        "lines": 80
-      }
-    }
-  },
-  "packages/gateway/test/reserve.test.ts": {
-    "tests": {
-      "the reservation of a model call excludes unloaded deferred tools from the reservation under tool search, but counts loaded ones": {
-        "lines": 32
-      }
-    }
-  },
-  "packages/mail/test/bridge.test.ts": {
-    "waits": 2
-  },
-  "packages/mail/test/calendars.test.ts": {
-    "tests": {
-      "calendars expands a weekly series in its time zone across the change to winter time": {
-        "lines": 33
-      },
-      "calendars invites inside the workspace, rooms answer by their free time, answers reach the organizer": {
-        "lines": 36
-      },
-      "calendars sends iMIP outside the workspace and takes in authenticated invitations and answers": {
-        "lines": 70
-      },
-      "calendars shares a calendar with colleagues busy-only, for reading or for writing": {
-        "lines": 44,
-        "awaits": 28
-      },
-      "calendars subscribes to a published calendar, keeps the copy equal to the feed and leaves it out of free/busy": {
-        "lines": 58,
-        "awaits": 22
-      },
-      "calendars lets an app actor read only lent calendars, limits busy views, and enforces book + UID prefix": {
-        "lines": 147,
-        "awaits": 26
-      },
-      "calendars enforces the daily per-recipient iMIP limit and shared-account canSend for app bookings": {
-        "lines": 43
-      }
-    }
-  },
-  "packages/mail/test/contacts.test.ts": {
-    "tests": {
-      "contacts serves CardDAV: home, cards, queries and the directory without a change log": {
-        "awaits": 20
-      }
-    }
-  },
-  "packages/mail/test/dav-server.test.ts": {
-    "tests": {
-      "CalDAV server leads a client from the principal to its calendars and syncs changes": {
-        "lines": 34,
-        "awaits": 19
-      },
-      "CalDAV server answers queries, multiget and free/busy, and keeps other people out": {
-        "awaits": 17
-      },
-      "CalDAV server shows a colleague calendar shared for reading as read-only with private events reduced to their time": {
-        "awaits": 21
-      }
-    }
-  },
-  "packages/mail/test/directory.test.ts": {
-    "tests": {
-      "`${name} directory` keeps the service state, account lifecycles and address cool-downs": {
-        "awaits": 17
-      },
-      "`${name} directory` lets members, team members and agents reach a shared account until they leave": {
-        "awaits": 25
-      }
-    }
-  },
-  "packages/mail/test/external-smtp.test.ts": {
-    "tests": {
-      "external SMTP client sends over STARTTLS (587) with structured headers, umlauts, Message-ID, threading and List-Unsubscribe": {
-        "lines": 74
-      },
-      "external SMTP client sends over implicit TLS (465), generates Message-ID at user domain, and omits List-Unsubscribe-Post for mailto": {
-        "lines": 36
-      },
-      "external SMTP client reports rejected when all recipients are refused, and returns partial rejected list when some succeed": {
-        "lines": 33
-      }
-    }
-  },
-  "packages/mail/test/imap.test.ts": {
-    "waits": 4
-  },
-  "packages/mail/test/lifecycle.test.ts": {
-    "tests": {
-      "archived mail lets apps read but not write mailboxes, calendars and contacts": {
-        "lines": 36,
-        "awaits": 20
-      },
-      "export writes mbox per folder, ics per calendar and vcf per address book": {
-        "lines": 37
-      }
-    }
-  },
-  "packages/mail/test/mailboxes.test.ts": {
-    "tests": {
-      "mailboxes for apps pages newest first, filters and reads one message with its attachments": {
-        "lines": 49
-      }
-    }
-  },
-  "packages/mail/test/spam-store.test.ts": {
-    "tests": {
-      "`${name} spam store` keeps quarantine per workspace, releases once and finds expired entries": {
-        "awaits": 19
-      }
-    }
-  },
-  "packages/mail/test/spam.test.ts": {
-    "waits": 3,
-    "tests": {
-      "inbound spam handling keeps malware away from people and applies sender rules per mailbox": {
-        "awaits": 16
-      }
-    }
-  },
-  "packages/meet/test/dial-in.test.ts": {
-    "waits": 1
-  },
-  "packages/meet/test/guests.test.ts": {
-    "tests": {
-      "guests lets a guest wait, be admitted and be removed, and revoking the link removes those still in": {
-        "awaits": 17
-      }
-    }
-  },
-  "packages/meet/test/livekit.e2e.test.ts": {
-    "waits": 4,
-    "tests": {
-      "meetings against livekit-server lets an admitted guest in under the name they gave, and keeps a removed guest out": {
-        "lines": 57,
-        "awaits": 36
-      }
-    }
-  },
-  "packages/meet/test/recordings.test.ts": {
-    "tests": {
-      "recordings records only rooms that allow it, one recording at a time, into the staging bucket": {
-        "awaits": 17
-      },
-      "recordings reconciles stuck egresses against LiveKit: retries active stops and finalizes ended ones with real file metadata": {
-        "lines": 76
-      },
-      "recordings finalizes tracks immediately when startTrackEgress returns ended, and recovers lost early webhooks via listEgress": {
-        "lines": 50
-      },
-      "recordings does not admit per-track egresses to pre-rollout mixed captures": {
-        "lines": 41
-      },
-      "recordings stops sound and tracks independently when video stop fails, keeps capture active, and lets the sweep retry video": {
-        "lines": 72
-      }
-    }
-  },
-  "packages/partners/test/commission-gaps.test.ts": {
-    "tests": {
-      "partner commission: termination, set-off, undone deductions set-off (9.9) books a negative set-off with its reason, logs it and nets it in the statement": {
-        "lines": 33
-      }
-    }
-  },
-  "packages/partners/test/partners.test.ts": {
-    "tests": {
-      "PartnerTenantPolicy presets & feature surface guards enforces pure App Deployment Only mode (assistant off, store off, OS surfaces off)": {
-        "lines": 48
-      }
-    }
-  },
-  "packages/sandbox/test/door.test.ts": {
-    "waits": 2
-  },
-  "packages/services/test/pg-states.test.ts": {
-    "tests": {
-      "PgServiceStates runs the lifecycle against the table": {
-        "awaits": 17
-      }
-    }
-  },
-  "services/agent-runner/test/run.test.ts": {
-    "waits": 11
-  },
-  "services/app-builder/test/egress.test.ts": {
-    "waits": 1
-  },
-  "services/app-builder/test/kubernetes-sandbox.test.ts": {
-    "tests": {
-      "build steps in one gVisor pod per job gives a pod opened beside a busy one the packages the first pod installed, while the first one changes files in them": {
-        "lines": 51
-      }
-    }
-  },
-  "services/app-builder/test/review.test.ts": {
-    "waits": 1
-  },
-  "services/app-platform/test/builder-scopes.test.ts": {
-    "tests": {
-      "what a builder key reaches lets a use-only key reach the request routes as via \"use\" and scoped to its own key": {
-        "lines": 31
-      }
-    }
-  },
-  "services/app-platform/test/builder-store.test.ts": {
-    "tests": {
-      "GET /v1/store returns installed status (active only), contracts with English labels, main-locale subtitle, and up to 2 matching bundles": {
-        "lines": 127
-      }
-    }
-  },
-  "services/app-platform/test/connector-requests.test.ts": {
-    "tests": {
-      "requests on an account appends query auth after target checks, refuses collisions (case-insensitive & encoded), and keeps logs path-only": {
-        "lines": 48
-      },
-      "requests on an account exposes one workspace test account per requested origin for http_api and checks origin match": {
-        "lines": 39
-      }
-    }
-  },
-  "services/app-platform/test/customer-api.test.ts": {
-    "waits": 2
-  },
-  "services/app-platform/test/dav-services.test.ts": {
-    "tests": {
-      "calendars and contacts capabilities serves app calendar ops for APP_ACTOR_ID and members, filters grants by env/archived/removed, and refuses visitors": {
-        "lines": 59
-      }
-    }
-  },
-  "services/app-platform/test/external-mail.test.ts": {
-    "tests": {
-      "externalMail capability fetches password by reference, strips Google spaces, sends mail, and never leaks password or PII into result, error or logs": {
-        "lines": 39
-      },
-      "externalMail capability answers from scripts in test environments without making credentials HTTP requests": {
-        "lines": 45
-      }
-    }
-  },
-  "services/app-platform/test/files-routes.test.ts": {
-    "tests": {
-      "workspace files for the assistant hands a leaver’s own files to another person or moves them to the trash, for offboarding": {
-        "awaits": 17
-      },
-      "workspace files for the assistant edits a file of the drive in the shell: content version, role, edit lock and version-checked saves": {
-        "awaits": 21
-      },
-      "workspace files for the assistant takes a drive file or a new version of any size in parts, only from who started it, and copies files without moving bytes": {
-        "lines": 49,
-        "awaits": 35
-      }
-    }
-  },
-  "services/app-platform/test/inspect.test.ts": {
-    "tests": {
-      "POST /v1/apps/:slug/inspect runs a headless inspection for a hosted session key, returns screenshots as base64, never leaks the token, and cleans up": {
-        "lines": 81
-      }
-    }
-  },
-  "services/app-platform/test/links.test.ts": {
-    "tests": {
-      "ctx.links creates limited links with maxOpens, refuses reads with link_not_opened until opened, and reads after": {
-        "lines": 77,
-        "awaits": 25
-      }
-    }
-  },
-  "services/app-platform/test/live-feed.test.ts": {
-    "waits": 2
-  },
-  "services/app-platform/test/live.test.ts": {
-    "tests": {
-      "live hub stops showing a conversation to someone who lost access to it": {
-        "lines": 35
-      }
-    }
-  },
-  "services/app-platform/test/mailboxes.test.ts": {
-    "tests": {
-      "mailboxes capability resolves toPeople server-side without leaking member addresses in the response": {
-        "lines": 36
-      },
-      "mailboxes capability gives an explicitly typed workspace member address the member budget without changing response scrubbing": {
-        "lines": 38
-      }
-    }
-  },
-  "services/app-platform/test/meeting-recordings.test.ts": {
-    "tests": {
-      "speaker passages, formatting, refusals and delivery merges tracks by (start, trackSid, segmentIndex) with fractional seconds, phone caller label, and excludes screen-share audio from text": {
-        "lines": 87
-      },
-      "speaker passages, formatting, refusals and delivery transcribes per-track audio, skips silent tracks, uploads text + passages + sound, commits transactionally, and cleans staging": {
-        "lines": 147
-      },
-      "speaker passages, formatting, refusals and delivery maps budget refusal to status: skipped with reason: budget and marks partial when one track fails": {
-        "lines": 85
-      },
-      "speaker passages, formatting, refusals and delivery re-enqueues finished transcripts missing their transcribed trigger run during sweep": {
-        "lines": 47
-      },
-      "speaker passages, formatting, refusals and delivery uses the legacy mixed-audio path for captureFormat=mixed even if track rows exist": {
-        "lines": 66
-      },
-      "taking recordings into the app delivers transcribed and sets transcript_finished_at when mixed sound ends empty with no tracks, and covers it in the 24 h sweep": {
-        "lines": 37
-      }
-    }
-  },
-  "services/app-platform/test/meetings.test.ts": {
-    "tests": {
-      "meetings capability allows audio-only transcripts without recording, and still refuses transcripts without a transcribed trigger or ai service": {
-        "lines": 34
-      },
-      "meetings capability on the database queues meeting triggers from os.meetings.raise only in test environments": {
-        "lines": 38
-      }
-    }
-  },
-  "services/app-platform/test/search-index.test.ts": {
-    "waits": 1
-  },
-  "services/app-platform/test/trigger-settle.test.ts": {
-    "waits": 1
-  },
-  "services/app-runtime/test/cap-details.test.mjs": {
-    "tests": {
-      "Platform.call error details forwards extra gateway error fields as details and omits details when none are returned": {
-        "lines": 43
-      }
-    }
-  },
-  "services/app-runtime/test/isolate-reload.test.mjs": {
-    "tests": {
-      "a call answered before it reaches the app never asks for the isolate, so it cannot start a load it would cancel": {
-        "lines": 41
-      }
-    }
-  },
-  "services/app-runtime/test/share-links.test.mjs": {
-    "tests": {
-      "share links requires same-origin JSON POST on __openbase/link/open, sets open cookie, and carries linkOpen in actor token": {
-        "lines": 64
-      }
-    }
-  },
-  "services/computer-runner/test/browser-start.test.ts": {
-    "waits": 2,
-    "tests": {
-      "a session with a warm browser takes it over instead of starting a container and assigns the egress to the session": {
-        "lines": 38
-      }
-    }
-  },
-  "services/computer-runner/test/egress.test.ts": {
-    "tests": {
-      "computer-runner guarded egress tunnels HTTPS CONNECT to verified public IP and refuses blocked hosts over the Unix socket": {
-        "lines": 53
-      }
-    }
-  },
-  "services/computer-runner/test/kubernetes.test.ts": {
-    "tests": {
-      "browsers as gVisor pods run the worker over exec with the door for its egress, and parse its messages": {
-        "lines": 42
-      }
-    }
-  },
-  "services/computer-runner/test/platform-client.test.ts": {
-    "tests": {
-      "readCommands turns the assistant tool steps into worker steps": {
-        "lines": 34
-      }
-    }
-  },
-  "services/computer-runner/test/session.test.ts": {
-    "waits": 1,
-    "tests": {
-      "computer-runner session lifecycle executes browse commands while in assistant control, refuses agent commands during person control, and saves state on handback": {
-        "lines": 130
-      },
-      "computer-runner lease during a slow step keeps sending heartbeats while a command runs and runs commands handed over meanwhile": {
-        "lines": 83
-      }
-    }
-  },
-  "services/file-relay/test/computer-rooms.test.ts": {
-    "tests": {
-      "ComputerRooms streams runner frames to viewers and strictly blocks viewer input unless control === person": {
-        "lines": 54
       }
     }
   }
