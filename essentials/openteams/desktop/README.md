@@ -3,7 +3,7 @@
 The native desktop program of the essential `openteams` (`../`, the web and phone app): channels,
 direct messages and threads of an OpenBase.one workspace. The manifest says
 `desktop: { name: 'Teams', program: true }`; the store builds it for macOS and Windows and the
-OpenBase.one Launcher installs and updates it.
+OpenBase Launcher installs and updates it.
 
 One Rust engine holds everything that is not drawing; each system draws it with its own toolkit,
 so scrolling, text, menus, focus, accessibility and transitions are the system's own:
