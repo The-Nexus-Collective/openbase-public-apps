@@ -97,7 +97,7 @@ function WorkActions(props: { build: OpenBuild; work: Work }) {
       <Show when={props.build.tryable() && shown() && props.build.trial.state() === "open"}>
         <TrialChoices trial={props.build.trial} />
       </Show>
-      <Tooltip value={t(props.work.site ? "site.preview.title" : "bundle.view.title")} placement="bottom">
+      <Tooltip value={t(props.build.visited() ? "site.preview.title" : "bundle.view.title")} placement="bottom">
         <Button size="small" variant={shown() ? "neutral" : "ghost"} aria-pressed={shown()} onClick={() => props.build.toggleSitePreview()}>
           {t("site.preview")}
         </Button>

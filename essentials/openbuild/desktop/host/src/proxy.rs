@@ -660,14 +660,36 @@ fn clone_app(ws: &Workspace, turn: &Turn, slug: &str, dir: &Path) -> Result<(), 
     Ok(())
 }
 
-/// What the CLI said last before it gave up, which is its reason.
+/// Node prints `----- Native stack trace -----` and then frames like `12: 0x1033b2bec node::...`.
+fn starts_a_stack_trace(line: &str) -> bool {
+    if line.starts_with("----- Native stack trace") {
+        return true;
+    }
+    let Some((number, rest)) = line.split_once(':') else { return false };
+    !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit()) && rest.trim_start().starts_with("0x")
+}
+
+/// What the CLI said last before it gave up, which is its reason. A Node that crashes says why
+/// first and prints its stack after it, so the stack and the decoration V8 puts around the
+/// reason are left out: the end of a crash tells the person and support nothing.
 fn clone_failure(stderr: &str) -> Option<SetupError> {
     let lines: Vec<&str> = stderr.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
     if lines.last()?.starts_with("npm install failed") {
         return Some(SetupError::Install(InstallFailure::of(stderr)));
     }
-    let start = lines.len().saturating_sub(3);
-    let reason = lines[start..].join(" ");
+    let said = match lines.iter().position(|l| starts_a_stack_trace(l)) {
+        None => lines,
+        Some(at) => {
+            let crashed: Vec<&str> = lines[..at]
+                .iter()
+                .map(|l| l.trim_start_matches('#').trim())
+                .filter(|l| !l.is_empty() && !l.starts_with("FailureMessage Object:"))
+                .collect();
+            if crashed.is_empty() { lines } else { crashed }
+        }
+    };
+    let start = said.len().saturating_sub(3);
+    let reason = said[start..].join(" ");
     Some(SetupError::Fetch(reason.chars().take(400).collect()))
 }
 
@@ -1041,6 +1063,29 @@ mod tests {
         assert!(reason.contains("Failed to connect"));
         assert!(clone_failure("  \n").is_none());
         assert!(matches!(clone_failure(&"x".repeat(1000)), Some(SetupError::Fetch(reason)) if reason.len() == 400));
+    }
+
+    #[test]
+    fn a_crashed_cli_names_the_crash_and_not_its_stack() {
+        let stderr = "#\n# Fatal error in , line 0\n# Check failed: !had_exception.\n#\n#\n#FailureMessage Object: 0x16b2e\n----- Native stack trace -----\n\n 1: 0x1033b2bec node::Abort()\n12: 0x1033b2bec node::NodeMainInstance::NodeMainInstance(node::SnapshotData const*)\n";
+        let Some(SetupError::Fetch(reason)) = clone_failure(stderr) else { panic!("missing fetch failure") };
+        assert!(reason.contains("Check failed: !had_exception."), "{reason}");
+        assert!(!reason.contains("NodeMainInstance") && !reason.contains("0x"), "{reason}");
+    }
+
+    #[test]
+    fn a_stack_trace_without_its_heading_is_left_out_too() {
+        let stderr =
+            "FATAL ERROR: Reached heap limit - JavaScript heap out of memory\n 1: 0x1033b2bec node::Abort()\n 2: 0x1033b2c00 node::OnFatalError()\n";
+        let Some(SetupError::Fetch(reason)) = clone_failure(stderr) else { panic!("missing fetch failure") };
+        assert_eq!(reason, "FATAL ERROR: Reached heap limit - JavaScript heap out of memory");
+    }
+
+    #[test]
+    fn a_crash_that_says_nothing_still_names_what_it_can() {
+        let stderr = "----- Native stack trace -----\n 1: 0x1033b2bec node::Abort()\n";
+        let Some(SetupError::Fetch(reason)) = clone_failure(stderr) else { panic!("missing fetch failure") };
+        assert!(reason.contains("node::Abort()"), "{reason}");
     }
 
     #[test]

@@ -199,8 +199,12 @@ function createOpenBuild(bridge: OpenBuildBridge) {
     return workOfChat({ id: route.type === "session" ? route.sessionId : undefined, directory: directory() })
   })
 
-  /** What the preview opens in a test environment; a single website shows its visitor preview instead. */
-  const tryable = createMemo(() => tryableOf(selected()))
+  /** A ready build to look at. Null keeps the newest ready build, which is the one the chats are working toward. */
+  const [viewingBuild, setViewingBuild] = createSignal<string | null>(null)
+  /** What the preview opens in a test environment. That always has the newest builds, so an earlier one opens by its own link. */
+  const tryable = createMemo(() => (viewingBuild() ? undefined : tryableOf(selected())))
+  /** The single website that shows its visitor preview instead. */
+  const visited = createMemo(() => (tryable() ? undefined : selected()?.site))
 
   const [sitePreviewOpen, setSitePreviewOpen] = createSignal(loadSitePreviewOpen())
   const rememberPreviewOpen = (open: boolean) => {
@@ -217,8 +221,6 @@ function createOpenBuild(bridge: OpenBuildBridge) {
   const [previewBlocked, setPreviewBlocked] = createSignal(openBuildPreviewBlocked())
   const [previewCheck, setPreviewCheck] = createSignal(openBuildPreviewCheck())
   const [previewReloadToken, setPreviewReloadToken] = createSignal(0)
-  /** A ready build to look at. Null keeps the newest ready build, which is the one the chats are working toward. */
-  const [viewingBuild, setViewingBuild] = createSignal<string | null>(null)
   let previewRefreshTimers: ReturnType<typeof setTimeout>[] = []
   let previewRenewTimer: ReturnType<typeof setTimeout> | undefined
   let previewFetch = 0
@@ -243,20 +245,20 @@ function createOpenBuild(bridge: OpenBuildBridge) {
     const wait = expiry - Date.now() - PREVIEW_RENEW_BEFORE_MS
     previewRenewTimer = setTimeout(() => {
       previewRenewTimer = undefined
-      if (!sitePreviewOpen() || !selected()?.site) return
+      if (!sitePreviewOpen() || !visited()) return
       void reopenPreview()
     }, Math.max(15_000, wait))
   }
 
   /** Loads a new preview link. The page already on screen stays until the new address is ready. */
   const refreshPreviewLink = async () => {
-    const site = selected()?.site
+    const site = visited()
     const ws = current()
     if (!site || !ws) return false
     const ticket = ++previewFetch
     try {
       const detail = await bridge.siteDetail(ws.tenant, site.slug)
-      if (ticket !== previewFetch || selected()?.site?.slug !== site.slug) return false
+      if (ticket !== previewFetch || visited()?.slug !== site.slug) return false
       const next = detail.previewUrl ?? detail.liveUrl
       if (!next) {
         if (!previewLink()) setPreviewFailed(true)
@@ -306,7 +308,7 @@ function createOpenBuild(bridge: OpenBuildBridge) {
   )
 
   function sitePreviewHref(): string | null {
-    const site = selected()?.site
+    const site = visited()
     if (!site) return null
     const base = previewLink()
     if (!base) return null
@@ -325,6 +327,7 @@ function createOpenBuild(bridge: OpenBuildBridge) {
 
   const viewBuild = (deploymentId: string | null) => {
     setViewingBuild(deploymentId)
+    if (tryable()) return rememberPreviewOpen(true)
     previewRecoveries = 0
     void reopenPreview()
   }
@@ -350,7 +353,7 @@ function createOpenBuild(bridge: OpenBuildBridge) {
       return
     }
     const url = sitePreviewHref()
-    const show = !!sitePreviewOpen() && !!selected()?.site
+    const show = !!sitePreviewOpen() && !!visited()
     setOpenBuildSiteBrowser({ show, url: show ? url : null })
   })
   onCleanup(() => {
@@ -371,7 +374,7 @@ function createOpenBuild(bridge: OpenBuildBridge) {
   // A lock page or a reload without the embed cookie: issue a new link once, then offer Erneut öffnen.
   createEffect(
     on(previewCheck, () => {
-      if (!sitePreviewOpen() || !selected()?.site) return
+      if (!sitePreviewOpen() || !visited()) return
       if (!untrack(previewBlocked)) {
         previewRecoveries = 0
         return
@@ -387,7 +390,7 @@ function createOpenBuild(bridge: OpenBuildBridge) {
 
   const resumePreview = () => {
     if (tryable()) return trial.renew()
-    if (!sitePreviewOpen() || !selected()?.site) return
+    if (!sitePreviewOpen() || !visited()) return
     if (previewBlocked() || previewFailed()) {
       previewRecoveries = 0
       void reopenPreview()
@@ -409,7 +412,7 @@ function createOpenBuild(bridge: OpenBuildBridge) {
 
   createEffect(
     on(
-      () => [selected()?.site?.slug, sitePreviewOpen(), current()?.tenant] as const,
+      () => [visited()?.slug, sitePreviewOpen(), current()?.tenant] as const,
       ([slug, open]) => {
         if (!slug || !open) return
         previewRecoveries = 0
@@ -428,7 +431,7 @@ function createOpenBuild(bridge: OpenBuildBridge) {
   }
 
   const previewShowsHead = async () => {
-    const site = selected()?.site
+    const site = visited()
     const ws = current()
     if (!site || !ws) return false
     const head = await siteHead(site.slug)
@@ -446,9 +449,9 @@ function createOpenBuild(bridge: OpenBuildBridge) {
     clearPreviewRefreshTimers()
     void reopenPreview()
     const tick = () => {
-      if (!sitePreviewOpen() || !selected()?.site) return
+      if (!sitePreviewOpen() || !visited()) return
       void previewShowsHead().then((ready) => {
-        if (!sitePreviewOpen() || !selected()?.site) return
+        if (!sitePreviewOpen() || !visited()) return
         void reopenPreview()
         if (!ready) previewRefreshTimers.push(setTimeout(tick, 5_000))
       })
@@ -457,7 +460,7 @@ function createOpenBuild(bridge: OpenBuildBridge) {
   }
 
   const siteSessionBusy = createMemo(() => {
-    if (!sitePreviewOpen() || !selected()?.site) return false
+    if (!sitePreviewOpen() || !visited()) return false
     const route = layout.route()
     if (route.type !== "session") return false
     const ctx = server()
@@ -491,7 +494,7 @@ function createOpenBuild(bridge: OpenBuildBridge) {
 
   createEffect(
     on(
-      () => selected()?.site?.slug,
+      () => visited()?.slug,
       () => {
         clearPreviewRefreshTimers()
         clearPreviewRenewTimer()
@@ -729,6 +732,7 @@ function createOpenBuild(bridge: OpenBuildBridge) {
   return {
     bridge,
     tryable,
+    visited,
     trial,
     previewShown,
     manage,

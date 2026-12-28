@@ -109,7 +109,7 @@ export function workOf(listing: AppListing | undefined, parts: readonly Part[], 
 /** What opens in a test environment. */
 export type Tryable = { key: string; whole: Whole; parts: { slug: string; name: string }[] }
 
-/** A single website is not tried this way: its preview shows the workspace's live data (ADR 0123). */
+/** A single website that calls no app is not tried this way: its preview shows the workspace's live data (ADR 0123, ADR 0136). */
 export function tryableOf(work: Work | undefined): Tryable | undefined {
-  return work && !work.site ? { key: work.key, whole: work.whole, parts: work.parts } : undefined
+  return work && (!work.site || work.site.callsApps) ? { key: work.key, whole: work.whole, parts: work.parts } : undefined
 }
