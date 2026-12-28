@@ -12,6 +12,12 @@ npm install
 npx openbase deploy && npx openbase test
 ```
 
+`npm install`, not `npm ci`: an app's `package-lock.json` still names the SDK and
+the CLI as they are built inside OpenBase.one's own repository, and `npm install`
+resolves them to the tarballs the platform serves. The first install rewrites the
+lockfile; leave that out of your pull request unless the change is about a
+dependency.
+
 A maintainer runs the same tests with the project's key before a change lands.
 
 ## What CI does check
