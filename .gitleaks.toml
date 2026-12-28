@@ -1,0 +1,17 @@
+[extend]
+useDefault = true
+
+[[rules]]
+id = "generic-api-key"
+[rules.allowlist]
+paths = [
+  '''essentials/vault/desktop/vectors/.*\.json''',
+  '''essentials/vault/desktop/engine/src/walkthrough\.rs''',
+  '''essentials/vault/desktop/macos/Sources/Vault/Walkthrough\.swift''',
+  '''essentials/vault/src/watchtower-sites\.json''',
+  '''essentials/vault/browser/probes/passkeys/test/.*''',
+  '''essentials/vault/tests/.*''',
+  '''essentials/leave/rules/.*''',
+  '''essentials/payroll-data/rules/.*''',
+  '''essentials/offboarding/tests/.*''',
+]

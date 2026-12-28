@@ -1,0 +1,10 @@
+{
+  "name": "openbase-public-apps",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "devDependencies": {
+    "tsx": "^4.20.3",
+    "typescript": "^5.7.3"
+  }
+}

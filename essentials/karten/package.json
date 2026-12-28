@@ -21,12 +21,12 @@
     "@fontsource/pacifico": "^5.3.0",
     "@fontsource/playfair-display": "^5.3.0",
     "@fontsource/special-elite": "^5.3.0",
-    "@openbase/app-sdk": "file:../../packages/app-sdk",
+    "@openbase/app-sdk": "https://build.openbase.one/sdk/app-sdk.tgz",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },
   "devDependencies": {
-    "@openbase/cli": "file:../../packages/cli",
+    "@openbase/cli": "https://build.openbase.one/sdk/cli.tgz",
     "@types/node": "^22.10.0",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",

@@ -10,14 +10,14 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@openbase/app-sdk": "file:../../packages/app-sdk",
+    "@openbase/app-sdk": "https://build.openbase.one/sdk/app-sdk.tgz",
     "fflate": "^0.8.3",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "yaml": "^2.9.1"
   },
   "devDependencies": {
-    "@openbase/cli": "file:../../packages/cli",
+    "@openbase/cli": "https://build.openbase.one/sdk/cli.tgz",
     "@slack/bolt": "^5.1.0",
     "@types/node": "^22.10.0",
     "@types/react": "^19.1.0",

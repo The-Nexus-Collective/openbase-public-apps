@@ -1,0 +1,263 @@
+{
+  "ads": {
+    "server/index.ts": 11
+  },
+  "app-store-admin": {
+    "server/apps.ts": 1
+  },
+  "approvals": {
+    "server/admin.ts": 1,
+    "server/model.ts": 1,
+    "server/schedule.ts": 2
+  },
+  "booking": {
+    "server/booking.ts": 3,
+    "server/model.ts": 1
+  },
+  "brain": {
+    "server/engine.ts": 6
+  },
+  "calendar": {
+    "server/index.ts": 8
+  },
+  "coach": {
+    "server/actions.ts": 21,
+    "server/report.ts": 5
+  },
+  "compensation": {
+    "server/cycles.ts": 6,
+    "server/evaluation.ts": 5,
+    "server/gap.ts": 2,
+    "server/letter-readers.ts": 2,
+    "server/letter-templates.ts": 1,
+    "server/letters.ts": 6,
+    "server/ownbands.ts": 4,
+    "server/statements.ts": 2,
+    "server/transparency.ts": 2
+  },
+  "contacts": {
+    "server/index.ts": 9,
+    "server/marks.ts": 6
+  },
+  "creators": {
+    "server/index.ts": 9
+  },
+  "crm": {
+    "server/affiliations.ts": 2,
+    "server/consent.ts": 1,
+    "server/customer-numbers.ts": 7,
+    "server/deals.ts": 2,
+    "server/identity.ts": 15,
+    "server/model.ts": 3,
+    "server/organizations.ts": 12,
+    "server/people.ts": 25,
+    "server/sync.ts": 2,
+    "server/views.ts": 1,
+    "server/workspace.ts": 1
+  },
+  "events": {
+    "server/designer.ts": 4,
+    "server/index.ts": 7,
+    "server/languages.ts": 1,
+    "server/pages.ts": 2,
+    "server/reserve.ts": 9
+  },
+  "hr-core": {
+    "server/access.ts": 2,
+    "server/accounts.ts": 1,
+    "server/chart.ts": 2,
+    "server/copy-requests.ts": 2,
+    "server/documents.ts": 10,
+    "server/dok-export.ts": 1,
+    "server/file-holds.ts": 3,
+    "server/gender.ts": 1,
+    "server/holidays.ts": 1,
+    "server/import.ts": 9,
+    "server/model.ts": 6,
+    "server/org.ts": 4,
+    "server/pay.ts": 6,
+    "server/people.ts": 7,
+    "server/record.ts": 1,
+    "server/reminders.ts": 3,
+    "server/representation.ts": 2,
+    "server/retention.ts": 22,
+    "server/saturday-holidays.ts": 2,
+    "server/sgb9-report.ts": 1,
+    "server/signing.ts": 8,
+    "server/sync.ts": 23,
+    "server/term-changes.ts": 4,
+    "server/time.ts": 2,
+    "server/workspace-groups.ts": 1,
+    "server/workspace-teams.ts": 2,
+    "server/zones.ts": 1
+  },
+  "karten": {
+    "server/campaigns.ts": 33,
+    "server/generate.ts": 1,
+    "server/index.ts": 13,
+    "server/mail.ts": 3
+  },
+  "leave": {
+    "server/account.ts": 1,
+    "server/company-leave.ts": 1,
+    "server/duties.ts": 11,
+    "server/forget.ts": 1,
+    "server/hr-desk.ts": 1,
+    "server/import.ts": 7
+  },
+  "mail": {
+    "server/index.ts": 12
+  },
+  "meet": {
+    "server/captures.ts": 1,
+    "server/index.ts": 5
+  },
+  "notetaker": {
+    "server/actions.ts": 3,
+    "server/generate.ts": 4,
+    "server/notify.ts": 2,
+    "server/triggers.ts": 5
+  },
+  "offboarding": {
+    "server/manage.ts": 13,
+    "server/notices.ts": 3,
+    "server/reads.ts": 1,
+    "server/reference.ts": 1,
+    "server/reminders.ts": 5,
+    "server/retention.ts": 2,
+    "server/runs.ts": 5,
+    "server/scope-steps.ts": 1,
+    "server/sign.ts": 2,
+    "server/start.ts": 1
+  },
+  "onboarding": {
+    "server/added.ts": 1,
+    "server/extras.ts": 3,
+    "server/guest.ts": 1,
+    "server/handoffs.ts": 1,
+    "server/manage.ts": 10,
+    "server/notices.ts": 5,
+    "server/reads.ts": 1,
+    "server/reminders.ts": 9,
+    "server/retention.ts": 8,
+    "server/runs.ts": 8,
+    "server/scope-steps.ts": 1,
+    "server/sign.ts": 3,
+    "server/start.ts": 1,
+    "server/step-events.ts": 4
+  },
+  "openpages": {
+    "server/analytics.ts": 1,
+    "server/automations.ts": 2,
+    "server/button-block.ts": 1,
+    "server/buttons.ts": 5,
+    "server/comments.ts": 2,
+    "server/database.ts": 25,
+    "server/duplicate.ts": 18,
+    "server/engine.ts": 9,
+    "server/exporting.ts": 1,
+    "server/follow.ts": 5,
+    "server/forms.ts": 1,
+    "server/index.ts": 1,
+    "server/look.ts": 3,
+    "server/move-rows.ts": 4,
+    "server/move.ts": 2,
+    "server/notion.ts": 6,
+    "server/pages.ts": 2,
+    "server/property-access.ts": 2,
+    "server/property-settings.ts": 4,
+    "server/publish.ts": 28,
+    "server/reminders.ts": 1,
+    "server/sidebar.ts": 1,
+    "server/trash.ts": 1,
+    "server/tree.ts": 2,
+    "server/two-way.ts": 1,
+    "server/wiki-database.ts": 3,
+    "server/workspace-export.ts": 3
+  },
+  "openpost": {
+    "server/index.ts": 17
+  },
+  "openteams": {
+    "server/index.ts": 10,
+    "server/openbase-apps.ts": 1,
+    "server/slack-api.ts": 3,
+    "server/slack-apps.ts": 9,
+    "server/slack-events.ts": 3,
+    "server/slack-ids.ts": 7,
+    "server/slack-interactive.ts": 4,
+    "server/slack.ts": 8
+  },
+  "outreach": {
+    "server/autopilot.ts": 12,
+    "server/crm-migration.ts": 17,
+    "server/enroll.ts": 2,
+    "server/index.ts": 6,
+    "server/orders.ts": 4,
+    "server/pool.ts": 15,
+    "server/replies.ts": 4
+  },
+  "payroll-data": {
+    "server/close.ts": 3,
+    "server/import.ts": 3,
+    "server/teams.ts": 2
+  },
+  "pipeline": {
+    "server/bridge.ts": 21,
+    "server/index.ts": 49
+  },
+  "playbooks": {
+    "server/briefing.ts": 4,
+    "server/index.ts": 20
+  },
+  "project": {
+    "server/index.ts": 44,
+    "server/jira.ts": 17
+  },
+  "rankings": {
+    "server/index.ts": 2,
+    "server/visibility.ts": 8
+  },
+  "references": {
+    "server/references.ts": 1
+  },
+  "signals": {
+    "server/budget.ts": 5,
+    "server/crm-reconcile.ts": 3,
+    "server/index.ts": 7,
+    "server/places/runner.ts": 6,
+    "server/research/runner.ts": 7,
+    "server/sourcing-pipeline.ts": 6,
+    "server/sourcing.ts": 5
+  },
+  "signature": {
+    "server/complete.ts": 3,
+    "server/documents.ts": 14,
+    "server/index.ts": 1,
+    "server/mail.ts": 4,
+    "server/sign.ts": 9
+  },
+  "time": {
+    "server/account.ts": 3,
+    "server/days.ts": 3,
+    "server/entries.ts": 1,
+    "server/erase.ts": 8,
+    "server/import.ts": 3,
+    "server/months.ts": 11,
+    "server/payroll.ts": 3,
+    "server/recalc.ts": 2,
+    "server/reminders.ts": 9,
+    "server/scopes.ts": 1,
+    "server/weeks.ts": 1
+  },
+  "trends": {
+    "server/index.ts": 5,
+    "server/jobs.ts": 9,
+    "server/retention.ts": 5,
+    "server/run.ts": 15,
+    "server/spend.ts": 2
+  },
+  "vault": {
+    "server/index.ts": 6
+  }
+}

@@ -16,7 +16,7 @@
     "@blocknote/react": "0.57.0",
     "@mantine/core": "8.3.11",
     "@mantine/hooks": "8.3.11",
-    "@openbase/app-sdk": "file:../../packages/app-sdk",
+    "@openbase/app-sdk": "https://build.openbase.one/sdk/app-sdk.tgz",
     "@shikijs/core": "4.6.0",
     "@shikijs/engine-javascript": "4.6.0",
     "@shikijs/langs-precompiled": "4.6.0",
@@ -34,7 +34,7 @@
     "yjs": "13.6.33"
   },
   "devDependencies": {
-    "@openbase/cli": "file:../../packages/cli",
+    "@openbase/cli": "https://build.openbase.one/sdk/cli.tgz",
     "@types/node": "^22.10.0",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
