@@ -15,7 +15,7 @@ type Took = { ms: number; fails?: boolean; limited?: boolean }
 function confluence(html: string, took: Record<string, Took>) {
   const seen = { timeouts: [] as number[], assets: [] as string[] }
   const rows = (name: string) => (name === 'importItems' ? [{ id: 'c10', key: '10', page: 'p10', filled: false }] : name === 'pages' ? [{ id: 'p10', slug: 'home', title: 'Home', status: 'active', version: 1 }] : [])
-  const answer = (url: string) => (url.includes('expand=body') ? { title: 'Home', body: { export_view: { value: `<p>${html}</p>` } } } : { results: [] })
+  const answer = (url: string) => (url.includes('body-format=') ? { title: 'Home', body: { export_view: { value: `<p>${html}</p>` } } } : { results: [] })
   const ctx = {
     env: 'live',
     db: { collection: (name: string) => ({ list: async () => rows(name), insert: async (data: { file: { id: string } }) => (seen.assets.push(data.file.id), data), update: async (id: string) => ({ id }) }) },
