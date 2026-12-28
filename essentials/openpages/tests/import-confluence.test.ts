@@ -54,6 +54,28 @@ describe('importing from Confluence', () => {
     expect(String(space!.body)).toMatch(/!\[post\]\(file:[^)]+\)/)
   })
 
+  it('[S917] brings in the files shown as cards on a Confluence page, under their whole names, and says which it left out', async () => {
+    await client.action('confluenceSpaces', { site: SITE })
+    await Promise.all([client.http.decide(SITE, 'approved'), client.http.decide(MEDIA, 'approved')])
+    const card = (file: string, name: string, label: string) => `<a class="confluence-embedded-file" href="/wiki/spaces/CARD/pages/50/Cards?preview=%2F50%2F${file}%2F${name}"><span style="width: 333px">${label}</span></a>`
+    await client.http.script([
+      answer(`${SITE}/wiki/api/v2/spaces?keys=CARD`, { results: [{ id: '5', name: 'Cards', homepageId: '50' }] }),
+      answer(`${SITE}/wiki/api/v2/spaces/5/pages?limit=250&status=current`, { results: [{ id: '50', title: 'Cards Home', parentId: null, position: 0 }] }),
+      answer(`${SITE}/wiki/api/v2/pages/50?body-format=export_view`, { title: 'Cards Home', body: { export_view: { value: `<p>${card('501', 'The+team+plan+(1).pdf', 'The team p…')}</p><p>${card('502', 'Lost.pdf', 'Lost.pdf')}</p>` } } }),
+      answer(`${SITE}/wiki/rest/api/content/50/child/attachment/att501/download`, '', 302, { location: `${MEDIA}/file/c1/binary?token=t` }),
+      answer(`${MEDIA}/file/c1/binary?token=t`, 'pdf', 200, { 'content-type': 'application/pdf' }),
+      answer(`${SITE}/wiki/rest/api/content/50/child/attachment/att502/download`, '', 403),
+    ], { reset: true })
+    const account = (await client.action<Spaces>('confluenceSpaces', {})).connections.find((c) => c.site === SITE)!.id
+    const started = await client.action<{ id: string }>('startImport', { asSpace: true, confluence: { account, space: 'CARD' } })
+    await settleImport(client, started.id)
+    const record = await client.collection('imports').get(started.id)
+    const space = await client.collection('pages').get(record!.parent!)
+    expect(String(space!.body)).toMatch(/\[The team plan \(1\)\.pdf\]\(file:[^)]+\)/)
+    expect(String(space!.body)).toContain('Lost.pdf')
+    expect(record?.skipped).toEqual([expect.stringMatching(/^Lost\.pdf \(/)])
+  })
+
   it('[S917] brings in a Confluence folder in its place, as a page that lists the pages inside it', async () => {
     await client.action('confluenceSpaces', { site: SITE })
     await Promise.all([client.http.decide(SITE, 'approved'), client.http.decide(MEDIA, 'approved')])
