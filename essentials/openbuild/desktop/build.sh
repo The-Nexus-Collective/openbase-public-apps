@@ -200,6 +200,7 @@ case "$target" in
     entitlements="$upstream/.github/release/entitlements"
     # Inside out: every nested Mach-O file and bundle, deepest first, then the app. OpenCode's CLI and everything in
     # openbuild/ (Node, git, the bridge) run JIT code or load native modules, so they get OpenCode's CLI entitlements.
+    # Node's own also allow unsigned executable memory, as its official signature does, for Intel Macs.
     find "$app/Contents" -type f -print0 | while IFS= read -r -d '' file; do
       case "$(file -b --mime-type "$file")" in application/x-mach-binary*) printf '%s\n' "$file" ;; esac
     done >"$stage/sign.txt"
@@ -207,13 +208,19 @@ case "$target" in
     awk -F/ '{ print NF "\t" $0 }' "$stage/sign.txt" | sort -t "$(printf '\t')" -k1,1nr | cut -f2- |
       while IFS= read -r item; do
         case "$item" in
-          "$app/Contents/Resources/opencode-cli" | "$app/Contents/Resources/openbuild/"*) plist=desktop-cli.plist ;;
-          *) plist=desktop.plist ;;
+          "$app/Contents/Resources/openbuild/node/bin/node") plist="$here/node.plist" ;;
+          "$app/Contents/Resources/opencode-cli" | "$app/Contents/Resources/openbuild/"*) plist="$entitlements/desktop-cli.plist" ;;
+          *) plist="$entitlements/desktop.plist" ;;
         esac
-        codesign --force "$timestamp" --options runtime --entitlements "$entitlements/$plist" --sign "$identity" "$item"
+        codesign --force "$timestamp" --options runtime --entitlements "$plist" --sign "$identity" "$item"
       done
     codesign --force "$timestamp" --options runtime --entitlements "$entitlements/desktop.plist" --sign "$identity" "$app"
     codesign --verify --deep --strict --verbose=2 "$app"
+    for cpu in arm64 x86_64; do
+      if arch "-$cpu" /usr/bin/true 2>/dev/null; then
+        arch "-$cpu" "$app/Contents/Resources/openbuild/node/bin/node" -e 0
+      fi
+    done
 
     ln -s /Applications "$stage/dmg/Applications"
     dmg "$name" "$stage/dmg" "$out/$base.dmg"
