@@ -1,3 +1,4 @@
 node_modules
 dist
 .openbase
+package-lock.json
