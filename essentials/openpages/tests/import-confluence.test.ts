@@ -28,7 +28,7 @@ describe('importing from Confluence', () => {
     await settleImport(client, started.id)
     const space = await client.collection('pages').get((await client.collection('imports').get(started.id))!.parent!)
     const [guide] = await client.collection('pages').list({ where: { parent: space!.id, status: 'active' } })
-    expect([space?.kind, space?.title, guide?.title]).toEqual(['space', 'Team Home', 'Guide'])
+    expect([space?.kind, space?.title, guide?.title]).toEqual(['space', 'Team', 'Guide'])
     expect(String(space!.body)).toContain(`[[${String(guide!.slug)}|the guide]]`)
     expect(String(space!.body)).toMatch(/!\[d\]\(file:[^)]+\)/)
   })
@@ -52,6 +52,30 @@ describe('importing from Confluence', () => {
     const space = await client.collection('pages').get(record!.parent!)
     expect([record?.phase, record?.skipped]).toEqual(['done', []])
     expect(String(space!.body)).toMatch(/!\[post\]\(file:[^)]+\)/)
+  })
+
+  it('[S917] brings in a Confluence folder in its place, as a page that lists the pages inside it', async () => {
+    await client.action('confluenceSpaces', { site: SITE })
+    await Promise.all([client.http.decide(SITE, 'approved'), client.http.decide(MEDIA, 'approved')])
+    await client.http.script([
+      answer(`${SITE}/wiki/api/v2/spaces?keys=FOLD`, { results: [{ id: '4', name: 'Folders', homepageId: '40' }] }),
+      answer(`${SITE}/wiki/api/v2/spaces/4/pages?limit=250&status=current`, { results: [
+        { id: '40', title: 'Folders Home', parentId: null, position: 0 },
+        { id: '43', title: 'Second', parentId: '42', parentType: 'folder', position: 2 },
+        { id: '44', title: 'First', parentId: '42', parentType: 'folder', position: 1 },
+      ] }),
+      answer(`${SITE}/wiki/api/v2/folders/42`, { id: '42', title: 'Archive', parentId: '40', parentType: 'page', position: 1 }),
+      ...['40', '43', '44'].map((id) => answer(`${SITE}/wiki/api/v2/pages/${id}?body-format=export_view`, { title: id, body: { export_view: { value: `<p>Text ${id}</p>` } } })),
+    ], { reset: true })
+    const account = (await client.action<Spaces>('confluenceSpaces', {})).connections.find((c) => c.site === SITE)!.id
+    const started = await client.action<{ id: string }>('startImport', { asSpace: true, confluence: { account, space: 'FOLD' } })
+    await settleImport(client, started.id)
+    const record = await client.collection('imports').get(started.id)
+    const inside = (parent: string) => client.collection('pages').list({ where: { parent, status: 'active' }, orderBy: { field: 'position', direction: 'asc' } })
+    const [archive] = await inside(record!.parent!)
+    const pages = await inside(archive!.id)
+    expect([record?.phase, archive?.title, pages.map((p) => p.title)]).toEqual(['done', 'Archive', ['First', 'Second']])
+    expect(String(archive!.body).trim()).toBe(pages.map((p) => `- [[${String(p.slug)}]]`).join('\n'))
   })
 
   it('[S917] leaves out a Confluence file it cannot fetch, says why, and goes on with the space', async () => {

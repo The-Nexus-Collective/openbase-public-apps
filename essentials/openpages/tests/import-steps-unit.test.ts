@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { withContainers } from '../server/confluence'
 import type { Ctx } from '../server/engine'
 import { continueImport } from '../server/importing'
 import { failureOf, fillStep, type ImportRecord, type Plan } from '../server/notion'
@@ -75,6 +76,24 @@ function importing(lease: 'refused' | 'free', record = filling) {
   const ctx = { db: { collection: () => imports }, timers: { set: async (timer: { data: unknown }) => void seen.timers.push(timer.data) } } as unknown as Ctx
   return { ctx, seen }
 }
+
+describe('the folders a Confluence page sits in', () => {
+  const page = { id: '3', title: 'Page', parentId: '2', parentType: 'folder', position: 0 }
+  const site = (folders: Record<string, unknown>) => ({ connectors: { request: async ({ url }: { url: string }) => {
+    const found = folders[url.split('/').at(-1)!]
+    return { status: found ? 200 : 404, headers: {}, body: JSON.stringify(found ?? {}) }
+  } } }) as unknown as Ctx
+
+  it('[S917] are looked up, with the folders they sit in themselves', async () => {
+    const ctx = site({ 2: { id: '2', title: 'Inner', parentId: '1', parentType: 'folder', position: 5 }, 1: { id: '1', title: 'Outer', parentId: '10', parentType: 'page', position: 7 } })
+    const listed = await withContainers(ctx, source, [page], Date.now() + 1_000)
+    expect(listed.map((p) => [p.id, p.title, p.parentId, p.container])).toEqual([['3', 'Page', '2', undefined], ['2', 'Inner', '1', true], ['1', 'Outer', '10', true]])
+  })
+
+  it('[S917] keep their pages together when Confluence does not know them', async () => {
+    expect((await withContainers(site({}), source, [page], Date.now() + 1_000))[1]).toEqual({ id: '2', title: 'folder', parentId: null, position: 0, container: true })
+  })
+})
 
 describe('a Confluence page that is not found', () => {
   it('[S917] is asked for again', async () => {

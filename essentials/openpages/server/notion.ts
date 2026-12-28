@@ -4,7 +4,7 @@ import { confluencePage, confluenceParent, confluenceSpaceIndex, confluenceTitle
 import { addProperty, addRow, createDatabase, databaseById } from './database'
 import { archivePage, editPage, isConflict, pageById, pagesByIds, refused, sized, type Ctx, type PageState } from './engine'
 import type { DatabaseProperty, PropertyType } from '../openbase.app'
-import { confluenceJson, confluenceOrder, confluencePages, confluenceRequest, downloadPathOf, pageIdOf, type ConfluenceListed, type ConfluenceSource } from './confluence'
+import { confluenceJson, confluenceOrder, confluencePages, confluenceRequest, downloadPathOf, missingContainers, pageIdOf, withContainers, type ConfluenceListed, type ConfluenceSource } from './confluence'
 import { createSpace } from './spaces'
 import { pageIn, writableParent } from './tree'
 import { bodyFits, fitBody, sha256 } from './wiki'
@@ -263,6 +263,7 @@ function readPart(part: Opened & { skipped: string[] }, several: boolean, limits
 export type Prepared = { total: number; plan: FileRef; archive: FileRef | null; skipped: string[] }
 
 const CONFLUENCE_ITEM = 'confluence:'
+const CONFLUENCE_CONTAINER = 'confluence-inside:'
 const CONFLUENCE_LIST_MS = 20_000
 const CONFLUENCE_FILE_HOPS = 4
 const CONFLUENCE_ATTACHMENTS = 250
@@ -273,9 +274,11 @@ type ListedChunk = { pages: ConfluenceListed[]; next: string | null }
 async function planConfluence(ctx: Ctx, record: ImportRecord, source: ConfluenceSource): Promise<Prepared | { read: number; of: number }> {
   const [row] = await itemsByKeys<{ id: string; texts: FileRef | null }>(ctx, record.id, [textsKey(0)])
   const listed: ListedChunk = row?.texts ? (JSON.parse((await ctx.files.readText(row.texts.id)).text) as ListedChunk) : { pages: [], next: null }
-  if (!row || listed.next) {
-    const more = await confluencePages(ctx, source, listed.next, Date.now() + CONFLUENCE_LIST_MS)
-    const joined: ListedChunk = { pages: [...listed.pages, ...more.pages], next: more.next }
+  if (!row || listed.next || missingContainers(listed.pages).size) {
+    const until = Date.now() + CONFLUENCE_LIST_MS
+    const more = !row || listed.next ? await confluencePages(ctx, source, listed.next, until) : { pages: [], next: null }
+    const pages = [...listed.pages, ...more.pages]
+    const joined: ListedChunk = { pages: more.next ? pages : await withContainers(ctx, source, pages, until), next: more.next }
     if (joined.pages.length > PAGES_MAX) throw new BadArchive('too_many_pages', `The space holds more than ${PAGES_MAX} pages`)
     const ref = await ctx.files.upload({ collection: 'importItems', field: 'texts', name: 'listed.json', contentType: 'application/json' }, JSON.stringify(joined))
     if (row) await ctx.db.collection('importItems').update(row.id, { texts: ref })
@@ -284,7 +287,9 @@ async function planConfluence(ctx: Ctx, record: ImportRecord, source: Confluence
   }
   const pages = confluenceOrder(listed.pages, source.homepage)
   const known = new Set(pages.map((p) => p.id))
-  const plan: Plan = { items: pages.map((p) => ({ key: p.id, kind: 'page', title: titleText(p.title), parent: p.parentId && known.has(p.parentId) ? p.parentId : null, md: `${CONFLUENCE_ITEM}${p.id}`, dir: '' })), links: {} }
+  const inside = new Map<string, string[]>()
+  for (const p of pages) if (p.parentId) inside.set(p.parentId, [...(inside.get(p.parentId) ?? []), p.id])
+  const plan: Plan = { items: pages.map((p) => ({ key: p.id, kind: 'page', title: titleText(p.title), parent: p.parentId && known.has(p.parentId) ? p.parentId : null, md: p.container ? `${CONFLUENCE_CONTAINER}${(inside.get(p.id) ?? []).join(',')}` : `${CONFLUENCE_ITEM}${p.id}`, dir: '' })), links: {} }
   const ref = await ctx.files.upload({ collection: 'imports', field: 'plan', name: 'plan.json', contentType: 'application/json' }, JSON.stringify(plan))
   return { total: plan.items.length, plan: ref, archive: null, skipped: [] }
 }
@@ -520,7 +525,7 @@ async function claim(ctx: Ctx, record: ImportRecord, key: string, filled: boolea
 async function placeImportedSpace(ctx: Ctx, record: ImportRecord, roots: Planned[], claims: Claims): Promise<void> {
   if (!record.asSpace || record.parent) return
   const only = roots.length === 1 && roots[0]!.kind === 'page' ? roots[0]! : null
-  const title = only ? only.title : titleText(record.source?.name ?? nameOf(record.archive?.name ?? '').replace(/\.zip$/i, ''))
+  const title = only && !record.source ? only.title : titleText(record.source?.name ?? nameOf(record.archive?.name ?? '').replace(/\.zip$/i, ''))
   const space = (await createSpace(ctx, { title, access: 'none', type: 'private' })).id
   record.parent = space
   await ctx.db.collection('imports').update(record.id, { parent: space })
@@ -698,7 +703,13 @@ async function attachmentsOf(ctx: Ctx, source: ConfluenceSource, pageId: string,
 
 const escapeHtml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
+async function listOfPages(ctx: Ctx, claims: Claims, keys: string[]): Promise<string> {
+  const slugs = await slugsOf(ctx, claims, keys)
+  return keys.flatMap((k) => slugs.get(claims.get(k)?.page ?? '') ?? []).map((slug) => `- [[${slug}]]`).join('\n')
+}
+
 async function filledConfluence(ctx: Ctx, source: ConfluenceSource, page: PageState, item: Planned, claims: Claims, until: number, left: string[]): Promise<string> {
+  if (item.md!.startsWith(CONFLUENCE_CONTAINER)) return listOfPages(ctx, claims, item.md!.slice(CONFLUENCE_CONTAINER.length).split(','))
   const id = item.md!.slice(CONFLUENCE_ITEM.length)
   const data = await confluenceJson<{ title: string; body?: { export_view?: { value?: string } } }>(ctx, source, `/wiki/api/v2/pages/${id}?body-format=export_view`, timeLeft(until))
   const html = `<html><head><title>${escapeHtml(data.title)}</title></head><body><div id="main-content">${data.body?.export_view?.value ?? ''}</div></body></html>`

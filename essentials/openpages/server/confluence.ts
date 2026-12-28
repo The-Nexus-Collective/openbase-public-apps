@@ -2,13 +2,14 @@ import { BadArchive } from './archive'
 import type { Ctx } from './engine'
 
 export type ConfluenceSource = { kind: 'confluence'; account: string; site: string; space: string; spaceId: string; name: string; homepage: string | null }
-export type ConfluenceListed = { id: string; title: string; parentId: string | null; position: number }
+export type ConfluenceListed = { id: string; title: string; parentId: string | null; parentType?: string | null; position: number; container?: true }
 export type ConfluenceSpace = { id: string; key: string; name: string }
 
 export const CONFLUENCE_CONNECTOR = 'http_api'
 export const CONFLUENCE_MEDIA = 'https://api.media.atlassian.com'
 const SITE = /^https:\/\/[a-z0-9-]+\.atlassian\.net$/i
 const SPACES_MAX = 1_000
+const CONTAINERS: Record<string, string> = { folder: 'folders', database: 'databases', whiteboard: 'whiteboards', embed: 'embeds' }
 
 export const confluenceSiteOf = (baseUrl: string | undefined): string | null => {
   if (!baseUrl) return null
@@ -41,6 +42,9 @@ export async function confluenceJson<T>(ctx: Ctx, source: { account: string; sit
 }
 
 type Paged<T> = { results: T[]; _links?: { next?: string } }
+type Listed = { id: string; title: string; parentId?: string | null; parentType?: string | null; position?: number | null }
+
+const listedOf = (p: Listed): ConfluenceListed => ({ id: String(p.id), title: p.title, parentId: p.parentId ? String(p.parentId) : null, parentType: p.parentType ?? null, position: p.position ?? 0 })
 
 export async function confluenceSpaces(ctx: Ctx, source: { account: string; site: string }): Promise<ConfluenceSpace[]> {
   const out: ConfluenceSpace[] = []
@@ -64,11 +68,35 @@ export async function confluencePages(ctx: Ctx, source: ConfluenceSource, from: 
   const pages: ConfluenceListed[] = []
   let next: string | null = from ?? `/wiki/api/v2/spaces/${source.spaceId}/pages?limit=250&status=current`
   while (next && Date.now() < until) {
-    const page: Paged<{ id: string; title: string; parentId?: string | null; position?: number | null }> = await confluenceJson(ctx, source, next)
-    for (const p of page.results) pages.push({ id: String(p.id), title: p.title, parentId: p.parentId ? String(p.parentId) : null, position: p.position ?? 0 })
+    const page: Paged<Listed> = await confluenceJson(ctx, source, next)
+    pages.push(...page.results.map(listedOf))
     next = page._links?.next ?? null
   }
   return { pages, next }
+}
+
+async function confluenceContainer(ctx: Ctx, source: ConfluenceSource, id: string, type: string): Promise<ConfluenceListed> {
+  try {
+    return { ...listedOf(await confluenceJson<Listed>(ctx, source, `/wiki/api/v2/${CONTAINERS[type]}/${id}`)), container: true }
+  } catch (err) {
+    if (!(err instanceof BadArchive) || err.code !== 'confluence_missing') throw err
+    return { id, title: type, parentId: null, position: 0, container: true }
+  }
+}
+
+export function missingContainers(pages: ConfluenceListed[]): Map<string, string> {
+  const known = new Set(pages.map((p) => p.id))
+  return new Map(pages.flatMap((p) => (p.parentId && p.parentType && CONTAINERS[p.parentType] && !known.has(p.parentId) ? [[p.parentId, p.parentType] as const] : [])))
+}
+
+export async function withContainers(ctx: Ctx, source: ConfluenceSource, listed: ConfluenceListed[], until: number): Promise<ConfluenceListed[]> {
+  const pages = [...listed]
+  let missing = [...missingContainers(pages)]
+  while (missing.length && Date.now() < until) {
+    pages.push(await confluenceContainer(ctx, source, ...missing[0]!))
+    missing = [...missingContainers(pages)]
+  }
+  return pages
 }
 
 export function confluenceOrder(pages: ConfluenceListed[], homepage: string | null): ConfluenceListed[] {
