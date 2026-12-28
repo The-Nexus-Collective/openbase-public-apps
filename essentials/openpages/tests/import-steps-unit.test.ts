@@ -12,14 +12,14 @@ const plan: Plan = { items: [{ key: '10', kind: 'page', title: 'Home', parent: n
 const image = (name: string) => `<img src="/wiki/download/attachments/10/${name}" alt="${name[0]}">`
 type Took = { ms: number; fails?: boolean; limited?: boolean }
 
-function confluence(html: string, took: Record<string, Took>) {
+function confluence(html: string, took: Record<string, Took>, missing = 0) {
   const seen = { timeouts: [] as number[], assets: [] as string[] }
   const rows = (name: string) => (name === 'importItems' ? [{ id: 'c10', key: '10', page: 'p10', filled: false }] : name === 'pages' ? [{ id: 'p10', slug: 'home', title: 'Home', status: 'active', version: 1 }] : [])
   const answer = (url: string) => (url.includes('body-format=') ? { title: 'Home', body: { export_view: { value: `<p>${html}</p>` } } } : { results: [] })
   const ctx = {
     env: 'live',
     db: { collection: (name: string) => ({ list: async () => rows(name), insert: async (data: { file: { id: string } }) => (seen.assets.push(data.file.id), data), update: async (id: string) => ({ id }) }) },
-    connectors: { request: async ({ url }: { url: string }) => (url.includes('/wiki/download/') ? { status: 302, headers: { location: `https://media.test/${url.split('/').at(-1)}` }, body: '' } : { status: 200, headers: {}, body: JSON.stringify(answer(url)) }) },
+    connectors: { request: async ({ url }: { url: string }) => (url.includes('/wiki/download/') ? { status: 302, headers: { location: `https://media.test/${url.split('/').at(-1)}` }, body: '' } : { status: missing-- > 0 ? 404 : 200, headers: {}, body: JSON.stringify(answer(url)) }) },
     http: {
       download: async ({ name, timeoutMs }: { name: string; timeoutMs: number }) => {
         seen.timeouts.push(timeoutMs)
@@ -75,6 +75,20 @@ function importing(lease: 'refused' | 'free', record = filling) {
   const ctx = { db: { collection: () => imports }, timers: { set: async (timer: { data: unknown }) => void seen.timers.push(timer.data) } } as unknown as Ctx
   return { ctx, seen }
 }
+
+describe('a Confluence page that is not found', () => {
+  it('[S917] is asked for again', async () => {
+    const { ctx } = confluence('See it', {}, 1)
+    expect(await fillStep(ctx, filling, plan, { bytes: 0, input: 0 })).toMatchObject({ filled: 1, done: true, left: [] })
+    expect(saved).toEqual(['See it'])
+  })
+
+  it('[S917] is left out by its title, and the import goes on', async () => {
+    const { ctx } = confluence('See it', {}, 2)
+    expect(await fillStep(ctx, filling, plan, { bytes: 0, input: 0 })).toMatchObject({ filled: 1, done: true, left: ['Home (Confluence does not know this page)'] })
+    expect(saved).toEqual([])
+  })
+})
 
 describe('an import at the outbound rate limit', () => {
   it('[S917] waits before its next step and stays in filling', async () => {

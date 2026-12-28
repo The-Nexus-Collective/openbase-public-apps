@@ -752,6 +752,20 @@ async function filledConfluence(ctx: Ctx, source: ConfluenceSource, page: PageSt
   return bodyFits(swapped) ? swapped : fitBody(swapped)
 }
 
+async function filledOrLeftOut(ctx: Ctx, source: ConfluenceSource, page: PageState, item: Planned, claims: Claims, until: number, left: string[], tries = 2): Promise<string> {
+  const without: string[] = []
+  try {
+    const body = await filledConfluence(ctx, source, page, item, claims, until, without)
+    left.push(...without)
+    return body
+  } catch (err) {
+    if (!(err instanceof BadArchive) || err.code !== 'confluence_missing') throw err
+    if (tries > 1) return filledOrLeftOut(ctx, source, page, item, claims, until, left, tries - 1)
+    left.push(`${item.title} (Confluence does not know this page)`)
+    return ''
+  }
+}
+
 export const budgetOf = (record: ImportRecord): Budget => ({ bytes: record.unpacked ?? 0, input: record.read ?? 0 })
 
 export async function fillStep(ctx: Ctx, record: ImportRecord, plan: Plan, budget: Budget, after?: Cursor): Promise<{ filled: number; done: boolean; left: string[]; limited: boolean; at: Cursor }> {
@@ -807,7 +821,7 @@ export async function fillStep(ctx: Ctx, record: ImportRecord, plan: Plan, budge
     if (fetched === most || Date.now() > until) break
     const page = pages.get(at.page) ?? null
     try {
-      const body = page && page.status === 'active' ? (record.source?.kind === 'confluence' ? await filledConfluence(ctx, record.source, page, item, claims, until, left) : await filledBody(ctx, page, item, plan, locate, budget, claims, until)) : ''
+      const body = page && page.status === 'active' ? (record.source?.kind === 'confluence' ? await filledOrLeftOut(ctx, record.source, page, item, claims, until, left) : await filledBody(ctx, page, item, plan, locate, budget, claims, until)) : ''
       passed.push({ at, save: { page, body } })
       fetched++
     } catch (err) {
