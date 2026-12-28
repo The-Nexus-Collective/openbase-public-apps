@@ -12,11 +12,13 @@ npm install
 npx openbase deploy && npx openbase test
 ```
 
-`npm install`, not `npm ci`: an app's `package-lock.json` still names the SDK and
-the CLI as they are built inside OpenBase.one's own repository, and `npm install`
-resolves them to the tarballs the platform serves. The first install rewrites the
-lockfile; leave that out of your pull request unless the change is about a
-dependency.
+`npm install`, not `npm ci`. The lockfiles here pin the apps' own dependencies,
+but not the SDK and the CLI: those come from a URL that always serves the newest
+build, so a pinned hash would go stale with the next SDK release. `npm install`
+resolves them; it rewrites the lockfile as it goes, and that rewrite does not
+belong in a pull request unless the change is about a dependency. An install that
+stops at `EINTEGRITY` is this and nothing worse — delete that app's
+`package-lock.json` and install again.
 
 A maintainer runs the same tests with the project's key before a change lands.
 
