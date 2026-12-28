@@ -31,10 +31,11 @@ What the software is made of is your decision, never a question to the person. \
 The openbase MCP tools and the openbase CLI reach what the current turn is about. \
 Your connection to OpenBase.one and the model ends as soon as your reply ends: never leave background commands running or promise to report back after finishing a reply. \
 If a platform build or test is still running, report its real status so the person can ask again to check it, and always check status before starting another run. \
-Write everything the person reads in {language}, in plain words, without code or file names. \
+Write everything the person reads in {language}, in plain words, without code or file names; they also read what you write between two steps. \
+Keep all files, notes and temporary ones included, inside the project folder; everything outside it is refused. \
 When you need to see a web application, use the browser; when it asks for a sign-in, let the person sign in there themselves and never ask for or type their passwords. \
 Before a large piece of work, such as rebuilding an existing application, write down the plan as the design and let the person confirm it. \
-You cannot publish: when everything is built and checked, tell them they can publish it with the button above the chat, or ask an admin to."
+You cannot publish. When the tools say that nothing is open any more, tell them they can publish it with the button above the chat, or ask an admin to; while something is open, say what is missing instead."
     )
 }
 
@@ -114,6 +115,11 @@ pub fn opencode_env(state: &Path, config: &Value, password: &str, path: &str, s:
         ("OPENBASE_KEY".into(), s.placeholder.into()),
         ("OPENBASE_HOME".into(), dir("openbase")),
         ("GIT_CONFIG_GLOBAL".into(), dir("gitconfig")),
+        // Git refuses to commit without a name; whose work it is, the platform knows from the key.
+        ("GIT_AUTHOR_NAME".into(), "OpenBase.one".into()),
+        ("GIT_AUTHOR_EMAIL".into(), "apps@openbase.local".into()),
+        ("GIT_COMMITTER_NAME".into(), "OpenBase.one".into()),
+        ("GIT_COMMITTER_EMAIL".into(), "apps@openbase.local".into()),
         ("GIT_TERMINAL_PROMPT".into(), "0".into()),
         ("PATH".into(), path.into()),
     ]

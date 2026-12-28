@@ -17,9 +17,9 @@ The program lives in `desktop/`:
   workspaces as OpenCode's servers, and holds OpenBuild's strings and
   settings (technical view, account).
 - `app/` holds OpenBuild's own screens, copied into OpenCode's app by the
-  sync: the sign-in, the workspace rail, each workspace's apps, websites and
-  bundles of them with their chats, the overview where something new starts,
-  and the titlebar with the preview and publishing.
+  sync: the sign-in, the workspace rail, each workspace's chats, the
+  overview that starts them and manages its apps and websites, and the titlebar
+  with the preview and publishing.
 - `build.sh <macos-universal|windows-x64> <out-dir>` builds the package, with
   Node.js, the `openbase` CLI and git bundled. `universal.mjs` joins the two
   macOS builds.

@@ -6,7 +6,6 @@ import {
   openBuildBridge,
   type AppListing,
   type BridgeWorkspace,
-  type BundleChange,
   type GoLiveResult,
   type OpenBuildBridge,
   type SiteDetail,
@@ -25,16 +24,23 @@ import { ServerConnection } from "@/runtime/server/registry"
 import { useLayout } from "@/shell/state/layout"
 import { useTabs } from "@/shell/tabs/tabs"
 import { createProjectSessionActions } from "@/shell/tabs/project-sessions"
-import { arrange, tryableOf, type AppEntry } from "./entries"
+import { partsOf, sameFolder, tryableOf, unpublished, workOf, type Chat, type Part, type Work } from "./entries"
+import { t } from "./text"
 import { createTrial } from "./trial"
 
-export type { AppEntry } from "./entries"
+export type { Part, Work } from "./entries"
 
 const CURRENT_KEY = "openbuild.workspace"
 const SITE_PREVIEW_KEY = "openbuild.sitePreview"
 /** Renew the embed link this long before it expires, so an open preview never hits the lock page. */
 const PREVIEW_RENEW_BEFORE_MS = 60 * 60 * 1000
-const CHATS_LIMIT = 30
+/** The chats the sidebar lists at first, and how many more each time the person asks for older ones. */
+const CHATS_STEP = 50
+/** Ask again after this long while the workspace is still starting. */
+const CHATS_AGAIN_MS = 2_000
+/** Look again this often while a version is being built, and while an agent works. */
+const BUILDING_AGAIN_MS = 4_000
+const BUSY_AGAIN_MS = 20_000
 
 function loadSitePreviewOpen(): boolean {
   try {
@@ -66,12 +72,6 @@ function stored(): string | undefined {
   } catch {
     return undefined
   }
-}
-
-const folderKey = (path: string) => path.replace(/[\\/]+$/, "").replaceAll("\\", "/")
-
-function sameFolder(a: string | undefined, b: string | undefined): boolean {
-  return !!a && !!b && folderKey(a) === folderKey(b)
 }
 
 function createOpenBuild(bridge: OpenBuildBridge) {
@@ -140,13 +140,16 @@ function createOpenBuild(bridge: OpenBuildBridge) {
     ),
   )
 
-  // Access may have changed in the browser while this window was in the background.
-  const onFocus = () => void bridge.refreshWorkspaces().catch(() => undefined)
-  window.addEventListener("focus", onFocus)
-  onCleanup(() => window.removeEventListener("focus", onFocus))
-
   const [reload, setReload] = createSignal(0)
   const refresh = () => setReload((n) => n + 1)
+
+  // Access, and what others changed, may be different after this window was in the background.
+  const onFocus = () => {
+    refresh()
+    void bridge.refreshWorkspaces().catch(() => undefined)
+  }
+  window.addEventListener("focus", onFocus)
+  onCleanup(() => window.removeEventListener("focus", onFocus))
 
   // A refresh of the workspace rail alone need not reload every app in the selected workspace.
   const activeTenant = createMemo(() => current()?.tenant)
@@ -158,15 +161,25 @@ function createOpenBuild(bridge: OpenBuildBridge) {
     },
     async (input): Promise<AppListing & { tenant: string }> => ({ ...(await bridge.apps(input.tenant)), tenant: input.tenant }),
   )
-  // The last listing stays while the next loads; another workspace's never shows.
-  const apps = createMemo(() => {
-    if (listing.error) return undefined
-    const list = listing.latest
+  // The last listing stays while the next loads or when it fails; another workspace's never shows.
+  const apps = createMemo((before: (AppListing & { tenant: string }) | undefined) => {
+    const list = listing.error ? before : listing.latest
     return list && list.tenant === current()?.tenant ? list : undefined
   })
   const appsFailed = () => !!listing.error && !apps()
 
-  const entries = createMemo(() => arrange(apps()))
+  const parts = createMemo(() => partsOf(apps(), document.documentElement.lang || undefined))
+  const waiting = createMemo(() => unpublished(parts()))
+
+  // A version goes on being built after its chat went quiet, and other people's agents work without this window knowing.
+  createEffect(() => {
+    if (listing.loading) return
+    const missed = !!listing.error && current()?.phase === "ready"
+    const wait = parts().some((part) => part.building) ? BUILDING_AGAIN_MS : missed || parts().some((part) => part.busy) ? BUSY_AGAIN_MS : undefined
+    if (!wait) return
+    const again = setTimeout(refresh, wait)
+    onCleanup(() => clearTimeout(again))
+  })
 
   const directory = createMemo(() => {
     const route = layout.route()
@@ -178,19 +191,12 @@ function createOpenBuild(bridge: OpenBuildBridge) {
     return undefined
   })
 
-  const [opening, setOpening] = createSignal<string>()
-  // An app's folder made a moment ago belongs to it before the next listing says so.
-  const [made, setMade] = createSignal<Record<string, string>>({})
+  const workOfChat = (chat: Chat): Work | undefined => workOf(apps(), parts(), chat)
+  /** What the open chat changed: that is what the window shows and publishes. */
   const selected = createMemo(() => {
-    const dir = directory()
-    const all = [...entries().building, ...entries().published]
-    const madeKey = dir ? made()[folderKey(dir)] : undefined
-    return (
-      all.find((entry) => sameFolder(entry.directory, dir)) ??
-      all.find((entry) => entry.folders.some((folder) => sameFolder(folder, dir))) ??
-      all.find((entry) => entry.key === madeKey) ??
-      all.find((entry) => entry.key === opening())
-    )
+    const route = layout.route()
+    if (route.type !== "session" && route.type !== "draft") return undefined
+    return workOfChat({ id: route.type === "session" ? route.sessionId : undefined, directory: directory() })
   })
 
   /** What the preview opens in a test environment; a single website shows its visitor preview instead. */
@@ -331,9 +337,7 @@ function createOpenBuild(bridge: OpenBuildBridge) {
     tenant: activeTenant,
     shown: previewShown,
     built: () => {
-      const inside = new Set(tryable()?.parts.map((part) => part.slug))
-      const list = apps()
-      return !!list && [...list.apps, ...list.sites].some((single) => inside.has(single.slug) && (single.published || single.hasPreview))
+      return !!selected()?.parts.some((part) => part.built)
     },
     run: (tenant, whole) => bridge.tryOut(tenant, whole),
     fail: (cause) => bridge.fail(cause),
@@ -458,25 +462,23 @@ function createOpenBuild(bridge: OpenBuildBridge) {
     if (route.type !== "session") return false
     const ctx = server()
     if (!ctx) return false
-    const session = ctx.data.session.get(route.sessionId)
-    if (!session || !sameFolder(session.location.directory, selected()?.directory)) return false
     return ctx.data.session.status(route.sessionId) === "running"
   })
 
   const trialSessionBusy = createMemo(() => {
-    const entry = selected()
+    const work = selected()
     const route = layout.route()
     const ctx = server()
-    if (!entry || !tryable() || route.type !== "session" || !ctx) return undefined
-    return ctx.data.session.status(route.sessionId) === "running" ? `${entry.key} ${route.sessionId}` : ""
+    if (!work || !tryable() || route.type !== "session" || !ctx) return undefined
+    return ctx.data.session.status(route.sessionId) === "running" ? `${work.key} ${route.sessionId}` : ""
   })
 
   // Only the same chat going quiet means that its turn ended; opening another chat does not.
   createEffect(
     on(trialSessionBusy, (busy, prev) => {
-      const entry = selected()
+      const work = selected()
       const route = layout.route()
-      if (prev && busy === "" && entry && route.type === "session" && prev === `${entry.key} ${route.sessionId}`) trial.outdate()
+      if (prev && busy === "" && work && route.type === "session" && prev === `${work.key} ${route.sessionId}`) trial.outdate()
     }),
   )
 
@@ -505,24 +507,40 @@ function createOpenBuild(bridge: OpenBuildBridge) {
     return route.type === "session" ? route.sessionId : route.type === "draft" ? route.draftID : route.type
   }
 
-  const [chats] = createResource(
+  const [chatLimit, setChatLimit] = createSignal(CHATS_STEP)
+  createEffect(on(activeTenant, () => setChatLimit(CHATS_STEP), { defer: true }))
+  const [chatList, { refetch: refetchChats }] = createResource(
     () => {
-      const dirs = selected()?.folders
       const ctx = server()
       const ws = current()
-      return dirs?.length && ctx && ws ? { dirs, ctx, revision: ws.revision, route: routeKey() } : undefined
+      return ctx && ws ? { ctx, tenant: ws.tenant, limit: chatLimit(), revision: ws.revision, route: routeKey() } : undefined
     },
     // A server that is still starting has no chats yet; a rejected list must not reach the window's error page.
-    (input): Promise<SessionInfo[]> =>
-      Promise.all(
-        input.dirs.map((directory) =>
-          input.ctx.sdk.api.session
-            .list({ directory, parentID: null, limit: CHATS_LIMIT, order: "desc" })
-            .then((result) => result.data.filter((session) => !session.time.archived))
-            .catch((): SessionInfo[] => []),
-        ),
-      ).then((lists) => (lists.length === 1 ? lists[0]! : lists.flat().sort((a, b) => b.time.updated - a.time.updated).slice(0, CHATS_LIMIT))),
+    (input) =>
+      input.ctx.sdk.api.session
+        .list({ parentID: null, limit: input.limit, order: "desc" })
+        .then((result) => ({ tenant: input.tenant, chats: result.data.filter((session) => !session.time.archived), more: result.data.length >= input.limit }))
+        .catch(() => undefined),
   )
+  /** Every chat of the person in the workspace on this computer, the newest first. */
+  const chats = createMemo(() => {
+    const list = chatList.latest
+    if (!list || list.tenant !== current()?.tenant) return undefined
+    // The chat that just began is on the screen before the server's list is read again.
+    const route = layout.route()
+    const open = route.type === "session" && route.server === key() ? server()?.data.session.get(route.sessionId) : undefined
+    if (!open || open.parentID || open.time.archived || list.chats.some((session) => session.id === open.id)) return list
+    return { ...list, chats: [open, ...list.chats] }
+  })
+  createEffect(() => {
+    if (chatList.loading || !server() || chats()) return
+    const again = setTimeout(() => void refetchChats(), CHATS_AGAIN_MS)
+    onCleanup(() => clearTimeout(again))
+  })
+  const olderChats = () => setChatLimit((limit) => limit + CHATS_STEP)
+  /** The chat's name follows the server, which gives it one while its first message runs. */
+  const chatTitle = (session: SessionInfo) => (server()?.data.session.get(session.id)?.title ?? session.title)?.trim() || t("chats.untitled")
+  const chatById = (id: string) => chats()?.chats.find((session) => session.id === id)
 
   const fail = (cause: unknown) => bridge.fail(cause)
 
@@ -535,48 +553,6 @@ function createOpenBuild(bridge: OpenBuildBridge) {
     const k = key()
     server()?.projects.touch(dir)
     if (k) void tabs.newDraft({ server: k, directory: dir }, prompt)
-  }
-
-  const openFolder = async (dir: string) => {
-    const ctx = server()
-    if (!ctx) return
-    const latest = await ctx.sdk.api.session
-      .list({ directory: dir, parentID: null, limit: 1, order: "desc" })
-      .then((result) => result.data.find((session) => !session.time.archived))
-      .catch(() => undefined)
-    if (latest) openChat(latest)
-    else newChat(dir)
-  }
-
-  /** The entry's folder on this computer, fetched or made when it has none yet. */
-  const folderOf = async (tenant: string, entry: AppEntry): Promise<string | undefined> => {
-    if (entry.directory) return entry.directory
-    const slug = entry.app?.slug ?? entry.site?.slug
-    const folder = entry.bundle
-      ? await bridge.openBundle(tenant, entry.bundle.id, entry.bundle.name)
-      : slug
-        ? await bridge.openApp(tenant, slug, Boolean(entry.site))
-        : undefined
-    if (!folder) return undefined
-    setMade((known) => ({ ...known, [folderKey(folder.directory)]: entry.key }))
-    refresh()
-    return folder.directory
-  }
-
-  const open = async (entry: AppEntry, how: "latest" | "new" = "latest") => {
-    const ws = current()
-    if (!ws || !ready()) return
-    setOpening(entry.key)
-    try {
-      const dir = await folderOf(ws.tenant, entry)
-      if (!dir) return
-      if (how === "new") newChat(dir)
-      else await openFolder(dir)
-    } catch (cause) {
-      fail(cause)
-    } finally {
-      setOpening(undefined)
-    }
   }
 
   /** Begins the chat the preview stands beside, when the person has written nothing yet. */
@@ -596,15 +572,14 @@ function createOpenBuild(bridge: OpenBuildBridge) {
     }
   }
 
-  /** Something new: its folder, and its first chat with the person's description, sent at once. */
+  /** A new chat of the workspace (ADR 0133), which runs in the folder of all its apps; a description is sent at once. */
   const begin = async (description?: string) => {
     const ws = current()
     const ctx = server()
     const k = key()
-    if (!ws || !ctx || !k) return
+    const dir = ws?.folder
+    if (!dir || !ctx || !k) return
     try {
-      const { directory: dir } = await bridge.newBundle(ws.tenant)
-      refresh()
       const text = description?.trim()
       if (!text) return newChat(dir)
       ctx.projects.touch(dir)
@@ -618,6 +593,12 @@ function createOpenBuild(bridge: OpenBuildBridge) {
     }
   }
 
+  /** A new chat with the app or website already named; what should change, the person writes. */
+  const chatAbout = (part: Part) => {
+    const dir = current()?.folder
+    if (dir) newChat(dir, t("chats.about", { name: part.name }))
+  }
+
   const manage = async (slug: string, path?: string) => {
     const ws = current()
     if (!ws) return
@@ -628,53 +609,19 @@ function createOpenBuild(bridge: OpenBuildBridge) {
     }
   }
 
-  const manageBundle = async (bundle: string) => {
-    const ws = current()
-    if (!ws) return
-    try {
-      platform.openExternal(await bridge.manageBundle(ws.tenant, bundle))
-    } catch (cause) {
-      fail(cause)
-    }
+  /** The page of an app or website on OpenBase.one: people, data, history. */
+  const manageWork = (work: Work) => {
+    const slugs = work.parts.map((part) => part.slug)
+    if (slugs.length > 1) return manage(slugs[0]!, `/apps/manage/parts/${slugs.join("~")}`)
+    return slugs[0] ? manage(slugs[0], work.site?.managePath) : undefined
   }
 
-  /** The entry's page on OpenBase.one: people, domains, history. */
-  const manageEntry = (entry: AppEntry) => {
-    if (entry.bundle) return manageBundle(entry.bundle.id)
-    if (entry.site) return manage(entry.site.slug, entry.site.managePath)
-    return entry.app ? manage(entry.app.slug) : undefined
-  }
-
-  /** What was just published, as people use it: a website at its address, an app inside OpenBase.one. */
-  const openLive = (slug: string, url: string | null) => (url ? platform.openExternal(url) : void manage(slug, `/apps/${slug}`))
+  /** What is live, as people use it: a website at its address, an app inside OpenBase.one. */
+  const openLive = (slug: string, url: string | null, path = `/apps/${slug}`) => (url ? platform.openExternal(url) : void manage(slug, path))
 
   /** The list and the versions follow what was just published or taken back. */
   const published = () => {
     setViewingBuild(null)
-    refresh()
-  }
-
-  /** Names several apps and websites as one, and answers with its id. */
-  const createBundle = async (name: string, parts: readonly string[]): Promise<string> => {
-    const ws = current()
-    if (!ws) throw new Error("Workspace not ready")
-    const { bundle } = await bridge.createBundle(ws.tenant, name, parts)
-    refresh()
-    return bundle.id
-  }
-
-  const changeBundle = async (bundle: string, change: BundleChange) => {
-    const ws = current()
-    if (!ws) throw new Error("Workspace not ready")
-    await bridge.changeBundle(ws.tenant, bundle, change)
-    if (!change.name && selected()?.bundle?.id === bundle) trial.outdate()
-    refresh()
-  }
-
-  const dissolveBundle = async (bundle: string) => {
-    const ws = current()
-    if (!ws) throw new Error("Workspace not ready")
-    await bridge.dissolveBundle(ws.tenant, bundle)
     refresh()
   }
 
@@ -760,25 +707,23 @@ function createOpenBuild(bridge: OpenBuildBridge) {
     void bridge.reveal(ws.tenant, directory).catch(fail)
   }
 
-  const rename = async (tenant: string, slug: string, name: string) => {
-    await bridge.rename(tenant, slug, name)
-    if (tenant === current()?.tenant) refresh()
+  // `tenant` is the workspace the person saw the part in: a chat of another one may have come to the front since.
+  const rename = async (tenant: string, part: Part, name: string) => {
+    await bridge.rename(tenant, part.slug, name, part.kind === "site")
+    refresh()
   }
 
-  const remove = (entry: AppEntry) => {
-    const ws = current()
-    if (!ws) return Promise.resolve({ removed: false, reason: "blocked" })
-    return bridge.remove(ws.tenant, { directory: entry.directory, slug: entry.app?.slug }).then((result) => {
-      if (result.removed && entry.directory) {
-        try {
-          closeFolder(entry.directory)
-        } catch {
-          // The folder is already gone; the list reload drops the row either way.
-        }
-      }
-      if (result.removed) refresh()
-      return result
-    })
+  const setOffline = async (tenant: string, part: Part, offline: boolean) => {
+    await bridge.setOffline(tenant, part.slug, offline)
+    refresh()
+  }
+
+  const remove = async (tenant: string, part: Part) => {
+    const result = await bridge.remove(tenant, part.slug, part.directory)
+    if (!result.removed) return result
+    if (part.directory) closeFolder(part.directory)
+    refresh()
+    return result
   }
 
   return {
@@ -787,12 +732,9 @@ function createOpenBuild(bridge: OpenBuildBridge) {
     trial,
     previewShown,
     manage,
-    manageEntry,
+    manageWork,
     openLive,
     published,
-    createBundle,
-    changeBundle,
-    dissolveBundle,
     siteDetail,
     goLive,
     rollback,
@@ -805,6 +747,7 @@ function createOpenBuild(bridge: OpenBuildBridge) {
     reopenPreview,
     reveal,
     rename,
+    setOffline,
     remove,
     workspaces,
     current,
@@ -814,17 +757,24 @@ function createOpenBuild(bridge: OpenBuildBridge) {
     server,
     apps,
     appsFailed,
-    opening,
-    entries,
+    parts,
+    waiting,
+    isAdmin: () => apps()?.overview?.viewer.isAdmin ?? false,
+    refreshParts: () => {
+      if (!listing.loading) refresh()
+    },
     refresh: () => {
       refresh()
       void bridge.refreshWorkspaces().catch(bridge.fail)
     },
     selected,
     chats,
-    open,
+    olderChats,
+    chatTitle,
+    chatById,
+    workOfChat,
     openChat,
-    newChat,
+    chatAbout,
     begin,
     home: () => navigate("/"),
   }

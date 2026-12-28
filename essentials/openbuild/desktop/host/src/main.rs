@@ -9,6 +9,7 @@
 //! holds; the models are the platform's, through its model gateway, paid from the workspace's credit.
 
 mod apps;
+mod asks;
 mod bundles;
 mod config;
 mod dictation;
@@ -17,6 +18,7 @@ mod http;
 mod protocol;
 mod proxy;
 mod sidecar;
+mod sites;
 mod turns;
 mod whole;
 
@@ -88,6 +90,7 @@ impl Bridge {
                         folder: ws.map(|ws| ws.root.to_string_lossy().into_owned()),
                         revision: ws.map_or(0, |ws| ws.revision.load(Ordering::Relaxed)),
                         building: ws.is_some_and(|ws| ws.building()),
+                        asking: ws.and_then(|ws| ws.asking()),
                         color: hex(look::color_of(&w.tenant_id)),
                         initials: look::initials(&w.name),
                         tenant: w.tenant_id,
@@ -224,16 +227,10 @@ impl Bridge {
         Ok(serde_json::Value::Null)
     }
 
-    /// A draft's folder goes only when it sits in the workspace folder. An app on the platform is
-    /// deleted there first; its folder follows, and a refusal leaves both where they are.
-    fn remove(&self, tenant: &str, directory: Option<String>, slug: Option<String>) -> Result<serde_json::Value, String> {
+    /// An app is deleted on the platform first; its folder follows, and a refusal leaves both where they are.
+    fn remove(&self, tenant: &str, slug: &str, directory: Option<String>) -> Result<serde_json::Value, String> {
         let root = workspace_root(&self.desktop, tenant)?;
-        let Some(slug) = slug.filter(|s| !s.is_empty()) else {
-            let dir = directory.ok_or_else(|| folder_error("failed"))?;
-            apps::remove_draft(&root, &dir).map_err(folder_error)?;
-            return Ok(serde_json::json!({ "removed": true }));
-        };
-        if !apps::is_slug(&slug) {
+        if !apps::is_slug(slug) {
             return Err(folder_error("failed"));
         }
         match self.desktop.call(tenant, |api, token| {
@@ -283,12 +280,6 @@ impl Bridge {
             }
             Command::CanDictate { tenant } => dictation::available(&self.desktop, &tenant),
             Command::Transcribe { tenant, audio, duration_ms } => Ok(dictation::transcribe(&self.desktop, &tenant, &audio, duration_ms)),
-            Command::OpenApp { tenant, slug, site } => {
-                let ws = self.workspace(&tenant)?;
-                let dir = apps::folder_for(&ws.root, &slug, site).map_err(|e| e.to_string())?;
-                ws.register_project(&dir);
-                Ok(serde_json::json!({ "directory": dir.to_string_lossy() }))
-            }
             Command::Manage { tenant, slug, path } => {
                 apps::manage_entry(&self.desktop, &tenant, &slug, path.as_deref()).map(serde_json::Value::String).map_err(|e| turns::refusal(&e))
             }
@@ -309,25 +300,6 @@ impl Bridge {
                     .collect();
                 Ok(serde_json::Value::Array(rows))
             }
-            Command::NewBundle { tenant } => {
-                let ws = self.workspace(&tenant)?;
-                let dir = bundles::new_folder(&ws.root).map_err(|e| e.to_string())?;
-                ws.register_project(&dir);
-                Ok(serde_json::json!({ "directory": dir.to_string_lossy() }))
-            }
-            Command::OpenBundle { tenant, bundle, name } => {
-                let ws = self.workspace(&tenant)?;
-                let dir = bundles::folder_for(&ws.root, &bundle, &name).map_err(|e| e.to_string())?;
-                ws.register_project(&dir);
-                Ok(serde_json::json!({ "directory": dir.to_string_lossy() }))
-            }
-            Command::CreateBundle { tenant, name, parts } => {
-                bundles::create(&self.desktop, &tenant, &name, &parts).map_err(|e| turns::bundle_refusal(&e))
-            }
-            Command::ChangeBundle { tenant, bundle, change } => {
-                bundles::change(&self.desktop, &tenant, &bundle, &change).map_err(|e| turns::bundle_refusal(&e))
-            }
-            Command::DissolveBundle { tenant, bundle } => bundles::dissolve(&self.desktop, &tenant, &bundle).map_err(|e| turns::bundle_refusal(&e)),
             Command::TryOut { tenant, whole } => whole::try_out(&self.desktop, &tenant, &whole).map_err(|e| whole::refusal(&e)),
             Command::Review { tenant, whole } => whole::review(&self.desktop, &tenant, &whole).map_err(|e| whole::refusal(&e)),
             Command::Publish { tenant, whole, parts, calls } => {
@@ -336,8 +308,15 @@ impl Bridge {
             Command::TakeBack { tenant, whole, release } => {
                 whole::take_back(&self.desktop, &tenant, &whole, &release).map_err(|e| whole::refusal(&e))
             }
-            Command::ManageBundle { tenant, bundle } => {
-                bundles::manage_entry(&self.desktop, &tenant, &bundle).map(serde_json::Value::String).map_err(|e| turns::bundle_refusal(&e))
+            Command::Question { tenant, question } => asks::read(&self.desktop, &tenant, &question).map_err(|e| turns::chat_refusal(&e)),
+            Command::Answer { tenant, question, allow } => {
+                let ws = self.workspace(&tenant)?;
+                let answered = asks::answer(&self.desktop, &tenant, &question, allow);
+                // A question that is over is not asked again either.
+                if matches!(answered, Ok(_) | Err(openbase_desktop::ApiError::NotFound | openbase_desktop::ApiError::Status(409, _))) {
+                    ws.answered(&question);
+                }
+                answered.map_err(|e| turns::question_refusal(&e))
             }
             Command::Reveal { tenant, directory } => {
                 let root = workspace_root(&self.desktop, &tenant)?;
@@ -345,8 +324,16 @@ impl Bridge {
                 open_folder(&dir);
                 Ok(serde_json::Value::Null)
             }
-            Command::Rename { tenant, slug, name } => apps::rename(&self.desktop, &tenant, &slug, &name).map_err(|e| turns::refusal(&e)),
-            Command::Remove { tenant, directory, slug } => self.remove(&tenant, directory, slug),
+            Command::Rename { tenant, slug, name, site: true } => sites::rename(&self.desktop, &tenant, &slug, &name).map_err(|e| sites::refusal(&e)),
+            Command::Rename { tenant, slug, name, site: false } => apps::rename(&self.desktop, &tenant, &slug, &name).map_err(|e| turns::refusal(&e)),
+            Command::Remove { tenant, slug, directory } => self.remove(&tenant, &slug, directory),
+            Command::Website { tenant, slug } => sites::read(&self.desktop, &tenant, &slug).map_err(|e| sites::refusal(&e)),
+            Command::SetOffline { tenant, slug, offline } => {
+                sites::set_offline(&self.desktop, &tenant, &slug, offline).map_err(|e| sites::refusal(&e))
+            }
+            Command::Domain { tenant, slug, action, domain } => {
+                sites::domain(&self.desktop, &tenant, &slug, action, &domain).map_err(|e| sites::domain_refusal(&e))
+            }
             Command::Icon { tenant, sha } => self.icons.get(&self.desktop, &tenant, &sha).map(serde_json::Value::String).map_err(|e| e.to_string()),
         }
     }
@@ -373,6 +360,7 @@ fn start_workspace(desktop: Arc<Desktop>, tenant: &str) -> Result<Arc<Workspace>
     let root = workspace_root(&desktop, tenant)?;
     let state = dirs::data_local_dir().unwrap_or_else(std::env::temp_dir).join("openbuild").join(openbase_desktop::safe_file_name(tenant));
     std::fs::create_dir_all(&root).and_then(|_| std::fs::create_dir_all(&state)).map_err(|e| e.to_string())?;
+    apps::mark_workspace(&root).map_err(|e| e.to_string())?;
     apps::remove_old_uploads(&root, std::time::SystemTime::now());
     // The CLI's own logins and remembered platform moves: OpenBuild hands it the key through
     // its environment, and a move remembered for a loopback address would bypass the proxy.
@@ -422,13 +410,6 @@ fn folder_error(kind: &str) -> String {
             "Tego folderu nie ma w tej przestrzeni roboczej.",
             "Dieser Ordner liegt nicht in diesem Workspace.",
             "Den mappen ligger ikke i dette arbeidsområdet.",
-        )
-        .to_string(),
-        "app" => t(
-            "This folder belongs to an app on OpenBase.one.",
-            "Ten folder należy do aplikacji w OpenBase.one.",
-            "Dieser Ordner gehört zu einer App auf OpenBase.one.",
-            "Denne mappen tilhører en app på OpenBase.one.",
         )
         .to_string(),
         _ => t(

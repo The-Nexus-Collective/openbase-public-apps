@@ -22,6 +22,6 @@ export function confirmation(review: Review): ReadParts {
 
 /** A release goes back only while every part still runs what it brought, and by somebody who may switch each of them. */
 export function canTakeBack(release: Release, isAdmin: boolean): boolean {
-  if (release.kind === "rollback" || release.undoneById || !release.parts.length) return false
+  if (release.mayTakeBack === false || release.kind === "rollback" || release.undoneById || !release.parts.length) return false
   return release.parts.every((part) => part.current && (part.from !== null || part.first) && (isAdmin || !part.needsAdmin))
 }

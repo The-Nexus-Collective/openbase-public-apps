@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { createRoot, createSignal } from "solid-js"
+import { createMemo, createRoot, createSignal } from "solid-js"
 import type { Trial } from "@opencode/gui-plugins/openbase/store"
 import type { Tryable } from "./entries"
 import { createTrial } from "./trial"
@@ -7,7 +7,7 @@ import { createTrial } from "./trial"
 const bundle = (id: string, slugs: string[]): Tryable => ({
   key: `bundle:${id}`,
   whole: { bundle: id },
-  parts: slugs.map((slug) => ({ slug, name: slug.toUpperCase(), change: true })),
+  parts: slugs.map((slug) => ({ slug, name: slug.toUpperCase() })),
 })
 const result = (n: number, expiresAt = Date.now() + 3_600_000): Trial => ({
   sandbox: { id: `s${n}`, expiresAt: new Date(expiresAt).toISOString() },
@@ -78,6 +78,22 @@ describe("the preview in a test environment", () => {
     expect([log.runs, trial.state()]).toEqual([1, "off"])
   })
 
+  test("a chat opened from the overview shows its environment, whichever of its signals moves first", async () => {
+    await createRoot(async (dispose) => {
+      roots.push(dispose)
+      const [route, setRoute] = createSignal<string>()
+      // Asked for before the target, so what depends on it runs first.
+      const shown = createMemo(() => !!route())
+      const target = createMemo(() => (route() ? bundle("x", ["stock"]) : undefined))
+      const trial = createTrial({ target, tenant: () => "t", shown, built: () => true, run: async () => result(1), fail: () => {} })
+      for (const next of ["chat", undefined, "chat"]) {
+        setRoute(next)
+        await settle()
+      }
+      expect(trial.url()).toBe("stock-admin-1")
+    })
+  })
+
   test("a preview opened after such a turn starts with the newest builds", async () => {
     const { trial, setShown } = setup(bundle("x", ["stock"]), result)
     await settle()
@@ -86,6 +102,25 @@ describe("the preview in a test environment", () => {
     setShown(true)
     await settle()
     expect(trial.url()).toBe("stock-admin-2")
+  })
+
+  test("one that was still starting when such a turn ended is not shown with the builds of before", async () => {
+    const { trial, setShown, log } = setup(bundle("x", ["stock"]), result)
+    setShown(false)
+    trial.outdate()
+    await settle()
+    setShown(true)
+    await settle()
+    expect([trial.url(), log.runs]).toEqual(["stock-admin-2", 2])
+  })
+
+  test("an app the others need is there under its own name", async () => {
+    const { trial } = setup(bundle("x", ["stock"]), (n) => {
+      const opened = result(n)
+      return { ...opened, parts: opened.parts.map((part) => (part.slug === "shop" ? { ...part, name: "Our shop", used: true } : part)) }
+    })
+    await settle()
+    expect(trial.parts().map((part) => part.name)).toEqual(["STOCK", "Our shop"])
   })
 
   test("the first part of something new opens on its own", async () => {
@@ -132,7 +167,7 @@ describe("the preview in a test environment", () => {
   })
 
   test("a single app is tried like a bundle", async () => {
-    const { trial, log } = setup({ key: "app:stock", whole: { part: "stock" }, parts: [{ slug: "stock", name: "Stock", change: true }] }, result)
+    const { trial, log } = setup({ key: "app:stock", whole: { part: "stock" }, parts: [{ slug: "stock", name: "Stock" }] }, result)
     await settle()
     expect([trial.url(), log.asked]).toEqual(["stock-admin-1", [{ part: "stock" }]])
   })

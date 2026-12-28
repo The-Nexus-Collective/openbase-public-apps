@@ -22,9 +22,11 @@ use openbase_desktop::i18n::{fill, t};
 use serde_json::json;
 
 use crate::apps::{self, read_project};
+use crate::asks;
 use crate::bundles;
 use crate::guard;
 use crate::http;
+use crate::protocol::Asking;
 use crate::sidecar::Sidecar;
 use crate::turns::{self, Turn};
 
@@ -39,6 +41,8 @@ const MODEL_HEADERS: [&str; 4] = ["accept", "content-type", "anthropic-version",
 pub struct Active {
     pub chat: String,
     pub turn: Turn,
+    /// What its agent waits for the person to answer; gone with the turn.
+    pub question: Option<String>,
 }
 
 pub struct Workspace {
@@ -94,6 +98,26 @@ impl Workspace {
     /// Whether this computer holds a turn of the workspace right now.
     pub fn building(&self) -> bool {
         self.active.lock().unwrap().is_some()
+    }
+
+    pub fn asking(&self) -> Option<Asking> {
+        let active = self.active.lock().unwrap();
+        active.as_ref().and_then(|a| a.question.clone().map(|question| Asking { chat: a.chat.clone(), question }))
+    }
+
+    pub fn answered(&self, question: &str) {
+        if let Some(active) = self.active.lock().unwrap().as_mut().filter(|a| a.question.as_deref() == Some(question)) {
+            active.question = None;
+        }
+        self.changed();
+    }
+
+    /// Shows the person what the agent of this turn just asked.
+    fn asked(&self, turn: &str, question: String) {
+        if let Some(active) = self.active.lock().unwrap().as_mut().filter(|a| a.turn.turn.id == turn) {
+            active.question = Some(question);
+        }
+        self.changed();
     }
 
     fn changed(&self) {
@@ -276,7 +300,24 @@ fn platform(ws: &Workspace, method: &str, path: &str, query: &str, headers: &Hea
         up = up.set("authorization", &a);
     }
     let sent = if body.is_empty() && matches!(method, "GET" | "HEAD") { up.call() } else { up.send_bytes(&body) };
-    relay(sent, out, Some(&base))
+    match &active {
+        Some(active) if method == "POST" && path == asks::PATH => ask(ws, &active.turn.turn.id, sent, out),
+        _ => relay(sent, out, Some(&base)),
+    }
+}
+
+/// Hands the agent the platform's answer, and the person the question in it.
+fn ask(ws: &Workspace, turn: &str, sent: Result<ureq::Response, ureq::Error>, out: &mut dyn Write) -> std::io::Result<()> {
+    let res = match response_of(sent) {
+        Ok(r) => r,
+        Err(e) => return refuse(out, 502, &e),
+    };
+    let status = res.status();
+    let text = res.into_string()?;
+    if let Some(question) = asks::opened(&text).filter(|_| status == 200) {
+        ws.asked(turn, question);
+    }
+    respond(out, status, &[("content-type", "application/json")], text.as_bytes())
 }
 
 /// The turn with the parts its bundle has by now: the agent may have made one a moment ago. Only
@@ -359,16 +400,18 @@ fn begin_turn(ws: &Workspace, base: &str, auth: &str, chat: &str, body: &[u8]) -
         }
     }
     let dir = chat_folder(ws, base, auth, chat).ok_or((404, "chat not found".to_string()))?;
+    // A chat of the workspace runs in the folder of all apps; one from before chats in its app's own.
+    let whole = dir == ws.root;
     let outside = t(
         "Choose what you want to build on in the list on the left, or start something new with the plus.",
         "Wybierz z listy po lewej, nad czym chcesz pracować, albo zacznij coś nowego przyciskiem plus.",
         "Wähle links in der Liste, woran du bauen möchtest, oder beginne mit dem Plus etwas Neues.",
         "Velg det du vil bygge på i listen til venstre, eller start noe nytt med plusstegnet.",
     );
-    if !guard::within(&ws.root, &dir.to_string_lossy()) || dir == ws.root || dir.parent() != Some(ws.root.as_path()) {
+    if !guard::within(&ws.root, &dir.to_string_lossy()) || (!whole && dir.parent() != Some(ws.root.as_path())) {
         return Err((403, outside.into()));
     }
-    let project = read_project(&dir);
+    let project = if whole { None } else { read_project(&dir) };
     if let Some((_, tenant, _)) = &project
         && tenant != &ws.slug
     {
@@ -385,18 +428,22 @@ fn begin_turn(ws: &Workspace, base: &str, auth: &str, chat: &str, body: &[u8]) -
     }
     let folder = apps::folder_of(&dir);
     let target = match &folder {
+        _ if whole => Some(turns::Target::Chat(chat)),
         apps::Folder::Site(slug) => Some(turns::Target::Site(slug.as_str())),
         apps::Folder::App(slug) => Some(turns::Target::App(slug.as_str())),
         apps::Folder::Bundle(Some(id)) => Some(turns::Target::Bundle(id.as_str())),
         apps::Folder::Bundle(None) => Some(turns::Target::NewBundle),
         apps::Folder::Draft => None,
     };
-    let turn = turns::start(&ws.desktop, &ws.tenant, &text, &turns::uuid(), target).map_err(|e| (status_of(&e), turns::refusal(&e)))?;
+    let turn = turns::start(&ws.desktop, &ws.tenant, &text, &turns::uuid(), target)
+        .map_err(|e| (status_of(&e), if whole { turns::chat_refusal(&e) } else { turns::refusal(&e) }))?;
     if let Some(url) = &turn.platform_url {
         remember_platform(ws, url);
     }
-    *ws.active.lock().unwrap() = Some(Active { chat: chat.to_string(), turn: turn.clone() });
+    *ws.active.lock().unwrap() = Some(Active { chat: chat.to_string(), turn: turn.clone(), question: None });
     let set_up = match &turn.bundle {
+        // The agent fetches what this chat changes when it gets to it (`openbase_start_changes`).
+        _ if whole => Ok(()),
         Some(bundle) => fetch_parts(ws, &turn, &dir, bundle),
         None if project.is_none() => clone_into(ws, &turn, &dir, matches!(folder, apps::Folder::Site(_))),
         None => Ok(()),
@@ -469,8 +516,18 @@ impl InstallFailure {
         let code = stderr.lines().rev().find_map(|l| l.trim().strip_prefix("npm error code ")).map(str::trim);
         match code {
             Some(
-                "ENOTFOUND" | "EAI_AGAIN" | "EAI_FAIL" | "ECONNREFUSED" | "ECONNRESET" | "ETIMEDOUT" | "ERR_SOCKET_TIMEOUT" | "ENETUNREACH"
-                | "EHOSTUNREACH" | "SELF_SIGNED_CERT_IN_CHAIN" | "DEPTH_ZERO_SELF_SIGNED_CERT" | "UNABLE_TO_GET_ISSUER_CERT_LOCALLY"
+                "ENOTFOUND"
+                | "EAI_AGAIN"
+                | "EAI_FAIL"
+                | "ECONNREFUSED"
+                | "ECONNRESET"
+                | "ETIMEDOUT"
+                | "ERR_SOCKET_TIMEOUT"
+                | "ENETUNREACH"
+                | "EHOSTUNREACH"
+                | "SELF_SIGNED_CERT_IN_CHAIN"
+                | "DEPTH_ZERO_SELF_SIGNED_CERT"
+                | "UNABLE_TO_GET_ISSUER_CERT_LOCALLY"
                 | "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
             ) => Self::Network,
             Some("EACCES" | "EPERM" | "EROFS") => Self::Permission,
@@ -1045,11 +1102,9 @@ mod tests {
     #[cfg(unix)]
     fn the_parts_of_a_bundle_are_fetched_side_by_side() {
         let dir = std::env::temp_dir().join(format!("openbuild-parts-{}", turns::uuid()));
-        let folder = bundles::new_folder(&{
-            std::fs::create_dir_all(&dir).unwrap();
-            dir.clone()
-        })
-        .unwrap();
+        let folder = dir.join("Neu");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join(bundles::MARKER), "new").unwrap();
         let desktop = Desktop::offline("http://127.0.0.1:1", Default::default(), vec![]);
         // `clone <slug> --dir <folder>`
         let script = r#"mkdir -p "$4" && printf '{"app":"%s","tenant":"acme","platform":"http://127.0.0.1:4100"}' "$2" > "$4/openbase.json""#;
@@ -1100,7 +1155,7 @@ mod tests {
         let dir = std::env::temp_dir();
         let desktop = Desktop::offline("http://127.0.0.1:1", Default::default(), vec![]);
         let ws = Workspace::new("t1".into(), "acme".into(), dir.clone(), "127.0.0.1:4100".into(), dir, desktop, vec![]);
-        let active = Active { chat: "c".into(), turn: bundle_turn(&base, &[("orders", true)]) };
+        let active = Active { chat: "c".into(), turn: bundle_turn(&base, &[("orders", true)]), question: None };
         *ws.active.lock().unwrap() = Some(active.clone());
 
         assert!(joined_since(&ws, &active, "/git/other/front.git/info/refs", &base).is_none());
@@ -1108,6 +1163,34 @@ mod tests {
 
         assert_eq!(turn.repos(), ["orders", "front"]);
         assert_eq!(ws.active.lock().unwrap().as_ref().unwrap().turn.repos(), ["orders", "front"]);
+    }
+
+    #[test]
+    fn what_the_agent_asks_reaches_the_window_until_it_is_answered() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let id = "78cb0b7e-2bda-464c-afcc-78a9a6786bd4";
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut seen = [0u8; 2048];
+            let _ = stream.read(&mut seen).unwrap();
+            let body = format!(r#"{{"state":"open","id":"{id}"}}"#);
+            let _ = write!(stream, "HTTP/1.1 200 OK\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len());
+        });
+        let dir = std::env::temp_dir();
+        let desktop = Desktop::offline("http://127.0.0.1:1", Default::default(), vec![]);
+        let ws = Workspace::new("t1".into(), "acme".into(), dir.clone(), "127.0.0.1:4100".into(), dir, desktop, vec![]);
+        *ws.active.lock().unwrap() = Some(Active { chat: "ses_1".into(), turn: bundle_turn(&base, &[]), question: None });
+
+        let mut out = Vec::new();
+        platform(&ws, "POST", asks::PATH, "", &Vec::new(), b"{}".to_vec(), &mut out).unwrap();
+
+        assert!(String::from_utf8(out).unwrap().ends_with(&format!(r#"{{"state":"open","id":"{id}"}}"#)));
+        assert_eq!(ws.asking(), Some(Asking { chat: "ses_1".into(), question: id.into() }));
+        ws.answered("another");
+        assert!(ws.asking().is_some());
+        ws.answered(id);
+        assert_eq!(ws.asking(), None);
     }
 
     #[test]

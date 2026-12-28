@@ -4,11 +4,10 @@ import type { useDialog } from "@opencode/ui/context/dialog"
 import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
 import { Icon } from "@opencode/ui/icon"
 import { Loader } from "@opencode/ui/loader"
-import type { OpenBuildTextKey, Release, Review, ReviewPart, Whole } from "@opencode/gui-plugins/openbase/store"
-import type { AppEntry, OpenBuild } from "./context"
+import type { OpenBuildTextKey, Release, Review, ReviewPart } from "@opencode/gui-plugins/openbase/store"
+import { Changes } from "./changes"
+import type { OpenBuild, Work } from "./context"
 import { DesignView } from "./design-view"
-import { wholeOf } from "./entries"
-import { GoLiveDialog } from "./go-live-dialog"
 import { canTakeBack, confirmation, publishState } from "./publish"
 import { t, when } from "./text"
 
@@ -17,18 +16,14 @@ const LOOK_AGAIN_MS = 5_000
 
 type Done = "published" | "requested" | "undone"
 
-/** The one way to publish, for an app, a website and several of them. A website OpenWebsite still holds has its own checks there. */
-export function askPublish(dialog: ReturnType<typeof useDialog>, build: OpenBuild, entry: AppEntry) {
+/** The one way to publish, for an app, a website and several of them. `history` opens on what went live before. */
+export function askPublish(dialog: ReturnType<typeof useDialog>, build: OpenBuild, work: Work, history = false) {
   const tenant = build.current()?.tenant
-  const whole = wholeOf(entry)
-  const close = () => dialog.close()
-  if (tenant && whole) return void dialog.show(() => <PublishDialog build={build} tenant={tenant} entry={entry} whole={whole} onClose={close} />)
-  const site = entry.site
-  if (site) void dialog.show(() => <GoLiveDialog build={build} slug={site.slug} name={site.name} onClose={close} />)
+  if (tenant) void dialog.show(() => <PublishDialog build={build} tenant={tenant} work={work} history={history} onClose={() => dialog.close()} />)
 }
 
 /** What goes live, how it works and what is still missing, one button, and what went live before. */
-function PublishDialog(props: { build: OpenBuild; tenant: string; entry: AppEntry; whole: Whole; onClose: () => void }) {
+function PublishDialog(props: { build: OpenBuild; tenant: string; work: Work; history: boolean; onClose: () => void }) {
   const [review, setReview] = createSignal<Review>()
   const [busy, setBusy] = createSignal(false)
   const [error, setError] = createSignal<string>()
@@ -39,7 +34,7 @@ function PublishDialog(props: { build: OpenBuild; tenant: string; entry: AppEntr
 
   let open = true
   const load = async () => {
-    const next = await bridge().review(props.tenant, props.whole)
+    const next = await bridge().review(props.tenant, props.work.whole)
     if (open) setReview(next)
   }
   const first = () => {
@@ -70,15 +65,19 @@ function PublishDialog(props: { build: OpenBuild; tenant: string; entry: AppEntr
     setBusy(false)
   }
   const publish = (read: Review) =>
-    run(async () => ((await bridge().publish(props.tenant, props.whole, confirmation(read))).published ? "published" : "requested"))
+    run(async () => ((await bridge().publish(props.tenant, props.work.whole, confirmation(read))).published ? "published" : "requested"))
   const takeBack = (release: Release) =>
     run(async () => {
       setUndoing(undefined)
-      await bridge().takeBack(props.tenant, props.whole, release.id)
+      await bridge().takeBack(props.tenant, props.work.whole, release.id)
       return "undone"
     })
 
-  const fresh = () => review()?.parts.filter((part) => part.state === "new") ?? []
+  const fresh = () => (props.history ? [] : (review()?.parts.filter((part) => part.state === "new") ?? []))
+  const title = () => {
+    if (props.history) return t("publish.history", { name: props.work.name })
+    return props.work.key === "parts" ? t("publish.ask.several") : t("publish.ask", { name: props.work.name })
+  }
   const offered = () => (fresh().length && done() !== "requested" ? review() : undefined)
   const action = (read: Review): OpenBuildTextKey => {
     if (!read.viewer.mayPublish) return "publish.request"
@@ -93,8 +92,8 @@ function PublishDialog(props: { build: OpenBuild; tenant: string; entry: AppEntr
           <>
             <DialogHeader>
               <DialogTitleGroup
-                title={t("publish.ask", { name: props.entry.name })}
-                description={<Show when={!done() && review()}>{(read) => t(`publish.state.${publishState(read())}`)}</Show>}
+                title={title()}
+                description={<Show when={!props.history && !done() && review()}>{(read) => t(`publish.state.${publishState(read())}`)}</Show>}
               />
             </DialogHeader>
             <DialogBody>
@@ -106,12 +105,14 @@ function PublishDialog(props: { build: OpenBuild; tenant: string; entry: AppEntr
                 <Show when={review()} fallback={<Show when={!error()}><Loader class="mx-auto my-6 size-5" /></Show>}>
                   {(read) => (
                     <>
-                      <ul aria-label={t("publish.parts")} class="flex flex-col divide-y divide-v2-border-border-muted rounded-[10px] border border-v2-border-border-muted">
-                        <For each={read().parts} fallback={<li class="px-3.5 py-3 text-v2-text-text-muted">{t("bundle.view.none")}</li>}>
-                          {(part) => <Part part={part} />}
-                        </For>
-                      </ul>
-                      <Show when={read().calls.length}>
+                      <Show when={!props.history}>
+                        <ul aria-label={t("publish.parts")} class="flex flex-col divide-y divide-v2-border-border-muted rounded-[10px] border border-v2-border-border-muted">
+                          <For each={read().parts} fallback={<li class="px-3.5 py-3 text-v2-text-text-muted">{t("bundle.view.none")}</li>}>
+                            {(part) => <Part part={part} build={props.build} onLeave={props.onClose} />}
+                          </For>
+                        </ul>
+                      </Show>
+                      <Show when={!props.history && read().calls.length}>
                         <Section title={t("publish.calls")}>
                           <ul class="flex list-disc flex-col gap-1 ps-4">
                             <For each={read().calls}>
@@ -120,6 +121,9 @@ function PublishDialog(props: { build: OpenBuild; tenant: string; entry: AppEntr
                           </ul>
                           <p class="text-[12px] text-v2-text-text-muted">{t("publish.calls.hint")}</p>
                         </Section>
+                      </Show>
+                      <Show when={props.history && !read().releases.length}>
+                        <p class="text-v2-text-text-muted">{t("publish.history.none")}</p>
                       </Show>
                       <Show when={read().releases.length}>
                         <Section title={t("publish.releases")}>
@@ -214,10 +218,10 @@ function Result(props: { what: Done; parts: readonly ReviewPart[]; build: OpenBu
   )
 }
 
-const GATE_KINDS = ["build", "models", "contracts", "tests", "design", "data", "calls"] as const
+const GATE_KINDS = ["build", "models", "contracts", "tests", "design", "data", "calls", "used", "unfinished"] as const
 const isGateKind = (kind: string): kind is (typeof GATE_KINDS)[number] => GATE_KINDS.some((known) => known === kind)
 
-function Part(props: { part: ReviewPart }) {
+function Part(props: { part: ReviewPart; build: OpenBuild; onLeave: () => void }) {
   const passed = () => props.part.ok || props.part.awaitingConfirmation === true
   const blocked = () => props.part.state !== "current" && !passed()
   const label = (): OpenBuildTextKey => (props.part.state === "current" ? "publish.part.current" : passed() ? "publish.part.ready" : "publish.part.notReady")
@@ -231,6 +235,16 @@ function Part(props: { part: ReviewPart }) {
           {t(label())}
         </span>
       </div>
+      <Show when={props.part.neededBy?.length ? props.part.neededBy : undefined}>
+        {(needed) => <p class="ps-[26px] text-[12px] text-v2-text-text-muted">{t("publish.neededBy", { parts: needed().join(", ") })}</p>}
+      </Show>
+      <Show when={props.part.state !== "current" && props.part.pending?.length ? props.part.pending : undefined}>
+        {(pending) => (
+          <div class="ps-[26px]">
+            <Changes changes={pending()} label={t("publish.changes")} build={props.build} onLeave={props.onLeave} />
+          </div>
+        )}
+      </Show>
       <Show when={blocked()}>
         <div class="flex flex-col gap-1.5 ps-[26px]">
           <p>{t("publish.missing")}</p>
@@ -306,6 +320,9 @@ function TakeBack(props: { release: Release; onCancel: () => void; onConfirm: ()
           </Show>
           <Show when={added().length}>
             <p>{t("publish.undo.offline", { parts: names(added()) })}</p>
+          </Show>
+          <Show when={props.release.losers?.length ? props.release.losers : undefined}>
+            {(losers) => <p class="text-v2-state-fg-warning">{t("publish.undo.losers", { parts: losers().join(", ") })}</p>}
           </Show>
           <p>{t("publish.undo.kept")}</p>
         </div>

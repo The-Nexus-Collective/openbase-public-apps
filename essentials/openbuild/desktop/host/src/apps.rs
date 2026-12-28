@@ -1,6 +1,6 @@
 //! The workspace's apps as OpenBuild lists them: the ones the person may build on the platform
 //! (apps/workspace-portal/src/app/api/openbuild/apps), each with its folder on this computer once it has one,
-//! and the new apps whose first message has not been sent yet.
+//! what of each is not live yet, and what each chat of the person changed.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -8,7 +8,7 @@ use std::sync::Mutex;
 use std::time::{Duration, SystemTime};
 
 use base64::Engine;
-use openbase_desktop::Desktop;
+use openbase_desktop::{ApiError, Desktop};
 use serde::{Deserialize, Serialize};
 
 use crate::bundles::{self, Bundle};
@@ -19,6 +19,14 @@ pub const MARKER: &str = ".openbuild-app";
 /// The same for a website, whose first message claims its turn as a website, not as an app.
 pub const SITE_MARKER: &str = ".openbuild-site";
 
+/// Marks the folder of all apps and websites, where chats of the workspace run. The openbase CLI
+/// looks for it too (packages/cli/src/together.ts).
+pub const WORKSPACE_MARKER: &str = ".openbase-workspace";
+
+pub fn mark_workspace(root: &Path) -> std::io::Result<()> {
+    std::fs::write(root.join(WORKSPACE_MARKER), "")
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Remote {
@@ -26,15 +34,6 @@ struct Remote {
     apps: Vec<RemoteApp>,
     #[serde(default)]
     sites: Vec<RemoteSite>,
-    #[serde(default)]
-    usable: Vec<Usable>,
-}
-
-/// A live app that shares what it keeps: a bundle can use it without changing it.
-#[derive(Debug, Deserialize, Serialize)]
-pub struct Usable {
-    pub slug: String,
-    pub name: String,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -92,22 +91,18 @@ pub struct Site {
     pub directory: Option<String>,
 }
 
-#[derive(Debug, Serialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct Draft {
-    pub directory: String,
-    pub name: String,
-}
-
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Listing {
     pub build: RemoteBuild,
     pub apps: Vec<App>,
     pub sites: Vec<Site>,
-    pub drafts: Vec<Draft>,
+    /// What was built together before chats belonged to the workspace; its chats still run in its folder.
     pub bundles: Vec<Bundle>,
-    pub usable: Vec<Usable>,
+    /// What is not live yet, who uses what, and what each chat changed (GET /api/openbuild/overview), as the platform
+    /// says it. An older platform has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub overview: Option<serde_json::Value>,
 }
 
 /// What a folder of the workspace holds: an app or a website (by its slug), a bundle of them (by its id, once its
@@ -185,39 +180,37 @@ pub fn remove_old_uploads(root: &Path, now: SystemTime) {
     }
 }
 
-/// The platform's list with this computer's folders: an app's or website's folder, and the new apps.
+/// The platform's list with this computer's folders of what was built before chats belonged to the workspace, and of
+/// what its chats fetched.
 pub fn merge(root: &Path, build: RemoteBuild, remote: Vec<RemoteApp>, sites: Vec<RemoteSite>) -> Listing {
     let mut local: HashMap<String, PathBuf> = HashMap::new();
-    let mut drafts = Vec::new();
     for dir in folders(root) {
-        match folder_of(&dir) {
-            Folder::App(slug) | Folder::Site(slug) => {
-                local.entry(slug).or_insert(dir);
-            }
-            Folder::Bundle(Some(_)) => {}
-            Folder::Bundle(None) | Folder::Draft => drafts.push(Draft {
-                name: dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
-                directory: dir.to_string_lossy().into_owned(),
-            }),
+        if let Some(slug) = folder_of(&dir).slug() {
+            local.entry(slug.to_string()).or_insert(dir);
         }
     }
-    let apps = remote
-        .into_iter()
-        .map(|app| App {
-            directory: local.get(&app.slug).map(|d| d.to_string_lossy().into_owned()),
-            manage_path: manage_path(&app.slug),
-            remote: app,
-        })
-        .collect();
-    let sites =
-        sites.into_iter().map(|site| Site { directory: local.get(&site.slug).map(|d| d.to_string_lossy().into_owned()), remote: site }).collect();
-    Listing { build, apps, sites, drafts, bundles: Vec::new(), usable: Vec::new() }
+    let folder = |slug: &str| local.get(slug).map(|d| d.to_string_lossy().into_owned());
+    let apps = remote.into_iter().map(|app| App { directory: folder(&app.slug), manage_path: manage_path(&app.slug), remote: app }).collect();
+    let sites = sites.into_iter().map(|site| Site { directory: folder(&site.slug), remote: site }).collect();
+    Listing { build, apps, sites, bundles: Vec::new(), overview: None }
 }
 
-pub fn list(desktop: &Desktop, tenant: &str, root: &Path) -> Result<Listing, openbase_desktop::ApiError> {
-    let remote: Remote = desktop.call(tenant, |api, token| api.get_json("/api/openbuild/apps", token))?;
-    let bundles = bundles::merge(root, bundles::list(desktop, tenant)?);
-    Ok(Listing { bundles, usable: remote.usable, ..merge(root, remote.build, remote.apps, remote.sites) })
+pub fn list(desktop: &Desktop, tenant: &str, root: &Path) -> Result<Listing, ApiError> {
+    let (remote, bundles, overview) = std::thread::scope(|scope| {
+        let bundles = scope.spawn(|| bundles::list(desktop, tenant));
+        let overview = scope.spawn(|| overview(desktop, tenant));
+        let remote: Result<Remote, ApiError> = desktop.call(tenant, |api, token| api.get_json("/api/openbuild/apps", token));
+        (remote, bundles.join().expect("the list of bundles"), overview.join().expect("the overview"))
+    });
+    let remote = remote?;
+    Ok(Listing { bundles: bundles::merge(root, bundles?), overview: overview?, ..merge(root, remote.build, remote.apps, remote.sites) })
+}
+
+fn overview(desktop: &Desktop, tenant: &str) -> Result<Option<serde_json::Value>, ApiError> {
+    match desktop.call(tenant, |api, token| api.get_json("/api/openbuild/overview", token)) {
+        Err(ApiError::NotFound | ApiError::Forbidden) => Ok(None),
+        other => other.map(Some),
+    }
 }
 
 pub fn manage_path(slug: &str) -> String {
@@ -226,10 +219,10 @@ pub fn manage_path(slug: &str) -> String {
 
 /// Why the platform refused a delete, as the menu says it (`admin`, `retained`, `revision`, both, or `blocked`).
 /// Anything else is a failure of the call, not a refusal the person decides on.
-pub fn delete_reason(error: &openbase_desktop::ApiError) -> Option<String> {
+pub fn delete_reason(error: &ApiError) -> Option<String> {
     match error {
-        openbase_desktop::ApiError::Forbidden => Some("admin".into()),
-        openbase_desktop::ApiError::Status(409, msg) => Some(blocked_reason(msg)),
+        ApiError::Forbidden => Some("admin".into()),
+        ApiError::Status(409, msg) => Some(blocked_reason(msg)),
         _ => None,
     }
 }
@@ -239,11 +232,7 @@ fn blocked_reason(msg: &str) -> String {
         return "blocked".into();
     };
     let known = !rest.is_empty() && rest.split(',').all(|part| part == "retained" || part == "revision");
-    if known {
-        rest.into()
-    } else {
-        "blocked".into()
-    }
+    if known { rest.into() } else { "blocked".into() }
 }
 
 /// The folder `directory` names, when it is a folder directly inside `root` and not a link out of it.
@@ -260,15 +249,6 @@ pub fn owned_folder(root: &Path, directory: &str) -> Result<PathBuf, &'static st
     Ok(dir)
 }
 
-/// Removes a new app's folder. An app that already exists on the platform, and anything outside the workspace folder, stays.
-pub fn remove_draft(root: &Path, directory: &str) -> Result<(), &'static str> {
-    let dir = owned_folder(root, directory)?;
-    if !matches!(folder_of(&dir), Folder::Draft | Folder::Bundle(None)) {
-        return Err("app");
-    }
-    std::fs::remove_dir_all(&dir).map_err(|_| "failed")
-}
-
 /// Removes an app's folder after the platform accepted the delete. Anything outside the workspace folder stays.
 pub fn remove_folder(root: &Path, directory: &str) -> Result<(), &'static str> {
     let dir = owned_folder(root, directory)?;
@@ -276,20 +256,20 @@ pub fn remove_folder(root: &Path, directory: &str) -> Result<(), &'static str> {
 }
 
 /// A one-time address that signs the system browser in and opens the app or website on OpenBase.one.
-pub fn manage_entry(desktop: &Desktop, tenant: &str, slug: &str, path: Option<&str>) -> Result<String, openbase_desktop::ApiError> {
+pub fn manage_entry(desktop: &Desktop, tenant: &str, slug: &str, path: Option<&str>) -> Result<String, ApiError> {
     if !is_slug(slug) {
-        return Err(openbase_desktop::ApiError::Invalid("not an app".into()));
+        return Err(ApiError::Invalid("not an app".into()));
     }
     let owned = path.map(str::to_string).unwrap_or_else(|| manage_path(slug));
     if !owned.starts_with('/') || owned.contains("://") {
-        return Err(openbase_desktop::ApiError::Invalid("not an app".into()));
+        return Err(ApiError::Invalid("not an app".into()));
     }
     desktop.call(tenant, |api, token| api.web_entry(token, &owned))
 }
 
-pub fn rename(desktop: &Desktop, tenant: &str, slug: &str, name: &str) -> Result<serde_json::Value, openbase_desktop::ApiError> {
+pub fn rename(desktop: &Desktop, tenant: &str, slug: &str, name: &str) -> Result<serde_json::Value, ApiError> {
     if !is_slug(slug) {
-        return Err(openbase_desktop::ApiError::Invalid("not an app".into()));
+        return Err(ApiError::Invalid("not an app".into()));
     }
     desktop.call(tenant, |api, token| {
         api.call_json("POST", &format!("/api/openbuild/apps/{slug}"), token, &serde_json::json!({ "action": "rename", "name": name }))
@@ -297,23 +277,23 @@ pub fn rename(desktop: &Desktop, tenant: &str, slug: &str, name: &str) -> Result
 }
 
 /// One website's detail (checklist) for the go-live dialog.
-pub fn site_detail(desktop: &Desktop, tenant: &str, slug: &str) -> Result<serde_json::Value, openbase_desktop::ApiError> {
+pub fn site_detail(desktop: &Desktop, tenant: &str, slug: &str) -> Result<serde_json::Value, ApiError> {
     if !is_slug(slug) {
-        return Err(openbase_desktop::ApiError::Invalid("not a website".into()));
+        return Err(ApiError::Invalid("not a website".into()));
     }
     desktop.call(tenant, |api, token| api.get_json(&format!("/api/openbuild/sites/{slug}"), token))
 }
 
-/// Makes one chosen version of a website live, or the newest one of a website OpenWebsite still holds.
+/// Makes one chosen version of a website live.
 pub fn go_live(
     desktop: &Desktop,
     tenant: &str,
     slug: &str,
     deployment_id: Option<&str>,
     legal_pages_confirmed: Option<bool>,
-) -> Result<serde_json::Value, openbase_desktop::ApiError> {
+) -> Result<serde_json::Value, ApiError> {
     if !is_slug(slug) {
-        return Err(openbase_desktop::ApiError::Invalid("not a website".into()));
+        return Err(ApiError::Invalid("not a website".into()));
     }
     let mut body = serde_json::json!({});
     if let Some(id) = deployment_id.filter(|id| !id.is_empty() && id.len() <= 64) {
@@ -326,9 +306,9 @@ pub fn go_live(
 }
 
 /// Rolls a live website back.
-pub fn rollback(desktop: &Desktop, tenant: &str, slug: &str) -> Result<serde_json::Value, openbase_desktop::ApiError> {
+pub fn rollback(desktop: &Desktop, tenant: &str, slug: &str) -> Result<serde_json::Value, ApiError> {
     if !is_slug(slug) {
-        return Err(openbase_desktop::ApiError::Invalid("not a website".into()));
+        return Err(ApiError::Invalid("not a website".into()));
     }
     desktop.call(tenant, |api, token| api.call_json("POST", &format!("/api/openbuild/sites/{slug}/rollback"), token, &serde_json::json!({})))
 }
@@ -346,11 +326,7 @@ fn site_folder(root: &Path, slug: &str) -> Option<PathBuf> {
 
 fn git_program() -> PathBuf {
     let bundled = crate::sidecar::git_dir(&crate::sidecar::resources()).join(if cfg!(windows) { "git.exe" } else { "git" });
-    if bundled.is_file() {
-        bundled
-    } else {
-        PathBuf::from("git")
-    }
+    if bundled.is_file() { bundled } else { PathBuf::from("git") }
 }
 
 /// The first line of each requested commit, for commits the local website folder already has.
@@ -400,43 +376,12 @@ pub fn site_head(root: &Path, slug: &str) -> Option<String> {
     (commit.len() >= 7 && commit.bytes().all(|b| b.is_ascii_hexdigit())).then_some(commit)
 }
 
-/// The folder of an app or website, made now (with the marker) when it has none on this computer yet.
-pub fn folder_for(root: &Path, slug: &str, site: bool) -> std::io::Result<PathBuf> {
-    if !is_slug(slug) {
-        return Err(std::io::Error::other("not an app"));
-    }
-    if let Some(dir) = folders(root).into_iter().find(|d| folder_of(d).slug() == Some(slug)) {
-        mark(&dir, slug, site)?;
-        return Ok(dir);
-    }
-    let dir = (1..)
-        .map(|n| root.join(if n == 1 { slug.to_string() } else { format!("{slug}-{n}") }))
-        .find(|d| !d.exists())
-        .unwrap_or_else(|| root.join(slug));
-    std::fs::create_dir_all(&dir)?;
-    mark(&dir, slug, site)?;
-    Ok(dir)
-}
-
-/// Names a folder that holds no checkout yet, so its first message claims the turn of that app or
-/// website. A folder with openbase.json says it itself, and a folder opened again as the other kind
-/// (a website first listed before the platform said so) loses the marker it had.
-fn mark(dir: &Path, slug: &str, site: bool) -> std::io::Result<()> {
-    if read_project(dir).is_some() {
-        return Ok(());
-    }
-    let (wanted, other) = if site { (SITE_MARKER, MARKER) } else { (MARKER, SITE_MARKER) };
-    std::fs::write(dir.join(wanted), slug)?;
-    let _ = std::fs::remove_file(dir.join(other));
-    Ok(())
-}
-
 /// App icons as `data:` URLs, kept for the run: an icon's hash names its content.
 #[derive(Default)]
 pub struct Icons(Mutex<HashMap<String, String>>);
 
 impl Icons {
-    pub fn get(&self, desktop: &Desktop, tenant: &str, sha: &str) -> Result<String, openbase_desktop::ApiError> {
+    pub fn get(&self, desktop: &Desktop, tenant: &str, sha: &str) -> Result<String, ApiError> {
         if let Some(url) = self.0.lock().unwrap().get(sha) {
             return Ok(url.clone());
         }
@@ -481,35 +426,18 @@ mod tests {
     }
 
     #[test]
-    fn folders_join_their_apps_and_new_ones_stay_drafts() {
+    fn folders_join_their_apps() {
         let root = scratch("merge");
         let crm = root.join("Kunden");
         std::fs::create_dir_all(&crm).unwrap();
         std::fs::write(crm.join("openbase.json"), r#"{"app":"crm","tenant":"acme"}"#).unwrap();
         std::fs::create_dir_all(root.join("Neue App")).unwrap();
-        std::fs::create_dir_all(root.join(".hidden")).unwrap();
         let build = RemoteBuild { can_start: true, reason: None };
         let out = merge(&root, build, vec![remote("crm"), remote("lager")], vec![]);
         assert_eq!(out.apps[0].directory.as_deref(), Some(crm.to_string_lossy().as_ref()));
         assert_eq!(out.apps[0].manage_path, "/apps/crm/manage");
         assert_eq!(out.apps[1].directory, None);
         assert!(out.sites.is_empty());
-        assert_eq!(out.drafts, vec![Draft { directory: root.join("Neue App").to_string_lossy().into_owned(), name: "Neue App".into() }]);
-        std::fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn a_new_bundle_is_a_draft_and_its_parts_are_no_folders_of_their_own() {
-        let root = scratch("bundle-merge");
-        let new = bundles::new_folder(&root).unwrap();
-        let known = bundles::folder_for(&root, "78cb0b7e-2bda-464c-afcc-78a9a6786bd4", "Orders").unwrap();
-        std::fs::create_dir_all(known.join("crm")).unwrap();
-        std::fs::write(known.join("crm/openbase.json"), r#"{"app":"crm","tenant":"acme"}"#).unwrap();
-        let out = merge(&root, RemoteBuild { can_start: true, reason: None }, vec![remote("crm")], vec![]);
-        assert_eq!(out.apps[0].directory, None);
-        assert_eq!(out.drafts.len(), 1);
-        assert_eq!(remove_draft(&root, &known.to_string_lossy()), Err("app"));
-        remove_draft(&root, &new.to_string_lossy()).unwrap();
         std::fs::remove_dir_all(root).unwrap();
     }
 
@@ -528,7 +456,7 @@ mod tests {
             has_preview: true,
             preview_url: Some("https://preview.example/".into()),
             live_url: None,
-            manage_path: "/apps/openwebsite/sites/s1".into(),
+            manage_path: "/websites/reabc".into(),
         };
         let out = merge(&root, RemoteBuild { can_start: true, reason: None }, vec![], vec![site]);
         assert_eq!(out.sites[0].directory.as_deref(), Some(dir.to_string_lossy().as_ref()));
@@ -539,36 +467,16 @@ mod tests {
     }
 
     #[test]
-    fn an_app_gets_one_folder_with_the_marker_until_it_is_fetched() {
+    fn a_folder_that_was_never_fetched_says_by_its_marker_what_it_is() {
         let root = scratch("folder");
-        let dir = folder_for(&root, "lager", false).unwrap();
-        assert_eq!(read_marker(&dir, MARKER).as_deref(), Some("lager"));
-        assert_eq!(folder_for(&root, "lager", false).unwrap(), dir);
-        assert!(folder_for(&root, "../etc", false).is_err());
-        std::fs::create_dir_all(root.join("crm")).unwrap();
-        assert_eq!(folder_for(&root, "crm", false).unwrap(), root.join("crm-2"));
-        std::fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn a_website_gets_a_folder_of_its_own_kind() {
-        let root = scratch("site-folder");
-        let dir = folder_for(&root, "r2e3e27123adf15e01169", true).unwrap();
-        assert_eq!(read_marker(&dir, SITE_MARKER).as_deref(), Some("r2e3e27123adf15e01169"));
-        assert_eq!(read_marker(&dir, MARKER), None);
-        assert_eq!(folder_of(&dir), Folder::Site("r2e3e27123adf15e01169".into()));
-        assert_eq!(folder_for(&root, "r2e3e27123adf15e01169", true).unwrap(), dir);
-        std::fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn a_folder_first_opened_as_an_app_becomes_its_website() {
-        let root = scratch("site-remark");
-        let dir = folder_for(&root, "rabc0123456789abcdef0", false).unwrap();
-        assert_eq!(folder_of(&dir), Folder::App("rabc0123456789abcdef0".into()));
-        assert_eq!(folder_for(&root, "rabc0123456789abcdef0", true).unwrap(), dir);
-        assert_eq!(folder_of(&dir), Folder::Site("rabc0123456789abcdef0".into()));
-        assert_eq!(read_marker(&dir, MARKER), None);
+        for (name, marker) in [("lager", MARKER), ("reabc", SITE_MARKER)] {
+            std::fs::create_dir_all(root.join(name)).unwrap();
+            std::fs::write(root.join(name).join(marker), name).unwrap();
+        }
+        assert_eq!(folder_of(&root.join("lager")), Folder::App("lager".into()));
+        assert_eq!(folder_of(&root.join("reabc")), Folder::Site("reabc".into()));
+        std::fs::write(root.join("lager").join(MARKER), "../etc").unwrap();
+        assert_eq!(folder_of(&root.join("lager")), Folder::Draft);
         std::fs::remove_dir_all(root).unwrap();
     }
 
@@ -588,37 +496,20 @@ mod tests {
     }
 
     #[test]
-    fn a_draft_inside_the_workspace_is_removed_and_one_outside_is_not() {
+    fn only_a_folder_inside_the_workspace_is_removed() {
         let root = scratch("remove");
-        let draft = root.join("Neue App");
-        std::fs::create_dir_all(&draft).unwrap();
-        std::fs::write(draft.join("note.txt"), "hi").unwrap();
-        let outside = scratch("outside");
-        std::fs::write(outside.join("keep.txt"), "keep").unwrap();
-        remove_draft(&root, &draft.to_string_lossy()).unwrap();
-        assert!(!draft.exists());
-        assert!(remove_draft(&root, &outside.to_string_lossy()).is_err());
-        assert!(outside.join("keep.txt").exists());
-        let escape = root.join("..").join(outside.file_name().unwrap());
-        assert!(remove_draft(&root, &escape.to_string_lossy()).is_err());
-        assert!(outside.join("keep.txt").exists());
-        #[cfg(unix)]
-        {
-            let link = root.join("link");
-            std::os::unix::fs::symlink(&outside, &link).unwrap();
-            assert!(remove_draft(&root, &link.to_string_lossy()).is_err());
-            assert!(outside.join("keep.txt").exists());
-            assert!(link.exists());
-        }
         let app = root.join("crm");
         std::fs::create_dir_all(&app).unwrap();
-        std::fs::write(app.join("openbase.json"), r#"{"app":"crm","tenant":"acme"}"#).unwrap();
-        assert_eq!(remove_draft(&root, &app.to_string_lossy()), Err("app"));
-        assert!(app.join("openbase.json").exists());
+        let outside = scratch("outside");
+        let escape = root.join("..").join(outside.file_name().unwrap());
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&outside, root.join("link")).unwrap();
+        for bad in [&outside, &escape, &root.join("link"), &root] {
+            assert!(remove_folder(&root, &bad.to_string_lossy()).is_err(), "{bad:?}");
+        }
+        assert!(outside.exists() && root.exists());
         remove_folder(&root, &app.to_string_lossy()).unwrap();
         assert!(!app.exists());
-        assert!(remove_folder(&root, &root.to_string_lossy()).is_err());
-        assert!(root.exists());
         std::fs::remove_dir_all(&root).unwrap();
         std::fs::remove_dir_all(&outside).unwrap();
     }
@@ -658,7 +549,6 @@ mod tests {
 
     #[test]
     fn a_refused_delete_keeps_its_reason() {
-        use openbase_desktop::ApiError;
         assert_eq!(delete_reason(&ApiError::Forbidden).as_deref(), Some("admin"));
         assert_eq!(delete_reason(&ApiError::Status(409, "blocked:retained".into())).as_deref(), Some("retained"));
         assert_eq!(delete_reason(&ApiError::Status(409, "blocked:revision".into())).as_deref(), Some("revision"));

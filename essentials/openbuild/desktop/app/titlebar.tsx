@@ -13,20 +13,20 @@ import { createNavigationSwitch } from "@/shell/tabs/navigation-switch"
 import { useTabs } from "@/shell/tabs/tabs"
 import { createRouteTabSync } from "@/shell/titlebar/route-sync"
 import { readSessionTabsRemovedDetail, SESSION_TABS_REMOVED_EVENT } from "@/shell/titlebar/session-events"
-import { useOpenBuild, type AppEntry, type OpenBuild } from "./context"
-import { entryStatus } from "./entries"
+import { useOpenBuild, type OpenBuild, type Work } from "./context"
+import { statusOf } from "./entries"
 import { StatusBadge } from "./look"
 import { askPublish } from "./publish-dialog"
 import { PANEL_WIDTH, RAIL_WIDTH } from "./sidebar"
-import { manageLabel, t } from "./text"
+import { t } from "./text"
 import type { Trial, TrialPart, TrialPerson } from "./trial"
 
 const HEIGHT = 40
 const WINDOWS_CONTROLS = 138
 
 /**
- * OpenBuild's titlebar: the window's drag area with the app or website being built
- * and where it is previewed and published.
+ * OpenBuild's titlebar: the window's drag area with what the open chat changed,
+ * its preview and its publishing.
  */
 export function OpenBuildTitlebar() {
   const platform = usePlatform()
@@ -53,7 +53,7 @@ export function OpenBuildTitlebar() {
     if (mac()) void platform.setTrafficLightsPosition?.({ x: 14, y: 14 })
   })
 
-  const entry = createMemo(() => build?.selected())
+  const work = createMemo(() => build?.selected())
 
   return (
     <header
@@ -67,19 +67,19 @@ export function OpenBuildTitlebar() {
       data-tauri-drag-region
     >
       <div class="flex min-w-0 flex-1 items-center gap-2 ps-3" data-tauri-drag-region>
-        <Show when={entry()}>
+        <Show when={work()}>
           {(current) => (
             <>
               <span class="truncate text-[13px] font-medium text-v2-text-text-base">{current().name}</span>
-              <StatusBadge status={entryStatus(current())} />
+              <StatusBadge status={statusOf(current().parts)} />
             </>
           )}
         </Show>
       </div>
-      <Show when={build && entry()}>
+      <Show when={build && work()}>
         {(current) => (
-          <Show when={current().app || current().site || current().bundle}>
-            <EntryActions build={build!} entry={current()} />
+          <Show when={current().parts.length}>
+            <WorkActions build={build!} work={current()} />
           </Show>
         )}
       </Show>
@@ -88,7 +88,7 @@ export function OpenBuildTitlebar() {
 }
 
 /** The same for an app, a website and several of them: what the preview shows, publishing, and their page on OpenBase.one. */
-function EntryActions(props: { build: OpenBuild; entry: AppEntry }) {
+function WorkActions(props: { build: OpenBuild; work: Work }) {
   const dialog = useDialog()
   const shown = () => props.build.previewShown()
 
@@ -97,13 +97,13 @@ function EntryActions(props: { build: OpenBuild; entry: AppEntry }) {
       <Show when={props.build.tryable() && shown() && props.build.trial.state() === "open"}>
         <TrialChoices trial={props.build.trial} />
       </Show>
-      <Tooltip value={t(props.entry.site ? "site.preview.title" : "bundle.view.title")} placement="bottom">
+      <Tooltip value={t(props.work.site ? "site.preview.title" : "bundle.view.title")} placement="bottom">
         <Button size="small" variant={shown() ? "neutral" : "ghost"} aria-pressed={shown()} onClick={() => props.build.toggleSitePreview()}>
           {t("site.preview")}
         </Button>
       </Tooltip>
       <Tooltip value={t("publish.title")} placement="bottom">
-        <Button size="small" variant="neutral" onClick={() => askPublish(dialog, props.build, props.entry)}>
+        <Button size="small" variant="neutral" onClick={() => askPublish(dialog, props.build, props.work)}>
           {t("publish")}
         </Button>
       </Tooltip>
@@ -111,7 +111,7 @@ function EntryActions(props: { build: OpenBuild; entry: AppEntry }) {
         <Menu.Trigger as={IconButton} variant="ghost-muted" size="small" icon={<Icon name="outline-dots" />} aria-label={t("publish.more")} />
         <Menu.Portal>
           <Menu.Content>
-            <Menu.Item onSelect={() => void props.build.manageEntry(props.entry)}>{manageLabel(props.entry)}</Menu.Item>
+            <Menu.Item onSelect={() => void props.build.manageWork(props.work)}>{t("manage.open")}</Menu.Item>
           </Menu.Content>
         </Menu.Portal>
       </Menu>

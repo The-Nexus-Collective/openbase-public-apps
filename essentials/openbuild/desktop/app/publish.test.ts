@@ -41,6 +41,7 @@ describe("publishing", () => {
     expect(canTakeBack(release({ undoneById: "r2" }), true)).toBe(false)
     expect(canTakeBack(release({ kind: "rollback" }), true)).toBe(false)
     expect(canTakeBack(release({ parts: [{ ...ran!, current: false }] }), true)).toBe(false)
+    expect(canTakeBack(release({ mayTakeBack: false }), true)).toBe(false)
   })
 
   test("a member takes back only what they may switch", () => {

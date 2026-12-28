@@ -1,4 +1,4 @@
-//! What the person tries and publishes: a bundle, or one app or website on its own (ADR 0129).
+//! What the person tries and publishes: a bundle, one app or website on its own, or several at once (ADR 0129).
 //! Both answer alike on the platform's side (apps/workspace-portal/src/lib/openbuild/whole-routes.server.ts).
 //! Only the person's own sign-in gets here, never the key of the agent.
 
@@ -15,7 +15,12 @@ use crate::bundles::is_id;
 pub enum Whole {
     Bundle(String),
     Part(String),
+    /// Several of them at once, without a common name.
+    Parts(Vec<String>),
 }
+
+/// As many as the platform takes at once (apps/workspace-portal/src/lib/openbuild/parts-path.ts).
+const MAX_PARTS: usize = 24;
 
 /// A build the person read, with the design they confirm by publishing it.
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
@@ -37,6 +42,9 @@ fn path(whole: &Whole, rest: &str) -> Result<String, ApiError> {
     match whole {
         Whole::Bundle(id) if is_id(id) => Ok(format!("/api/openbuild/bundles/{id}{rest}")),
         Whole::Part(slug) if is_slug(slug) => Ok(format!("/api/openbuild/parts/{slug}{rest}")),
+        Whole::Parts(slugs) if (1..=MAX_PARTS).contains(&slugs.len()) && slugs.iter().all(|slug| is_slug(slug)) => {
+            Ok(format!("/api/openbuild/parts/{}{rest}", slugs.join("~")))
+        }
         _ => Err(ApiError::Invalid("not an app, a website or a bundle".into())),
     }
 }
@@ -115,7 +123,8 @@ mod tests {
     const ID: &str = "78cb0b7e-2bda-464c-afcc-78a9a6786bd4";
 
     #[test]
-    fn a_bundle_and_a_single_part_have_the_same_routes() {
+    fn a_bundle_a_part_and_several_have_the_same_routes() {
+        assert_eq!(path(&Whole::Parts(vec!["stock".into(), "shop".into()]), "/publish").unwrap(), "/api/openbuild/parts/stock~shop/publish");
         assert_eq!(path(&Whole::Bundle(ID.into()), "/publish").unwrap(), format!("/api/openbuild/bundles/{ID}/publish"));
         assert_eq!(path(&Whole::Part("stock".into()), "/publish").unwrap(), "/api/openbuild/parts/stock/publish");
     }
@@ -125,7 +134,10 @@ mod tests {
         for bad in ["../admin", "stock/../../x", "", "Stock"] {
             assert!(path(&Whole::Part(bad.into()), "/try").is_err(), "{bad}");
             assert!(path(&Whole::Bundle(bad.into()), "/try").is_err(), "{bad}");
+            assert!(path(&Whole::Parts(vec!["stock".into(), bad.into()]), "/try").is_err(), "{bad}");
         }
+        assert!(path(&Whole::Parts(vec![]), "/try").is_err());
+        assert!(path(&Whole::Parts(vec!["stock".into(); MAX_PARTS + 1]), "/try").is_err());
     }
 
     #[test]

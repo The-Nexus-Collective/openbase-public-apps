@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::bundles::Change;
+use crate::sites::DomainAction;
 use crate::whole::{ReadPart, Whole};
 
 #[derive(Debug, Deserialize)]
@@ -42,14 +42,6 @@ pub enum Command {
         #[serde(rename = "durationMs")]
         duration_ms: u32,
     },
-    /// The folder of an app or website, made and opened as a project when it has none yet.
-    OpenApp {
-        tenant: String,
-        slug: String,
-        /// A website: its folder is marked as one, so its first message claims a website turn.
-        #[serde(default)]
-        site: bool,
-    },
     /// An app's icon (its sha256) as a `data:` URL.
     Icon {
         tenant: String,
@@ -67,7 +59,7 @@ pub enum Command {
         tenant: String,
         slug: String,
     },
-    /// Makes one chosen version of a website live, or the newest one of a website OpenWebsite still holds.
+    /// Makes one chosen version of a website live.
     GoLive {
         tenant: String,
         slug: String,
@@ -92,33 +84,6 @@ pub enum Command {
         slug: String,
         commits: Vec<String>,
     },
-    /// A new, empty folder whose first message decides what it becomes.
-    NewBundle {
-        tenant: String,
-    },
-    /// The folder of a bundle, made and opened as a project when it has none yet.
-    OpenBundle {
-        tenant: String,
-        bundle: String,
-        name: String,
-    },
-    /// Gives existing apps and websites a common name.
-    CreateBundle {
-        tenant: String,
-        name: String,
-        parts: Vec<String>,
-    },
-    ChangeBundle {
-        tenant: String,
-        bundle: String,
-        #[serde(flatten)]
-        change: Change,
-    },
-    /// Takes the common name away. The apps and websites stay.
-    DissolveBundle {
-        tenant: String,
-        bundle: String,
-    },
     /// The addresses of a test environment with the newest builds, per part and person.
     TryOut {
         tenant: String,
@@ -142,10 +107,16 @@ pub enum Command {
         whole: Whole,
         release: String,
     },
-    /// A one-time address that opens the bundle's page on OpenBase.one, signed in.
-    ManageBundle {
+    /// What the agent asks the person before it changes existing apps and websites.
+    Question {
         tenant: String,
-        bundle: String,
+        question: String,
+    },
+    /// The person's click on it.
+    Answer {
+        tenant: String,
+        question: String,
+        allow: bool,
     },
     /// Opens one app's folder in the file manager, when it sits in the workspace folder.
     Reveal {
@@ -156,14 +127,32 @@ pub enum Command {
         tenant: String,
         slug: String,
         name: String,
+        #[serde(default)]
+        site: bool,
     },
-    /// Deletes a draft's folder, or asks the platform to delete an app and then removes its folder.
+    /// Asks the platform to delete an app, and then removes its folder.
     Remove {
         tenant: String,
+        slug: String,
         #[serde(default)]
         directory: Option<String>,
-        #[serde(default)]
-        slug: Option<String>,
+    },
+    /// A website's address, state and domains.
+    Website {
+        tenant: String,
+        slug: String,
+    },
+    /// Takes a website offline or brings it back. Admins only.
+    SetOffline {
+        tenant: String,
+        slug: String,
+        offline: bool,
+    },
+    Domain {
+        tenant: String,
+        slug: String,
+        action: DomainAction,
+        domain: String,
     },
 }
 
@@ -177,7 +166,6 @@ impl Command {
                 | Command::CanDictate { .. }
                 | Command::Transcribe { .. }
                 | Command::Icon { .. }
-                | Command::OpenApp { .. }
                 | Command::Manage { .. }
                 | Command::SiteDetail { .. }
                 | Command::GoLive { .. }
@@ -185,16 +173,16 @@ impl Command {
                 | Command::SiteHead { .. }
                 | Command::SiteSubjects { .. }
                 | Command::Rename { .. }
-                | Command::OpenBundle { .. }
-                | Command::CreateBundle { .. }
-                | Command::ChangeBundle { .. }
-                | Command::DissolveBundle { .. }
                 | Command::TryOut { .. }
                 | Command::Review { .. }
                 | Command::Publish { .. }
                 | Command::TakeBack { .. }
-                | Command::ManageBundle { .. }
+                | Command::Question { .. }
+                | Command::Answer { .. }
                 | Command::Remove { .. }
+                | Command::Website { .. }
+                | Command::SetOffline { .. }
+                | Command::Domain { .. }
         )
     }
 }
@@ -221,6 +209,9 @@ pub struct WorkspaceState {
     pub revision: u64,
     /// A turn runs on this computer; the desktop app keeps the computer from sleeping meanwhile.
     pub building: bool,
+    /// The chat whose agent waits for the person's yes or no, and the question.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub asking: Option<Asking>,
     /// Why it did not start, in the person's language.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -231,6 +222,12 @@ pub struct WorkspaceState {
     pub password: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub folder: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Asking {
+    pub chat: String,
+    pub question: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -293,13 +290,8 @@ mod tests {
         let r: Request = serde_json::from_str(r#"{"id":4,"op":"signIn"}"#).unwrap();
         assert_eq!(r.command, Command::SignIn);
         assert!(serde_json::from_str::<Request>(r#"{"id":5,"op":"shell","cmd":"rm"}"#).is_err());
-        let r: Request = serde_json::from_str(r#"{"id":6,"op":"openApp","tenant":"t1","slug":"crm"}"#).unwrap();
-        assert_eq!(r.command, Command::OpenApp { tenant: "t1".into(), slug: "crm".into(), site: false });
-        let r: Request = serde_json::from_str(r#"{"id":7,"op":"openApp","tenant":"t1","slug":"rabc0123456789abcdef0","site":true}"#).unwrap();
-        assert_eq!(r.command, Command::OpenApp { tenant: "t1".into(), slug: "rabc0123456789abcdef0".into(), site: true });
-        assert!(r.command.is_slow());
-        let r: Request = serde_json::from_str(r#"{"id":8,"op":"remove","tenant":"t1","directory":"/apps/Neue App"}"#).unwrap();
-        assert_eq!(r.command, Command::Remove { tenant: "t1".into(), directory: Some("/apps/Neue App".into()), slug: None });
+        let r: Request = serde_json::from_str(r#"{"id":8,"op":"remove","tenant":"t1","slug":"crm","directory":"/apps/crm"}"#).unwrap();
+        assert_eq!(r.command, Command::Remove { tenant: "t1".into(), slug: "crm".into(), directory: Some("/apps/crm".into()) });
         assert!(r.command.is_slow());
         let r: Request = serde_json::from_str(r#"{"id":9,"op":"reveal","tenant":"t1","directory":"/apps/crm"}"#).unwrap();
         assert_eq!(r.command, Command::Reveal { tenant: "t1".into(), directory: "/apps/crm".into() });
@@ -322,23 +314,28 @@ mod tests {
     }
 
     #[test]
-    fn bundle_commands_read_as_the_plugin_writes_them() {
+    fn managing_a_website_reads_as_the_plugin_writes_it() {
         let read = |text: &str| serde_json::from_str::<Request>(text).unwrap().command;
-        let change = read(r#"{"id":1,"op":"changeBundle","tenant":"t1","bundle":"x","use":"crm"}"#);
-        assert_eq!(
-            change,
-            Command::ChangeBundle { tenant: "t1".into(), bundle: "x".into(), change: Change { only_use: Some("crm".into()), ..Change::default() } }
-        );
-        assert!(change.is_slow());
-        assert_eq!(read(r#"{"id":2,"op":"newBundle","tenant":"t1"}"#), Command::NewBundle { tenant: "t1".into() });
-        let open = read(r#"{"id":3,"op":"openBundle","tenant":"t1","bundle":"x","name":"Orders"}"#);
-        assert_eq!(open, Command::OpenBundle { tenant: "t1".into(), bundle: "x".into(), name: "Orders".into() });
+        let domain = read(r#"{"id":1,"op":"domain","tenant":"t1","slug":"shop","action":"add","domain":"www.example.com"}"#);
+        let wanted = Command::Domain { tenant: "t1".into(), slug: "shop".into(), action: DomainAction::Add, domain: "www.example.com".into() };
+        assert_eq!(domain, wanted);
+        let offline = read(r#"{"id":2,"op":"setOffline","tenant":"t1","slug":"shop","offline":true}"#);
+        assert_eq!(offline, Command::SetOffline { tenant: "t1".into(), slug: "shop".into(), offline: true });
+        assert!(domain.is_slow() && offline.is_slow());
+    }
+
+    #[test]
+    fn an_answer_reads_as_the_plugin_writes_it() {
+        let r: Request = serde_json::from_str(r#"{"id":1,"op":"answer","tenant":"t1","question":"q","allow":true}"#).unwrap();
+        assert_eq!(r.command, Command::Answer { tenant: "t1".into(), question: "q".into(), allow: true });
+        assert!(r.command.is_slow());
+        assert!(serde_json::from_str::<Request>(r#"{"id":1,"op":"answer","tenant":"t1","question":"q"}"#).is_err());
     }
 
     #[test]
     fn rename_carries_the_workspace_slug_and_new_name() {
         let r: Request = serde_json::from_str(r#"{"id":10,"op":"rename","tenant":"t1","slug":"crm","name":"Übersicht"}"#).unwrap();
-        assert_eq!(r.command, Command::Rename { tenant: "t1".into(), slug: "crm".into(), name: "Übersicht".into() });
+        assert_eq!(r.command, Command::Rename { tenant: "t1".into(), slug: "crm".into(), name: "Übersicht".into(), site: false });
         assert!(r.command.is_slow());
     }
 
@@ -357,6 +354,7 @@ mod tests {
                 phase: Phase::Ready,
                 revision: 0,
                 building: true,
+                asking: Some(Asking { chat: "ses_1".into(), question: "q".into() }),
                 error: None,
                 url: Some("http://127.0.0.1:4100".into()),
                 password: Some("s".into()),
@@ -365,7 +363,7 @@ mod tests {
         });
         let text = serde_json::to_string(&state).unwrap();
         assert!(text.starts_with(
-            r##"{"type":"state","signedIn":true,"busy":false,"language":"de","workspaces":[{"tenant":"t1","name":"Acme","color":"#4f46e5","initials":"A","phase":"ready","revision":0,"building":true,"url""##
+            r##"{"type":"state","signedIn":true,"busy":false,"language":"de","workspaces":[{"tenant":"t1","name":"Acme","color":"#4f46e5","initials":"A","phase":"ready","revision":0,"building":true,"asking":{"chat":"ses_1","question":"q"},"url""##
         ));
         let reply = serde_json::to_string(&Message::reply(7, Err("nein".into()))).unwrap();
         assert_eq!(reply, r#"{"type":"reply","id":7,"ok":false,"error":"nein"}"#);

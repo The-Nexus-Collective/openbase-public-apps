@@ -4,7 +4,7 @@ import { createInterface } from "node:readline"
 import { Option, Schema } from "effect"
 import { powerSaveBlocker } from "electron"
 import type { Plugin } from "@opencode/plugin/gui/main"
-import { AppListing, BridgePerson, BridgeWorkspace, BuildableBundle, Dictation, Directory, GoLiveResult, OpenBase, PublishResult, Removal, Review, SiteDetail, Trial, type BridgeState, type ReadParts, type Whole } from "./contract"
+import { AppListing, BridgePerson, BridgeWorkspace, Dictation, GoLiveResult, OpenBase, PublishResult, Question, Removal, Review, SiteDetail, Trial, Website, type BridgeState, type ReadParts, type Whole } from "./contract"
 
 const StateLine = Schema.Struct({
   type: Schema.Literal("state"),
@@ -27,10 +27,9 @@ const Line = Schema.fromJsonString(Schema.Union([StateLine, ReplyLine]))
 
 type Command =
   | { readonly op: "signIn" | "addWorkspace" | "refreshWorkspaces" | "signOut" }
-  | { readonly op: "start" | "stop" | "openFolder" | "apps" | "canDictate" | "newBundle"; readonly tenant: string }
+  | { readonly op: "start" | "stop" | "openFolder" | "apps" | "canDictate"; readonly tenant: string }
   | { readonly op: "transcribe"; readonly tenant: string; readonly audio: string; readonly durationMs: number }
-  | { readonly op: "openApp"; readonly tenant: string; readonly slug: string; readonly site?: boolean }
-  | { readonly op: "siteDetail"; readonly tenant: string; readonly slug: string }
+  | { readonly op: "siteDetail" | "website"; readonly tenant: string; readonly slug: string }
   | { readonly op: "manage"; readonly tenant: string; readonly slug: string; readonly path?: string }
   | {
       readonly op: "goLive"
@@ -42,24 +41,22 @@ type Command =
   | { readonly op: "rollback"; readonly tenant: string; readonly slug: string }
   | { readonly op: "siteHead"; readonly tenant: string; readonly slug: string }
   | { readonly op: "siteSubjects"; readonly tenant: string; readonly slug: string; readonly commits: readonly string[] }
-  | { readonly op: "openBundle"; readonly tenant: string; readonly bundle: string; readonly name: string }
-  | { readonly op: "createBundle"; readonly tenant: string; readonly name: string; readonly parts: readonly string[] }
-  | {
-      readonly op: "changeBundle"
-      readonly tenant: string
-      readonly bundle: string
-      readonly name?: string
-      readonly add?: string
-      readonly use?: string
-      readonly remove?: string
-    }
-  | { readonly op: "dissolveBundle" | "manageBundle"; readonly tenant: string; readonly bundle: string }
   | { readonly op: "tryOut" | "review"; readonly tenant: string; readonly whole: Whole }
   | ({ readonly op: "publish"; readonly tenant: string; readonly whole: Whole } & ReadParts)
   | { readonly op: "takeBack"; readonly tenant: string; readonly whole: Whole; readonly release: string }
+  | { readonly op: "question"; readonly tenant: string; readonly question: string }
+  | { readonly op: "answer"; readonly tenant: string; readonly question: string; readonly allow: boolean }
   | { readonly op: "reveal"; readonly tenant: string; readonly directory: string }
-  | { readonly op: "rename"; readonly tenant: string; readonly slug: string; readonly name: string }
-  | { readonly op: "remove"; readonly tenant: string; readonly directory?: string; readonly slug?: string }
+  | { readonly op: "rename"; readonly tenant: string; readonly slug: string; readonly name: string; readonly site: boolean }
+  | { readonly op: "remove"; readonly tenant: string; readonly slug: string; readonly directory?: string }
+  | { readonly op: "setOffline"; readonly tenant: string; readonly slug: string; readonly offline: boolean }
+  | {
+      readonly op: "domain"
+      readonly tenant: string
+      readonly slug: string
+      readonly action: "add" | "check" | "remove"
+      readonly domain: string
+    }
   | { readonly op: "icon"; readonly tenant: string; readonly sha: string }
 
 type Pending = { readonly resolve: (value: unknown) => void; readonly reject: (error: Error) => void }
@@ -112,8 +109,6 @@ const setup: Plugin.MainSetup = (ctx) => {
     canDictate: (input) => call({ op: "canDictate", tenant: input.tenant }).then(Schema.decodeUnknownSync(Schema.Boolean)),
     transcribe: (input) =>
       call({ op: "transcribe", tenant: input.tenant, audio: input.audio, durationMs: input.durationMs }).then(Schema.decodeUnknownSync(Dictation)),
-    openApp: (input) =>
-      call({ op: "openApp", tenant: input.tenant, slug: input.slug, site: input.site }).then((value) => Schema.decodeUnknownSync(Directory)(value)),
     manage: (input) =>
       call({ op: "manage", tenant: input.tenant, slug: input.slug, path: input.path }).then((value) =>
         Schema.decodeUnknownSync(Schema.String)(value),
@@ -138,31 +133,20 @@ const setup: Plugin.MainSetup = (ctx) => {
       call({ op: "siteSubjects", tenant: input.tenant, slug: input.slug, commits: input.commits }).then((value) =>
         Schema.decodeUnknownSync(Schema.Array(Schema.Struct({ commit: Schema.String, subject: Schema.String })))(value),
       ),
-    newBundle: (input) => call({ op: "newBundle", tenant: input.tenant }).then(Schema.decodeUnknownSync(Directory)),
-    openBundle: (input) =>
-      call({ op: "openBundle", tenant: input.tenant, bundle: input.bundle, name: input.name }).then(Schema.decodeUnknownSync(Directory)),
-    createBundle: (input) =>
-      call({ op: "createBundle", tenant: input.tenant, name: input.name, parts: input.parts }).then(
-        Schema.decodeUnknownSync(Schema.Struct({ bundle: BuildableBundle })),
-      ),
-    changeBundle: (input) =>
-      call({ op: "changeBundle", tenant: input.tenant, bundle: input.bundle, name: input.name, add: input.add, use: input.use, remove: input.remove }).then(
-        () => undefined,
-      ),
-    dissolveBundle: (input) => call({ op: "dissolveBundle", tenant: input.tenant, bundle: input.bundle }).then(() => undefined),
     tryOut: (input) => call({ op: "tryOut", tenant: input.tenant, whole: input.whole }).then(Schema.decodeUnknownSync(Trial)),
     review: (input) => call({ op: "review", tenant: input.tenant, whole: input.whole }).then(Schema.decodeUnknownSync(Review)),
     publish: (input) =>
       call({ op: "publish", tenant: input.tenant, whole: input.whole, ...input.read }).then(Schema.decodeUnknownSync(PublishResult)),
     takeBack: (input) => call({ op: "takeBack", tenant: input.tenant, whole: input.whole, release: input.release }).then(() => undefined),
-    manageBundle: (input) =>
-      call({ op: "manageBundle", tenant: input.tenant, bundle: input.bundle }).then(Schema.decodeUnknownSync(Schema.String)),
+    question: (input) => call({ op: "question", tenant: input.tenant, question: input.question }).then(Schema.decodeUnknownSync(Question)),
+    answer: (input) => call({ op: "answer", tenant: input.tenant, question: input.question, allow: input.allow }).then(() => undefined),
     reveal: (input) => call({ op: "reveal", tenant: input.tenant, directory: input.directory }).then(() => undefined),
-    rename: (input) => call({ op: "rename", tenant: input.tenant, slug: input.slug, name: input.name }).then(() => undefined),
-    remove: (input) =>
-      call({ op: "remove", tenant: input.tenant, directory: input.directory, slug: input.slug }).then((value) =>
-        Schema.decodeUnknownSync(Removal)(value),
-      ),
+    rename: (input) => call({ op: "rename", tenant: input.tenant, slug: input.slug, name: input.name, site: input.site }).then(() => undefined),
+    remove: (input) => call({ op: "remove", tenant: input.tenant, slug: input.slug, directory: input.directory }).then(Schema.decodeUnknownSync(Removal)),
+    website: (input) => call({ op: "website", tenant: input.tenant, slug: input.slug }).then(Schema.decodeUnknownSync(Website)),
+    setOffline: (input) => call({ op: "setOffline", tenant: input.tenant, slug: input.slug, offline: input.offline }).then(() => undefined),
+    domain: (input) =>
+      call({ op: "domain", tenant: input.tenant, slug: input.slug, action: input.action, domain: input.domain }).then(Schema.decodeUnknownSync(Website)),
     icon: (input) => call({ op: "icon", tenant: input.tenant, sha: input.sha }).then((value) => Schema.decodeUnknownSync(Schema.String)(value)),
   })
 
