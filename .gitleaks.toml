@@ -1,3 +1,8 @@
+# Every provider rule (AWS, GitHub, Slack, private keys, …) stays on everywhere.
+# Only the entropy-based `generic-api-key` rule is narrowed, and only where an
+# app's fixtures are made of key-shaped strings on purpose: test vectors, a
+# password manager's own tests, a Chrome extension's public manifest key and a
+# Cargo lockfile's checksums.
 [extend]
 useDefault = true
 
@@ -5,13 +10,15 @@ useDefault = true
 id = "generic-api-key"
 [rules.allowlist]
 paths = [
-  '''essentials/vault/desktop/vectors/.*\.json''',
+  '''essentials/[^/]+/tests/.*''',
+  '''essentials/vault/desktop/vectors/.*''',
+  '''essentials/vault/desktop/engine/src/.*tests\.rs''',
   '''essentials/vault/desktop/engine/src/walkthrough\.rs''',
   '''essentials/vault/desktop/macos/Sources/Vault/Walkthrough\.swift''',
+  '''essentials/vault/browser/probes/.*''',
+  '''essentials/vault/browser/src/config\.ts''',
   '''essentials/vault/src/watchtower-sites\.json''',
-  '''essentials/vault/browser/probes/passkeys/test/.*''',
-  '''essentials/vault/tests/.*''',
   '''essentials/leave/rules/.*''',
   '''essentials/payroll-data/rules/.*''',
-  '''essentials/offboarding/tests/.*''',
+  '''.*/Cargo\.lock''',
 ]
