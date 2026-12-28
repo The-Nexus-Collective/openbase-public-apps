@@ -1,4 +1,5 @@
 import type { FileRef } from '@openbase/app-sdk'
+import { OpenBaseError } from '@openbase/app-sdk/server'
 import { carryOver, parseEnvelope, serializeEnvelope } from '../shared/blocks/envelope'
 import { fromMarkdown, toMarkdown } from '../shared/blocks/markdown'
 import { CONTENT_TYPE, type Envelope } from '../shared/blocks/types'
@@ -37,7 +38,9 @@ export function bodyOf(envelope: Envelope, given?: string): { body: string; body
     if (bodyFits(toMarkdown(envelope.blocks.slice(0, mid), envelope.provenance))) fit = mid
     else over = mid
   }
-  return { body: fit ? toMarkdown(envelope.blocks.slice(0, fit), envelope.provenance) : fitBody(full), bodyTruncated: true }
+  const whole = toMarkdown(envelope.blocks.slice(0, fit), envelope.provenance)
+  const start = fitBody(full)
+  return { body: whole.length * 2 < start.length ? start : whole, bodyTruncated: true }
 }
 
 export type Stored = { content: FileRef; extractedFrom: string; body: string; bodyTruncated: boolean }
@@ -45,6 +48,8 @@ export type Stored = { content: FileRef; extractedFrom: string; body: string; bo
 export async function storeContent(files: Files, title: string, old: Envelope | null, next: { body: string } | { envelope: Envelope }): Promise<Stored> {
   const envelope = 'envelope' in next ? next.envelope : carryOver(old, { v: 1, ...fromMarkdown(next.body) })
   const name = `${title.replace(/[\\/:*?"<>|\n\r]+/g, ' ').trim().slice(0, 120) || 'Page'}.json`
-  const content = await files.upload({ collection: 'pages', field: 'content', name, contentType: CONTENT_TYPE }, serializeEnvelope(envelope))
+  const text = serializeEnvelope(envelope)
+  if (!parseEnvelope(text)) throw new OpenBaseError(409, 'conflict', 'The page is too long for one page; move part of it to another page', ['page_too_long'])
+  const content = await files.upload({ collection: 'pages', field: 'content', name, contentType: CONTENT_TYPE }, text)
   return { content, extractedFrom: content.id, ...bodyOf(envelope, 'body' in next ? next.body : undefined) }
 }

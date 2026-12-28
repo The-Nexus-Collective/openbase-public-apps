@@ -1,11 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { OpenBaseError } from '@openbase/app-sdk/server'
 import { withContainers } from '../server/confluence'
 import type { Ctx } from '../server/engine'
 import { continueImport } from '../server/importing'
 import { failureOf, fillStep, type ImportRecord, type Plan } from '../server/notion'
 
 const saved = vi.hoisted(() => [] as string[])
-vi.mock('../server/engine', async (original) => ({ ...(await original<typeof import('../server/engine')>()), editPage: async (_ctx: unknown, page: { id: string }, input: { body: string }) => (saved.push(input.body), page) }))
+vi.mock('../server/engine', async (original) => ({ ...(await original<typeof import('../server/engine')>()), editPage: async (_ctx: unknown, page: { id: string }, input: { body: string }) => {
+  if (input.body.length > 1_000_000) throw new OpenBaseError(409, 'conflict', 'The page is too long', ['page_too_long'])
+  return saved.push(input.body), page
+} }))
 
 const source = { kind: 'confluence', account: 'a', site: 'https://acme-test.atlassian.net', space: 'T', spaceId: '1', name: 'Team', homepage: '10' } as const
 const filling = { id: 'imp', version: 1, parent: 'space', archive: null, source, phase: 'filling', running: null } as ImportRecord
@@ -106,6 +110,23 @@ describe('a Confluence page that is not found', () => {
     const { ctx } = confluence('See it', {}, 2)
     expect(await fillStep(ctx, filling, plan, { bytes: 0, input: 0 })).toMatchObject({ filled: 1, done: true, left: ['Home (Confluence does not know this page)'] })
     expect(saved).toEqual([])
+  })
+})
+
+describe('a Confluence page longer than a record can hold', () => {
+  it('[S917] comes in whole', async () => {
+    const domains = Array.from({ length: 6_000 }, (_, i) => `domain-${i}.example`)
+    const { ctx } = confluence(domains.join('<br>'), {})
+    expect(await fillStep(ctx, filling, plan, { bytes: 0, input: 0 })).toMatchObject({ filled: 1, done: true, left: [] })
+    expect(saved[0]!.length).toBeGreaterThan(100_000)
+    expect(domains.filter((d) => !saved[0]!.includes(d))).toEqual([])
+  })
+})
+
+describe('a Confluence page too long for any page', () => {
+  it('[S917] is left out by its title, and the import goes on', async () => {
+    const { ctx } = confluence('long '.repeat(250_000), {})
+    expect(await fillStep(ctx, filling, plan, { bytes: 0, input: 0 })).toMatchObject({ filled: 1, done: true, left: ['Home (too long for one page)'] })
   })
 })
 

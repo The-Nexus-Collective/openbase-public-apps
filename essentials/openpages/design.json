@@ -2470,7 +2470,7 @@
     },
     {
       "id": "R19",
-      "text": "A page fits one record: an edit too long for one page is refused.",
+      "text": "A page may be longer than its record can hold: the record keeps the start, the content file all of it.",
       "enforcedBy": [
         "pages.body",
         "editPage"
@@ -3435,10 +3435,10 @@
       "covers": [
         "editPage"
       ],
-      "expect": "refused",
+      "expect": "allowed",
       "given": "a page",
-      "when": "someone saves a body too long for one page",
-      "then": "the edit is refused and the page stays as it was"
+      "when": "someone saves a body longer than its record can hold",
+      "then": "the record keeps the start, and reading the page and its links says all of it"
     },
     {
       "id": "S40",

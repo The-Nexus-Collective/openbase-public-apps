@@ -24,6 +24,7 @@ export async function sha256(text: string): Promise<string> {
 
 // A page is one record of at most 64 KB with its title, summary and aliases.
 export const MAX_PAGE_BODY_CHARS = 50_000
+export const MAX_PAGE_CHARS = 1_000_000
 const MAX_PAGE_BODY_BYTES = 54_000
 const utf8 = new TextEncoder()
 

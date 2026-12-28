@@ -2,7 +2,7 @@ import { OpenBaseError, type ActionContext } from '@openbase/app-sdk/server'
 import type { FileRef, RecordOf } from '@openbase/app-sdk'
 import app, { type attachments, type PageFont, type PageShow, type pages, type revisions } from '../openbase.app'
 import { syncedTargets } from './synced'
-import { bodyFits, fitBody, normalizeAlias, parseWikiLinks, REVERT_PREFIX, sha256, slugify, snippetSummary, stripComments } from './wiki'
+import { fitBody, MAX_PAGE_CHARS, normalizeAlias, parseWikiLinks, REVERT_PREFIX, sha256, slugify, snippetSummary, stripComments } from './wiki'
 
 import type { Envelope } from '../shared/blocks/types'
 import { bodyOf, markdownOf, readEnvelope, storeContent } from './content'
@@ -283,7 +283,7 @@ async function writePage(ctx: Ctx, page: PageState, patch: PagePatch): Promise<P
   const stored = said ? await storeContent(ctx.files, fields.title ?? page.title, await readEnvelope(ctx.files, page.content?.id), said) : {}
   const record = await ctx.db.collection('pages').update(page.id, { ...fields, ...stored }, { expectedVersion: page.version })
   const updated = pageState(record)
-  await Promise.all([syncRow(ctx, record), (said || patch.status !== undefined) && linksChanged(page, updated) ? syncLinks(ctx, updated.id, updated.body, updated.status === 'active') : null])
+  await Promise.all([syncRow(ctx, record), (said || patch.status !== undefined) && linksChanged(page, updated) ? syncLinks(ctx, updated.id, (await hydrate(ctx, updated)).body, updated.status === 'active') : null])
   return updated
 }
 
@@ -538,7 +538,6 @@ export async function editPage(ctx: Ctx, page: PageState, input: { title?: strin
   requireUnlocked(page)
   const title = input.title?.trim() || page.title
   const body = input.body.trim()
-  if (!bodyFits(body)) throw refused('page_too_long', 'The page is too long for one page; move part of it to another page')
   const own = input.summary?.trim() ?? ''
   // A summary the person wrote stays until the body grows; a snippet is replaced on the next change.
   const patch = { title, body, summary: own || snippetSummary(body, title), summaryBodyLength: own ? body.length : 0 }
@@ -598,7 +597,7 @@ export async function extract(ctx: Ctx, pageId: string, by: string | null = null
       await ctx.db.collection('pages').update(page.id, { extractedFrom: page.content.id, bodyTruncated: true }, { expectedVersion: page.version })
       return 'unreadable'
     }
-    if (derived) await syncLinks(ctx, page.id, derived.body, page.status === 'active')
+    if (envelope) await syncLinks(ctx, page.id, markdownOf(envelope), page.status === 'active')
     if (derived && derived.body !== page.body) await noteUpdate(ctx, page, { by, kind: 'text', before: page.body, after: derived.body, file: page.content.id })
     return derived ? 'done' : 'unreadable'
   }
@@ -617,15 +616,15 @@ export async function findPage(ctx: Ctx, by: { page?: string | null; title?: str
   return hit ? pageState(hit) : null
 }
 
-const IMPORT_MAX_CHARS = 60_000
+const READ_AT_ONCE = 100_000
 
 export async function readDriveText(ctx: Ctx, file: string): Promise<{ name: string; text: string }> {
-  let part = await ctx.drive.readText(file, { maxChars: IMPORT_MAX_CHARS })
+  let part = await ctx.drive.readText(file, { maxChars: READ_AT_ONCE })
   const name = part.file.name
   if (part.status !== 'ready') throw refused(`text_${part.status}`, `The text of ${name} cannot be read yet (${part.status})`)
   let text = part.text
-  while (part.status === 'ready' && part.next !== undefined && text.length <= IMPORT_MAX_CHARS) {
-    part = await ctx.drive.readText(file, { from: part.next, maxChars: IMPORT_MAX_CHARS - text.length + 1 })
+  while (part.status === 'ready' && part.next !== undefined && text.length <= MAX_PAGE_CHARS) {
+    part = await ctx.drive.readText(file, { from: part.next, maxChars: READ_AT_ONCE })
     if (part.status !== 'ready') throw refused(`text_${part.status}`, `The rest of the text of ${name} cannot be read yet (${part.status})`)
     text += part.text
   }

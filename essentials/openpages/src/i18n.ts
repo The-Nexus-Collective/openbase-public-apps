@@ -159,7 +159,7 @@ const en = {
   versionConfirm: 'Restore the page as it was in this version? Everyone editing it now sees the restored page, and the current state stays among the versions.',
   versionFailed: 'This version could not be restored.',
   loading: 'Loading…',
-  tooLarge: 'This page holds more than it can keep (a table of more than 1,000 rows or 100 columns, or blocks nested more than 40 deep). Changes are not saved until it is smaller.',
+  tooLarge: 'This page holds more than it can keep (a table of more than 20,000 rows or 100 columns, or blocks nested more than 40 deep). Changes are not saved until it is smaller.',
   unsavedTitle: 'Your last changes were not saved',
   unsavedHint: 'The page changed meanwhile, so your changes could not be stored. The page shows its current state again; copy what you want to keep from the text below.',
   unsavedText: 'Your text',
