@@ -13,7 +13,7 @@ export function OpenBuildPreviewRecover() {
     const state = build.trial.state()
     return state === "off" || state === "open" ? undefined : state
   }
-  const failedSite = () => !!build?.previewFailed() && build.previewShown() && !!build.selected()?.site
+  const failedSite = () => !!build?.previewFailed() && build.previewShown() && !!build.visited()
   const visible = () => failedSite() || !!trial()
   const text = () => {
     if (trial() === "starting") return t("bundle.view.starting")

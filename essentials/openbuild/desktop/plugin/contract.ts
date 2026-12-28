@@ -87,6 +87,8 @@ export const BuildableSite = Schema.Struct({
   canChange: Schema.Boolean,
   published: Schema.Boolean,
   hasPreview: Schema.Boolean,
+  /** It calls actions of apps, such as placing an order. Older portals do not say. */
+  callsApps: Schema.optional(Schema.Boolean),
   previewUrl: Schema.NullOr(Schema.String),
   liveUrl: Schema.NullOr(Schema.String),
   managePath: Schema.String,

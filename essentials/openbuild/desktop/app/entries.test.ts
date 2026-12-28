@@ -76,9 +76,15 @@ describe("what a chat works on", () => {
     expect(work(list, { id: "old", directory: "/w/shop" })).toMatchObject({ name: "Shop", whole: { bundle: "x" }, parts: [{ slug: "b" }] })
   })
 
-  test("a single website shows its visitor preview and is not tried", () => {
-    const list = listing({ sites: [site("s", { directory: "/w/s" })], apps: [app("a", { directory: "/w/a" })] })
+  test("a single website that calls apps is tried with them", () => {
+    const list = listing({ sites: [site("s", { callsApps: true })], overview: overview({ chats: [chat("s1", { s: true })] }) })
+    expect(tryableOf(work(list, { id: "s1" }))).toMatchObject({ key: "site:s", whole: { part: "s" } })
+  })
+
+  test("a single website that calls no app, or whose portal does not say, shows its visitor preview", () => {
+    const list = listing({ sites: [site("s", { directory: "/w/s" }), site("r", { directory: "/w/r", callsApps: false })], apps: [app("a", { directory: "/w/a" })] })
     expect(tryableOf(work(list, { directory: "/w/s" }))).toBeUndefined()
+    expect(tryableOf(work(list, { directory: "/w/r" }))).toBeUndefined()
     expect(tryableOf(work(list, { directory: "/w/a" }))?.whole).toEqual({ part: "a" })
   })
 })

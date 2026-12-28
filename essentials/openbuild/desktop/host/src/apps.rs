@@ -66,6 +66,9 @@ pub struct RemoteSite {
     pub can_change: bool,
     pub published: bool,
     pub has_preview: bool,
+    /// It calls actions of apps. An older platform does not say.
+    #[serde(default)]
+    pub calls_apps: bool,
     pub preview_url: Option<String>,
     pub live_url: Option<String>,
     pub manage_path: String,
@@ -426,6 +429,18 @@ mod tests {
     }
 
     #[test]
+    fn a_website_reaches_the_window_with_whether_it_calls_apps() {
+        let mut wire = serde_json::json!({
+            "slug": "shop", "siteId": "s1", "name": "Shop", "canChange": true, "published": true, "hasPreview": true,
+            "callsApps": true, "previewUrl": null, "liveUrl": null, "managePath": "/websites/shop",
+        });
+        let site: RemoteSite = serde_json::from_value(wire.clone()).unwrap();
+        assert_eq!(serde_json::to_value(site).unwrap(), wire);
+        wire.as_object_mut().unwrap().remove("callsApps");
+        assert!(!serde_json::from_value::<RemoteSite>(wire).unwrap().calls_apps);
+    }
+
+    #[test]
     fn folders_join_their_apps() {
         let root = scratch("merge");
         let crm = root.join("Kunden");
@@ -454,6 +469,7 @@ mod tests {
             can_change: true,
             published: false,
             has_preview: true,
+            calls_apps: true,
             preview_url: Some("https://preview.example/".into()),
             live_url: None,
             manage_path: "/websites/reabc".into(),
