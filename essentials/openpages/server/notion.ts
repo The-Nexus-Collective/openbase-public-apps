@@ -4,7 +4,7 @@ import { confluencePage, confluenceParent, confluenceSpaceIndex, confluenceTitle
 import { addProperty, addRow, createDatabase, databaseById } from './database'
 import { archivePage, editPage, isConflict, pageById, pagesByIds, refused, sized, type Ctx, type PageState } from './engine'
 import type { DatabaseProperty, PropertyType } from '../openbase.app'
-import { confluenceJson, confluenceOrder, confluencePages, confluenceRequest, downloadPathOf, missingContainers, pageIdOf, withContainers, type ConfluenceListed, type ConfluenceSource } from './confluence'
+import { confluenceJson, confluenceOrder, confluencePages, confluenceRequest, confluenceSpace, downloadPathOf, isMissing, missingContainers, pageIdOf, withContainers, type ConfluenceListed, type ConfluenceSource } from './confluence'
 import { createSpace } from './spaces'
 import { pageIn, writableParent } from './tree'
 import { bodyFits, fitBody, sha256 } from './wiki'
@@ -770,8 +770,9 @@ async function filledOrLeftOut(ctx: Ctx, source: ConfluenceSource, page: PageSta
     left.push(...without)
     return body
   } catch (err) {
-    if (!(err instanceof BadArchive) || err.code !== 'confluence_missing') throw err
+    if (!isMissing(err)) throw err
     if (tries > 1) return filledOrLeftOut(ctx, source, page, item, claims, until, left, tries - 1)
+    await confluenceSpace(ctx, source, source.space)
     left.push(`${item.title} (Confluence does not know this page)`)
     return ''
   }
@@ -897,7 +898,7 @@ export async function discard(ctx: Ctx, record: ImportRecord): Promise<number> {
 export const IMPORT_STOPPED = 'The import stopped; try again'
 
 export function failureOf(err: unknown): { error: string; resumable: boolean } {
-  if (err instanceof BadArchive) return { error: err.message, resumable: false }
+  if (err instanceof BadArchive) return { error: err.message, resumable: err.code === 'confluence_denied' }
   if (err instanceof Error && 'issues' in err) return { error: err.message.slice(0, 500), resumable: true }
   console.error('openpages: an import step failed', err)
   return { error: err instanceof Error && err.message ? `${IMPORT_STOPPED} (${err.message.slice(0, 200)})` : IMPORT_STOPPED, resumable: true }

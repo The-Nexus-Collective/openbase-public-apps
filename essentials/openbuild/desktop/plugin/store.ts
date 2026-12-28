@@ -1,5 +1,5 @@
 import { createSignal, type Accessor } from "solid-js"
-import type { AppListing, BridgeState } from "./contract"
+import type { AppListing, BridgeState, BundleChange } from "./contract"
 import type en from "./i18n/en"
 
 export type {
@@ -9,12 +9,20 @@ export type {
   BuildableApp,
   BuildableBundle,
   BuildableSite,
+  BundleChange,
   BundlePart,
-  BundleTrial,
   DraftApp,
   GoLiveResult,
+  PartDesign,
+  PublishResult,
+  ReadParts,
+  Release,
+  Review,
+  ReviewPart,
   SiteBuild,
   SiteDetail,
+  Trial,
+  Whole,
 } from "./contract"
 
 export type OpenBuildTextKey = keyof typeof en
@@ -32,11 +40,6 @@ export type OpenBuildBridge = {
   signOut(): Promise<void>
   /** Resolves once the workspace's server is ready, false when it could not start. */
   connect(tenant: string): Promise<boolean>
-  newApp(tenant: string): Promise<{ directory: string }>
-  /** Creates a website through OpenWebsite; returns the listing row (no local folder yet). */
-  newSite(tenant: string, input: { name: string; language: string; briefing?: string }): Promise<import("./contract").BuildableSite>
-  /** Installs OpenWebsite. Only an admin of the workspace. */
-  installOpenWebsite(tenant: string): Promise<{ slug: string }>
   openApp(tenant: string, slug: string, site?: boolean): Promise<{ directory: string }>
   apps(tenant: string): Promise<AppListing>
   canDictate(tenant: string): Promise<boolean>
@@ -44,13 +47,13 @@ export type OpenBuildBridge = {
   icon(tenant: string, sha: string): Promise<string>
   /** A one-time address that opens the app or website on OpenBase.one in the system browser, signed in. */
   manage(tenant: string, slug: string, path?: string): Promise<string>
-  /** One website's go-live checklist from OpenWebsite. */
+  /** One website's go-live checklist. */
   siteDetail(tenant: string, slug: string): Promise<import("./contract").SiteDetail>
-  /** Makes a website live through OpenWebsite. */
+  /** Makes one chosen version of a website live, or the newest one of a website OpenWebsite still holds. */
   goLive(
     tenant: string,
     slug: string,
-    input?: { deploymentId?: string; legalPagesConfirmed?: boolean; appContractsConfirmed?: boolean },
+    input?: { deploymentId?: string; legalPagesConfirmed?: boolean },
   ): Promise<import("./contract").GoLiveResult>
   /** Puts the version that was live before the current one back on the visitor address. */
   rollback(tenant: string, slug: string): Promise<{ liveUrl: string | null }>
@@ -63,12 +66,17 @@ export type OpenBuildBridge = {
   openBundle(tenant: string, bundle: string, name: string): Promise<{ directory: string }>
   createBundle(tenant: string, name: string, parts: readonly string[]): Promise<{ bundle: import("./contract").BuildableBundle }>
   /** `add` takes a part in, or lets the agent change one that is in it. */
-  changeBundle(tenant: string, bundle: string, change: { name?: string; add?: string; remove?: string }): Promise<void>
+  changeBundle(tenant: string, bundle: string, change: BundleChange): Promise<void>
   /** Only the common name goes; the apps and websites stay. */
   dissolveBundle(tenant: string, bundle: string): Promise<void>
   /** Opens every part with a build in a new test environment with example data. */
-  tryBundle(tenant: string, bundle: string): Promise<import("./contract").BundleTrial>
-  /** A one-time address of the page where the person publishes the bundle, signed in. */
+  tryOut(tenant: string, whole: import("./contract").Whole): Promise<import("./contract").Trial>
+  /** What would go live, what is missing, and what went live before. */
+  review(tenant: string, whole: import("./contract").Whole): Promise<import("./contract").Review>
+  /** Takes exactly what the person read live, or asks the admins to. */
+  publish(tenant: string, whole: import("./contract").Whole, read: import("./contract").ReadParts): Promise<import("./contract").PublishResult>
+  takeBack(tenant: string, whole: import("./contract").Whole, release: string): Promise<void>
+  /** A one-time address of the bundle's page on OpenBase.one, signed in. */
   manageBundle(tenant: string, bundle: string): Promise<string>
   rename(tenant: string, slug: string, name: string): Promise<void>
   /** Opens one app's folder in the file manager, when it sits in the workspace folder. */

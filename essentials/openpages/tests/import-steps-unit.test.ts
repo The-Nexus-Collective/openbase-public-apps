@@ -16,7 +16,7 @@ type Took = { ms: number; fails?: boolean; limited?: boolean }
 function confluence(html: string, took: Record<string, Took>, missing = 0) {
   const seen = { timeouts: [] as number[], assets: [] as string[] }
   const rows = (name: string) => (name === 'importItems' ? [{ id: 'c10', key: '10', page: 'p10', filled: false }] : name === 'pages' ? [{ id: 'p10', slug: 'home', title: 'Home', status: 'active', version: 1 }] : [])
-  const answer = (url: string) => (url.includes('body-format=') ? { title: 'Home', body: { export_view: { value: `<p>${html}</p>` } } } : { results: [] })
+  const answer = (url: string) => (url.includes('body-format=') ? { title: 'Home', body: { export_view: { value: `<p>${html}</p>` } } } : { results: url.includes('/spaces?') ? [{ id: '1', name: 'Team' }] : [] })
   const ctx = {
     env: 'live',
     db: { collection: (name: string) => ({ list: async () => rows(name), insert: async (data: { file: { id: string } }) => (seen.assets.push(data.file.id), data), update: async (id: string) => ({ id }) }) },
@@ -80,7 +80,7 @@ function importing(lease: 'refused' | 'free', record = filling) {
 describe('the folders a Confluence page sits in', () => {
   const page = { id: '3', title: 'Page', parentId: '2', parentType: 'folder', position: 0 }
   const site = (folders: Record<string, unknown>) => ({ connectors: { request: async ({ url }: { url: string }) => {
-    const found = folders[url.split('/').at(-1)!]
+    const found = url.includes('/spaces?') ? { results: [{ id: '1', name: 'Team' }] } : folders[url.split('/').at(-1)!]
     return { status: found ? 200 : 404, headers: {}, body: JSON.stringify(found ?? {}) }
   } } }) as unknown as Ctx
 
@@ -105,6 +105,15 @@ describe('a Confluence page that is not found', () => {
   it('[S917] is left out by its title, and the import goes on', async () => {
     const { ctx } = confluence('See it', {}, 2)
     expect(await fillStep(ctx, filling, plan, { bytes: 0, input: 0 })).toMatchObject({ filled: 1, done: true, left: ['Home (Confluence does not know this page)'] })
+    expect(saved).toEqual([])
+  })
+})
+
+describe('a Confluence connection that stopped working', () => {
+  it('[S917] stops the import instead of leaving out every page as not found', async () => {
+    const { ctx } = confluence('See it', {}, 99)
+    const stopped = await fillStep(ctx, filling, plan, { bytes: 0, input: 0 }).catch(failureOf)
+    expect(stopped).toEqual({ error: 'Confluence refused the connection; check its email and API token', resumable: true })
     expect(saved).toEqual([])
   })
 })

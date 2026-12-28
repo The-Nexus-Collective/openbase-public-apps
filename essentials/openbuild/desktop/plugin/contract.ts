@@ -43,6 +43,13 @@ const Tenant = Schema.Struct({ tenant: Schema.NonEmptyString })
 /** `bundle` and not `id`: the bridge numbers its requests with `id`. */
 const TenantBundle = Schema.Struct({ tenant: Schema.NonEmptyString, bundle: Schema.NonEmptyString })
 
+/** What the person tries and publishes: a bundle, or one app or website on its own (ADR 0129). */
+export const Whole = Schema.Union([Schema.Struct({ bundle: Schema.NonEmptyString }), Schema.Struct({ part: Schema.NonEmptyString })])
+
+export type Whole = typeof Whole.Type
+
+const TenantWhole = Schema.Struct({ tenant: Schema.NonEmptyString, whole: Whole })
+
 export const Dictation = Schema.Union([
   Schema.Struct({ text: Schema.NonEmptyString }),
   Schema.Struct({ error: Schema.Literals(["unavailable", "silent", "failed", "retryable"]) }),
@@ -63,13 +70,13 @@ export const BuildableApp = Schema.Struct({
   hasPreview: Schema.Boolean,
   canRename: Schema.Boolean,
   directory: Schema.optional(Schema.String),
-  /** Where the person previews and publishes it on OpenBase.one. */
+  /** Its page on OpenBase.one: people, domains, history. */
   managePath: Schema.String,
 })
 
 export type BuildableApp = typeof BuildableApp.Type
 
-/** A website from OpenWebsite the person may change (same API as apps, with its own go-live path). */
+/** A website the person may change. */
 export const BuildableSite = Schema.Struct({
   slug: Schema.String,
   siteId: Schema.String,
@@ -109,8 +116,8 @@ export const BuildableBundle = Schema.Struct({
 
 export type BuildableBundle = typeof BuildableBundle.Type
 
-/** The parts of a bundle in one test environment with example data (ADR 0127). */
-export const BundleTrial = Schema.Struct({
+/** The parts of a whole in one test environment with example data (ADR 0127). */
+export const Trial = Schema.Struct({
   sandbox: Schema.Struct({ id: Schema.String, expiresAt: Schema.String }),
   parts: Schema.Array(
     Schema.Struct({
@@ -125,7 +132,93 @@ export const BundleTrial = Schema.Struct({
   leftOut: Schema.Array(Schema.String),
 })
 
-export type BundleTrial = typeof BundleTrial.Type
+export type Trial = typeof Trial.Type
+
+/** How an app works, in the person's words; publishing confirms it. */
+export const PartDesign = Schema.Struct({
+  version: Schema.Number,
+  hash: Schema.String,
+  status: Schema.Literals(["open", "ready", "confirmed"]),
+  summary: Schema.String,
+  rules: Schema.Array(Schema.Struct({ id: Schema.String, text: Schema.String })),
+  scenarios: Schema.Array(
+    Schema.Struct({ id: Schema.String, refused: Schema.Boolean, given: Schema.String, when: Schema.String, then: Schema.String }),
+  ),
+  decisions: Schema.Array(Schema.String),
+  sharing: Schema.Struct({ gives: Schema.Array(Schema.String), uses: Schema.Array(Schema.String) }),
+})
+
+export type PartDesign = typeof PartDesign.Type
+
+export const ReviewPart = Schema.Struct({
+  slug: Schema.String,
+  name: Schema.String,
+  kind: Schema.Literals(["app", "site"]),
+  state: Schema.Literals(["new", "current", "unbuilt"]),
+  deploymentId: Schema.NullOr(Schema.String),
+  /** Everything passed except the person's yes. */
+  awaitingConfirmation: Schema.optional(Schema.Boolean),
+  ok: Schema.Boolean,
+  /** The platform's checks in the builder's words, and their kinds, which the window has words for. */
+  reasons: Schema.Array(Schema.String),
+  kinds: Schema.Array(Schema.String),
+  design: Schema.NullOr(PartDesign),
+  site: Schema.NullOr(Schema.Struct({ url: Schema.NullOr(Schema.String), missing: Schema.Array(Schema.Literals(["domain", "imprint", "privacy"])) })),
+})
+
+export type ReviewPart = typeof ReviewPart.Type
+
+export const Release = Schema.Struct({
+  id: Schema.String,
+  kind: Schema.String,
+  at: Schema.String,
+  by: Schema.String,
+  undoneById: Schema.NullOr(Schema.String),
+  parts: Schema.Array(
+    Schema.Struct({
+      slug: Schema.String,
+      name: Schema.String,
+      from: Schema.NullOr(Schema.String),
+      first: Schema.Boolean,
+      current: Schema.Boolean,
+      needsAdmin: Schema.Boolean,
+    }),
+  ),
+})
+
+export type Release = typeof Release.Type
+
+/** What would go live, what is missing, and what went live before (apps/workspace-portal/src/lib/openbuild/together.server.ts). */
+export const Review = Schema.Struct({
+  ready: Schema.Boolean,
+  busy: Schema.Boolean,
+  parts: Schema.Array(ReviewPart),
+  /** What the apps want to do in each other on their own. An admin allows it with the publish. */
+  calls: Schema.Array(Schema.Struct({ key: Schema.String, caller: Schema.String, what: Schema.String, holder: Schema.String })),
+  releases: Schema.Array(Release),
+  viewer: Schema.Struct({ isAdmin: Schema.Boolean, mayPublish: Schema.Boolean }),
+})
+
+export type Review = typeof Review.Type
+
+/** Exactly what the person read. */
+export const ReadParts = Schema.Struct({
+  parts: Schema.Array(
+    Schema.Struct({
+      slug: Schema.String,
+      deploymentId: Schema.String,
+      design: Schema.optional(Schema.Struct({ version: Schema.Number, hash: Schema.String })),
+    }),
+  ),
+  calls: Schema.Array(Schema.String),
+})
+
+export type ReadParts = typeof ReadParts.Type
+
+/** `published` is false when the admins were asked instead. */
+export const PublishResult = Schema.Struct({ published: Schema.Boolean })
+
+export type PublishResult = typeof PublishResult.Type
 
 /** A new app's folder before its first message made the app. */
 export const DraftApp = Schema.Struct({ directory: Schema.String, name: Schema.String })
@@ -137,14 +230,13 @@ export const AppListing = Schema.Struct({
   apps: Schema.Array(BuildableApp),
   sites: Schema.Array(BuildableSite),
   drafts: Schema.Array(DraftApp),
-  /** Whether OpenWebsite is installed so OpenBuild can offer “New website”. Older portals omit it. */
-  sitesAvailable: Schema.optional(Schema.Boolean),
-  /** Whether this person may install OpenWebsite. Older portals omit it. */
-  canInstallApps: Schema.optional(Schema.Boolean),
-  /** Whether one entry builds apps and websites alike, in bundles. */
-  bundlesAvailable: Schema.optional(Schema.Boolean),
-  bundles: Schema.optional(Schema.Array(BuildableBundle)),
+  bundles: Schema.Array(BuildableBundle),
+  /** Live apps that share what they keep, installed ones included. A bundle can use them without changing them. */
+  usable: Schema.Array(Schema.Struct({ slug: Schema.String, name: Schema.String })),
 })
+
+/** One change to a bundle at a time. */
+export type BundleChange = { name?: string; add?: string; use?: string; remove?: string }
 
 export type AppListing = typeof AppListing.Type
 
@@ -204,19 +296,6 @@ export const OpenBase = Ipc.define({
     signOut: {},
     start: { input: Tenant },
     stop: { input: Tenant },
-    newApp: { input: Tenant, output: Directory },
-    /** Creates a website through OpenWebsite; returns the listing row (no local folder yet). */
-    newSite: {
-      input: Schema.Struct({
-        tenant: Schema.NonEmptyString,
-        name: Schema.NonEmptyString,
-        language: Schema.NonEmptyString,
-        briefing: Schema.optional(Schema.String),
-      }),
-      output: BuildableSite,
-    },
-    /** Installs OpenWebsite. Only an admin of the workspace. */
-    installOpenWebsite: { input: Tenant, output: Schema.Struct({ slug: Schema.String }) },
     openFolder: { input: Tenant },
     apps: { input: Tenant, output: AppListing },
     canDictate: { input: Tenant, output: Schema.Boolean },
@@ -228,7 +307,7 @@ export const OpenBase = Ipc.define({
       input: Schema.Struct({
         tenant: Schema.NonEmptyString,
         slug: Schema.NonEmptyString,
-        /** A website of OpenWebsite, whose folder and first message are a website's, not an app's. */
+        /** A website, whose folder and first message are a website's, not an app's. */
         site: Schema.optional(Schema.Boolean),
       }),
       output: Directory,
@@ -238,7 +317,7 @@ export const OpenBase = Ipc.define({
       input: Schema.Struct({
         tenant: Schema.NonEmptyString,
         slug: Schema.NonEmptyString,
-        /** Opens this path on OpenBase.one instead of the app's build page (websites use OpenWebsite). */
+        /** Opens this path on OpenBase.one instead of the app's own page. */
         path: Schema.optional(Schema.String),
       }),
       output: Schema.String,
@@ -250,7 +329,6 @@ export const OpenBase = Ipc.define({
         slug: Schema.NonEmptyString,
         deploymentId: Schema.optional(Schema.String),
         legalPagesConfirmed: Schema.optional(Schema.Boolean),
-        appContractsConfirmed: Schema.optional(Schema.Boolean),
       }),
       output: GoLiveResult,
     },
@@ -287,16 +365,21 @@ export const OpenBase = Ipc.define({
         tenant: Schema.NonEmptyString,
         bundle: Schema.NonEmptyString,
         name: Schema.optional(Schema.String),
-        /** Adds a part, or lets the agent change one that is in it. */
+        /** Adds a part the agent may change, or lets it change one that is only used so far. */
         add: Schema.optional(Schema.String),
+        /** A part it only uses, also when the agent changed it before. */
+        use: Schema.optional(Schema.String),
         remove: Schema.optional(Schema.String),
       }),
     },
     /** Only the common name goes; the apps and websites stay. */
     dissolveBundle: { input: TenantBundle },
     /** Opens every part with a build in a new test environment. */
-    tryBundle: { input: TenantBundle, output: BundleTrial },
-    /** A one-time address of the page that publishes the bundle. */
+    tryOut: { input: TenantWhole, output: Trial },
+    review: { input: TenantWhole, output: Review },
+    publish: { input: Schema.Struct({ tenant: Schema.NonEmptyString, whole: Whole, read: ReadParts }), output: PublishResult },
+    takeBack: { input: Schema.Struct({ tenant: Schema.NonEmptyString, whole: Whole, release: Schema.NonEmptyString }) },
+    /** A one-time address of the bundle's page on OpenBase.one. */
     manageBundle: { input: TenantBundle, output: Schema.String },
     reveal: { input: Schema.Struct({ tenant: Schema.NonEmptyString, directory: Schema.String }) },
     rename: { input: Schema.Struct({ tenant: Schema.NonEmptyString, slug: Schema.NonEmptyString, name: Schema.NonEmptyString }) },

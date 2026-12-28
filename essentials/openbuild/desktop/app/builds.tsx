@@ -3,8 +3,8 @@ import { Button } from "@opencode/ui/button"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
 import { useOpenBuild, type OpenBuild } from "./context"
-import { GoLiveDialog } from "./titlebar"
-import { t } from "./text"
+import { GoLiveDialog } from "./go-live-dialog"
+import { t, when } from "./text"
 import type { SiteBuild, SiteDetail } from "@opencode/gui-plugins/openbase/store"
 
 const WIDTH = 280
@@ -18,12 +18,6 @@ function sameCommit(build: string, head: string | null): boolean {
   const left = build.toLowerCase()
   const right = head.toLowerCase()
   return left.startsWith(right) || right.startsWith(left)
-}
-
-function when(value: string, locale: string): string {
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return value
-  return date.toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" })
 }
 
 function statusLabel(status: string): string {
@@ -54,7 +48,7 @@ function RollbackDialog(props: { build: OpenBuild; slug: string; onClose: () => 
       </DialogBody>
       <DialogFooter>
         <Button variant="ghost" disabled={busy()} onClick={props.onClose}>
-          {t("site.goLive.cancel")}
+          {t("publish.cancel")}
         </Button>
         <Button
           variant="contrast"
@@ -172,7 +166,7 @@ export function OpenBuildBuilds() {
                           <p class="mt-0.5 line-clamp-2 text-[12px] leading-[1.35] text-v2-text-text-base">{subject()}</p>
                         )}
                       </Show>
-                      <div class="mt-0.5 text-[11px] text-v2-text-text-muted">{when(row.createdAt, document.documentElement.lang || "en")}</div>
+                      <div class="mt-0.5 text-[11px] text-v2-text-text-muted">{when(row.createdAt)}</div>
                       <div class="mt-1 flex flex-wrap gap-1">
                         <Show when={row.isLive}>
                           <span class="rounded-full bg-v2-background-bg-layer-03 px-1.5 text-[10px] text-v2-text-text-base">{t("site.builds.liveMark")}</span>

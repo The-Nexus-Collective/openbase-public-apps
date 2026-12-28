@@ -2,5 +2,5 @@
   "name": "OpenBuild",
   "subtitle": "Describe an app and see it take shape",
   "description": "Tell OpenBuild what your team needs, such as a way to book shared equipment. It asks questions, builds the app on your computer and tests it. Try the preview, ask for changes and publish it to your workspace when it’s ready. OpenBuild comes with the OpenBase.one launcher. Admins decide who can build apps. AI use comes out of your workspace credit. Based on OpenCode (MIT).",
-  "releaseNotes": "Apps and websites now start in one place: describe what you need, and the agent decides what it builds. Things that belong together, such as an online shop and its stock app, can share one name and one chat. You try them side by side in a preview with sample data, as a visitor, a customer or a colleague. When everything is ready, you publish all parts in one step in OpenBase.one, and you can take that step back."
+  "releaseNotes": "You publish right here in OpenBuild now. One window shows what goes live, how it works and what is still missing. Apps, websites and several parts that belong together have the same two buttons: Preview and Publish. If something should not have gone live, take it back in the same window. You also decide what belongs together: what the agent builds, and what it only uses, such as an app from the App Store."
 }

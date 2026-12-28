@@ -33,9 +33,12 @@ export async function confluenceRequest(ctx: Ctx, source: { account: string; sit
   return ctx.connectors.request({ connector: CONFLUENCE_CONNECTOR, account: source.account, url: `${source.site}${path}`, headers: { accept: 'application/json' }, timeoutMs: Math.min(30_000, timeoutMs) })
 }
 
+const refused = () => new BadArchive('confluence_denied', 'Confluence refused the connection; check its email and API token')
+export const isMissing = (err: unknown): boolean => err instanceof BadArchive && err.code === 'confluence_missing'
+
 export async function confluenceJson<T>(ctx: Ctx, source: { account: string; site: string }, path: string, timeoutMs?: number): Promise<T> {
   const res = await confluenceRequest(ctx, source, path, timeoutMs)
-  if (res.status === 401 || res.status === 403) throw new BadArchive('confluence_denied', 'Confluence refused the connection; check its email and API token')
+  if (res.status === 401 || res.status === 403) throw refused()
   if (res.status === 404) throw new BadArchive('confluence_missing', 'Confluence does not know this space or page')
   if (res.status < 200 || res.status >= 300) throw new Error(`Confluence answered ${res.status}`)
   return JSON.parse(res.body) as T
@@ -46,11 +49,19 @@ type Listed = { id: string; title: string; parentId?: string | null; parentType?
 
 const listedOf = (p: Listed): ConfluenceListed => ({ id: String(p.id), title: p.title, parentId: p.parentId ? String(p.parentId) : null, parentType: p.parentType ?? null, position: p.position ?? 0 })
 
+async function spacesPage<T>(ctx: Ctx, source: { account: string; site: string }, path: string): Promise<Paged<T>> {
+  try {
+    return await confluenceJson<Paged<T>>(ctx, source, path)
+  } catch (err) {
+    throw isMissing(err) ? refused() : err
+  }
+}
+
 export async function confluenceSpaces(ctx: Ctx, source: { account: string; site: string }): Promise<ConfluenceSpace[]> {
   const out: ConfluenceSpace[] = []
   let next: string | undefined = '/wiki/api/v2/spaces?limit=250&sort=name'
   while (next && out.length < SPACES_MAX) {
-    const page: Paged<{ id: string; key: string; name: string; status?: string }> = await confluenceJson(ctx, source, next)
+    const page: Paged<{ id: string; key: string; name: string; status?: string }> = await spacesPage(ctx, source, next)
     for (const s of page.results) if (s.status !== 'archived') out.push({ id: String(s.id), key: s.key, name: s.name })
     next = page._links?.next
   }
@@ -58,7 +69,7 @@ export async function confluenceSpaces(ctx: Ctx, source: { account: string; site
 }
 
 export async function confluenceSpace(ctx: Ctx, source: { account: string; site: string }, key: string): Promise<{ id: string; name: string; homepage: string | null }> {
-  const found = await confluenceJson<Paged<{ id: string; name: string; homepageId?: string | null }>>(ctx, source, `/wiki/api/v2/spaces?keys=${encodeURIComponent(key)}`)
+  const found = await spacesPage<{ id: string; name: string; homepageId?: string | null }>(ctx, source, `/wiki/api/v2/spaces?keys=${encodeURIComponent(key)}`)
   const space = found.results[0]
   if (!space) throw new BadArchive('confluence_missing', 'Confluence does not know this space')
   return { id: String(space.id), name: space.name, homepage: space.homepageId ? String(space.homepageId) : null }
@@ -79,7 +90,8 @@ async function confluenceContainer(ctx: Ctx, source: ConfluenceSource, id: strin
   try {
     return { ...listedOf(await confluenceJson<Listed>(ctx, source, `/wiki/api/v2/${CONTAINERS[type]}/${id}`)), container: true }
   } catch (err) {
-    if (!(err instanceof BadArchive) || err.code !== 'confluence_missing') throw err
+    if (!isMissing(err)) throw err
+    await confluenceSpace(ctx, source, source.space)
     return { id, title: type, parentId: null, position: 0, container: true }
   }
 }

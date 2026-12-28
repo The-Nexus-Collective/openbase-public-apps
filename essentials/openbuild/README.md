@@ -2,8 +2,8 @@
 
 OpenCode's desktop app as an OpenBase.one program (ADR 0081). A person
 describes what they need, and a coding agent on their own computer builds it
-as apps, websites or both, tests and shows it. The person then publishes it in
-OpenBase.one. Apps are built here or with a builder key (ADR 0099).
+as apps, websites or both, tests and shows it. The person then publishes it
+here. Apps are built here or with a builder key (ADR 0099).
 
 The app on the web (`src/`) only says what OpenBuild is and where to get it.
 The program lives in `desktop/`:

@@ -12,7 +12,7 @@ export function OpenBuildDraftHeading() {
     if (current?.site) return t("draft.site", { name: current.site.name || current.name })
     if (current?.app) return t("draft.app", { name: current.app.name })
     if (current?.bundle) return t("draft.app", { name: current.name })
-    return t(build?.together() ? "draft.new.any" : "draft.new")
+    return t("draft.new")
   }
 
   return (

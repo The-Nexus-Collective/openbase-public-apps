@@ -6,6 +6,7 @@ import {
   openBuildBridge,
   type AppListing,
   type BridgeWorkspace,
+  type BundleChange,
   type GoLiveResult,
   type OpenBuildBridge,
   type SiteDetail,
@@ -24,8 +25,7 @@ import { ServerConnection } from "@/runtime/server/registry"
 import { useLayout } from "@/shell/state/layout"
 import { useTabs } from "@/shell/tabs/tabs"
 import { createProjectSessionActions } from "@/shell/tabs/project-sessions"
-import { arrange, type AppEntry } from "./entries"
-import { t } from "./text"
+import { arrange, tryableOf, type AppEntry } from "./entries"
 import { createTrial } from "./trial"
 
 export type { AppEntry } from "./entries"
@@ -167,8 +167,6 @@ function createOpenBuild(bridge: OpenBuildBridge) {
   const appsFailed = () => !!listing.error && !apps()
 
   const entries = createMemo(() => arrange(apps()))
-  /** Whether one entry builds apps and websites alike, and several of them stand under one name. */
-  const together = () => apps()?.bundlesAvailable === true
 
   const directory = createMemo(() => {
     const route = layout.route()
@@ -185,7 +183,7 @@ function createOpenBuild(bridge: OpenBuildBridge) {
   const [made, setMade] = createSignal<Record<string, string>>({})
   const selected = createMemo(() => {
     const dir = directory()
-    const all = [...entries().building, ...entries().published, ...entries().sites]
+    const all = [...entries().building, ...entries().published]
     const madeKey = dir ? made()[folderKey(dir)] : undefined
     return (
       all.find((entry) => sameFolder(entry.directory, dir)) ??
@@ -194,6 +192,9 @@ function createOpenBuild(bridge: OpenBuildBridge) {
       all.find((entry) => entry.key === opening())
     )
   })
+
+  /** What the preview opens in a test environment; a single website shows its visitor preview instead. */
+  const tryable = createMemo(() => tryableOf(selected()))
 
   const [sitePreviewOpen, setSitePreviewOpen] = createSignal(loadSitePreviewOpen())
   const rememberPreviewOpen = (open: boolean) => {
@@ -276,7 +277,8 @@ function createOpenBuild(bridge: OpenBuildBridge) {
   }
 
   const toggleSitePreview = () => {
-    if (selected()?.bundle) return void toggleBundlePreview()
+    if (!hasChat()) return void beginPreview()
+    if (tryable()) return rememberPreviewOpen(!sitePreviewOpen())
     if (!sitePreviewOpen()) {
       void reopenPreview()
       return
@@ -322,23 +324,24 @@ function createOpenBuild(bridge: OpenBuildBridge) {
   }
 
   /** The preview stands beside a chat, so a chat that has not begun has none yet. */
-  const bundleShown = () => sitePreviewOpen() && layout.route().type === "session"
+  const hasChat = () => layout.route().type === "session"
+  const previewShown = () => sitePreviewOpen() && hasChat()
   const trial = createTrial({
-    bundle: () => selected()?.bundle,
+    target: tryable,
     tenant: activeTenant,
-    shown: bundleShown,
+    shown: previewShown,
     built: () => {
-      const inside = new Set(selected()?.bundle?.parts.map((part) => part.slug))
+      const inside = new Set(tryable()?.parts.map((part) => part.slug))
       const list = apps()
       return !!list && [...list.apps, ...list.sites].some((single) => inside.has(single.slug) && (single.published || single.hasPreview))
     },
-    run: (tenant, bundle) => bridge.tryBundle(tenant, bundle),
+    run: (tenant, whole) => bridge.tryOut(tenant, whole),
     fail: (cause) => bridge.fail(cause),
   })
 
   createEffect(() => {
-    if (selected()?.bundle) {
-      const show = bundleShown()
+    if (tryable()) {
+      const show = previewShown()
       setOpenBuildSiteBrowser({ show, url: show ? (trial.url() ?? null) : null, fresh: true })
       return
     }
@@ -379,7 +382,7 @@ function createOpenBuild(bridge: OpenBuildBridge) {
   )
 
   const resumePreview = () => {
-    if (selected()?.bundle) return trial.renew()
+    if (tryable()) return trial.renew()
     if (!sitePreviewOpen() || !selected()?.site) return
     if (previewBlocked() || previewFailed()) {
       previewRecoveries = 0
@@ -460,17 +463,17 @@ function createOpenBuild(bridge: OpenBuildBridge) {
     return ctx.data.session.status(route.sessionId) === "running"
   })
 
-  const bundleSessionBusy = createMemo(() => {
+  const trialSessionBusy = createMemo(() => {
     const entry = selected()
     const route = layout.route()
     const ctx = server()
-    if (!entry?.bundle || route.type !== "session" || !ctx) return undefined
+    if (!entry || !tryable() || route.type !== "session" || !ctx) return undefined
     return ctx.data.session.status(route.sessionId) === "running" ? `${entry.key} ${route.sessionId}` : ""
   })
 
   // Only the same chat going quiet means that its turn ended; opening another chat does not.
   createEffect(
-    on(bundleSessionBusy, (busy, prev) => {
+    on(trialSessionBusy, (busy, prev) => {
       const entry = selected()
       const route = layout.route()
       if (prev && busy === "" && entry && route.type === "session" && prev === `${entry.key} ${route.sessionId}`) trial.outdate()
@@ -576,56 +579,11 @@ function createOpenBuild(bridge: OpenBuildBridge) {
     }
   }
 
-  /**
-   * A new website through OpenWebsite: create, clone, open the first chat.
-   * `briefing` is stored on the site and sent as the first message when present.
-   * Throws so the dialog can keep the form open and show the error.
-   */
-  const newSite = async (input: { name: string; briefing?: string }) => {
-    const ws = current()
-    const ctx = server()
-    const k = key()
-    if (!ws || !ctx || !k) throw new Error("Workspace not ready")
-    const language = bridge.state()?.language || "en"
-    const site = await bridge.newSite(ws.tenant, {
-      name: input.name.trim(),
-      language,
-      ...(input.briefing?.trim() ? { briefing: input.briefing.trim() } : {}),
-    })
-    refresh()
-    const { directory: dir } = await bridge.openApp(ws.tenant, site.slug, true)
-    setMade((known) => ({ ...known, [folderKey(dir)]: `site:${site.slug}` }))
-    refresh()
-    const text = input.briefing?.trim()
-    if (!text) {
-      newChat(dir)
-      return site
-    }
-    ctx.projects.touch(dir)
-    const created = ctx.data.session.create({ location: { directory: dir } })
-    await created.request
-    const tab = tabs.addSessionTab({ server: k, sessionId: created.id })
-    tabs.select(tab)
-    await ctx.data.session.prompt({ sessionID: created.id, id: SessionMessage.ID.create(), delivery: "steer", text })
-    return site
-  }
-
-  /** Installs OpenWebsite, then reloads the listing so the new-website dialog can open. */
-  const installOpenWebsite = async () => {
-    const ws = current()
-    if (!ws) throw new Error("Workspace not ready")
-    await bridge.installOpenWebsite(ws.tenant)
-    const next = await bridge.apps(ws.tenant)
-    refresh()
-    if (next.sitesAvailable !== true && !(next.sites?.length)) throw new Error(t("site.openWebsite.installFailed"))
-  }
-
   /** Begins the chat the preview stands beside, when the person has written nothing yet. */
-  const toggleBundlePreview = async () => {
+  const beginPreview = async () => {
     const dir = directory()
     const ctx = server()
     const k = key()
-    if (layout.route().type === "session") return rememberPreviewOpen(!sitePreviewOpen())
     if (!dir || !ctx || !k) return
     try {
       rememberPreviewOpen(true)
@@ -639,13 +597,13 @@ function createOpenBuild(bridge: OpenBuildBridge) {
   }
 
   /** Something new: its folder, and its first chat with the person's description, sent at once. */
-  const newApp = async (description?: string) => {
+  const begin = async (description?: string) => {
     const ws = current()
     const ctx = server()
     const k = key()
     if (!ws || !ctx || !k) return
     try {
-      const { directory: dir } = together() ? await bridge.newBundle(ws.tenant) : await bridge.newApp(ws.tenant)
+      const { directory: dir } = await bridge.newBundle(ws.tenant)
       refresh()
       const text = description?.trim()
       if (!text) return newChat(dir)
@@ -680,6 +638,22 @@ function createOpenBuild(bridge: OpenBuildBridge) {
     }
   }
 
+  /** The entry's page on OpenBase.one: people, domains, history. */
+  const manageEntry = (entry: AppEntry) => {
+    if (entry.bundle) return manageBundle(entry.bundle.id)
+    if (entry.site) return manage(entry.site.slug, entry.site.managePath)
+    return entry.app ? manage(entry.app.slug) : undefined
+  }
+
+  /** What was just published, as people use it: a website at its address, an app inside OpenBase.one. */
+  const openLive = (slug: string, url: string | null) => (url ? platform.openExternal(url) : void manage(slug, `/apps/${slug}`))
+
+  /** The list and the versions follow what was just published or taken back. */
+  const published = () => {
+    setViewingBuild(null)
+    refresh()
+  }
+
   /** Names several apps and websites as one, and answers with its id. */
   const createBundle = async (name: string, parts: readonly string[]): Promise<string> => {
     const ws = current()
@@ -689,11 +663,11 @@ function createOpenBuild(bridge: OpenBuildBridge) {
     return bundle.id
   }
 
-  const changeBundle = async (bundle: string, change: { name?: string; add?: string; remove?: string }) => {
+  const changeBundle = async (bundle: string, change: BundleChange) => {
     const ws = current()
     if (!ws) throw new Error("Workspace not ready")
     await bridge.changeBundle(ws.tenant, bundle, change)
-    if ((change.add || change.remove) && selected()?.bundle?.id === bundle) trial.outdate()
+    if (!change.name && selected()?.bundle?.id === bundle) trial.outdate()
     refresh()
   }
 
@@ -717,14 +691,13 @@ function createOpenBuild(bridge: OpenBuildBridge) {
 
   const goLive = async (
     slug: string,
-    input?: { deploymentId?: string; legalPagesConfirmed?: boolean; appContractsConfirmed?: boolean },
+    input?: { deploymentId?: string; legalPagesConfirmed?: boolean },
   ): Promise<GoLiveResult | undefined> => {
     const ws = current()
     if (!ws) return
     try {
       const result = await bridge.goLive(ws.tenant, slug, input)
-      setViewingBuild(null)
-      refresh()
+      published()
       return result
     } catch (cause) {
       fail(cause)
@@ -810,11 +783,13 @@ function createOpenBuild(bridge: OpenBuildBridge) {
 
   return {
     bridge,
-    together,
+    tryable,
     trial,
-    bundleShown,
+    previewShown,
     manage,
-    manageBundle,
+    manageEntry,
+    openLive,
+    published,
     createBundle,
     changeBundle,
     dissolveBundle,
@@ -825,7 +800,6 @@ function createOpenBuild(bridge: OpenBuildBridge) {
     siteSubjects,
     viewingBuild,
     viewBuild,
-    sitePreviewOpen,
     toggleSitePreview,
     previewFailed,
     reopenPreview,
@@ -851,9 +825,7 @@ function createOpenBuild(bridge: OpenBuildBridge) {
     open,
     openChat,
     newChat,
-    newApp,
-    newSite,
-    installOpenWebsite,
+    begin,
     home: () => navigate("/"),
   }
 }

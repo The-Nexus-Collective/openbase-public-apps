@@ -1,4 +1,5 @@
 import { openBuildBridge, type BuildableSite, type OpenBuildTextKey } from "@opencode/gui-plugins/openbase/store"
+import { heldByOpenWebsite, type AppEntry } from "./entries"
 
 /** OpenBuild's strings, in the `openbase` plugin's catalog (en, de, pl, no). */
 export function t(key: OpenBuildTextKey, params?: Record<string, string | number>): string {
@@ -14,7 +15,17 @@ export function buildRefusal(reason: string | null): string {
 
 /** Where a website is looked after: in OpenWebsite, or on its own page once it belongs to the workspace itself (ADR 0126). */
 export function manageSiteLabel(site: Pick<BuildableSite, "managePath">): string {
-  return t(site.managePath.startsWith("/apps/openwebsite/") ? "site.openWebsite" : "app.delete.open")
+  return t(heldByOpenWebsite(site) ? "site.openWebsite" : "manage.open")
+}
+
+/** The same for anything the sidebar lists. */
+export const manageLabel = (entry: Pick<AppEntry, "site">) => (entry.site ? manageSiteLabel(entry.site) : t("manage.open"))
+
+/** A moment in the language of the window. */
+export function when(value: string): string {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  return date.toLocaleString(document.documentElement.lang || "en", { dateStyle: "medium", timeStyle: "short" })
 }
 
 /** Why a delete was refused, from the reason the platform sent back. */

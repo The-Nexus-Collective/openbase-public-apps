@@ -3,6 +3,9 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::bundles::Change;
+use crate::whole::{ReadPart, Whole};
+
 #[derive(Debug, Deserialize)]
 pub struct Request {
     pub id: u64,
@@ -21,9 +24,6 @@ pub enum Command {
         tenant: String,
     },
     Stop {
-        tenant: String,
-    },
-    NewApp {
         tenant: String,
     },
     OpenFolder {
@@ -46,7 +46,7 @@ pub enum Command {
     OpenApp {
         tenant: String,
         slug: String,
-        /// A website of OpenWebsite: its folder is marked as one, so its first message claims a website turn.
+        /// A website: its folder is marked as one, so its first message claims a website turn.
         #[serde(default)]
         site: bool,
     },
@@ -62,24 +62,12 @@ pub enum Command {
         #[serde(default)]
         path: Option<String>,
     },
-    /// Creates a website through OpenWebsite (name, language, optional briefing).
-    NewSite {
-        tenant: String,
-        name: String,
-        language: String,
-        #[serde(default)]
-        briefing: Option<String>,
-    },
-    /// Installs OpenWebsite in the workspace. Only an admin.
-    InstallOpenWebsite {
-        tenant: String,
-    },
-    /// One website's go-live checklist from OpenWebsite.
+    /// One website's go-live checklist.
     SiteDetail {
         tenant: String,
         slug: String,
     },
-    /// Makes a website live through OpenWebsite.
+    /// Makes one chosen version of a website live, or the newest one of a website OpenWebsite still holds.
     GoLive {
         tenant: String,
         slug: String,
@@ -87,8 +75,6 @@ pub enum Command {
         deployment_id: Option<String>,
         #[serde(default)]
         legal_pages_confirmed: Option<bool>,
-        #[serde(default)]
-        app_contracts_confirmed: Option<bool>,
     },
     /// Rolls a live website back to the version that was live before.
     Rollback {
@@ -122,26 +108,39 @@ pub enum Command {
         name: String,
         parts: Vec<String>,
     },
-    /// One change: a new name, a part that joins, or one that leaves.
     ChangeBundle {
         tenant: String,
         bundle: String,
-        #[serde(default)]
-        name: Option<String>,
-        #[serde(default)]
-        add: Option<String>,
-        #[serde(default)]
-        remove: Option<String>,
+        #[serde(flatten)]
+        change: Change,
     },
     /// Takes the common name away. The apps and websites stay.
     DissolveBundle {
         tenant: String,
         bundle: String,
     },
-    /// The addresses of the shared test environment, per part and person.
-    TryBundle {
+    /// The addresses of a test environment with the newest builds, per part and person.
+    TryOut {
         tenant: String,
-        bundle: String,
+        whole: Whole,
+    },
+    /// What would go live, what is missing, and what went live before.
+    Review {
+        tenant: String,
+        whole: Whole,
+    },
+    /// Takes what the person read live, or asks the admins to.
+    Publish {
+        tenant: String,
+        whole: Whole,
+        parts: Vec<ReadPart>,
+        calls: Vec<String>,
+    },
+    /// Takes one release back as it went live.
+    TakeBack {
+        tenant: String,
+        whole: Whole,
+        release: String,
     },
     /// A one-time address that opens the bundle's page on OpenBase.one, signed in.
     ManageBundle {
@@ -180,8 +179,6 @@ impl Command {
                 | Command::Icon { .. }
                 | Command::OpenApp { .. }
                 | Command::Manage { .. }
-                | Command::NewSite { .. }
-                | Command::InstallOpenWebsite { .. }
                 | Command::SiteDetail { .. }
                 | Command::GoLive { .. }
                 | Command::Rollback { .. }
@@ -192,7 +189,10 @@ impl Command {
                 | Command::CreateBundle { .. }
                 | Command::ChangeBundle { .. }
                 | Command::DissolveBundle { .. }
-                | Command::TryBundle { .. }
+                | Command::TryOut { .. }
+                | Command::Review { .. }
+                | Command::Publish { .. }
+                | Command::TakeBack { .. }
                 | Command::ManageBundle { .. }
                 | Command::Remove { .. }
         )
@@ -310,20 +310,25 @@ mod tests {
     }
 
     #[test]
-    fn website_commands_read_as_the_plugin_writes_them() {
-        let r: Request = serde_json::from_str(r#"{"id":11,"op":"newSite","tenant":"t1","name":"Nordlicht","language":"de"}"#).unwrap();
-        assert_eq!(r.command, Command::NewSite { tenant: "t1".into(), name: "Nordlicht".into(), language: "de".into(), briefing: None });
-        assert!(r.command.is_slow());
-        let r: Request = serde_json::from_str(r#"{"id":12,"op":"installOpenWebsite","tenant":"t1"}"#).unwrap();
-        assert_eq!(r.command, Command::InstallOpenWebsite { tenant: "t1".into() });
-        assert!(r.command.is_slow());
+    fn publishing_reads_as_the_plugin_writes_it() {
+        let read = |text: &str| serde_json::from_str::<Request>(text).unwrap().command;
+        let review = read(r#"{"id":1,"op":"review","tenant":"t1","whole":{"part":"crm"}}"#);
+        assert_eq!(review, Command::Review { tenant: "t1".into(), whole: Whole::Part("crm".into()) });
+        let publish =
+            read(r#"{"id":2,"op":"publish","tenant":"t1","whole":{"bundle":"x"},"parts":[{"slug":"crm","deploymentId":"d"}],"calls":["k"]}"#);
+        let parts = vec![ReadPart { slug: "crm".into(), deployment_id: "d".into(), design: None }];
+        assert_eq!(publish, Command::Publish { tenant: "t1".into(), whole: Whole::Bundle("x".into()), parts, calls: vec!["k".into()] });
+        assert!(review.is_slow() && publish.is_slow());
     }
 
     #[test]
     fn bundle_commands_read_as_the_plugin_writes_them() {
         let read = |text: &str| serde_json::from_str::<Request>(text).unwrap().command;
-        let change = read(r#"{"id":1,"op":"changeBundle","tenant":"t1","bundle":"x","add":"crm"}"#);
-        assert_eq!(change, Command::ChangeBundle { tenant: "t1".into(), bundle: "x".into(), name: None, add: Some("crm".into()), remove: None });
+        let change = read(r#"{"id":1,"op":"changeBundle","tenant":"t1","bundle":"x","use":"crm"}"#);
+        assert_eq!(
+            change,
+            Command::ChangeBundle { tenant: "t1".into(), bundle: "x".into(), change: Change { only_use: Some("crm".into()), ..Change::default() } }
+        );
         assert!(change.is_slow());
         assert_eq!(read(r#"{"id":2,"op":"newBundle","tenant":"t1"}"#), Command::NewBundle { tenant: "t1".into() });
         let open = read(r#"{"id":3,"op":"openBundle","tenant":"t1","bundle":"x","name":"Orders"}"#);

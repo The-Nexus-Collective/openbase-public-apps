@@ -18,6 +18,7 @@ mod protocol;
 mod proxy;
 mod sidecar;
 mod turns;
+mod whole;
 
 use std::collections::HashMap;
 use std::io::{BufRead, Write};
@@ -270,12 +271,6 @@ impl Bridge {
                 self.publish();
                 Ok(serde_json::Value::Null)
             }
-            Command::NewApp { tenant } => {
-                let ws = self.workspace(&tenant)?;
-                let dir = ws.new_app_folder().map_err(|e| e.to_string())?;
-                ws.register_project(&dir);
-                Ok(serde_json::json!({ "directory": dir.to_string_lossy() }))
-            }
             Command::OpenFolder { tenant } => {
                 let ws = self.workspace(&tenant)?;
                 open_folder(&ws.root);
@@ -297,26 +292,10 @@ impl Bridge {
             Command::Manage { tenant, slug, path } => {
                 apps::manage_entry(&self.desktop, &tenant, &slug, path.as_deref()).map(serde_json::Value::String).map_err(|e| turns::refusal(&e))
             }
-            Command::NewSite { tenant, name, language, briefing } => {
-                apps::new_site(&self.desktop, &tenant, &name, &language, briefing.as_deref()).map_err(|e| turns::site_refusal(&e))
-            }
-            Command::InstallOpenWebsite { tenant } => apps::install_openwebsite(&self.desktop, &tenant).map_err(|e| turns::site_refusal(&e)),
             Command::SiteDetail { tenant, slug } => apps::site_detail(&self.desktop, &tenant, &slug).map_err(|e| turns::refusal(&e)),
-            Command::GoLive {
-                tenant,
-                slug,
-                deployment_id,
-                legal_pages_confirmed,
-                app_contracts_confirmed,
-            } => apps::go_live(
-                &self.desktop,
-                &tenant,
-                &slug,
-                deployment_id.as_deref(),
-                legal_pages_confirmed,
-                app_contracts_confirmed,
-            )
-            .map_err(|e| turns::refusal(&e)),
+            Command::GoLive { tenant, slug, deployment_id, legal_pages_confirmed } => {
+                apps::go_live(&self.desktop, &tenant, &slug, deployment_id.as_deref(), legal_pages_confirmed).map_err(|e| whole::refusal(&e))
+            }
             Command::Rollback { tenant, slug } => apps::rollback(&self.desktop, &tenant, &slug).map_err(|e| turns::refusal(&e)),
             Command::SiteHead { tenant, slug } => {
                 let root = workspace_root(&self.desktop, &tenant)?;
@@ -345,12 +324,18 @@ impl Bridge {
             Command::CreateBundle { tenant, name, parts } => {
                 bundles::create(&self.desktop, &tenant, &name, &parts).map_err(|e| turns::bundle_refusal(&e))
             }
-            Command::ChangeBundle { tenant, bundle, name, add, remove } => {
-                bundles::change(&self.desktop, &tenant, &bundle, name.as_deref(), add.as_deref(), remove.as_deref())
-                    .map_err(|e| turns::bundle_refusal(&e))
+            Command::ChangeBundle { tenant, bundle, change } => {
+                bundles::change(&self.desktop, &tenant, &bundle, &change).map_err(|e| turns::bundle_refusal(&e))
             }
             Command::DissolveBundle { tenant, bundle } => bundles::dissolve(&self.desktop, &tenant, &bundle).map_err(|e| turns::bundle_refusal(&e)),
-            Command::TryBundle { tenant, bundle } => bundles::try_out(&self.desktop, &tenant, &bundle).map_err(|e| turns::bundle_refusal(&e)),
+            Command::TryOut { tenant, whole } => whole::try_out(&self.desktop, &tenant, &whole).map_err(|e| whole::refusal(&e)),
+            Command::Review { tenant, whole } => whole::review(&self.desktop, &tenant, &whole).map_err(|e| whole::refusal(&e)),
+            Command::Publish { tenant, whole, parts, calls } => {
+                whole::publish(&self.desktop, &tenant, &whole, &parts, &calls).map_err(|e| whole::refusal(&e))
+            }
+            Command::TakeBack { tenant, whole, release } => {
+                whole::take_back(&self.desktop, &tenant, &whole, &release).map_err(|e| whole::refusal(&e))
+            }
             Command::ManageBundle { tenant, bundle } => {
                 bundles::manage_entry(&self.desktop, &tenant, &bundle).map(serde_json::Value::String).map_err(|e| turns::bundle_refusal(&e))
             }

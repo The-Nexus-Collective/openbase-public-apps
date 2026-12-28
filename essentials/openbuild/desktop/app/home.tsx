@@ -9,7 +9,7 @@ import { Microphone } from "./microphone"
 import { AppMark, StatusBadge } from "./look"
 import { buildRefusal, t } from "./text"
 
-/** The workspace's start: describe a new app, or continue one of its apps. */
+/** The workspace's start: describe something new, or continue what was built. */
 export function OpenBuildHome() {
   const build = useOpenBuild()
 
@@ -64,7 +64,6 @@ function Overview(props: { build: OpenBuild }) {
   let field!: HTMLTextAreaElement
   const listing = () => props.build.apps()
   const canStart = () => listing()?.build.canStart ?? true
-  const together = () => props.build.together()
   const apps = () =>
     [...props.build.entries().building, ...props.build.entries().published].filter((entry) => entry.app || entry.site || entry.bundle)
 
@@ -72,7 +71,7 @@ function Overview(props: { build: OpenBuild }) {
     if (dictating() || starting() || !text().trim()) return
     setStarting(true)
     try {
-      await props.build.newApp(text())
+      await props.build.begin(text())
       setText("")
     } finally {
       setStarting(false)
@@ -107,7 +106,7 @@ function Overview(props: { build: OpenBuild }) {
               ref={field}
               rows={4}
               value={text()}
-              placeholder={t(together() ? "home.placeholder.any" : "home.placeholder")}
+              placeholder={t("home.placeholder")}
               class="block max-h-[40vh] min-h-[112px] w-full resize-none bg-transparent px-4 pb-2 pt-3.5 text-[14px] leading-[1.55] text-v2-text-text-base outline-none placeholder:text-v2-text-text-faint"
               onInput={(event) => setText(event.currentTarget.value)}
               onKeyDown={(event) => {
@@ -134,7 +133,7 @@ function Overview(props: { build: OpenBuild }) {
                   />
                 </Show>
                 <Button variant={starting() ? "loading" : "contrast"} disabled={!text().trim() || starting() || dictating()} onClick={() => void start()}>
-                  {t(together() ? "home.start.any" : "home.start")}
+                  {t("home.start")}
                 </Button>
               </div>
             </div>
@@ -144,10 +143,10 @@ function Overview(props: { build: OpenBuild }) {
             <span>{t("home.hint")}</span>
           </p>
         </Show>
-        <h2 class="mt-14 text-[12px] font-medium uppercase tracking-[0.06em] text-v2-text-text-faint">{t(together() ? "home.built" : "home.apps")}</h2>
+        <h2 class="mt-14 text-[12px] font-medium uppercase tracking-[0.06em] text-v2-text-text-faint">{t("home.built")}</h2>
         <Show
           when={apps().length > 0}
-          fallback={<p class="mt-3 text-[13px] text-v2-text-text-faint">{t(together() ? "home.built.empty" : "home.apps.empty")}</p>}
+          fallback={<p class="mt-3 text-[13px] text-v2-text-text-faint">{t("home.built.empty")}</p>}
         >
           <div class="mt-3 grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3">
             <For each={apps()}>{(entry) => <AppCard entry={entry} build={props.build} />}</For>

@@ -1,5 +1,6 @@
 import { createEffect, createMemo, createSignal, on, onCleanup, untrack } from "solid-js"
-import type { BuildableBundle, BundleTrial } from "@opencode/gui-plugins/openbase/store"
+import type { Trial as Environment, Whole } from "@opencode/gui-plugins/openbase/store"
+import type { Tryable } from "./entries"
 
 /** In the order a menu lists them (services/app-platform/src/sandboxes.ts). */
 export const TRIAL_PEOPLE = ["visitor", "customer", "admin", "manager", "employee", "colleague", "member"] as const
@@ -10,32 +11,32 @@ export type TrialPart = { slug: string; name: string; people: TrialPerson[] }
 export type TrialState = "off" | "starting" | "open" | "none" | "failed"
 
 /**
- * The preview of a bundle: all its parts in one test environment, and which part the person sees as whom.
+ * The preview of an app or a bundle: all its parts in one test environment, and which part the person sees as whom.
  * Changing either stays in the same environment, so what a visitor did is there for the team to see.
  */
 export function createTrial(input: {
-  bundle: () => BuildableBundle | undefined
+  target: () => Tryable | undefined
   tenant: () => string | undefined
   /** The preview is shown beside the chat. */
   shown: () => boolean
   /** One of its parts has a build, so there is something to open. */
   built: () => boolean
-  run: (tenant: string, bundle: string) => Promise<BundleTrial>
+  run: (tenant: string, whole: Whole) => Promise<Environment>
   fail: (cause: unknown) => void
 }) {
-  const [held, setHeld] = createSignal<{ bundle: string; trial: BundleTrial }>()
+  const [held, setHeld] = createSignal<{ key: string; trial: Environment }>()
   const [loading, setLoading] = createSignal(false)
   const [failed, setFailed] = createSignal(false)
   const [picked, setPicked] = createSignal<{ slug?: string; person?: TrialPerson }>({})
   let ticket = 0
   let expiry: ReturnType<typeof setTimeout> | undefined
 
-  const id = createMemo(() => input.bundle()?.id)
-  const trial = createMemo(() => (held()?.bundle === id() ? held()?.trial : undefined))
-  const ended = (known: BundleTrial) => Date.parse(known.sandbox.expiresAt) <= Date.now()
+  const key = createMemo(() => input.target()?.key)
+  const trial = createMemo(() => (held()?.key === key() ? held()?.trial : undefined))
+  const ended = (known: Environment) => Date.parse(known.sandbox.expiresAt) <= Date.now()
 
   const parts = createMemo((): TrialPart[] => {
-    const names = new Map(input.bundle()?.parts.map((part) => [part.slug, part.name]))
+    const names = new Map(input.target()?.parts.map((part) => [part.slug, part.name]))
     return (trial()?.parts ?? [])
       .map((part) => ({ slug: part.slug, name: names.get(part.slug) ?? part.slug, people: TRIAL_PEOPLE.filter((who) => part.links[who]) }))
       .filter((part) => part.people.length > 0)
@@ -56,7 +57,7 @@ export function createTrial(input: {
   })
 
   const state = createMemo((): TrialState => {
-    if (!id() || !input.shown()) return "off"
+    if (!key() || !input.shown()) return "off"
     if (url()) return "open"
     if (loading()) return "starting"
     return failed() ? "failed" : "none"
@@ -64,20 +65,20 @@ export function createTrial(input: {
 
   /** A new test environment with the newest build of every part. The one on screen stays until it is ready. */
   const start = async () => {
-    const bundle = untrack(input.bundle)
+    const target = untrack(input.target)
     const tenant = untrack(input.tenant)
     const mine = ++ticket
     clearTimeout(expiry)
     setFailed(false)
-    if (!bundle || !tenant || !bundle.parts.some((item) => item.change)) {
+    if (!target || !tenant || !target.parts.some((item) => item.change)) {
       setLoading(false)
       return
     }
     setLoading(true)
     try {
-      const next = await input.run(tenant, bundle.id)
+      const next = await input.run(tenant, target.whole)
       if (mine !== ticket) return
-      setHeld({ bundle: bundle.id, trial: next })
+      setHeld({ key: target.key, trial: next })
       expiry = setTimeout(renew, Math.max(0, Date.parse(next.sandbox.expiresAt) - Date.now()))
     } catch (cause) {
       if (mine !== ticket) return
@@ -94,13 +95,13 @@ export function createTrial(input: {
 
   /** Starts one when it is looked at and there is none, or the last one has ended. */
   const renew = () => {
-    if (!untrack(id) || !untrack(input.shown) || untrack(loading)) return
+    if (!untrack(key) || !untrack(input.shown) || untrack(loading)) return
     const known = untrack(trial)
     if (!known || ended(known)) void start()
   }
 
   createEffect(
-    on(id, () => {
+    on(key, () => {
       ticket++
       clearTimeout(expiry)
       setHeld(undefined)
@@ -110,7 +111,7 @@ export function createTrial(input: {
     }),
   )
   // The first part of something new arrives while its preview is already open.
-  createEffect(on(() => [id(), input.shown(), input.bundle()?.parts.some((item) => item.change)] as const, renew))
+  createEffect(on(() => [key(), input.shown(), input.target()?.parts.some((item) => item.change)] as const, renew))
   onCleanup(() => {
     ticket++
     clearTimeout(expiry)

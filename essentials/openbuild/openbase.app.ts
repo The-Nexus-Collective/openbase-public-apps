@@ -2,7 +2,7 @@ import { defineApp } from '@openbase/app-sdk'
 
 export default defineApp({
   name: 'OpenBuild',
-  description: 'Builds the apps of the workspace on your computer: describe what you need, a coding agent builds, tests and shows it, and you publish it in OpenBase.one.',
+  description: 'Builds the apps of the workspace on your computer: describe what you need, a coding agent builds, tests and shows it, and you publish it.',
   subtitle: 'Build apps on your computer',
   icon: 'layout',
   color: 'purple',

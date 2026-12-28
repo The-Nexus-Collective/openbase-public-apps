@@ -38,10 +38,8 @@ pub struct Remote {
 }
 
 #[derive(Debug, Deserialize)]
-pub struct Listed {
-    /// False while the workspace builds apps and websites separately.
-    pub available: bool,
-    pub bundles: Vec<Remote>,
+struct Listed {
+    bundles: Vec<Remote>,
 }
 
 #[derive(Debug, Serialize)]
@@ -54,11 +52,11 @@ pub struct Bundle {
     pub directory: Option<String>,
 }
 
-/// The bundles of the person. A portal from before them answers 404, which is a workspace without them.
-pub fn list(desktop: &Desktop, tenant: &str) -> Result<Listed, ApiError> {
-    match desktop.call(tenant, |api, token| api.get_json("/api/openbuild/bundles", token)) {
-        Err(ApiError::NotFound | ApiError::Forbidden) => Ok(Listed { available: false, bundles: Vec::new() }),
-        other => other,
+/// The bundles of the person; none when they may not build here.
+pub fn list(desktop: &Desktop, tenant: &str) -> Result<Vec<Remote>, ApiError> {
+    match desktop.call(tenant, |api, token| api.get_json::<Listed>("/api/openbuild/bundles", token)) {
+        Err(ApiError::NotFound | ApiError::Forbidden) => Ok(Vec::new()),
+        other => other.map(|listed| listed.bundles),
     }
 }
 
@@ -155,39 +153,39 @@ pub fn missing(dir: &Path, parts: &[Part]) -> Vec<(String, PathBuf)> {
         .collect()
 }
 
-fn path(id: &str, rest: &str) -> Result<String, ApiError> {
-    if is_id(id) { Ok(format!("/api/openbuild/bundles/{id}{rest}")) } else { Err(ApiError::Invalid("not a bundle".into())) }
+fn path(id: &str) -> Result<String, ApiError> {
+    if is_id(id) { Ok(format!("/api/openbuild/bundles/{id}")) } else { Err(ApiError::Invalid("not a bundle".into())) }
 }
 
 pub fn create(desktop: &Desktop, tenant: &str, name: &str, parts: &[String]) -> Result<Value, ApiError> {
     desktop.call(tenant, |api, token| api.call_json("POST", "/api/openbuild/bundles", token, &json!({ "name": name, "parts": parts })))
 }
 
-/// One change at a time: a new name, a part that joins (or that the agent may now change), or one that leaves.
-pub fn change(desktop: &Desktop, tenant: &str, id: &str, name: Option<&str>, add: Option<&str>, remove: Option<&str>) -> Result<Value, ApiError> {
-    let path = path(id, "")?;
-    let mut body = json!({});
-    for (key, value) in [("name", name), ("add", add), ("remove", remove)] {
-        if let Some(value) = value {
-            body[key] = json!(value);
-        }
-    }
-    desktop.call(tenant, |api, token| api.call_json("PATCH", &path, token, &body))
+/// What changes in a bundle, one at a time: its name, a part the agent may change from now on, one it only uses, or one that leaves.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+pub struct Change {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub add: Option<String>,
+    #[serde(default, rename = "use", skip_serializing_if = "Option::is_none")]
+    pub only_use: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remove: Option<String>,
+}
+
+pub fn change(desktop: &Desktop, tenant: &str, id: &str, change: &Change) -> Result<Value, ApiError> {
+    let path = path(id)?;
+    desktop.call(tenant, |api, token| api.call_json("PATCH", &path, token, &json!(change)))
 }
 
 /// Only the common name goes. The apps, the websites and the folder stay.
 pub fn dissolve(desktop: &Desktop, tenant: &str, id: &str) -> Result<Value, ApiError> {
-    let path = path(id, "")?;
+    let path = path(id)?;
     desktop.call(tenant, |api, token| api.call_json("DELETE", &path, token, &json!({})))
 }
 
-/// Puts the newest builds of all parts into their shared test environment and names the addresses, per part and person.
-pub fn try_out(desktop: &Desktop, tenant: &str, id: &str) -> Result<Value, ApiError> {
-    let path = path(id, "/try")?;
-    desktop.call(tenant, |api, token| api.call_json("POST", &path, token, &json!({})))
-}
-
-/// A one-time address that opens the page where the person publishes all parts in one step.
+/// A one-time address that opens the bundle's page on OpenBase.one.
 pub fn manage_entry(desktop: &Desktop, tenant: &str, id: &str) -> Result<String, ApiError> {
     if !is_id(id) {
         return Err(ApiError::Invalid("not a bundle".into()));
@@ -260,6 +258,6 @@ mod tests {
     fn an_id_never_leaves_its_path() {
         assert!(is_id(ID));
         assert!(!is_id("../../admin") && !is_id(&ID.replace('-', "/")));
-        assert!(path("x/../y", "/try").is_err());
+        assert!(path("x/../y").is_err());
     }
 }

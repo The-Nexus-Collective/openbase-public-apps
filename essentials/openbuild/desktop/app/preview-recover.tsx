@@ -8,19 +8,19 @@ export function OpenBuildPreviewRecover() {
   const build = useOpenBuild()
   const [box, setBox] = createSignal<{ top: number; left: number; width: number; height: number }>()
 
-  const bundle = () => {
-    if (!build?.bundleShown() || !build.selected()?.bundle) return undefined
+  const trial = () => {
+    if (!build?.previewShown() || !build.tryable()) return undefined
     const state = build.trial.state()
     return state === "off" || state === "open" ? undefined : state
   }
-  const failedSite = () => !!build?.previewFailed() && !!build.sitePreviewOpen() && !!build.selected()?.site
-  const visible = () => failedSite() || !!bundle()
+  const failedSite = () => !!build?.previewFailed() && build.previewShown() && !!build.selected()?.site
+  const visible = () => failedSite() || !!trial()
   const text = () => {
-    if (bundle() === "starting") return t("bundle.view.starting")
-    if (bundle() === "none") return t("bundle.view.none")
+    if (trial() === "starting") return t("bundle.view.starting")
+    if (trial() === "none") return t("bundle.view.none")
     return t("site.preview.failed")
   }
-  const again = () => void (bundle() ? build?.trial.start() : build?.reopenPreview())
+  const again = () => void (trial() ? build?.trial.start() : build?.reopenPreview())
 
   createEffect(() => {
     if (!visible()) {
@@ -59,7 +59,7 @@ export function OpenBuildPreviewRecover() {
           }}
         >
           <p class="max-w-[28ch] text-[13px] leading-[1.45] text-v2-text-text-base">{text()}</p>
-          <Show when={failedSite() || bundle() === "failed"}>
+          <Show when={failedSite() || trial() === "failed"}>
             <Button size="small" variant="neutral" onClick={again}>
               {t("site.preview.retry")}
             </Button>

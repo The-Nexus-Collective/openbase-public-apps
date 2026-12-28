@@ -1,14 +1,15 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import { createRoot, createSignal } from "solid-js"
-import type { BuildableBundle, BundleTrial } from "@opencode/gui-plugins/openbase/store"
+import type { Trial } from "@opencode/gui-plugins/openbase/store"
+import type { Tryable } from "./entries"
 import { createTrial } from "./trial"
 
-const bundle = (id: string, slugs: string[]): BuildableBundle => ({
-  id,
-  name: id,
-  parts: slugs.map((slug) => ({ slug, name: slug.toUpperCase(), kind: slug === "shop" ? "site" : "app", live: false, change: true, allow: false })),
+const bundle = (id: string, slugs: string[]): Tryable => ({
+  key: `bundle:${id}`,
+  whole: { bundle: id },
+  parts: slugs.map((slug) => ({ slug, name: slug.toUpperCase(), change: true })),
 })
-const result = (n: number, expiresAt = Date.now() + 3_600_000): BundleTrial => ({
+const result = (n: number, expiresAt = Date.now() + 3_600_000): Trial => ({
   sandbox: { id: `s${n}`, expiresAt: new Date(expiresAt).toISOString() },
   parts: [
     { slug: "stock", kind: "app", commit: "c", links: { admin: `stock-admin-${n}`, employee: `stock-employee-${n}` } },
@@ -23,18 +24,19 @@ const settle = async () => {
 const roots: (() => void)[] = []
 afterEach(() => roots.splice(0).forEach((dispose) => dispose()))
 
-function setup(first: BuildableBundle | undefined, answer: (n: number) => BundleTrial | Error, built = true) {
+function setup(first: Tryable | undefined, answer: (n: number) => Trial | Error, built = true) {
   return createRoot((dispose) => {
     roots.push(dispose)
     const [current, setCurrent] = createSignal(first)
     const [shown, setShown] = createSignal(true)
-    const log = { runs: 0, failures: 0 }
+    const log = { runs: 0, failures: 0, asked: [] as unknown[] }
     const trial = createTrial({
-      bundle: current,
+      target: current,
       tenant: () => "t",
       shown,
       built: () => built,
-      run: async () => {
+      run: async (_tenant, whole) => {
+        log.asked.push(whole)
         const next = answer(++log.runs)
         if (next instanceof Error) throw next
         return next
@@ -45,7 +47,7 @@ function setup(first: BuildableBundle | undefined, answer: (n: number) => Bundle
   })
 }
 
-describe("the preview of several parts", () => {
+describe("the preview in a test environment", () => {
   test("an app opens as an admin and a website as its visitor, in the same environment", async () => {
     const { trial, log } = setup(bundle("x", ["stock", "shop"]), result)
     await settle()
@@ -127,5 +129,11 @@ describe("the preview of several parts", () => {
     setCurrent(bundle("y", []))
     await settle()
     expect(trial.url()).toBeUndefined()
+  })
+
+  test("a single app is tried like a bundle", async () => {
+    const { trial, log } = setup({ key: "app:stock", whole: { part: "stock" }, parts: [{ slug: "stock", name: "Stock", change: true }] }, result)
+    await settle()
+    expect([trial.url(), log.asked]).toEqual(["stock-admin-1", [{ part: "stock" }]])
   })
 })

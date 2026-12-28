@@ -1,10 +1,10 @@
-import { createEffect, createMemo, createResource, createSignal, For, onCleanup, Show } from "solid-js"
+import { createEffect, createMemo, onCleanup, Show } from "solid-js"
 import { makeEventListener } from "@solid-primitives/event-listener"
 import { Button } from "@opencode/ui/button"
 import { useDialog } from "@opencode/ui/context/dialog"
-import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
 import { Icon } from "@opencode/ui/icon"
 import { IconButton } from "@opencode/ui/icon-button"
+import { Menu } from "@opencode/ui/menu"
 import { Select } from "@opencode/ui/select"
 import { Tooltip } from "@opencode/ui/tooltip"
 import { usePlatform } from "@/runtime/platform/platform"
@@ -13,25 +13,25 @@ import { createNavigationSwitch } from "@/shell/tabs/navigation-switch"
 import { useTabs } from "@/shell/tabs/tabs"
 import { createRouteTabSync } from "@/shell/titlebar/route-sync"
 import { readSessionTabsRemovedDetail, SESSION_TABS_REMOVED_EVENT } from "@/shell/titlebar/session-events"
-import { useOpenBuild, type OpenBuild } from "./context"
+import { useOpenBuild, type AppEntry, type OpenBuild } from "./context"
 import { entryStatus } from "./entries"
 import { StatusBadge } from "./look"
+import { askPublish } from "./publish-dialog"
 import { PANEL_WIDTH, RAIL_WIDTH } from "./sidebar"
-import { manageSiteLabel, t } from "./text"
-import type { TrialPart, TrialPerson } from "./trial"
+import { manageLabel, t } from "./text"
+import type { Trial, TrialPart, TrialPerson } from "./trial"
 
 const HEIGHT = 40
 const WINDOWS_CONTROLS = 138
 
 /**
  * OpenBuild's titlebar: the window's drag area with the app or website being built
- * and where it is previewed, published or made live.
+ * and where it is previewed and published.
  */
 export function OpenBuildTitlebar() {
   const platform = usePlatform()
   const build = useOpenBuild()
   const tabs = useTabs()
-  const dialog = useDialog()
   const route = createRouteTabSync()
   createNavigationSwitch(route.currentTab)
   useSettingsCommand()
@@ -76,258 +76,89 @@ export function OpenBuildTitlebar() {
           )}
         </Show>
       </div>
-      <Show when={build && entry()?.bundle}>
-        {(bundle) => <BundleActions build={build!} id={bundle().id} />}
-      </Show>
-      <Show when={entry()?.app}>
-        {(app) => (
-          <Tooltip value={t("manage.title")} placement="bottom">
-            <Button
-              size="small"
-              variant="neutral"
-              icon="square-arrow-top-right"
-              onClick={() => build?.manage(app().slug)}
-            >
-              {t("manage.action")}
-            </Button>
-          </Tooltip>
+      <Show when={build && entry()}>
+        {(current) => (
+          <Show when={current().app || current().site || current().bundle}>
+            <EntryActions build={build!} entry={current()} />
+          </Show>
         )}
-      </Show>
-      <Show when={entry()?.site && build}>
-        {(siteBuild) => {
-          const site = () => entry()!.site!
-          const previewOn = () => siteBuild().sitePreviewOpen()
-          return (
-            <>
-              <Tooltip value={t("site.preview.title")} placement="bottom">
-                <Button
-                  size="small"
-                  variant={previewOn() ? "neutral" : "ghost"}
-                  onClick={() => siteBuild().toggleSitePreview()}
-                >
-                  {t("site.preview")}
-                </Button>
-              </Tooltip>
-              <Tooltip value={site().managePath.startsWith("/apps/openwebsite/") ? t("site.openWebsite.title") : manageSiteLabel(site())} placement="bottom">
-                <Button
-                  size="small"
-                  variant="ghost"
-                  icon="square-arrow-top-right"
-                  onClick={() => void siteBuild().manage(site().slug, site().managePath)}
-                >
-                  {manageSiteLabel(site())}
-                </Button>
-              </Tooltip>
-              <Tooltip value={t("site.goLive.title")} placement="bottom">
-                <Button
-                  size="small"
-                  variant="neutral"
-                  onClick={() =>
-                    dialog.show(() => (
-                      <GoLiveDialog
-                        build={siteBuild()}
-                        slug={site().slug}
-                        name={site().name}
-                        onClose={() => dialog.close()}
-                      />
-                    ))
-                  }
-                >
-                  {t("site.goLive")}
-                </Button>
-              </Tooltip>
-            </>
-          )
-        }}
       </Show>
     </header>
   )
 }
 
-/** Which part of the bundle the person sees as whom, and the one place where all of it is published. */
-function BundleActions(props: { build: OpenBuild; id: string }) {
-  const trial = () => props.build.trial
-  const shown = () => props.build.bundleShown()
+/** The same for an app, a website and several of them: what the preview shows, publishing, and their page on OpenBase.one. */
+function EntryActions(props: { build: OpenBuild; entry: AppEntry }) {
+  const dialog = useDialog()
+  const shown = () => props.build.previewShown()
 
   return (
     <>
-      <Show when={shown() && trial().state() === "open"}>
-        <Show when={trial().parts().length > 1}>
-          <Select<TrialPart>
-            appearance="small"
-            surface="invisible"
-            class="!w-fit max-w-[180px]"
-            aria-label={t("bundle.view.part")}
-            options={trial().parts()}
-            current={trial().part()}
-            value={(part) => part.slug}
-            label={(part) => part.name}
-            onSelect={(part) => part && trial().pickPart(part.slug)}
-          />
-        </Show>
-        <Show when={(trial().part()?.people.length ?? 0) > 1}>
-          <Select<TrialPerson>
-            appearance="small"
-            surface="invisible"
-            class="!w-fit max-w-[180px]"
-            aria-label={t("bundle.view.as")}
-            options={trial().part()?.people ?? []}
-            current={trial().person()}
-            value={(who) => who}
-            label={(who) => t(`bundle.person.${who}`)}
-            onSelect={(who) => who && trial().pickPerson(who)}
-          />
-        </Show>
-        <Tooltip value={t("bundle.view.again")} placement="bottom">
-          <IconButton
-            variant="ghost-muted"
-            size="small"
-            icon={<Icon name="outline-reset" />}
-            aria-label={t("bundle.view.again")}
-            disabled={trial().busy()}
-            onClick={() => void trial().start()}
-          />
-        </Tooltip>
+      <Show when={props.build.tryable() && shown() && props.build.trial.state() === "open"}>
+        <TrialChoices trial={props.build.trial} />
       </Show>
-      <Tooltip value={t("bundle.view.title")} placement="bottom">
+      <Tooltip value={t(props.entry.site ? "site.preview.title" : "bundle.view.title")} placement="bottom">
         <Button size="small" variant={shown() ? "neutral" : "ghost"} aria-pressed={shown()} onClick={() => props.build.toggleSitePreview()}>
           {t("site.preview")}
         </Button>
       </Tooltip>
-      <Tooltip value={t("bundle.publish.title")} placement="bottom">
-        <Button size="small" variant="neutral" icon="square-arrow-top-right" onClick={() => void props.build.manageBundle(props.id)}>
-          {t("bundle.publish")}
+      <Tooltip value={t("publish.title")} placement="bottom">
+        <Button size="small" variant="neutral" onClick={() => askPublish(dialog, props.build, props.entry)}>
+          {t("publish")}
         </Button>
       </Tooltip>
+      <Menu gutter={4} modal={false} placement="bottom-end">
+        <Menu.Trigger as={IconButton} variant="ghost-muted" size="small" icon={<Icon name="outline-dots" />} aria-label={t("publish.more")} />
+        <Menu.Portal>
+          <Menu.Content>
+            <Menu.Item onSelect={() => void props.build.manageEntry(props.entry)}>{manageLabel(props.entry)}</Menu.Item>
+          </Menu.Content>
+        </Menu.Portal>
+      </Menu>
     </>
   )
 }
 
-function checklistLabel(item: string): string {
-  if (item === "readyBuild") return t("site.checklist.readyBuild")
-  if (item === "previewShared") return t("site.checklist.previewShared")
-  if (item === "ownDomain") return t("site.checklist.ownDomain")
-  if (item === "legalPages") return t("site.checklist.legalPages")
-  if (item === "appContracts") return t("site.checklist.appContracts")
-  return item
-}
-
-export function GoLiveDialog(props: {
-  build: OpenBuild
-  slug: string
-  name: string
-  /** A chosen ready build. Absent publishes the newest ready build. */
-  deploymentId?: string
-  onClose: () => void
-}) {
-  const [busy, setBusy] = createSignal(false)
-  const [legal, setLegal] = createSignal(false)
-  const [contracts, setContracts] = createSignal(false)
-  const [doneUrl, setDoneUrl] = createSignal<string | null>(null)
-  const [withoutDomain, setWithoutDomain] = createSignal(false)
-  const [detail] = createResource(
-    () => props.slug,
-    (slug) => props.build.siteDetail(slug),
-  )
-
-  const confirm = async () => {
-    setBusy(true)
-    try {
-      const result = await props.build.goLive(props.slug, {
-        ...(props.deploymentId ? { deploymentId: props.deploymentId } : {}),
-        legalPagesConfirmed: legal(),
-        appContractsConfirmed: contracts(),
-      })
-      if (!result) return
-      setDoneUrl(result.liveUrl)
-      setWithoutDomain(result.withoutOwnDomain)
-    } finally {
-      setBusy(false)
-    }
-  }
-
+/** Which part the person sees as whom. */
+function TrialChoices(props: { trial: Trial }) {
   return (
-    <Dialog size="normal" fit>
-      <DialogHeader>
-        <DialogTitleGroup
-          title={
-            doneUrl() !== null
-              ? t("site.goLive.done", { name: props.name })
-              : props.deploymentId
-                ? t("site.goLive.chosen.ask", { name: props.name })
-                : t("site.goLive.ask", { name: props.name })
-          }
+    <>
+      <Show when={props.trial.parts().length > 1}>
+        <Select<TrialPart>
+          appearance="small"
+          surface="invisible"
+          class="!w-fit max-w-[180px]"
+          aria-label={t("bundle.view.part")}
+          options={props.trial.parts()}
+          current={props.trial.part()}
+          value={(part) => part.slug}
+          label={(part) => part.name}
+          onSelect={(part) => part && props.trial.pickPart(part.slug)}
         />
-      </DialogHeader>
-      <DialogBody class="px-4">
-        <Show
-          when={doneUrl() !== null}
-          fallback={
-            <div class="flex flex-col gap-3 text-[13px] leading-[1.5] text-v2-text-text-base">
-              <p>{props.deploymentId ? t("site.goLive.chosen.hint") : t("site.goLive.hint")}</p>
-              <Show when={detail()?.checklist}>
-                {(list) => (
-                  <ul class="flex flex-col gap-1.5">
-                    <For each={list()}>
-                      {(row) => (
-                        <li class="flex items-start gap-2">
-                          <span classList={{ "text-v2-state-fg-success": row.done, "text-v2-text-text-faint": !row.done }}>
-                            {row.done ? "✓" : "·"}
-                          </span>
-                          <span>{checklistLabel(row.item)}</span>
-                        </li>
-                      )}
-                    </For>
-                  </ul>
-                )}
-              </Show>
-              <label class="flex items-start gap-2">
-                <input type="checkbox" class="mt-1" checked={legal()} onChange={(e) => setLegal(e.currentTarget.checked)} />
-                <span>{t("site.goLive.confirmLegal")}</span>
-              </label>
-              <label class="flex items-start gap-2">
-                <input type="checkbox" class="mt-1" checked={contracts()} onChange={(e) => setContracts(e.currentTarget.checked)} />
-                <span>{t("site.goLive.confirmContracts")}</span>
-              </label>
-            </div>
-          }
-        >
-          <div class="flex flex-col gap-2 text-[13px] leading-[1.5] text-v2-text-text-base">
-            <Show when={doneUrl()}>{(url) => <p class="break-all">{url()}</p>}</Show>
-            <Show when={withoutDomain()}>
-              <p class="text-v2-text-text-muted">{t("site.goLive.withoutDomain")}</p>
-            </Show>
-          </div>
-        </Show>
-      </DialogBody>
-      <DialogFooter>
-        <Show
-          when={doneUrl() !== null}
-          fallback={
-            <>
-              <Button variant="ghost" disabled={busy()} onClick={props.onClose}>
-                {t("site.goLive.cancel")}
-              </Button>
-              <Button variant="contrast" disabled={busy() || detail.loading} onClick={() => void confirm()}>
-                {t("site.goLive.confirm")}
-              </Button>
-            </>
-          }
-        >
-          <Button variant="ghost" onClick={props.onClose}>
-            {t("site.goLive.close")}
-          </Button>
-          <Button
-            variant="neutral"
-            onClick={() => {
-              props.onClose()
-              void props.build.manage(props.slug, detail()?.managePath)
-            }}
-          >
-            {detail() ? manageSiteLabel(detail()!) : t("app.delete.open")}
-          </Button>
-        </Show>
-      </DialogFooter>
-    </Dialog>
+      </Show>
+      <Show when={(props.trial.part()?.people.length ?? 0) > 1}>
+        <Select<TrialPerson>
+          appearance="small"
+          surface="invisible"
+          class="!w-fit max-w-[180px]"
+          aria-label={t("bundle.view.as")}
+          options={props.trial.part()?.people ?? []}
+          current={props.trial.person()}
+          value={(who) => who}
+          label={(who) => t(`bundle.person.${who}`)}
+          onSelect={(who) => who && props.trial.pickPerson(who)}
+        />
+      </Show>
+      <Tooltip value={t("bundle.view.again")} placement="bottom">
+        <IconButton
+          variant="ghost-muted"
+          size="small"
+          icon={<Icon name="outline-reset" />}
+          aria-label={t("bundle.view.again")}
+          disabled={props.trial.busy()}
+          onClick={() => void props.trial.start()}
+        />
+      </Tooltip>
+    </>
   )
 }

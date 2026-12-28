@@ -119,19 +119,6 @@ impl Workspace {
     pub fn app_folders(&self) -> Vec<PathBuf> {
         apps::folders(&self.root)
     }
-
-    /// A new, empty folder for an app the next message creates.
-    pub fn new_app_folder(&self) -> std::io::Result<PathBuf> {
-        let base = t("New app", "Nowa aplikacja", "Neue App", "Ny app");
-        for n in 1.. {
-            let dir = self.root.join(if n == 1 { base.to_string() } else { format!("{base} {n}") });
-            if !dir.exists() {
-                std::fs::create_dir_all(&dir)?;
-                return Ok(dir);
-            }
-        }
-        unreachable!()
-    }
 }
 
 pub fn serve(ws: Arc<Workspace>, listener: TcpListener) {
