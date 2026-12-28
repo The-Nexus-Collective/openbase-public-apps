@@ -9,6 +9,7 @@
 //! holds; the models are the platform's, through its model gateway, paid from the workspace's credit.
 
 mod apps;
+mod bundles;
 mod config;
 mod dictation;
 mod guard;
@@ -328,6 +329,30 @@ impl Bridge {
                     .map(|(commit, subject)| serde_json::json!({ "commit": commit, "subject": subject }))
                     .collect();
                 Ok(serde_json::Value::Array(rows))
+            }
+            Command::NewBundle { tenant } => {
+                let ws = self.workspace(&tenant)?;
+                let dir = bundles::new_folder(&ws.root).map_err(|e| e.to_string())?;
+                ws.register_project(&dir);
+                Ok(serde_json::json!({ "directory": dir.to_string_lossy() }))
+            }
+            Command::OpenBundle { tenant, bundle, name } => {
+                let ws = self.workspace(&tenant)?;
+                let dir = bundles::folder_for(&ws.root, &bundle, &name).map_err(|e| e.to_string())?;
+                ws.register_project(&dir);
+                Ok(serde_json::json!({ "directory": dir.to_string_lossy() }))
+            }
+            Command::CreateBundle { tenant, name, parts } => {
+                bundles::create(&self.desktop, &tenant, &name, &parts).map_err(|e| turns::bundle_refusal(&e))
+            }
+            Command::ChangeBundle { tenant, bundle, name, add, remove } => {
+                bundles::change(&self.desktop, &tenant, &bundle, name.as_deref(), add.as_deref(), remove.as_deref())
+                    .map_err(|e| turns::bundle_refusal(&e))
+            }
+            Command::DissolveBundle { tenant, bundle } => bundles::dissolve(&self.desktop, &tenant, &bundle).map_err(|e| turns::bundle_refusal(&e)),
+            Command::TryBundle { tenant, bundle } => bundles::try_out(&self.desktop, &tenant, &bundle).map_err(|e| turns::bundle_refusal(&e)),
+            Command::ManageBundle { tenant, bundle } => {
+                bundles::manage_entry(&self.desktop, &tenant, &bundle).map(serde_json::Value::String).map_err(|e| turns::bundle_refusal(&e))
             }
             Command::Reveal { tenant, directory } => {
                 let root = workspace_root(&self.desktop, &tenant)?;

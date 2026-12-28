@@ -3,6 +3,9 @@ import { makeEventListener } from "@solid-primitives/event-listener"
 import { Button } from "@opencode/ui/button"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
+import { Icon } from "@opencode/ui/icon"
+import { IconButton } from "@opencode/ui/icon-button"
+import { Select } from "@opencode/ui/select"
 import { Tooltip } from "@opencode/ui/tooltip"
 import { usePlatform } from "@/runtime/platform/platform"
 import { useSettingsCommand } from "@/settings/command"
@@ -11,9 +14,11 @@ import { useTabs } from "@/shell/tabs/tabs"
 import { createRouteTabSync } from "@/shell/titlebar/route-sync"
 import { readSessionTabsRemovedDetail, SESSION_TABS_REMOVED_EVENT } from "@/shell/titlebar/session-events"
 import { useOpenBuild, type OpenBuild } from "./context"
-import { appStatus, StatusBadge } from "./look"
+import { entryStatus } from "./entries"
+import { StatusBadge } from "./look"
 import { PANEL_WIDTH, RAIL_WIDTH } from "./sidebar"
-import { t } from "./text"
+import { manageSiteLabel, t } from "./text"
+import type { TrialPart, TrialPerson } from "./trial"
 
 const HEIGHT = 40
 const WINDOWS_CONTROLS = 138
@@ -66,11 +71,14 @@ export function OpenBuildTitlebar() {
           {(current) => (
             <>
               <span class="truncate text-[13px] font-medium text-v2-text-text-base">{current().name}</span>
-              <StatusBadge status={appStatus(current().app ?? current().site)} />
+              <StatusBadge status={entryStatus(current())} />
             </>
           )}
         </Show>
       </div>
+      <Show when={build && entry()?.bundle}>
+        {(bundle) => <BundleActions build={build!} id={bundle().id} />}
+      </Show>
       <Show when={entry()?.app}>
         {(app) => (
           <Tooltip value={t("manage.title")} placement="bottom">
@@ -100,14 +108,14 @@ export function OpenBuildTitlebar() {
                   {t("site.preview")}
                 </Button>
               </Tooltip>
-              <Tooltip value={t("site.openWebsite.title")} placement="bottom">
+              <Tooltip value={site().managePath.startsWith("/apps/openwebsite/") ? t("site.openWebsite.title") : manageSiteLabel(site())} placement="bottom">
                 <Button
                   size="small"
                   variant="ghost"
                   icon="square-arrow-top-right"
                   onClick={() => void siteBuild().manage(site().slug, site().managePath)}
                 >
-                  {t("site.openWebsite")}
+                  {manageSiteLabel(site())}
                 </Button>
               </Tooltip>
               <Tooltip value={t("site.goLive.title")} placement="bottom">
@@ -133,6 +141,65 @@ export function OpenBuildTitlebar() {
         }}
       </Show>
     </header>
+  )
+}
+
+/** Which part of the bundle the person sees as whom, and the one place where all of it is published. */
+function BundleActions(props: { build: OpenBuild; id: string }) {
+  const trial = () => props.build.trial
+  const shown = () => props.build.bundleShown()
+
+  return (
+    <>
+      <Show when={shown() && trial().state() === "open"}>
+        <Show when={trial().parts().length > 1}>
+          <Select<TrialPart>
+            appearance="small"
+            surface="invisible"
+            class="!w-fit max-w-[180px]"
+            aria-label={t("bundle.view.part")}
+            options={trial().parts()}
+            current={trial().part()}
+            value={(part) => part.slug}
+            label={(part) => part.name}
+            onSelect={(part) => part && trial().pickPart(part.slug)}
+          />
+        </Show>
+        <Show when={(trial().part()?.people.length ?? 0) > 1}>
+          <Select<TrialPerson>
+            appearance="small"
+            surface="invisible"
+            class="!w-fit max-w-[180px]"
+            aria-label={t("bundle.view.as")}
+            options={trial().part()?.people ?? []}
+            current={trial().person()}
+            value={(who) => who}
+            label={(who) => t(`bundle.person.${who}`)}
+            onSelect={(who) => who && trial().pickPerson(who)}
+          />
+        </Show>
+        <Tooltip value={t("bundle.view.again")} placement="bottom">
+          <IconButton
+            variant="ghost-muted"
+            size="small"
+            icon={<Icon name="outline-reset" />}
+            aria-label={t("bundle.view.again")}
+            disabled={trial().busy()}
+            onClick={() => void trial().start()}
+          />
+        </Tooltip>
+      </Show>
+      <Tooltip value={t("bundle.view.title")} placement="bottom">
+        <Button size="small" variant={shown() ? "neutral" : "ghost"} aria-pressed={shown()} onClick={() => props.build.toggleSitePreview()}>
+          {t("site.preview")}
+        </Button>
+      </Tooltip>
+      <Tooltip value={t("bundle.publish.title")} placement="bottom">
+        <Button size="small" variant="neutral" icon="square-arrow-top-right" onClick={() => void props.build.manageBundle(props.id)}>
+          {t("bundle.publish")}
+        </Button>
+      </Tooltip>
+    </>
   )
 }
 
@@ -192,7 +259,7 @@ export function GoLiveDialog(props: {
           }
         />
       </DialogHeader>
-      <DialogBody>
+      <DialogBody class="px-4">
         <Show
           when={doneUrl() !== null}
           fallback={
@@ -257,7 +324,7 @@ export function GoLiveDialog(props: {
               void props.build.manage(props.slug, detail()?.managePath)
             }}
           >
-            {t("site.openWebsite")}
+            {detail() ? manageSiteLabel(detail()!) : t("app.delete.open")}
           </Button>
         </Show>
       </DialogFooter>

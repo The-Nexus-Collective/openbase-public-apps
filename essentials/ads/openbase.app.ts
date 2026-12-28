@@ -263,5 +263,6 @@ export default defineApp({
       'target-account@1',
       'lead@2',
     ],
+    callsAsApp: ['message@1', 'deal@2', 'target-account@1', 'lead@2'],
   },
 })

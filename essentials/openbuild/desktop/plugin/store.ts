@@ -7,7 +7,10 @@ export type {
   BridgeState,
   BridgeWorkspace,
   BuildableApp,
+  BuildableBundle,
   BuildableSite,
+  BundlePart,
+  BundleTrial,
   DraftApp,
   GoLiveResult,
   SiteBuild,
@@ -55,6 +58,18 @@ export type OpenBuildBridge = {
   siteHead(tenant: string, slug: string): Promise<string | null>
   /** Subjects of commits the local website folder already has. Commits it does not have are omitted. */
   siteSubjects(tenant: string, slug: string, commits: readonly string[]): Promise<{ commit: string; subject: string }[]>
+  /** An empty folder for something new, which its first message makes a bundle. */
+  newBundle(tenant: string): Promise<{ directory: string }>
+  openBundle(tenant: string, bundle: string, name: string): Promise<{ directory: string }>
+  createBundle(tenant: string, name: string, parts: readonly string[]): Promise<{ bundle: import("./contract").BuildableBundle }>
+  /** `add` takes a part in, or lets the agent change one that is in it. */
+  changeBundle(tenant: string, bundle: string, change: { name?: string; add?: string; remove?: string }): Promise<void>
+  /** Only the common name goes; the apps and websites stay. */
+  dissolveBundle(tenant: string, bundle: string): Promise<void>
+  /** Opens every part with a build in a new test environment with example data. */
+  tryBundle(tenant: string, bundle: string): Promise<import("./contract").BundleTrial>
+  /** A one-time address of the page where the person publishes the bundle, signed in. */
+  manageBundle(tenant: string, bundle: string): Promise<string>
   rename(tenant: string, slug: string, name: string): Promise<void>
   /** Opens one app's folder in the file manager, when it sits in the workspace folder. */
   reveal(tenant: string, directory: string): Promise<void>

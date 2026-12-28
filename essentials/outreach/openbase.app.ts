@@ -635,5 +635,6 @@ export default defineApp({
       'deal@2',
       'knowledge@1',
     ],
+    callsAsApp: ['market@1', 'message@1', 'person@1', 'lead@2', 'deal@2'],
   },
 })

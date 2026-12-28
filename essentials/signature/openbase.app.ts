@@ -257,6 +257,7 @@ export default defineApp({
       'activity@1': activityContract,
     },
     asks: ['deal@2', 'organization@1', 'activity@1'],
+    callsAsApp: ['activity@1'],
     holds: {
       'signature-request@1': {
         collection: 'documents',

@@ -3,9 +3,10 @@ import { Button } from "@opencode/ui/button"
 import { Icon } from "@opencode/ui/icon"
 import { Loader } from "@opencode/ui/loader"
 import { useOpenBuild, type AppEntry, type OpenBuild } from "./context"
+import { entryStatus } from "./entries"
 import { spaced } from "./dictation"
 import { Microphone } from "./microphone"
-import { AppMark, appStatus, StatusBadge } from "./look"
+import { AppMark, StatusBadge } from "./look"
 import { buildRefusal, t } from "./text"
 
 /** The workspace's start: describe a new app, or continue one of its apps. */
@@ -63,7 +64,9 @@ function Overview(props: { build: OpenBuild }) {
   let field!: HTMLTextAreaElement
   const listing = () => props.build.apps()
   const canStart = () => listing()?.build.canStart ?? true
-  const apps = () => [...props.build.entries().building, ...props.build.entries().published].filter((entry) => entry.app)
+  const together = () => props.build.together()
+  const apps = () =>
+    [...props.build.entries().building, ...props.build.entries().published].filter((entry) => entry.app || entry.site || entry.bundle)
 
   const start = async () => {
     if (dictating() || starting() || !text().trim()) return
@@ -104,7 +107,7 @@ function Overview(props: { build: OpenBuild }) {
               ref={field}
               rows={4}
               value={text()}
-              placeholder={t("home.placeholder")}
+              placeholder={t(together() ? "home.placeholder.any" : "home.placeholder")}
               class="block max-h-[40vh] min-h-[112px] w-full resize-none bg-transparent px-4 pb-2 pt-3.5 text-[14px] leading-[1.55] text-v2-text-text-base outline-none placeholder:text-v2-text-text-faint"
               onInput={(event) => setText(event.currentTarget.value)}
               onKeyDown={(event) => {
@@ -131,7 +134,7 @@ function Overview(props: { build: OpenBuild }) {
                   />
                 </Show>
                 <Button variant={starting() ? "loading" : "contrast"} disabled={!text().trim() || starting() || dictating()} onClick={() => void start()}>
-                  {t("home.start")}
+                  {t(together() ? "home.start.any" : "home.start")}
                 </Button>
               </div>
             </div>
@@ -141,10 +144,10 @@ function Overview(props: { build: OpenBuild }) {
             <span>{t("home.hint")}</span>
           </p>
         </Show>
-        <h2 class="mt-14 text-[12px] font-medium uppercase tracking-[0.06em] text-v2-text-text-faint">{t("home.apps")}</h2>
+        <h2 class="mt-14 text-[12px] font-medium uppercase tracking-[0.06em] text-v2-text-text-faint">{t(together() ? "home.built" : "home.apps")}</h2>
         <Show
           when={apps().length > 0}
-          fallback={<p class="mt-3 text-[13px] text-v2-text-text-faint">{t("home.apps.empty")}</p>}
+          fallback={<p class="mt-3 text-[13px] text-v2-text-text-faint">{t(together() ? "home.built.empty" : "home.apps.empty")}</p>}
         >
           <div class="mt-3 grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3">
             <For each={apps()}>{(entry) => <AppCard entry={entry} build={props.build} />}</For>
@@ -163,14 +166,23 @@ function AppCard(props: { entry: AppEntry; build: OpenBuild }) {
       onClick={() => void props.build.open(props.entry)}
     >
       <div class="flex w-full items-center gap-3">
-        <AppMark tenant={props.build.current()?.tenant ?? ""} app={props.entry.app} name={props.entry.name} size={36} />
+        <AppMark tenant={props.build.current()?.tenant ?? ""} app={props.entry.app} name={props.entry.name} size={36} existing />
         <div class="min-w-0 flex-1">
           <div class="truncate text-[14px] font-medium text-v2-text-text-base">{props.entry.name}</div>
-          <StatusBadge status={appStatus(props.entry.app)} />
+          <StatusBadge status={entryStatus(props.entry)} />
         </div>
       </div>
       <Show when={props.entry.app?.description}>
         {(description) => <p class="line-clamp-2 text-[12.5px] leading-[1.5] text-v2-text-text-muted">{description()}</p>}
+      </Show>
+      <Show when={props.entry.bundle?.parts.length ? props.entry.bundle.parts : undefined}>
+        {(parts) => (
+          <p class="line-clamp-2 text-[12.5px] leading-[1.5] text-v2-text-text-muted">
+            {parts()
+              .map((part) => part.name)
+              .join(" · ")}
+          </p>
+        )}
       </Show>
       <span class="mt-auto inline-flex items-center gap-1 text-[12px] font-medium text-v2-text-text-faint group-hover:text-v2-text-text-base">
         {t("home.continue")}

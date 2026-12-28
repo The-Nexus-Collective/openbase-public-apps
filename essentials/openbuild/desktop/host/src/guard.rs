@@ -144,13 +144,19 @@ pub fn rewrite_authorization(header: &str, placeholder: &str, key: &str) -> Opti
     (password == placeholder).then(|| format!("Basic {}", STANDARD.encode(format!("{user}:{key}"))))
 }
 
-/// The platform's addresses a turn reaches: the builder API, this one app's git repository and
-/// the SDK tarballs.
-pub fn platform_path_allowed(path: &str, tenant: &str, app: &str) -> bool {
+/// The repository a path of the platform's git names, in this workspace (`/git/<workspace>/<app>.git/…`).
+pub fn git_repo<'a>(path: &'a str, tenant: &str) -> Option<&'a str> {
+    let (repo, _) = path.strip_prefix("/git/")?.strip_prefix(tenant)?.strip_prefix('/')?.split_once(".git/")?;
+    (!repo.contains('/')).then_some(repo)
+}
+
+/// The platform's addresses a turn reaches: the builder API, the git repositories of what the
+/// turn builds and the SDK tarballs.
+pub fn platform_path_allowed(path: &str, tenant: &str, repos: &[&str]) -> bool {
     if path.contains("/../") || path.ends_with("/..") || path.contains("//") {
         return false;
     }
-    if path.starts_with("/v1/") || path.starts_with(&format!("/git/{tenant}/{app}.git/")) {
+    if path.starts_with("/v1/") || git_repo(path, tenant).is_some_and(|repo| repos.contains(&repo)) {
         return true;
     }
     path.strip_prefix("/sdk/")
@@ -313,14 +319,16 @@ mod tests {
     }
 
     #[test]
-    fn a_turn_reaches_its_own_app_only() {
-        assert!(platform_path_allowed("/v1/apps/crm/deployments", "acme", "crm"));
-        assert!(platform_path_allowed("/git/acme/crm.git/info/refs", "acme", "crm"));
-        assert!(!platform_path_allowed("/git/acme/hr.git/info/refs", "acme", "crm"));
-        assert!(!platform_path_allowed("/git/acme/crm.git/../hr.git/info/refs", "acme", "crm"));
-        assert!(platform_path_allowed("/sdk/openbase-app-sdk-1.2.0.tgz", "acme", "crm"));
-        assert!(!platform_path_allowed("/sdk/../secret.tgz", "acme", "crm"));
-        assert!(!platform_path_allowed("/api/admin/hosted-building", "acme", "crm"));
+    fn a_turn_reaches_only_what_it_builds() {
+        assert!(platform_path_allowed("/v1/apps/crm/deployments", "acme", &["crm"]));
+        assert!(platform_path_allowed("/git/acme/crm.git/info/refs", "acme", &["crm"]));
+        assert!(!platform_path_allowed("/git/acme/hr.git/info/refs", "acme", &["crm"]));
+        assert!(platform_path_allowed("/git/acme/hr.git/info/refs", "acme", &["crm", "hr"]));
+        assert!(!platform_path_allowed("/git/other/crm.git/info/refs", "acme", &["crm"]));
+        assert!(!platform_path_allowed("/git/acme/crm.git/../hr.git/info/refs", "acme", &["crm"]));
+        assert!(platform_path_allowed("/sdk/openbase-app-sdk-1.2.0.tgz", "acme", &["crm"]));
+        assert!(!platform_path_allowed("/sdk/../secret.tgz", "acme", &["crm"]));
+        assert!(!platform_path_allowed("/api/admin/hosted-building", "acme", &["crm"]));
     }
 
     #[test]

@@ -301,5 +301,6 @@ export default defineApp({
   contracts: {
     defines: { 'market@1': marketContract, 'social-post@1': socialPostContract, 'organization@1': organizationContract },
     asks: ['market@1', 'social-post@1', 'organization@1'],
+    callsAsApp: ['market@1'],
   },
 })

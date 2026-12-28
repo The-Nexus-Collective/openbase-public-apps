@@ -40,6 +40,8 @@ export const BridgeState = Schema.Struct({
 export type BridgeState = typeof BridgeState.Type
 
 const Tenant = Schema.Struct({ tenant: Schema.NonEmptyString })
+/** `bundle` and not `id`: the bridge numbers its requests with `id`. */
+const TenantBundle = Schema.Struct({ tenant: Schema.NonEmptyString, bundle: Schema.NonEmptyString })
 
 export const Dictation = Schema.Union([
   Schema.Struct({ text: Schema.NonEmptyString }),
@@ -83,6 +85,48 @@ export const BuildableSite = Schema.Struct({
 
 export type BuildableSite = typeof BuildableSite.Type
 
+/** An app or a website that belongs to a bundle (desktop/host/src/bundles.rs). */
+export const BundlePart = Schema.Struct({
+  slug: Schema.String,
+  name: Schema.String,
+  kind: Schema.Literals(["app", "site"]),
+  live: Schema.Boolean,
+  /** Whether the person and the agent may change it in this bundle. */
+  change: Schema.Boolean,
+  /** The person may, and has not allowed the agent yet. */
+  allow: Schema.Boolean,
+})
+
+export type BundlePart = typeof BundlePart.Type
+
+/** Apps and websites under one name, with one folder, one chat and one publish (ADR 0125). */
+export const BuildableBundle = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  parts: Schema.Array(BundlePart),
+  directory: Schema.optional(Schema.String),
+})
+
+export type BuildableBundle = typeof BuildableBundle.Type
+
+/** The parts of a bundle in one test environment with example data (ADR 0127). */
+export const BundleTrial = Schema.Struct({
+  sandbox: Schema.Struct({ id: Schema.String, expiresAt: Schema.String }),
+  parts: Schema.Array(
+    Schema.Struct({
+      slug: Schema.String,
+      kind: Schema.Literals(["app", "site"]),
+      commit: Schema.String,
+      /** An address per test person that opens the part without a sign-in. */
+      links: Schema.Record(Schema.String, Schema.String),
+    }),
+  ),
+  /** Parts without a build to open. */
+  leftOut: Schema.Array(Schema.String),
+})
+
+export type BundleTrial = typeof BundleTrial.Type
+
 /** A new app's folder before its first message made the app. */
 export const DraftApp = Schema.Struct({ directory: Schema.String, name: Schema.String })
 
@@ -97,6 +141,9 @@ export const AppListing = Schema.Struct({
   sitesAvailable: Schema.optional(Schema.Boolean),
   /** Whether this person may install OpenWebsite. Older portals omit it. */
   canInstallApps: Schema.optional(Schema.Boolean),
+  /** Whether one entry builds apps and websites alike, in bundles. */
+  bundlesAvailable: Schema.optional(Schema.Boolean),
+  bundles: Schema.optional(Schema.Array(BuildableBundle)),
 })
 
 export type AppListing = typeof AppListing.Type
@@ -225,6 +272,32 @@ export const OpenBase = Ipc.define({
       }),
       output: Schema.Array(Schema.Struct({ commit: Schema.String, subject: Schema.String })),
     },
+    /** An empty folder for something new; its first message makes the bundle. */
+    newBundle: { input: Tenant, output: Directory },
+    openBundle: {
+      input: Schema.Struct({ tenant: Schema.NonEmptyString, bundle: Schema.NonEmptyString, name: Schema.String }),
+      output: Directory,
+    },
+    createBundle: {
+      input: Schema.Struct({ tenant: Schema.NonEmptyString, name: Schema.NonEmptyString, parts: Schema.Array(Schema.String) }),
+      output: Schema.Struct({ bundle: BuildableBundle }),
+    },
+    changeBundle: {
+      input: Schema.Struct({
+        tenant: Schema.NonEmptyString,
+        bundle: Schema.NonEmptyString,
+        name: Schema.optional(Schema.String),
+        /** Adds a part, or lets the agent change one that is in it. */
+        add: Schema.optional(Schema.String),
+        remove: Schema.optional(Schema.String),
+      }),
+    },
+    /** Only the common name goes; the apps and websites stay. */
+    dissolveBundle: { input: TenantBundle },
+    /** Opens every part with a build in a new test environment. */
+    tryBundle: { input: TenantBundle, output: BundleTrial },
+    /** A one-time address of the page that publishes the bundle. */
+    manageBundle: { input: TenantBundle, output: Schema.String },
     reveal: { input: Schema.Struct({ tenant: Schema.NonEmptyString, directory: Schema.String }) },
     rename: { input: Schema.Struct({ tenant: Schema.NonEmptyString, slug: Schema.NonEmptyString, name: Schema.NonEmptyString }) },
     remove: {

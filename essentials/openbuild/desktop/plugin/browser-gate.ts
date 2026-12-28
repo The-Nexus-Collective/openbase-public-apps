@@ -8,6 +8,8 @@ export type OpenBuildSiteBrowserRequest = {
   show: boolean
   /** Full visitor preview / live URL including path. */
   url: string | null
+  /** The address is a new one-time link: a tab left from an earlier link of the same site opens it, too. */
+  fresh?: boolean
 }
 
 /** Chromium's title for the preview host's 401 page, which has no document title of its own. */
@@ -27,7 +29,7 @@ export function openBuildSiteBrowserRequest(): OpenBuildSiteBrowserRequest {
 }
 
 export function setOpenBuildSiteBrowser(next: OpenBuildSiteBrowserRequest) {
-  const same = request.show === next.show && request.url === next.url
+  const same = request.show === next.show && request.url === next.url && request.fresh === next.fresh
   request = next
   if (!same) listeners.forEach((listener) => listener())
 }

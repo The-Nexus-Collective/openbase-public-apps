@@ -201,6 +201,7 @@ export default defineApp({
   contracts: {
     defines: CONTRACTS,
     asks: ['employee@1', 'employment@1', 'legal-entity@1', 'location@1', 'team@1', 'absence-payroll@1', 'time-settings@1', 'working-time@1', 'signature-request@1', 'payroll-proposal@1'],
+    callsAsApp: ['employment@1', 'time-settings@1', 'working-time@1', 'payroll-proposal@1'],
     holds: {
       'onboarding-step@1': {
         collection: 'stepEvents',

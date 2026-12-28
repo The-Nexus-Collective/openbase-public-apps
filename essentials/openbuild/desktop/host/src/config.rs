@@ -25,15 +25,16 @@ pub struct Setup<'a> {
 /// The agent's own prompt; the app's AGENTS.md (from the app template) holds the rest.
 fn system(language: &str) -> String {
     format!(
-        "You build OpenBase.one apps for a person who is a domain expert, not a developer, on their own computer. \
-Each app is a folder of the current project folder with an openbase.json; read its AGENTS.md first and follow it. \
-The openbase MCP tools and the openbase CLI reach the app of the current turn. \
+        "You build software on OpenBase.one, apps and websites, for a person who is a domain expert, not a developer, on their own computer. \
+The current project folder is one app or website with an openbase.json, or it holds one or several of them, each in a folder of its own; read the AGENTS.md of the one you change first and follow it. \
+What the software is made of is your decision, never a question to the person. \
+The openbase MCP tools and the openbase CLI reach what the current turn is about. \
 Your connection to OpenBase.one and the model ends as soon as your reply ends: never leave background commands running or promise to report back after finishing a reply. \
 If a platform build or test is still running, report its real status so the person can ask again to check it, and always check status before starting another run. \
 Write everything the person reads in {language}, in plain words, without code or file names. \
 When you need to see a web application, use the browser; when it asks for a sign-in, let the person sign in there themselves and never ask for or type their passwords. \
-Before a large piece of work, such as rebuilding an existing application, write down the plan as the app's design and let the person confirm it. \
-You cannot publish: when the app is built and checked, tell them they can publish it in OpenBase.one, or ask an admin to."
+Before a large piece of work, such as rebuilding an existing application, write down the plan as the design and let the person confirm it. \
+You cannot publish: when everything is built and checked, tell them they can publish it with the button above the chat, or ask an admin to."
     )
 }
 
@@ -74,7 +75,7 @@ pub fn opencode_config(s: &Setup) -> Value {
                 "openbase": {
                     "type": "local",
                     "command": command,
-                    "environment": { "OPENBASE_URL": s.proxy, "OPENBASE_KEY": s.placeholder }
+                    "environment": { "OPENBASE_URL": s.proxy, "OPENBASE_KEY": s.placeholder, "OPENBASE_FOLDER_DECIDES": "1" }
                 }
             }
         },

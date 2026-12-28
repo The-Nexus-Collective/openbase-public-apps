@@ -22,6 +22,7 @@ use openbase_desktop::i18n::{fill, t};
 use serde_json::json;
 
 use crate::apps::{self, read_project};
+use crate::bundles;
 use crate::guard;
 use crate::http;
 use crate::sidecar::Sidecar;
@@ -266,11 +267,12 @@ fn platform(ws: &Workspace, method: &str, path: &str, query: &str, headers: &Hea
         let Some(active) = &active else {
             return refuse_with_message(out, 403, "turn_ended", no_active_turn_message());
         };
-        if !guard::platform_path_allowed(path, &active.turn.tenant.slug, &active.turn.app.slug) {
+        let allowed = |turn: &Turn| guard::platform_path_allowed(path, &turn.tenant.slug, &turn.repos());
+        if !allowed(&active.turn) && !joined_since(ws, active, path, &base).is_some_and(|turn| allowed(&turn)) {
             return refuse(out, 403, "not reachable from OpenBuild");
         }
         auth = guard::header(headers, "authorization").and_then(|a| guard::rewrite_authorization(a, &ws.placeholder, &active.turn.session_key));
-    } else if !guard::platform_path_allowed(path, "", "") {
+    } else if !guard::platform_path_allowed(path, "", &[]) {
         return refuse(out, 403, "not reachable from OpenBuild");
     }
     let url = if query.is_empty() { format!("{base}{path}") } else { format!("{base}{path}?{query}") };
@@ -288,6 +290,25 @@ fn platform(ws: &Workspace, method: &str, path: &str, query: &str, headers: &Hea
     }
     let sent = if body.is_empty() && matches!(method, "GET" | "HEAD") { up.call() } else { up.send_bytes(&body) };
     relay(sent, out, Some(&base))
+}
+
+/// The turn with the parts its bundle has by now: the agent may have made one a moment ago. Only
+/// a repository of this workspace is worth asking for, and only in a turn of a bundle.
+fn joined_since(ws: &Workspace, active: &Active, path: &str, base: &str) -> Option<Turn> {
+    #[derive(serde::Deserialize)]
+    struct Out {
+        bundle: bundles::Remote,
+    }
+    active.turn.bundle.as_ref()?;
+    guard::git_repo(path, &active.turn.tenant.slug)?;
+    let key = format!("Bearer {}", active.turn.session_key);
+    let out: Out = ws.remote.get(&format!("{base}/v1/build-bundle")).set("authorization", &key).call().ok()?.into_json().ok()?;
+    let turn = Turn { bundle: Some(out.bundle), ..active.turn.clone() };
+    let mut held = ws.active.lock().unwrap();
+    if let Some(now) = held.as_mut().filter(|now| now.turn.turn.id == turn.turn.id) {
+        now.turn = turn.clone();
+    }
+    Some(turn)
 }
 
 fn opencode(ws: &Workspace, method: &str, path: &str, query: &str, headers: &Headers, body: Vec<u8>, out: &mut dyn Write) -> std::io::Result<()> {
@@ -352,10 +373,10 @@ fn begin_turn(ws: &Workspace, base: &str, auth: &str, chat: &str, body: &[u8]) -
     }
     let dir = chat_folder(ws, base, auth, chat).ok_or((404, "chat not found".to_string()))?;
     let outside = t(
-        "Choose an app to build in, or start a new one with “New app”.",
-        "Wybierz aplikację, w której chcesz budować, albo zacznij nową przyciskiem „Nowa aplikacja”.",
-        "Wähle eine App, an der du baust, oder beginne mit „Neue App“ eine neue.",
-        "Velg en app å bygge i, eller start en ny med «Ny app».",
+        "Choose what you want to build on in the list on the left, or start something new with the plus.",
+        "Wybierz z listy po lewej, nad czym chcesz pracować, albo zacznij coś nowego przyciskiem plus.",
+        "Wähle links in der Liste, woran du bauen möchtest, oder beginne mit dem Plus etwas Neues.",
+        "Velg det du vil bygge på i listen til venstre, eller start noe nytt med plusstegnet.",
     );
     if !guard::within(&ws.root, &dir.to_string_lossy()) || dir == ws.root || dir.parent() != Some(ws.root.as_path()) {
         return Err((403, outside.into()));
@@ -379,6 +400,8 @@ fn begin_turn(ws: &Workspace, base: &str, auth: &str, chat: &str, body: &[u8]) -
     let target = match &folder {
         apps::Folder::Site(slug) => Some(turns::Target::Site(slug.as_str())),
         apps::Folder::App(slug) => Some(turns::Target::App(slug.as_str())),
+        apps::Folder::Bundle(Some(id)) => Some(turns::Target::Bundle(id.as_str())),
+        apps::Folder::Bundle(None) => Some(turns::Target::NewBundle),
         apps::Folder::Draft => None,
     };
     let turn = turns::start(&ws.desktop, &ws.tenant, &text, &turns::uuid(), target).map_err(|e| (status_of(&e), turns::refusal(&e)))?;
@@ -386,10 +409,13 @@ fn begin_turn(ws: &Workspace, base: &str, auth: &str, chat: &str, body: &[u8]) -
         remember_platform(ws, url);
     }
     *ws.active.lock().unwrap() = Some(Active { chat: chat.to_string(), turn: turn.clone() });
+    let set_up = match &turn.bundle {
+        Some(bundle) => fetch_parts(ws, &turn, &dir, bundle),
+        None if project.is_none() => clone_into(ws, &turn, &dir, matches!(folder, apps::Folder::Site(_))),
+        None => Ok(()),
+    };
     ws.changed();
-    if project.is_none()
-        && let Err(e) = clone_into(ws, &turn, &dir, matches!(folder, apps::Folder::Site(_)))
-    {
+    if let Err(e) = set_up {
         finish(ws, false, Some("clone_failed"));
         return Err((502, e.message()));
     }
@@ -529,7 +555,34 @@ fn remember_app(dir: &Path, slug: &str, site: bool) -> std::io::Result<()> {
 /// Fetches a new app into its (empty) folder with the CLI, which reaches the platform through
 /// this proxy, then names the platform itself in openbase.json, which the app's repository keeps.
 fn clone_into(ws: &Workspace, turn: &Turn, dir: &Path, site: bool) -> Result<(), SetupError> {
-    remember_app(dir, &turn.app.slug, site)?;
+    let slug = &turn.app.as_ref().ok_or_else(|| SetupError::Fetch("no app".into()))?.slug;
+    remember_app(dir, slug, site)?;
+    clone_app(ws, turn, slug, dir)?;
+    let _ = std::fs::remove_file(dir.join(apps::MARKER));
+    let _ = std::fs::remove_file(dir.join(apps::SITE_MARKER));
+    Ok(())
+}
+
+/// Keeps which bundle the folder is, then fetches each part the agent changes that is not here yet.
+fn fetch_parts(ws: &Workspace, turn: &Turn, dir: &Path, bundle: &bundles::Remote) -> Result<(), SetupError> {
+    if bundles::read_marker(dir) == Some(None) {
+        bundles::remember(dir, &bundle.id)?;
+        // The list shows the new name while its first message still runs.
+        ws.revision.fetch_add(1, Ordering::Relaxed);
+        ws.changed();
+    }
+    for (slug, to) in bundles::missing(dir, &bundle.parts) {
+        std::fs::create_dir_all(&to)?;
+        if let Err(e) = clone_app(ws, turn, &slug, &to) {
+            // Made just now and not whole, so the next message fetches it again.
+            let _ = std::fs::remove_dir_all(&to);
+            return Err(e);
+        }
+    }
+    Ok(())
+}
+
+fn clone_app(ws: &Workspace, turn: &Turn, slug: &str, dir: &Path) -> Result<(), SetupError> {
     let staging = ws.state.join("clone");
     let _ = std::fs::remove_dir_all(&staging);
     let env = ws.env.lock().unwrap().clone();
@@ -537,7 +590,7 @@ fn clone_into(ws: &Workspace, turn: &Turn, dir: &Path, site: bool) -> Result<(),
     // stdout is the bridge's line protocol with the plugin. CLI output can contain local paths.
     let out = std::process::Command::new(program)
         .args(args)
-        .args(["clone", &turn.app.slug, "--dir"])
+        .args(["clone", slug, "--dir"])
         .arg(&staging)
         .current_dir(&ws.root)
         .envs(env.iter().map(|(k, v)| (k.as_str(), v.as_str())))
@@ -557,8 +610,6 @@ fn clone_into(ws: &Workspace, turn: &Turn, dir: &Path, site: bool) -> Result<(),
         std::fs::rename(entry.path(), dir.join(entry.file_name()))?;
     }
     std::fs::remove_dir_all(&staging)?;
-    let _ = std::fs::remove_file(dir.join(apps::MARKER));
-    let _ = std::fs::remove_file(dir.join(apps::SITE_MARKER));
     if let Some(platform) = &turn.platform_url {
         fix_platform(dir, &ws.proxy_url(), platform)?;
     }
@@ -990,6 +1041,86 @@ mod tests {
         assert!(matches!(failure, SetupError::Install(InstallFailure::Other(Some(code))) if code == "ETARGET"));
         assert!(std::fs::read_to_string(dir.join("setup.log")).unwrap().contains("No matching version"));
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    fn bundle_turn(platform: &str, parts: &[(&str, bool)]) -> Turn {
+        let parts: Vec<_> =
+            parts.iter().map(|(slug, change)| json!({ "slug": slug, "name": slug, "kind": "app", "live": false, "change": change })).collect();
+        serde_json::from_value(json!({
+            "session": { "model": "m" }, "app": null, "tenant": { "slug": "acme" }, "turn": { "id": "t", "generation": 1 },
+            "bundle": { "id": "78cb0b7e-2bda-464c-afcc-78a9a6786bd4", "name": "Orders", "parts": parts },
+            "sessionKey": "s", "modelToken": "m", "platformUrl": platform
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn the_parts_of_a_bundle_are_fetched_side_by_side() {
+        let dir = std::env::temp_dir().join(format!("openbuild-parts-{}", turns::uuid()));
+        let folder = bundles::new_folder(&{
+            std::fs::create_dir_all(&dir).unwrap();
+            dir.clone()
+        })
+        .unwrap();
+        let desktop = Desktop::offline("http://127.0.0.1:1", Default::default(), vec![]);
+        // `clone <slug> --dir <folder>`
+        let script = r#"mkdir -p "$4" && printf '{"app":"%s","tenant":"acme","platform":"http://127.0.0.1:4100"}' "$2" > "$4/openbase.json""#;
+        let cli = ["sh", "-c", script, "openbase"].map(String::from).to_vec();
+        let ws = Workspace::new("t1".into(), "acme".into(), dir.clone(), "127.0.0.1:4100".into(), dir.clone(), desktop, cli);
+        let turn = bundle_turn("https://app.openbase.one", &[("orders", true), ("stock", true), ("people", false)]);
+
+        fetch_parts(&ws, &turn, &folder, turn.bundle.as_ref().unwrap()).unwrap();
+
+        assert_eq!(apps::folder_of(&folder), apps::Folder::Bundle(Some(turn.bundle.as_ref().unwrap().id.clone())));
+        assert_eq!(read_project(&folder.join("orders")), Some(("orders".into(), "acme".into(), false)));
+        assert!(std::fs::read_to_string(folder.join("stock/openbase.json")).unwrap().contains("https://app.openbase.one"));
+        assert!(!folder.join("people").exists());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_part_that_could_not_be_fetched_leaves_no_folder_behind() {
+        let dir = std::env::temp_dir().join(format!("openbuild-partfail-{}", turns::uuid()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let desktop = Desktop::offline("http://127.0.0.1:1", Default::default(), vec![]);
+        let cli = ["sh", "-c", "echo 'npm install failed' >&2; exit 1"].map(String::from).to_vec();
+        let ws = Workspace::new("t1".into(), "acme".into(), dir.clone(), "127.0.0.1:4100".into(), dir.clone(), desktop, cli);
+        let turn = bundle_turn("https://app.openbase.one", &[("orders", true)]);
+        assert!(fetch_parts(&ws, &turn, &dir, turn.bundle.as_ref().unwrap()).is_err());
+        assert!(!dir.join("orders").exists());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_part_made_in_this_turn_is_reached_after_asking_the_platform() {
+        use std::io::BufRead;
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let lines: Vec<String> = std::io::BufReader::new(&stream).lines().map_while(Result::ok).take_while(|l| !l.is_empty()).collect();
+            assert!(lines[0].starts_with("GET /v1/build-bundle ") && lines.iter().any(|l| l.eq_ignore_ascii_case("authorization: Bearer s")));
+            let parts = r#"[{"slug":"orders","name":"Orders","kind":"app","live":false,"change":true},{"slug":"front","name":"Front","kind":"site","live":false,"change":true}]"#;
+            let body = format!(r#"{{"bundle":{{"id":"b","name":"Orders","parts":{parts}}}}}"#);
+            let _ = write!(
+                stream,
+                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                body.len()
+            );
+        });
+        let dir = std::env::temp_dir();
+        let desktop = Desktop::offline("http://127.0.0.1:1", Default::default(), vec![]);
+        let ws = Workspace::new("t1".into(), "acme".into(), dir.clone(), "127.0.0.1:4100".into(), dir, desktop, vec![]);
+        let active = Active { chat: "c".into(), turn: bundle_turn(&base, &[("orders", true)]) };
+        *ws.active.lock().unwrap() = Some(active.clone());
+
+        assert!(joined_since(&ws, &active, "/git/other/front.git/info/refs", &base).is_none());
+        let turn = joined_since(&ws, &active, "/git/acme/front.git/info/refs", &base).unwrap();
+
+        assert_eq!(turn.repos(), ["orders", "front"]);
+        assert_eq!(ws.active.lock().unwrap().as_ref().unwrap().turn.repos(), ["orders", "front"]);
     }
 
     #[test]

@@ -13,8 +13,10 @@ import { WORKSPACE_PICKER_KEY, type BridgeWorkspace } from "@opencode/gui-plugin
 import { useSettingsDialog } from "@/settings/command"
 import { useLayout } from "@/shell/state/layout"
 import { useOpenBuild, type AppEntry, type OpenBuild } from "./context"
-import { AppMark, appStatus, Mark, StatusBadge } from "./look"
-import { buildRefusal, deleteRefusal, t } from "./text"
+import { PartsDialog, SeparateDialog } from "./bundle-dialogs"
+import { entryStatus } from "./entries"
+import { AppMark, Mark, StatusBadge } from "./look"
+import { buildRefusal, deleteRefusal, manageSiteLabel, t } from "./text"
 
 export const RAIL_WIDTH = 64
 export const PANEL_WIDTH = 256
@@ -148,7 +150,7 @@ function WorkspacePicker(props: { build: OpenBuild; onClose: () => void }) {
       <DialogHeader>
         <DialogTitleGroup title={t("workspace.choose")} />
       </DialogHeader>
-      <DialogBody>
+      <DialogBody class="px-4">
         <div class="flex max-h-[50vh] flex-col gap-1 overflow-y-auto">
           <For each={props.build.workspaces()}>
             {(workspace) => {
@@ -223,32 +225,48 @@ function AppsPanel(props: { build: OpenBuild }) {
           <span class="truncate">{build().current()?.name}</span>
           <Icon name="chevron-down" class="shrink-0 text-v2-icon-icon-muted" />
         </button>
-        <Menu gutter={4} modal={false} placement="bottom-end">
-          <Menu.Trigger
-            as={IconButton}
-            variant="ghost-muted"
-            size="small"
-            icon={<Icon name="plus" />}
-            aria-label={t("apps.add")}
-            disabled={!build().ready()}
-          />
-          <Menu.Portal>
-            <Menu.Content>
-              <Menu.Item disabled={!canStart()} onSelect={() => void build().newApp()}>
-                <span class="flex items-center gap-2">
-                  <Icon name="workspace" class="text-v2-icon-icon-muted" />
-                  {t("apps.add.app")}
-                </span>
-              </Menu.Item>
-              <Menu.Item disabled={!canStart()} onSelect={askWebsite}>
-                <span class="flex items-center gap-2">
-                  <Icon name="outline-globe" class="text-v2-icon-icon-muted" />
-                  {t("apps.add.site")}
-                </span>
-              </Menu.Item>
-            </Menu.Content>
-          </Menu.Portal>
-        </Menu>
+        <Show
+          when={!build().together()}
+          fallback={
+            <Tooltip value={t("apps.add.any")} placement="bottom">
+              <IconButton
+                variant="ghost-muted"
+                size="small"
+                icon={<Icon name="plus" />}
+                aria-label={t("apps.add.any")}
+                disabled={!build().ready() || !canStart()}
+                onClick={() => void build().newApp()}
+              />
+            </Tooltip>
+          }
+        >
+          <Menu gutter={4} modal={false} placement="bottom-end">
+            <Menu.Trigger
+              as={IconButton}
+              variant="ghost-muted"
+              size="small"
+              icon={<Icon name="plus" />}
+              aria-label={t("apps.add")}
+              disabled={!build().ready()}
+            />
+            <Menu.Portal>
+              <Menu.Content>
+                <Menu.Item disabled={!canStart()} onSelect={() => void build().newApp()}>
+                  <span class="flex items-center gap-2">
+                    <Icon name="workspace" class="text-v2-icon-icon-muted" />
+                    {t("apps.add.app")}
+                  </span>
+                </Menu.Item>
+                <Menu.Item disabled={!canStart()} onSelect={askWebsite}>
+                  <span class="flex items-center gap-2">
+                    <Icon name="outline-globe" class="text-v2-icon-icon-muted" />
+                    {t("apps.add.site")}
+                  </span>
+                </Menu.Item>
+              </Menu.Content>
+            </Menu.Portal>
+          </Menu>
+        </Show>
         <Menu gutter={4} modal={false} placement="bottom-end">
           <Menu.Trigger as={IconButton} variant="ghost-muted" size="small" icon={<Icon name="outline-dots" />} aria-label={t("apps.menu")} />
           <Menu.Portal>
@@ -301,19 +319,21 @@ function AppsPanel(props: { build: OpenBuild }) {
                 {buildRefusal(build().apps()?.build.reason ?? null)}
               </p>
             </Show>
-            <Show when={build().entries().building.length + build().entries().published.length > 0} fallback={<p class="px-2 py-2 text-[13px] leading-[1.5] text-v2-text-text-faint">{t("apps.empty")}</p>}>
+            <Show when={build().entries().building.length + build().entries().published.length > 0} fallback={<p class="px-2 py-2 text-[13px] leading-[1.5] text-v2-text-text-faint">{t(build().together() ? "apps.empty.any" : "apps.empty")}</p>}>
               <Section title={t("apps.section.building")} entries={build().entries().building} build={build()} badges />
               <Section title={t("apps.section.published")} entries={build().entries().published} build={build()} />
             </Show>
-            <Section
-              title={t("apps.section.websites")}
-              entries={build().entries().sites}
-              build={build()}
-              badges
-              empty={t("apps.section.websites.empty")}
-              onAdd={build().ready() ? askWebsite : undefined}
-              addLabel={t("apps.section.websites.add")}
-            />
+            <Show when={!build().together()}>
+              <Section
+                title={t("apps.section.websites")}
+                entries={build().entries().sites}
+                build={build()}
+                badges
+                empty={t("apps.section.websites.empty")}
+                onAdd={build().ready() ? askWebsite : undefined}
+                addLabel={t("apps.section.websites.add")}
+              />
+            </Show>
           </Match>
         </Switch>
       </div>
@@ -415,7 +435,7 @@ function NewSiteDialog(props: { build: OpenBuild; onClose: () => void }) {
       <DialogHeader>
         <DialogTitleGroup title={t("site.new.title")} />
       </DialogHeader>
-      <DialogBody>
+      <DialogBody class="px-4">
         <div class="flex flex-col gap-3">
           <label class="flex flex-col gap-1.5">
             <span class="text-[12px] font-medium text-v2-text-text-muted">{t("site.new.name")}</span>
@@ -465,7 +485,7 @@ function OpenWebsiteDialog(props: { build: OpenBuild; onClose: () => void; onIns
       <DialogHeader>
         <DialogTitleGroup title={t("site.openWebsite.needed")} />
       </DialogHeader>
-      <DialogBody>
+      <DialogBody class="px-4">
         <p class="text-[13px] leading-[1.5] text-v2-text-text-base">{t("site.openWebsite.neededText")}</p>
         <Show when={!admin()}>
           <p class="mt-2 text-[13px] leading-[1.5] text-v2-text-text-muted">{t("site.openWebsite.askAdmin")}</p>
@@ -489,7 +509,7 @@ function OpenWebsiteDialog(props: { build: OpenBuild; onClose: () => void; onIns
   )
 }
 
-function RenameDialog(props: { name: string; save: (name: string) => Promise<void> }) {
+function RenameDialog(props: { name: string; title: string; hint: string; save: (name: string) => Promise<void> }) {
   const dialog = useDialog()
   const layer = useDialogLayer()
   const close = () => dialog.close(layer?.id)
@@ -517,7 +537,7 @@ function RenameDialog(props: { name: string; save: (name: string) => Promise<voi
   return (
     <Dialog fit>
       <DialogHeader hideClose>
-        <DialogTitleGroup title={t("app.rename.title")} />
+        <DialogTitleGroup title={props.title} />
       </DialogHeader>
       <form
         class="contents"
@@ -530,7 +550,7 @@ function RenameDialog(props: { name: string; save: (name: string) => Promise<voi
           <TextInput
             appearance="large"
             class="!w-full self-stretch"
-            aria-label={t("app.rename.title")}
+            aria-label={props.title}
             value={name()}
             maxlength={80}
             disabled={busy()}
@@ -542,7 +562,7 @@ function RenameDialog(props: { name: string; save: (name: string) => Promise<voi
               setFailed(false)
             }}
           />
-          <p class="text-[13px] text-v2-text-text-muted">{t("app.rename.hint")}</p>
+          <p class="text-[13px] text-v2-text-text-muted">{props.hint}</p>
           <Show when={failed()}>
             <p role="alert" class="text-[13px] text-v2-state-fg-danger">{t("app.rename.failed")}</p>
           </Show>
@@ -560,9 +580,20 @@ function RenameDialog(props: { name: string; save: (name: string) => Promise<voi
   )
 }
 
-function AppActions(props: { entry: AppEntry; build: OpenBuild; onRename: () => void; onDelete: () => void }) {
+type RowActions = { onRename: () => void; onDelete: () => void; onParts: () => void; onSeparate: () => void }
+
+function AppActions(props: { entry: AppEntry; build: OpenBuild } & RowActions) {
   return (
     <>
+      <Show when={props.entry.bundle}>
+        {(bundle) => (
+          <>
+            <Menu.Item onSelect={props.onParts}>{t("bundle.parts")}</Menu.Item>
+            <Menu.Item onSelect={() => void props.build.manageBundle(bundle().id)}>{t("bundle.publish")}</Menu.Item>
+            <Menu.Item onSelect={props.onRename}>{t("app.rename")}</Menu.Item>
+          </>
+        )}
+      </Show>
       <Show when={props.entry.app}>
         {(app) => <Menu.Item onSelect={() => void props.build.manage(app().slug)}>{t("manage.action")}</Menu.Item>}
       </Show>
@@ -571,13 +602,19 @@ function AppActions(props: { entry: AppEntry; build: OpenBuild; onRename: () => 
       </Show>
       <Show when={props.entry.site}>
         {(site) => (
-          <Menu.Item onSelect={() => void props.build.manage(site().slug, site().managePath)}>{t("site.openWebsite")}</Menu.Item>
+          <Menu.Item onSelect={() => void props.build.manage(site().slug, site().managePath)}>{manageSiteLabel(site())}</Menu.Item>
         )}
+      </Show>
+      <Show when={props.build.together() && (props.entry.app || props.entry.site)}>
+        <Menu.Item onSelect={props.onParts}>{t("bundle.combine")}</Menu.Item>
       </Show>
       <Show when={props.entry.directory}>
         {(directory) => <Menu.Item onSelect={() => props.build.reveal(directory())}>{t("app.reveal")}</Menu.Item>}
       </Show>
-      <Show when={!props.entry.site}>
+      <Show when={props.entry.bundle}>
+        <Menu.Item onSelect={props.onSeparate}>{t("bundle.split")}</Menu.Item>
+      </Show>
+      <Show when={!props.entry.site && !props.entry.bundle}>
         <Menu.Item class="text-v2-state-fg-danger" onSelect={props.onDelete}>
           {t("app.delete")}
         </Menu.Item>
@@ -627,7 +664,7 @@ function DeleteDialog(props: { entry: AppEntry; build: OpenBuild; onClose: () =>
           title={refused() ? t("app.delete.kept", { name: props.entry.name }) : t("app.delete.title", { name: props.entry.name })}
         />
       </DialogHeader>
-      <DialogBody>
+      <DialogBody class="px-4">
         <Show
           when={refused()}
           fallback={
@@ -685,18 +722,41 @@ function AppRow(props: { entry: AppEntry; build: OpenBuild; badge?: boolean }) {
     return route.type === "session" ? route.sessionId : undefined
   }
   const askRename = () => {
-    const app = props.entry.app
+    const { app, bundle } = props.entry
     const workspace = tenant()
+    if (bundle) {
+      return dialog.show(() => (
+        <RenameDialog
+          name={bundle.name}
+          title={t("bundle.rename.title")}
+          hint={t("bundle.rename.hint")}
+          save={(name) => props.build.changeBundle(bundle.id, { name })}
+        />
+      ))
+    }
     if (!app?.canRename || !workspace) return
-    return dialog.show(() => <RenameDialog name={app.name} save={(name) => props.build.rename(workspace, app.slug, name)} />)
+    return dialog.show(() => (
+      <RenameDialog
+        name={app.name}
+        title={t("app.rename.title")}
+        hint={t("app.rename.hint")}
+        save={(name) => props.build.rename(workspace, app.slug, name)}
+      />
+    ))
   }
+  const askParts = () => dialog.show(() => <PartsDialog entry={props.entry} build={props.build} onClose={() => dialog.close()} />)
+  const askSeparate = () => {
+    const bundle = props.entry.bundle
+    if (bundle) return dialog.show(() => <SeparateDialog id={bundle.id} name={bundle.name} build={props.build} onClose={() => dialog.close()} />)
+  }
+  const actions = { onRename: askRename, onParts: askParts, onSeparate: askSeparate }
   const askDelete = () => dialog.show(() => <DeleteDialog entry={props.entry} build={props.build} onClose={() => dialog.close()} />)
   const mark = () =>
     props.build.opening() === props.entry.key ? (
       <Loader class="size-3.5 text-v2-icon-icon-muted" />
-    ) : props.badge && (props.entry.app || props.entry.site) ? (
+    ) : props.badge && (props.entry.app || props.entry.site || props.entry.bundle) ? (
       <span class="group-hover:invisible group-focus-within:invisible">
-        <StatusBadge status={appStatus(props.entry.app ?? props.entry.site)} />
+        <StatusBadge status={entryStatus(props.entry)} />
       </span>
     ) : undefined
 
@@ -705,7 +765,7 @@ function AppRow(props: { entry: AppEntry; build: OpenBuild; badge?: boolean }) {
       <Menu.Context gutter={4}>
         <Menu.Context.Trigger as="div" class="block">
           <Row
-            icon={<AppMark tenant={tenant()} app={props.entry.app} name={props.entry.name} size={22} />}
+            icon={<AppMark tenant={tenant()} app={props.entry.app} name={props.entry.name} size={22} existing={!!(props.entry.bundle || props.entry.site)} />}
             label={props.entry.name}
             selected={selected()}
             disabled={!props.build.ready()}
@@ -715,7 +775,7 @@ function AppRow(props: { entry: AppEntry; build: OpenBuild; badge?: boolean }) {
         </Menu.Context.Trigger>
         <Menu.Context.Portal>
           <Menu.Context.Content>
-            <AppActions entry={props.entry} build={props.build} onRename={askRename} onDelete={askDelete} />
+            <AppActions entry={props.entry} build={props.build} {...actions} onDelete={askDelete} />
           </Menu.Context.Content>
         </Menu.Context.Portal>
       </Menu.Context>
@@ -730,40 +790,38 @@ function AppRow(props: { entry: AppEntry; build: OpenBuild; badge?: boolean }) {
           />
           <Menu.Portal>
             <Menu.Content>
-              <AppActions entry={props.entry} build={props.build} onRename={askRename} onDelete={askDelete} />
+              <AppActions entry={props.entry} build={props.build} {...actions} onDelete={askDelete} />
             </Menu.Content>
           </Menu.Portal>
         </Menu>
       </div>
-      <Show when={selected() && props.entry.directory}>
-        {(directory) => (
-          <ul class="mb-1 ms-[18px] mt-0.5 flex flex-col gap-px border-s border-v2-border-border-muted ps-2">
-            <For each={props.build.chats.latest ?? []}>
-              {(chat) => (
-                <li>
-                  <button
-                    type="button"
-                    data-selected={chatId() === chat.id ? "" : undefined}
-                    class="flex h-7 w-full items-center rounded-[6px] px-2 text-start text-[12.5px] text-v2-text-text-muted hover:bg-v2-overlay-simple-overlay-hover hover:text-v2-text-text-base data-[selected]:bg-v2-overlay-simple-overlay-hover data-[selected]:text-v2-text-text-base"
-                    onClick={() => props.build.openChat(chat)}
-                  >
-                    <span class="truncate">{chat.title?.trim() || t("chats.untitled")}</span>
-                  </button>
-                </li>
-              )}
-            </For>
-            <li>
-              <button
-                type="button"
-                class="flex h-7 w-full items-center gap-1.5 rounded-[6px] px-2 text-start text-[12.5px] text-v2-text-text-faint hover:bg-v2-overlay-simple-overlay-hover hover:text-v2-text-text-base"
-                onClick={() => props.build.newChat(directory())}
-              >
-                <Icon name="plus-small" />
-                <span>{t("chats.new")}</span>
-              </button>
-            </li>
-          </ul>
-        )}
+      <Show when={selected() && props.entry.folders.length > 0}>
+        <ul class="mb-1 ms-[18px] mt-0.5 flex flex-col gap-px border-s border-v2-border-border-muted ps-2">
+          <For each={props.build.chats.latest ?? []}>
+            {(chat) => (
+              <li>
+                <button
+                  type="button"
+                  data-selected={chatId() === chat.id ? "" : undefined}
+                  class="flex h-7 w-full items-center rounded-[6px] px-2 text-start text-[12.5px] text-v2-text-text-muted hover:bg-v2-overlay-simple-overlay-hover hover:text-v2-text-text-base data-[selected]:bg-v2-overlay-simple-overlay-hover data-[selected]:text-v2-text-text-base"
+                  onClick={() => props.build.openChat(chat)}
+                >
+                  <span class="truncate">{chat.title?.trim() || t("chats.untitled")}</span>
+                </button>
+              </li>
+            )}
+          </For>
+          <li>
+            <button
+              type="button"
+              class="flex h-7 w-full items-center gap-1.5 rounded-[6px] px-2 text-start text-[12.5px] text-v2-text-text-faint hover:bg-v2-overlay-simple-overlay-hover hover:text-v2-text-text-base"
+              onClick={() => void props.build.open(props.entry, "new")}
+            >
+              <Icon name="plus-small" />
+              <span>{t("chats.new")}</span>
+            </button>
+          </li>
+        </ul>
       </Show>
     </li>
   )

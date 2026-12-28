@@ -656,6 +656,7 @@ export default defineApp({
       'pay-range@1': { collection: 'bands', fields: { job: 'job', legalEntity: 'legalEntity', location: 'location', min: 'min', max: 'max', validFrom: 'validFrom' }, actions: {} },
     },
     asks: ['job@1', 'job-family@1', 'job-level@1', 'employee@1', 'employment@1', 'compensation@1', 'pay-component@1', 'org-assignment@1', 'working-time@1', 'legal-entity@1', 'location@1', 'team@1', 'establishment@1', 'works-council@1', 'approval@1', 'personal-details@1', 'signature-request@1', 'leave-return@1'],
+    callsAsApp: ['employment@1', 'approval@1'],
   },
   surfaces: { 'record:employee@1': { title: 'Salary band', titles: strings.byLanguage('surfaceTitle') } },
 })

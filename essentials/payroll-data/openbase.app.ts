@@ -461,6 +461,7 @@ export default defineApp({
   contracts: {
     defines: CONTRACTS,
     asks: [...ASKED_CONTRACTS, 'approval@1', 'compensation@1', 'pay-component@1', 'personal-details@1', 'absence-payroll@1', 'time-month@1'],
+    callsAsApp: ['employment@1', 'approval@1'],
     holds: {
       'payroll-facts@1': {
         collection: 'records',

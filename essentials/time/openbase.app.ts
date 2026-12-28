@@ -575,6 +575,7 @@ export default defineApp({
   contracts: {
     defines: CONTRACTS,
     asks: [...ASKED_CONTRACTS, 'approval@1', 'absence@1', 'payroll-facts@1'],
+    callsAsApp: ['employment@1', 'working-time@1', 'approval@1', 'absence@1', 'payroll-facts@1'],
     holds: {
       'overtime-account@1': {
         collection: 'account',

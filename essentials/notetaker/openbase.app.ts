@@ -104,6 +104,7 @@ export default defineApp({
   collections: { notes, noteActions, settings, callStates },
   contracts: {
     asks: ['meeting@1'],
+    callsAsApp: ['meeting@1'],
   },
   surfaces: {
     'record:meeting@1': { title: SURFACE_TITLES.meeting.en, titles: SURFACE_TITLES.meeting },

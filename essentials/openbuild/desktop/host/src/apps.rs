@@ -11,6 +11,8 @@ use base64::Engine;
 use openbase_desktop::Desktop;
 use serde::{Deserialize, Serialize};
 
+use crate::bundles::{self, Bundle};
+
 /// A folder of an app that is not fetched yet: the first message clones the app into it.
 pub const MARKER: &str = ".openbuild-app";
 
@@ -102,13 +104,18 @@ pub struct Listing {
     pub drafts: Vec<Draft>,
     pub sites_available: bool,
     pub can_install_apps: bool,
+    /// Whether one entry builds apps and websites alike, in bundles.
+    pub bundles_available: bool,
+    pub bundles: Vec<Bundle>,
 }
 
-/// What a folder of the workspace holds: an app or a website (by its slug), or a new app that has none yet.
+/// What a folder of the workspace holds: an app or a website (by its slug), a bundle of them (by its id, once its
+/// first message made it), or a new app that has none yet.
 #[derive(Debug, PartialEq)]
 pub enum Folder {
     App(String),
     Site(String),
+    Bundle(Option<String>),
     Draft,
 }
 
@@ -116,12 +123,15 @@ impl Folder {
     pub fn slug(&self) -> Option<&str> {
         match self {
             Folder::App(slug) | Folder::Site(slug) => Some(slug),
-            Folder::Draft => None,
+            Folder::Bundle(_) | Folder::Draft => None,
         }
     }
 }
 
 pub fn folder_of(dir: &Path) -> Folder {
+    if let Some(id) = bundles::read_marker(dir) {
+        return Folder::Bundle(id);
+    }
     if let Some((app, _, site)) = read_project(dir) {
         return if site { Folder::Site(app) } else { Folder::App(app) };
     }
@@ -183,7 +193,8 @@ pub fn merge(root: &Path, build: RemoteBuild, remote: Vec<RemoteApp>, sites: Vec
             Folder::App(slug) | Folder::Site(slug) => {
                 local.entry(slug).or_insert(dir);
             }
-            Folder::Draft => drafts.push(Draft {
+            Folder::Bundle(Some(_)) => {}
+            Folder::Bundle(None) | Folder::Draft => drafts.push(Draft {
                 name: dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
                 directory: dir.to_string_lossy().into_owned(),
             }),
@@ -199,13 +210,18 @@ pub fn merge(root: &Path, build: RemoteBuild, remote: Vec<RemoteApp>, sites: Vec
         .collect();
     let sites =
         sites.into_iter().map(|site| Site { directory: local.get(&site.slug).map(|d| d.to_string_lossy().into_owned()), remote: site }).collect();
-    Listing { build, apps, sites, drafts, sites_available, can_install_apps }
+    Listing { build, apps, sites, drafts, sites_available, can_install_apps, bundles_available: false, bundles: Vec::new() }
 }
 
 pub fn list(desktop: &Desktop, tenant: &str, root: &Path) -> Result<Listing, openbase_desktop::ApiError> {
     let remote: Remote = desktop.call(tenant, |api, token| api.get_json("/api/openbuild/apps", token))?;
     let sites_available = remote.sites_available.unwrap_or(!remote.sites.is_empty());
-    Ok(merge(root, remote.build, remote.apps, remote.sites, sites_available, remote.can_install_apps))
+    let bundles = bundles::list(desktop, tenant)?;
+    Ok(Listing {
+        bundles_available: bundles.available,
+        bundles: bundles::merge(root, bundles.bundles),
+        ..merge(root, remote.build, remote.apps, remote.sites, sites_available, remote.can_install_apps)
+    })
 }
 
 /// Creates a website through OpenWebsite; returns the OpenBuild site listing row (slug, siteId, …).
@@ -271,7 +287,7 @@ pub fn owned_folder(root: &Path, directory: &str) -> Result<PathBuf, &'static st
 /// Removes a new app's folder. An app that already exists on the platform, and anything outside the workspace folder, stays.
 pub fn remove_draft(root: &Path, directory: &str) -> Result<(), &'static str> {
     let dir = owned_folder(root, directory)?;
-    if folder_of(&dir) != Folder::Draft {
+    if !matches!(folder_of(&dir), Folder::Draft | Folder::Bundle(None)) {
         return Err("app");
     }
     std::fs::remove_dir_all(&dir).map_err(|_| "failed")
@@ -515,6 +531,21 @@ mod tests {
         assert_eq!(out.apps[1].directory, None);
         assert!(out.sites.is_empty());
         assert_eq!(out.drafts, vec![Draft { directory: root.join("Neue App").to_string_lossy().into_owned(), name: "Neue App".into() }]);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_new_bundle_is_a_draft_and_its_parts_are_no_folders_of_their_own() {
+        let root = scratch("bundle-merge");
+        let new = bundles::new_folder(&root).unwrap();
+        let known = bundles::folder_for(&root, "78cb0b7e-2bda-464c-afcc-78a9a6786bd4", "Orders").unwrap();
+        std::fs::create_dir_all(known.join("crm")).unwrap();
+        std::fs::write(known.join("crm/openbase.json"), r#"{"app":"crm","tenant":"acme"}"#).unwrap();
+        let out = merge(&root, RemoteBuild { can_start: true, reason: None }, vec![remote("crm")], vec![], false, false);
+        assert_eq!(out.apps[0].directory, None);
+        assert_eq!(out.drafts.len(), 1);
+        assert_eq!(remove_draft(&root, &known.to_string_lossy()), Err("app"));
+        remove_draft(&root, &new.to_string_lossy()).unwrap();
         std::fs::remove_dir_all(root).unwrap();
     }
 

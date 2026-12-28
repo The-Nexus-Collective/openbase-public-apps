@@ -718,6 +718,7 @@ export default defineApp({
       'deal@2',
       'activity@1',
     ],
+    callsAsApp: ['message@1', 'organization@1', 'person@1', 'affiliation@1', 'deal@2', 'activity@1'],
     holds: {
       'account@1': {
         collection: 'accounts',

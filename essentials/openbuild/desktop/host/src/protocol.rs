@@ -106,6 +106,48 @@ pub enum Command {
         slug: String,
         commits: Vec<String>,
     },
+    /// A new, empty folder whose first message decides what it becomes.
+    NewBundle {
+        tenant: String,
+    },
+    /// The folder of a bundle, made and opened as a project when it has none yet.
+    OpenBundle {
+        tenant: String,
+        bundle: String,
+        name: String,
+    },
+    /// Gives existing apps and websites a common name.
+    CreateBundle {
+        tenant: String,
+        name: String,
+        parts: Vec<String>,
+    },
+    /// One change: a new name, a part that joins, or one that leaves.
+    ChangeBundle {
+        tenant: String,
+        bundle: String,
+        #[serde(default)]
+        name: Option<String>,
+        #[serde(default)]
+        add: Option<String>,
+        #[serde(default)]
+        remove: Option<String>,
+    },
+    /// Takes the common name away. The apps and websites stay.
+    DissolveBundle {
+        tenant: String,
+        bundle: String,
+    },
+    /// The addresses of the shared test environment, per part and person.
+    TryBundle {
+        tenant: String,
+        bundle: String,
+    },
+    /// A one-time address that opens the bundle's page on OpenBase.one, signed in.
+    ManageBundle {
+        tenant: String,
+        bundle: String,
+    },
     /// Opens one app's folder in the file manager, when it sits in the workspace folder.
     Reveal {
         tenant: String,
@@ -146,6 +188,12 @@ impl Command {
                 | Command::SiteHead { .. }
                 | Command::SiteSubjects { .. }
                 | Command::Rename { .. }
+                | Command::OpenBundle { .. }
+                | Command::CreateBundle { .. }
+                | Command::ChangeBundle { .. }
+                | Command::DissolveBundle { .. }
+                | Command::TryBundle { .. }
+                | Command::ManageBundle { .. }
                 | Command::Remove { .. }
         )
     }
@@ -269,6 +317,17 @@ mod tests {
         let r: Request = serde_json::from_str(r#"{"id":12,"op":"installOpenWebsite","tenant":"t1"}"#).unwrap();
         assert_eq!(r.command, Command::InstallOpenWebsite { tenant: "t1".into() });
         assert!(r.command.is_slow());
+    }
+
+    #[test]
+    fn bundle_commands_read_as_the_plugin_writes_them() {
+        let read = |text: &str| serde_json::from_str::<Request>(text).unwrap().command;
+        let change = read(r#"{"id":1,"op":"changeBundle","tenant":"t1","bundle":"x","add":"crm"}"#);
+        assert_eq!(change, Command::ChangeBundle { tenant: "t1".into(), bundle: "x".into(), name: None, add: Some("crm".into()), remove: None });
+        assert!(change.is_slow());
+        assert_eq!(read(r#"{"id":2,"op":"newBundle","tenant":"t1"}"#), Command::NewBundle { tenant: "t1".into() });
+        let open = read(r#"{"id":3,"op":"openBundle","tenant":"t1","bundle":"x","name":"Orders"}"#);
+        assert_eq!(open, Command::OpenBundle { tenant: "t1".into(), bundle: "x".into(), name: "Orders".into() });
     }
 
     #[test]

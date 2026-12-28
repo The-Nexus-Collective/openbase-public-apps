@@ -8,16 +8,28 @@ use openbase_desktop::{ApiError, Desktop};
 use serde::Deserialize;
 use serde_json::json;
 
+use crate::bundles::Remote;
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Turn {
     pub session: TurnSession,
-    pub app: TurnApp,
+    /// The one app or website the turn is about; none in a turn of a bundle.
+    pub app: Option<TurnApp>,
+    pub bundle: Option<Remote>,
     pub tenant: TurnTenant,
     pub turn: TurnId,
     pub session_key: String,
     pub model_token: String,
     pub platform_url: Option<String>,
+}
+
+impl Turn {
+    /// The repositories the turn reaches: its own, or those of every part of its bundle.
+    pub fn repos(&self) -> Vec<&str> {
+        let parts = self.bundle.iter().flat_map(|b| b.parts.iter().map(|p| p.slug.as_str()));
+        self.app.iter().map(|a| a.slug.as_str()).chain(parts).collect()
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -122,11 +134,34 @@ pub fn site_refusal(e: &ApiError) -> String {
     }
 }
 
-/// What the turn builds: an ordinary app, or a website repository (`siteSlug`).
+/// Why something with a bundle did not work, in the person's language.
+pub fn bundle_refusal(e: &ApiError) -> String {
+    match e {
+        ApiError::NotFound | ApiError::Forbidden => t(
+            "This is not there anymore, or you may not change it.",
+            "Tego już nie ma albo nie możesz tego zmieniać.",
+            "Das gibt es nicht mehr, oder du darfst es nicht ändern.",
+            "Dette finnes ikke lenger, eller du kan ikke endre det.",
+        )
+        .to_string(),
+        ApiError::Status(409, _) => t(
+            "The agent is working on it right now. Try again when it is done.",
+            "Agent właśnie nad tym pracuje. Spróbuj ponownie, gdy skończy.",
+            "Der Agent arbeitet gerade daran. Versuch es wieder, wenn er fertig ist.",
+            "Agenten arbeider med dette akkurat nå. Prøv igjen når den er ferdig.",
+        )
+        .to_string(),
+        other => other.to_string(),
+    }
+}
+
+/// What the turn builds: an ordinary app, a website repository (`siteSlug`), or a bundle of them.
 #[derive(Debug, Clone, Copy)]
 pub enum Target<'a> {
     App(&'a str),
     Site(&'a str),
+    Bundle(&'a str),
+    NewBundle,
 }
 
 pub fn start(desktop: &Desktop, tenant: &str, text: &str, client_id: &str, target: Option<Target<'_>>) -> Result<Turn, ApiError> {
@@ -134,6 +169,8 @@ pub fn start(desktop: &Desktop, tenant: &str, text: &str, client_id: &str, targe
     match target {
         Some(Target::App(slug)) => body["appSlug"] = json!(slug),
         Some(Target::Site(slug)) => body["siteSlug"] = json!(slug),
+        Some(Target::Bundle(id)) => body["bundleId"] = json!(id),
+        Some(Target::NewBundle) => body["newBundle"] = json!(true),
         None => {}
     }
     desktop.call(tenant, |api, token| api.call_json("POST", "/api/openbuild/turns", token, &body))
@@ -191,11 +228,25 @@ mod tests {
             "tenant":{"slug":"acme"},"turn":{"id":"t1","generation":2,"seq":1},"sessionKey":"obs_x","modelToken":"obm_y",
             "platformUrl":"https://app.openbase.one","leaseSeconds":120,"recap":null}"#;
         let turn: Turn = serde_json::from_str(wire).unwrap();
-        assert_eq!(turn.app.slug, "urlaub");
+        assert_eq!(turn.repos(), ["urlaub"]);
         assert_eq!(turn.turn.generation, 2);
         assert_eq!(turn.session.model, "claude-opus-5-6");
         assert_eq!(turn.session.small_model.as_deref(), Some("claude-haiku-5-5"));
         assert_eq!(turn.tenant.slug, "acme");
+    }
+
+    #[test]
+    fn a_turn_of_a_bundle_reaches_all_its_parts() {
+        let turn: Turn = serde_json::from_value(json!({
+            "session": { "model": "m" }, "app": null, "tenant": { "slug": "acme" }, "turn": { "id": "t", "generation": 1 },
+            "bundle": { "id": "78cb0b7e-2bda-464c-afcc-78a9a6786bd4", "name": "Orders", "parts": [
+                { "slug": "orders", "name": "Orders", "kind": "app", "live": false, "change": true, "allow": false },
+                { "slug": "front", "name": "Front", "kind": "site", "live": true, "change": false, "allow": true }
+            ] },
+            "sessionKey": "s", "modelToken": "m"
+        }))
+        .unwrap();
+        assert_eq!(turn.repos(), ["orders", "front"]);
     }
 
     #[test]

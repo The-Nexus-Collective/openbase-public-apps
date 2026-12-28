@@ -3,12 +3,24 @@ import { Button } from "@opencode/ui/button"
 import { useOpenBuild } from "./context"
 import { t } from "./text"
 
-/** Covers the preview pane when a fresh link still cannot open the website. */
+/** Covers the preview pane while there is nothing to show in it: a link that does not open, or parts that are still being opened or built. */
 export function OpenBuildPreviewRecover() {
   const build = useOpenBuild()
   const [box, setBox] = createSignal<{ top: number; left: number; width: number; height: number }>()
 
-  const visible = () => !!build?.previewFailed() && !!build.sitePreviewOpen() && !!build.selected()?.site
+  const bundle = () => {
+    if (!build?.bundleShown() || !build.selected()?.bundle) return undefined
+    const state = build.trial.state()
+    return state === "off" || state === "open" ? undefined : state
+  }
+  const failedSite = () => !!build?.previewFailed() && !!build.sitePreviewOpen() && !!build.selected()?.site
+  const visible = () => failedSite() || !!bundle()
+  const text = () => {
+    if (bundle() === "starting") return t("bundle.view.starting")
+    if (bundle() === "none") return t("bundle.view.none")
+    return t("site.preview.failed")
+  }
+  const again = () => void (bundle() ? build?.trial.start() : build?.reopenPreview())
 
   createEffect(() => {
     if (!visible()) {
@@ -46,10 +58,12 @@ export function OpenBuildPreviewRecover() {
             height: `${rect().height}px`,
           }}
         >
-          <p class="max-w-[28ch] text-[13px] leading-[1.45] text-v2-text-text-base">{t("site.preview.failed")}</p>
-          <Button size="small" variant="neutral" onClick={() => void build?.reopenPreview()}>
-            {t("site.preview.retry")}
-          </Button>
+          <p class="max-w-[28ch] text-[13px] leading-[1.45] text-v2-text-text-base">{text()}</p>
+          <Show when={failedSite() || bundle() === "failed"}>
+            <Button size="small" variant="neutral" onClick={again}>
+              {t("site.preview.retry")}
+            </Button>
+          </Show>
         </div>
       )}
     </Show>

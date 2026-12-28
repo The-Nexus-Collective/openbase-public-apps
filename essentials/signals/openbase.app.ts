@@ -495,5 +495,6 @@ export default defineApp({
       'knowledge@1': knowledgeContract,
     },
     asks: ['market@1', 'message@1', 'target-account@1', 'lead@2', 'organization@1', 'person@1', 'knowledge@1'],
+    callsAsApp: ['market@1', 'message@1', 'target-account@1', 'lead@2', 'organization@1'],
   },
 })

@@ -6,8 +6,6 @@ import {
   openBuildBridge,
   type AppListing,
   type BridgeWorkspace,
-  type BuildableApp,
-  type BuildableSite,
   type GoLiveResult,
   type OpenBuildBridge,
   type SiteDetail,
@@ -26,7 +24,11 @@ import { ServerConnection } from "@/runtime/server/registry"
 import { useLayout } from "@/shell/state/layout"
 import { useTabs } from "@/shell/tabs/tabs"
 import { createProjectSessionActions } from "@/shell/tabs/project-sessions"
+import { arrange, type AppEntry } from "./entries"
 import { t } from "./text"
+import { createTrial } from "./trial"
+
+export type { AppEntry } from "./entries"
 
 const CURRENT_KEY = "openbuild.workspace"
 const SITE_PREVIEW_KEY = "openbuild.sitePreview"
@@ -56,15 +58,6 @@ function previewLinkExpiry(url: string): number | null {
   } catch {
     return null
   }
-}
-
-/** An app or website of the sidebar, or a new app's folder before its first message. */
-export type AppEntry = {
-  key: string
-  name: string
-  app?: BuildableApp
-  site?: BuildableSite
-  directory?: string
 }
 
 function stored(): string | undefined {
@@ -173,18 +166,9 @@ function createOpenBuild(bridge: OpenBuildBridge) {
   })
   const appsFailed = () => !!listing.error && !apps()
 
-  const entries = createMemo(() => {
-    const list = apps()
-    if (!list) return { building: [] as AppEntry[], published: [] as AppEntry[], sites: [] as AppEntry[] }
-    const listed = list.apps.map((app): AppEntry => ({ key: `app:${app.slug}`, name: app.name, app, directory: app.directory }))
-    const sites = (list.sites ?? []).map((site): AppEntry => ({ key: `site:${site.slug}`, name: site.name, site, directory: site.directory }))
-    const drafts = list.drafts.map((draft): AppEntry => ({ key: `draft:${draft.directory}`, name: draft.name, directory: draft.directory }))
-    return {
-      building: [...drafts, ...listed.filter((entry) => !entry.app?.published)],
-      published: listed.filter((entry) => entry.app?.published),
-      sites,
-    }
-  })
+  const entries = createMemo(() => arrange(apps()))
+  /** Whether one entry builds apps and websites alike, and several of them stand under one name. */
+  const together = () => apps()?.bundlesAvailable === true
 
   const directory = createMemo(() => {
     const route = layout.route()
@@ -205,6 +189,7 @@ function createOpenBuild(bridge: OpenBuildBridge) {
     const madeKey = dir ? made()[folderKey(dir)] : undefined
     return (
       all.find((entry) => sameFolder(entry.directory, dir)) ??
+      all.find((entry) => entry.folders.some((folder) => sameFolder(folder, dir))) ??
       all.find((entry) => entry.key === madeKey) ??
       all.find((entry) => entry.key === opening())
     )
@@ -291,6 +276,7 @@ function createOpenBuild(bridge: OpenBuildBridge) {
   }
 
   const toggleSitePreview = () => {
+    if (selected()?.bundle) return void toggleBundlePreview()
     if (!sitePreviewOpen()) {
       void reopenPreview()
       return
@@ -335,7 +321,27 @@ function createOpenBuild(bridge: OpenBuildBridge) {
     void reopenPreview()
   }
 
+  /** The preview stands beside a chat, so a chat that has not begun has none yet. */
+  const bundleShown = () => sitePreviewOpen() && layout.route().type === "session"
+  const trial = createTrial({
+    bundle: () => selected()?.bundle,
+    tenant: activeTenant,
+    shown: bundleShown,
+    built: () => {
+      const inside = new Set(selected()?.bundle?.parts.map((part) => part.slug))
+      const list = apps()
+      return !!list && [...list.apps, ...list.sites].some((single) => inside.has(single.slug) && (single.published || single.hasPreview))
+    },
+    run: (tenant, bundle) => bridge.tryBundle(tenant, bundle),
+    fail: (cause) => bridge.fail(cause),
+  })
+
   createEffect(() => {
+    if (selected()?.bundle) {
+      const show = bundleShown()
+      setOpenBuildSiteBrowser({ show, url: show ? (trial.url() ?? null) : null, fresh: true })
+      return
+    }
     const url = sitePreviewHref()
     const show = !!sitePreviewOpen() && !!selected()?.site
     setOpenBuildSiteBrowser({ show, url: show ? url : null })
@@ -373,6 +379,7 @@ function createOpenBuild(bridge: OpenBuildBridge) {
   )
 
   const resumePreview = () => {
+    if (selected()?.bundle) return trial.renew()
     if (!sitePreviewOpen() || !selected()?.site) return
     if (previewBlocked() || previewFailed()) {
       previewRecoveries = 0
@@ -453,6 +460,23 @@ function createOpenBuild(bridge: OpenBuildBridge) {
     return ctx.data.session.status(route.sessionId) === "running"
   })
 
+  const bundleSessionBusy = createMemo(() => {
+    const entry = selected()
+    const route = layout.route()
+    const ctx = server()
+    if (!entry?.bundle || route.type !== "session" || !ctx) return undefined
+    return ctx.data.session.status(route.sessionId) === "running" ? `${entry.key} ${route.sessionId}` : ""
+  })
+
+  // Only the same chat going quiet means that its turn ended; opening another chat does not.
+  createEffect(
+    on(bundleSessionBusy, (busy, prev) => {
+      const entry = selected()
+      const route = layout.route()
+      if (prev && busy === "" && entry && route.type === "session" && prev === `${entry.key} ${route.sessionId}`) trial.outdate()
+    }),
+  )
+
   createEffect(
     on(siteSessionBusy, (busy, prev) => {
       if (prev === true && busy === false) startPreviewRefresh()
@@ -480,17 +504,21 @@ function createOpenBuild(bridge: OpenBuildBridge) {
 
   const [chats] = createResource(
     () => {
-      const dir = selected()?.directory
+      const dirs = selected()?.folders
       const ctx = server()
       const ws = current()
-      return dir && ctx && ws ? { dir, ctx, revision: ws.revision, route: routeKey() } : undefined
+      return dirs?.length && ctx && ws ? { dirs, ctx, revision: ws.revision, route: routeKey() } : undefined
     },
     // A server that is still starting has no chats yet; a rejected list must not reach the window's error page.
     (input): Promise<SessionInfo[]> =>
-      input.ctx.sdk.api.session
-        .list({ directory: input.dir, parentID: null, limit: CHATS_LIMIT, order: "desc" })
-        .then((result) => result.data.filter((session) => !session.time.archived))
-        .catch(() => []),
+      Promise.all(
+        input.dirs.map((directory) =>
+          input.ctx.sdk.api.session
+            .list({ directory, parentID: null, limit: CHATS_LIMIT, order: "desc" })
+            .then((result) => result.data.filter((session) => !session.time.archived))
+            .catch((): SessionInfo[] => []),
+        ),
+      ).then((lists) => (lists.length === 1 ? lists[0]! : lists.flat().sort((a, b) => b.time.updated - a.time.updated).slice(0, CHATS_LIMIT))),
   )
 
   const fail = (cause: unknown) => bridge.fail(cause)
@@ -517,19 +545,30 @@ function createOpenBuild(bridge: OpenBuildBridge) {
     else newChat(dir)
   }
 
-  const open = async (entry: AppEntry) => {
+  /** The entry's folder on this computer, fetched or made when it has none yet. */
+  const folderOf = async (tenant: string, entry: AppEntry): Promise<string | undefined> => {
+    if (entry.directory) return entry.directory
+    const slug = entry.app?.slug ?? entry.site?.slug
+    const folder = entry.bundle
+      ? await bridge.openBundle(tenant, entry.bundle.id, entry.bundle.name)
+      : slug
+        ? await bridge.openApp(tenant, slug, Boolean(entry.site))
+        : undefined
+    if (!folder) return undefined
+    setMade((known) => ({ ...known, [folderKey(folder.directory)]: entry.key }))
+    refresh()
+    return folder.directory
+  }
+
+  const open = async (entry: AppEntry, how: "latest" | "new" = "latest") => {
     const ws = current()
     if (!ws || !ready()) return
     setOpening(entry.key)
     try {
-      const slug = entry.app?.slug ?? entry.site?.slug
-      const dir = entry.directory ?? (slug ? (await bridge.openApp(ws.tenant, slug, Boolean(entry.site))).directory : undefined)
+      const dir = await folderOf(ws.tenant, entry)
       if (!dir) return
-      if (!entry.directory) {
-        setMade((known) => ({ ...known, [folderKey(dir)]: entry.key }))
-        refresh()
-      }
-      await openFolder(dir)
+      if (how === "new") newChat(dir)
+      else await openFolder(dir)
     } catch (cause) {
       fail(cause)
     } finally {
@@ -537,7 +576,6 @@ function createOpenBuild(bridge: OpenBuildBridge) {
     }
   }
 
-  /** A new app: its folder, and its first chat with the person's description, sent at once. */
   /**
    * A new website through OpenWebsite: create, clone, open the first chat.
    * `briefing` is stored on the site and sent as the first message when present.
@@ -582,13 +620,32 @@ function createOpenBuild(bridge: OpenBuildBridge) {
     if (next.sitesAvailable !== true && !(next.sites?.length)) throw new Error(t("site.openWebsite.installFailed"))
   }
 
+  /** Begins the chat the preview stands beside, when the person has written nothing yet. */
+  const toggleBundlePreview = async () => {
+    const dir = directory()
+    const ctx = server()
+    const k = key()
+    if (layout.route().type === "session") return rememberPreviewOpen(!sitePreviewOpen())
+    if (!dir || !ctx || !k) return
+    try {
+      rememberPreviewOpen(true)
+      ctx.projects.touch(dir)
+      const created = ctx.data.session.create({ location: { directory: dir } })
+      await created.request
+      tabs.select(tabs.addSessionTab({ server: k, sessionId: created.id }))
+    } catch (cause) {
+      fail(cause)
+    }
+  }
+
+  /** Something new: its folder, and its first chat with the person's description, sent at once. */
   const newApp = async (description?: string) => {
     const ws = current()
     const ctx = server()
     const k = key()
     if (!ws || !ctx || !k) return
     try {
-      const { directory: dir } = await bridge.newApp(ws.tenant)
+      const { directory: dir } = together() ? await bridge.newBundle(ws.tenant) : await bridge.newApp(ws.tenant)
       refresh()
       const text = description?.trim()
       if (!text) return newChat(dir)
@@ -611,6 +668,40 @@ function createOpenBuild(bridge: OpenBuildBridge) {
     } catch (cause) {
       fail(cause)
     }
+  }
+
+  const manageBundle = async (bundle: string) => {
+    const ws = current()
+    if (!ws) return
+    try {
+      platform.openExternal(await bridge.manageBundle(ws.tenant, bundle))
+    } catch (cause) {
+      fail(cause)
+    }
+  }
+
+  /** Names several apps and websites as one, and answers with its id. */
+  const createBundle = async (name: string, parts: readonly string[]): Promise<string> => {
+    const ws = current()
+    if (!ws) throw new Error("Workspace not ready")
+    const { bundle } = await bridge.createBundle(ws.tenant, name, parts)
+    refresh()
+    return bundle.id
+  }
+
+  const changeBundle = async (bundle: string, change: { name?: string; add?: string; remove?: string }) => {
+    const ws = current()
+    if (!ws) throw new Error("Workspace not ready")
+    await bridge.changeBundle(ws.tenant, bundle, change)
+    if ((change.add || change.remove) && selected()?.bundle?.id === bundle) trial.outdate()
+    refresh()
+  }
+
+  const dissolveBundle = async (bundle: string) => {
+    const ws = current()
+    if (!ws) throw new Error("Workspace not ready")
+    await bridge.dissolveBundle(ws.tenant, bundle)
+    refresh()
   }
 
   const siteDetail = async (slug: string): Promise<SiteDetail | undefined> => {
@@ -719,7 +810,14 @@ function createOpenBuild(bridge: OpenBuildBridge) {
 
   return {
     bridge,
+    together,
+    trial,
+    bundleShown,
     manage,
+    manageBundle,
+    createBundle,
+    changeBundle,
+    dissolveBundle,
     siteDetail,
     goLive,
     rollback,

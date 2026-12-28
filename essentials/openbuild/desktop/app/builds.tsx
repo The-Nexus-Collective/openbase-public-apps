@@ -49,7 +49,7 @@ function RollbackDialog(props: { build: OpenBuild; slug: string; onClose: () => 
       <DialogHeader>
         <DialogTitleGroup title={t("site.builds.rollback.ask")} />
       </DialogHeader>
-      <DialogBody>
+      <DialogBody class="px-4">
         <p class="text-[13px] leading-[1.5] text-v2-text-text-base">{t("site.builds.rollback.hint")}</p>
       </DialogBody>
       <DialogFooter>

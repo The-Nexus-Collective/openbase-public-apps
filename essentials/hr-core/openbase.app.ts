@@ -1296,6 +1296,7 @@ export default defineApp({
   contracts: {
     defines: CONTRACTS,
     asks: ['approval@1', 'signature-request@1', 'pay-range@1'],
+    callsAsApp: ['approval@1'],
     holds: {
       'employee@1': {
         collection: 'employees',

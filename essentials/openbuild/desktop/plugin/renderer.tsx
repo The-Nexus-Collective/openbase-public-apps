@@ -101,6 +101,13 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     siteHead: (tenant, slug) => bridge.siteHead({ tenant, slug }),
     siteSubjects: (tenant, slug, commits) =>
       bridge.siteSubjects({ tenant, slug, commits: [...commits] }).then((rows) => rows.map((row) => ({ ...row }))),
+    newBundle: (tenant) => bridge.newBundle({ tenant }),
+    openBundle: (tenant, bundle, name) => bridge.openBundle({ tenant, bundle, name }),
+    createBundle: (tenant, name, parts) => bridge.createBundle({ tenant, name, parts: [...parts] }),
+    changeBundle: (tenant, bundle, change) => bridge.changeBundle({ tenant, bundle, ...change }),
+    dissolveBundle: (tenant, bundle) => bridge.dissolveBundle({ tenant, bundle }),
+    tryBundle: (tenant, bundle) => bridge.tryBundle({ tenant, bundle }),
+    manageBundle: (tenant, bundle) => bridge.manageBundle({ tenant, bundle }),
     reveal: (tenant, directory) => bridge.reveal({ tenant, directory }),
     rename: (tenant, slug, name) => bridge.rename({ tenant, slug, name }),
     remove: (tenant, input) => bridge.remove({ tenant, ...input }),

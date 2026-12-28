@@ -1,5 +1,6 @@
 import { createResource, Show } from "solid-js"
 import { openBuildBridge, type BuildableApp } from "@opencode/gui-plugins/openbase/store"
+import type { AppStatus } from "./entries"
 import { t } from "./text"
 
 /** The app colours of OpenBase.one (APP_COLORS in the app SDK). */
@@ -77,14 +78,6 @@ export function AppMark(props: { tenant: string; app?: BuildableApp; name: strin
       )}
     </Show>
   )
-}
-
-export type AppStatus = "live" | "preview" | "new"
-
-export function appStatus(app: { published?: boolean; hasPreview?: boolean } | undefined): AppStatus {
-  if (app?.published) return "live"
-  if (app?.hasPreview) return "preview"
-  return "new"
 }
 
 export function StatusBadge(props: { status: AppStatus }) {
