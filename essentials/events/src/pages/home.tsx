@@ -221,5 +221,5 @@ function MemberHome() {
 
 export function HomePage() {
   const me = useMe(app)
-  return me.user ? <MemberHome /> : <VisitorHome />
+  return me.user && me.user.role !== 'visitor' ? <MemberHome /> : <VisitorHome />
 }
