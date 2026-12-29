@@ -73,6 +73,15 @@ describe('an import step and its deadline', () => {
     expect([step.filled, step.left, seen.assets]).toEqual([1, [], ['f-The team plan.pdf']])
     expect(saved).toEqual(['[The team plan.pdf](file:f-The team plan.pdf)'])
   })
+
+  it('[S917] brings in a file whose name has square brackets, and still the picture inside a link', async () => {
+    const card = '<p><a href="/wiki/spaces/T/pages/10/Home?preview=%2F10%2F502%2F%5BNew%5D+plan.pdf"><span>[New] pl…</span></a></p>'
+    const linked = '<p><a href="https://example.com"><img alt="a" src="/wiki/download/attachments/10/a.png"/></a></p>'
+    const { ctx, seen } = confluence(card + linked, { '[New] plan.pdf': { ms: 1_000 }, 'a.png': { ms: 1_000 } })
+    const step = await fillStep(ctx, filling, plan, { bytes: 0, input: 0 })
+    expect([step.filled, step.left, seen.assets]).toEqual([1, [], ['f-[New] plan.pdf', 'f-a.png']])
+    expect(saved[0]).toContain('[[New] plan.pdf](file:f-[New] plan.pdf)')
+  })
 })
 
 function importing(lease: 'refused' | 'free', record = filling) {

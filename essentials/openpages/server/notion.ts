@@ -615,7 +615,7 @@ export function resolve(from: string, href: string): string | null {
   return parts.join('/')
 }
 
-const LINK = /(!?)\[([^\]\n]*)\]\(((?:[^()\s]|\([^()\s]*\))+)(?:\s+"[^"\n]*")?\)/g
+const LINK = /(!?)\[((?:[^[\]\n]|\[[^[\]\n]*\](?!\())*)\]\(((?:[^()\s]|\([^()\s]*\))+)(?:\s+"[^"\n]*")?\)/g
 
 type Located = { archive: Opened; entry: Entry; limits: Limits }
 
@@ -728,7 +728,7 @@ async function filledConfluence(ctx: Ctx, source: ConfluenceSource, page: PageSt
     const to = linkedId ? claims.get(linkedId)?.page : undefined
     if (to) {
       const slug = slugs.get(to)
-      if (slug) swaps.set(all, `[[${slug}${text ? `|${text.replace(/[|\]]/g, ' ')}` : ''}]]`)
+      if (slug) swaps.set(all, `[[${slug}${text ? `|${text.replace(/[[|\]]/g, ' ').trim()}` : ''}]]`)
       continue
     }
     const path = shown?.path ?? downloadPathOf(href, source.site)

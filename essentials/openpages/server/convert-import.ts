@@ -4,7 +4,6 @@ const LIST_DEPTH = 8
 const QUOTE_DEPTH = 5
 const NOTES_MAX = ARCHIVE_LIMITS.pages
 const SHEETS_MAX = 20
-const CELL_CHARS = 2_000
 const HEADINGS = new Set(['h1', 'h2', 'h3', 'h4', 'h5', 'h6'])
 const BLOCKS = new Set(['p', 'div', 'section', 'article', 'header', 'footer', 'main', 'aside', 'nav', 'figure', 'figcaption', 'dl', 'dt', 'dd', 'address', 'en-note', 'center'])
 const SKIPPED = new Set(['script', 'style', 'head', 'noscript', 'template', 'iframe', 'object', 'svg', 'math', 'select', 'textarea', 'button'])
@@ -43,7 +42,7 @@ export function attrOf(attrs: string, name: string): string | null {
 }
 
 const safeHref = (href: string) => (/^(javascript|data|vbscript):/i.test(href.trim()) ? '' : href.trim().replace(/[()\s]/g, (c) => encodeURIComponent(c)))
-const cellText = (cell: string) => cell.replace(/\s+/g, ' ').trim().replace(/(?:\s*<br>)+$/, '').slice(0, CELL_CHARS)
+const cellText = (cell: string) => cell.replace(/\s+/g, ' ').trim().replace(/(?:\s*<br>)+$/, '')
 const indentOf = (lists: { ordered: boolean; n: number }[]) => lists.map((list) => ' '.repeat(list.ordered ? String(list.n).length + 2 : 2)).join('')
 const escapeCell = (text: string) => text.replace(/\|/g, '\\|').replace(/\n/g, ' ')
 

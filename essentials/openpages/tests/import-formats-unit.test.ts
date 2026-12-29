@@ -187,6 +187,10 @@ describe('bringing in other formats', () => {
     expect(htmlToMarkdown('<p><em>Created by </em>Ann and <s>old</s></p>').markdown).toBe('*Created by* Ann and ~~old~~')
     expect(htmlToMarkdown('<p>schon<strong> sinnvoll</strong> <strong>ist</strong>, <b> </b>gut</p>').markdown).toBe('schon **sinnvoll ist**, gut')
   })
+  it('keeps a long table cell whole, with the link at its end', () => {
+    const { markdown } = htmlToMarkdown(`<table><tr><td>${'word '.repeat(2_000)}<a href="https://example.com/plan">plan</a></td></tr></table>`)
+    expect(markdown).toBe(`| ${'word '.repeat(2_000)}[plan](https://example.com/plan) |\n| --- |`)
+  })
   it('cuts an archive too large for one upload into parts the server reads, and leaves out what is too large to bring in', () => {
     const noise = (n: number, seed: number) => Uint8Array.from({ length: n }, (_, i) => (i * 7919 + seed * 104729) % 251)
     const files: Record<string, Uint8Array | [Uint8Array, { level: 0 }]> = { 'Space/a.html': strToU8('<p>A</p>'), 'Space/b.html': strToU8('<p>B</p>') }
