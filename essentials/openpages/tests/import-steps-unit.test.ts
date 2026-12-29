@@ -4,6 +4,7 @@ import { withContainers } from '../server/confluence'
 import type { Ctx } from '../server/engine'
 import { continueImport } from '../server/importing'
 import { failureOf, fillStep, type ImportRecord, type Plan } from '../server/notion'
+import { fromMarkdown, toMarkdown } from '../shared/blocks/markdown'
 
 const saved = vi.hoisted(() => [] as string[])
 const saveHook = vi.hoisted(() => ({ fn: null as null | ((page: { id: string }, body: string) => Promise<void>) }))
@@ -84,6 +85,31 @@ describe('an import step and its deadline', () => {
     const step = await fillStep(ctx, filling, plan, { bytes: 0, input: 0 })
     expect([step.filled, step.left, seen.assets]).toEqual([1, [], ['f-[New] plan.pdf', 'f-a.png']])
     expect(saved[0]).toContain('[[New] plan.pdf](file:f-[New] plan.pdf)')
+  })
+
+  it('[S917] keeps a table cell whole when it links to another page', async () => {
+    const link = '<a href="/wiki/spaces/T/pages/10/Home">the levels</a>'
+    const { ctx } = confluence(`Read ${link}</p><table><tr><th>Date</th><th>Outcome</th></tr><tr><td>May</td><td>See ${link} and the rest</td></tr></table><p>`, {})
+    await fillStep(ctx, filling, plan, { bytes: 0, input: 0 })
+    expect(saved[0]).toContain('Read [[home|the levels]]')
+    const { blocks, provenance } = fromMarkdown(saved[0]!)
+    expect(toMarkdown(blocks, provenance)).toContain('| May | See [[home\\|the levels]] and the rest |')
+  })
+
+  it('[S917] names a linked page by its own title when the label is an address, and drops the label\'s formatting', async () => {
+    const link = (label: string) => `<a href="/wiki/spaces/T/pages/10/Home">${label}</a>`
+    const { ctx } = confluence(`At ${link('https://acme-test.atlassian.net/wiki/spaces/T/pages/10/Home')} and ${link('<em>the <strong>levels</strong></em>')}`, {})
+    await fillStep(ctx, filling, plan, { bytes: 0, input: 0 })
+    expect(saved[0]).toBe('At [[home]] and [[home|the levels]]')
+    const { blocks, provenance } = fromMarkdown(saved[0]!)
+    expect(toMarkdown(blocks, provenance).trim()).toBe(saved[0])
+  })
+
+  it('[S917] keeps two prices in one line as text, not as a formula', async () => {
+    const { ctx } = confluence('Costs 599$/month and 0.001$ per call, <code>$HOME</code>', {})
+    await fillStep(ctx, filling, plan, { bytes: 0, input: 0 })
+    expect(JSON.stringify(fromMarkdown(saved[0]!).blocks)).toContain('Costs 599$/month and 0.001$ per call, ')
+    expect(saved[0]).toContain('`$HOME`')
   })
 
   it('[S917] brings in a file attached to another page through that page, and goes on when the page is gone', async () => {
