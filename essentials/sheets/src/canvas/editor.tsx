@@ -12,6 +12,7 @@ import { SheetAgent } from './agent/tools'
 import { editorHistory as ownHistory, HistoryToolbar, useHistoryKeys } from './undo'
 import { usePaste } from './paste'
 import { PhoneFrame, usePhone } from './phone'
+import { FormulaSuggestions } from './suggestions'
 import { Loading } from './loading'
 
 const COLUMN: CSSProperties = { display: 'flex', flexDirection: 'column', height: '100%', width: '100%' }
@@ -200,6 +201,7 @@ function DocumentEditor({ document, context }: { document: CanvasDocument; conte
         {...(collaboration ? { collaboration } : {})}
         i18n={translations(context.locale)}
       />
+      <FormulaSuggestions active={!readOnly} locale={context.locale} />
     </div>
   )
   if (!phone) return editor

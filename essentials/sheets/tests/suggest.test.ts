@@ -1,0 +1,110 @@
+import { describe, expect, it } from 'vitest'
+import { argumentAt, complete, hintFor, typedName } from '../src/canvas/suggest'
+import { functionNamed, signature } from '../src/canvas/functions'
+
+const at = (text: string) => hintFor(text, text.length)
+const names = (text: string) => {
+  const hint = at(text)
+  return hint?.kind === 'names' ? hint.names.map((f) => f.name) : null
+}
+const args = (text: string) => {
+  const hint = at(text)
+  if (hint?.kind !== 'args') return null
+  return { fn: hint.fn.name, argument: argumentAt(hint.fn, hint.argument) }
+}
+
+describe('what the cell editor offers while a formula is typed', () => {
+  it('offers the functions a half-typed name could become, the shortest first', () => {
+    expect(names('=SU')).toEqual(['SUM', 'SUMIF', 'SUMIFS', 'SUBTOTAL', 'SUBSTITUTE', 'SUMPRODUCT'])
+  })
+
+  it('offers the whole word before the longer names that contain it', () => {
+    expect(names('=S')?.[0]).toBe('SUM')
+  })
+
+  it('offers nothing for a value that is not a formula', () => {
+    expect(at('SUM')).toBeNull()
+    expect(at('12')).toBeNull()
+  })
+
+  it('offers the whole name it already matches, so a longer one can still be chosen', () => {
+    expect(names('=sum')).toEqual(['SUM', 'SUMIF', 'SUMIFS', 'SUMPRODUCT'])
+  })
+
+  it('offers nothing for the far end of a column range, where the letter is a reference', () => {
+    expect(args('=SUM(A:A')).toEqual({ fn: 'SUM', argument: 0 })
+    expect(args('=SUM($A')).toEqual({ fn: 'SUM', argument: 0 })
+    expect(at('=Sheet1!A')).toBeNull()
+  })
+
+  it('offers nothing where the letters are part of a name already written', () => {
+    expect(hintFor('=SUM(A1)', 3)).toBeNull()
+    expect(hintFor('=SUM(A1)', 4)).toBeNull()
+  })
+
+  it('offers nothing inside a quoted sheet name', () => {
+    expect(at("='Su")).toBeNull()
+    expect(args("=IF('a,b'!A1,")).toEqual({ fn: 'IF', argument: 1 })
+  })
+
+  it('offers the names again for a word that starts a value', () => {
+    expect(names('=1+SU')).toEqual(['SUM', 'SUMIF', 'SUMIFS', 'SUBTOTAL', 'SUBSTITUTE', 'SUMPRODUCT'])
+    expect(names('=IF(A1>1,SU')?.[0]).toBe('SUM')
+  })
+
+  it('marks the argument being filled in once the brackets are open', () => {
+    expect(args('=SUMIF(')).toEqual({ fn: 'SUMIF', argument: 0 })
+    expect(args('=SUMIF(A1:A9,">2",')).toEqual({ fn: 'SUMIF', argument: 2 })
+  })
+
+  it('keeps marking a repeating last argument however many follow', () => {
+    expect(args('=SUM(A1,B1,C1,')).toEqual({ fn: 'SUM', argument: 0 })
+  })
+
+  it('marks nothing beyond the last argument of a call that does not repeat', () => {
+    expect(args('=ROUND(A1,2,')).toEqual({ fn: 'ROUND', argument: null })
+  })
+
+  it('offers the inner call while a nested formula is typed', () => {
+    expect(names('=IF(A1>1,SUMI')).toEqual(['SUMIF', 'SUMIFS'])
+    expect(args('=IF(A1>1,SUM(')).toEqual({ fn: 'SUM', argument: 0 })
+  })
+
+  it('offers nothing inside a text, where a name is only text', () => {
+    expect(at('=IF(A1="SU')).toBeNull()
+    expect(at('=IF(A1="a,b",SU')).not.toBeNull()
+  })
+
+  it('takes a cell reference for what it is and falls back to the open call', () => {
+    expect(args('=SUM(A1')).toEqual({ fn: 'SUM', argument: 0 })
+  })
+
+  it('offers nothing again once the call is closed', () => {
+    expect(at('=SUM(A1:A9)')).toBeNull()
+  })
+
+  it('completes the half-typed name and leaves the caret inside the brackets', () => {
+    expect(complete('=SU', 3, functionNamed('SUMIF')!)).toEqual({ text: '=SUMIF(', caret: 7 })
+    expect(complete('=IF(A1>1,SU', 11, functionNamed('SUM')!)).toEqual({ text: '=IF(A1>1,SUM(', caret: 13 })
+  })
+
+  it('completes a function without arguments with its brackets closed', () => {
+    expect(complete('=TOD', 4, functionNamed('TODAY')!)).toEqual({ text: '=TODAY()', caret: 8 })
+  })
+
+  it('keeps what follows the caret', () => {
+    expect(complete('=SU+B1', 3, functionNamed('SUM')!)).toEqual({ text: '=SUM(+B1', caret: 5 })
+  })
+
+  it('reads the name being typed only where one can begin', () => {
+    expect(typedName('=SU', 3)).toBe('SU')
+    expect(typedName('=SUM(A:A', 8)).toBeNull()
+    expect(typedName('=SUM(A1)', 4)).toBeNull()
+  })
+
+  it('writes a signature the way the hint shows it', () => {
+    expect(signature(functionNamed('SUMIF')!)).toBe('SUMIF(range, criteria, [sum_range])')
+    expect(signature(functionNamed('SUM')!)).toBe('SUM(number…)')
+    expect(signature(functionNamed('TODAY')!)).toBe('TODAY()')
+  })
+})
