@@ -66,6 +66,24 @@ BetterOffice reads `navigator.clipboard` on Ctrl/Cmd+V, which the browser
 refuses in a canvas. `src/canvas/paste.ts` hands it the content of the
 browser's `paste` event instead; Paste in the cell menu names the shortcut.
 
+## Functions while a formula is typed
+
+BetterOffice offers no function autocomplete: the names live in the engine's
+WebAssembly, and a plugin sees a cell only once it is written. So the app
+carries its own list (`src/canvas/functions.ts`) and offers it beside the cell
+editor and the formula bar (`src/canvas/suggestions.tsx`): the functions a
+half-typed name could become, and the arguments of the call being filled in.
+Arrow keys choose, Tab or Enter inserts the function with its bracket open,
+Escape closes the list before it abandons the edit. Nothing is offered outside
+a formula or inside a text.
+
+The keys and the field are taken in the capture phase, the way `paste.ts`
+takes Ctrl/Cmd+V, because the editor's plugin API has no hook into a cell
+while it is being typed. Argument names stay in the formula's own language,
+as the function names do (`openooxml/betteroffice#3565`).
+`tests/functions.test.ts` computes every name in the engine, so the list never
+offers a function a cell would answer with `#NAME?`.
+
 ## Donna in the editor
 
 In an open spreadsheet the assistant works with BetterOffice's own agent tools

@@ -1,0 +1,58 @@
+.ob-fx {
+  position: fixed;
+  z-index: 2147483000;
+  max-width: 17rem;
+  font-family: var(--ob-font, system-ui, -apple-system, 'Segoe UI', sans-serif);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--ob-foreground, #111827);
+  background: var(--ob-card, var(--ob-background, #fff));
+  border: 1px solid var(--ob-border, #e5e7eb);
+  border-radius: 6px;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 12%);
+  overflow: hidden;
+}
+
+.ob-fx-list {
+  margin: 0;
+  padding: 0.125rem;
+  list-style: none;
+  max-height: 14rem;
+  overflow-y: auto;
+}
+
+.ob-fx-item {
+  display: flex;
+  gap: 0.125rem;
+  padding: 0.1875rem 0.375rem;
+  border-radius: 4px;
+  cursor: default;
+  white-space: nowrap;
+}
+
+.ob-fx-chosen {
+  background: var(--ob-accent, #eff6ff);
+}
+
+.ob-fx-name {
+  font-weight: 600;
+}
+
+.ob-fx-args {
+  color: var(--ob-muted-foreground, #6b7280);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ob-fx-arg {
+  color: var(--ob-muted-foreground, #6b7280);
+}
+
+.ob-fx-hint {
+  padding: 0.25rem 0.5rem;
+}
+
+.ob-fx-now {
+  color: var(--ob-foreground, #111827);
+  font-weight: 600;
+}
