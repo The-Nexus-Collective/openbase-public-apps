@@ -166,7 +166,7 @@ export async function findOrCreateWaitingNote(
     // `ended` moves it closer; polling waits while the call runs and gives up after 12 hours.
     const now = Date.now()
     await ctx.timers
-      .set({ trigger: 'poll', key: created.id, at: new Date(now + SAFETY_POLL_MS), data: { note: created.id, attempt: 0, deadline: now + SAFETY_DEADLINE_MS } })
+      .set({ trigger: 'poll', key: created.id, at: new Date(now + SAFETY_POLL_MS), data: { note: created.id, since: now, deadline: now + SAFETY_DEADLINE_MS } })
       .catch(() => null)
     return created
   } catch (err) {

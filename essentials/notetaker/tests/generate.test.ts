@@ -1,10 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { OpenBaseError } from '@openbase/app-sdk/server'
 import type { Language, MeetingTranscriptPassage } from '@openbase/app-sdk'
 import { buildTranscriptText, generateNotes, matchOwnerToParticipant } from '../server/generate'
 import { actionItemsNotice, ERRORS, noteReadyNotice, renderRecapMail } from '../server/messages'
 import type { Ctx, NoteActionRecord, NoteRecord, StoredParticipant } from '../server/model'
 import { deliverNoteReady, deliverNoteShared } from '../server/notify'
+import { MAX_POLL_DELAY_MS, MAX_POLL_MS, MIN_POLL_MS, nextPollDelay, onMeetingEnded, poll } from '../server/triggers'
 
 type MockDbState = {
   note: NoteRecord
@@ -268,5 +269,126 @@ describe('Generation guardrails, transcript formatting and localized delivery', 
       expect(mail.subject).toBeTruthy()
       expect(mail.text).toContain(`https://acme.openbase.one/apps/notetaker/n/${readyNote.id}`)
     }
+  })
+})
+
+type ScheduledTimer = { trigger: string; key: string; at: Date; data: Record<string, unknown> }
+
+function makePollCtx(initial: NoteRecord, transcriptStatus: 'processing' | 'done') {
+  let note = { ...initial }
+  let aiCalls = 0
+  const timers: ScheduledTimer[] = []
+  const ctx = {
+    user: { id: 'a99a0000-0000-4000-8000-000000000000', role: 'app' },
+    db: {
+      collection(name: string) {
+        if (name === 'callStates') return { list: async () => [] }
+        if (name === 'settings') return { list: async () => [{ id: 's1', version: 1, scope: 'workspace', mode: 'always', limit: 'host', instruction: '' }] }
+        if (name === 'noteActions') return { list: async () => [], insert: async (r: Record<string, unknown>) => ({ id: 'a1', ...r }), delete: async () => undefined }
+        return {
+          get: async (id: string) => (id === note.id ? { ...note } : null),
+          list: async () => (note.status === 'waiting' ? [{ ...note }] : []),
+          update: async (id: string, patch: Record<string, unknown>, opts?: { expectedVersion?: number }) => {
+            if (id !== note.id) throw new OpenBaseError(404, 'not_found', 'not found')
+            if (opts?.expectedVersion !== undefined && opts.expectedVersion !== note.version) throw new OpenBaseError(409, 'conflict', 'version mismatch')
+            note = { ...note, ...patch, version: note.version + 1 } as NoteRecord
+            return { ...note }
+          },
+        }
+      },
+    },
+    timers: { set: async (t: ScheduledTimer) => { timers.push(t) } },
+    formats: {
+      get: async () => null,
+      call: async () => ({
+        status: 'ok' as const,
+        result: {
+          session: note.session,
+          capture: note.capture,
+          status: 'ended' as const,
+          startedAt: note.startedAt,
+          endedAt: note.endedAt ?? '2026-12-10T10:30:00.000Z',
+          participants: [],
+          transcript: { status: transcriptStatus, partial: false },
+          passages: transcriptStatus === 'done' ? [{ start: 1, end: 3, speaker: { identity: 'u1', kind: 'member' as const, id: note.host, name: 'Anna' }, source: 'microphone' as const, text: 'Ship it.' }] : [],
+          next: null,
+        },
+      }),
+    },
+    files: {
+      upload: async () => ({ id: 'f-1', name: 'transcript.txt', size: 16, contentType: 'text/plain' }),
+      readText: async () => ({ text: '[00:00:01] Anna: Ship it.' }),
+    },
+    people: { list: async () => [], get: async () => null },
+    notify: async () => ({ results: [], teams: [] }),
+    mailboxes: { send: async () => ({ messageId: 'm1', recipients: [], suppressed: [] }) },
+    ai: {
+      text: async () => {
+        aiCalls++
+        return { text: '{}', json: { language: 'en', summary: 'Shipped.', decisions: [], questions: [], actions: [] }, model: 'openbase:standard', usage: { inputTokens: 1, outputTokens: 1 }, costCents: 0 }
+      },
+    },
+  } as unknown as Ctx
+  return { ctx, getNote: () => note, timers, getAiCalls: () => aiCalls }
+}
+
+describe('Transcript poll backoff and single-generation guard', () => {
+  afterEach(() => { vi.useRealTimers() })
+
+  it('scales poll delay from 5 s to a fifth of waited time, capped at 60 min', () => {
+    expect(nextPollDelay(0)).toBe(MIN_POLL_MS)
+    expect(nextPollDelay(25_000)).toBe(MIN_POLL_MS)
+    expect(nextPollDelay(30_000)).toBe(6_000)
+    expect(nextPollDelay(5 * 60_000)).toBe(60_000)
+    expect(nextPollDelay(MAX_POLL_MS)).toBe(MAX_POLL_DELAY_MS)
+  })
+
+  it('schedules first poll after 5 s, backs off on processing, and fails at the 6 h deadline', async () => {
+    vi.useFakeTimers()
+    const t0 = Date.parse('2026-12-10T10:30:00.000Z')
+    vi.setSystemTime(t0)
+    const waiting: NoteRecord = { ...baseNote, status: 'waiting', version: 1, endedAt: null }
+    const env = makePollCtx(waiting, 'processing')
+
+    await onMeetingEnded({ kind: 'contract', contract: 'meeting@1', event: 'ended', ref: waiting.meeting, version: 2, at: new Date(t0).toISOString(), by: null }, env.ctx)
+    expect(env.timers[0]?.at.getTime()).toBe(t0 + MIN_POLL_MS)
+
+    vi.setSystemTime(t0 + 60_000)
+    await poll({ kind: 'timer', key: waiting.id, at: new Date(t0 + 60_000).toISOString(), data: env.timers[0]!.data }, env.ctx)
+    expect(env.timers[1]?.at.getTime()).toBe(t0 + 60_000 + 12_000)
+
+    vi.setSystemTime(t0 + MAX_POLL_MS)
+    await poll({ kind: 'timer', key: waiting.id, at: new Date(t0 + MAX_POLL_MS).toISOString(), data: env.timers[1]!.data }, env.ctx)
+    expect(env.getNote().status).toBe('failed')
+    expect(env.timers).toHaveLength(2)
+  })
+
+  it('looks again when the note is shared while its transcript is being stored', async () => {
+    const env = makePollCtx({ ...baseNote, status: 'waiting', version: 1 }, 'done')
+    const notes = env.ctx.db.collection('notes')
+    const upload = env.ctx.files.upload
+    env.ctx.files.upload = (async (...args: Parameters<typeof upload>) => {
+      await notes.update(baseNote.id, { meetingTitle: 'Shared' })
+      return upload(...args)
+    }) as typeof upload
+    const ev = { kind: 'timer' as const, key: baseNote.id, at: '2026-12-10T10:30:05.000Z', data: { note: baseNote.id } }
+
+    await poll(ev, env.ctx)
+    expect(env.timers).toHaveLength(1)
+    expect(env.getAiCalls()).toBe(0)
+
+    env.ctx.files.upload = upload
+    await poll({ ...ev, data: env.timers[0]!.data }, env.ctx)
+    expect(env.getNote().status).toBe('ready')
+  })
+
+  it('runs AI generation once when two poll triggers race on the same waiting note', async () => {
+    const waiting: NoteRecord = { ...baseNote, status: 'waiting', version: 1 }
+    const env = makePollCtx(waiting, 'done')
+    const ev = { kind: 'timer' as const, key: waiting.id, at: '2026-12-10T10:30:05.000Z', data: { note: waiting.id } }
+
+    await Promise.all([poll(ev, env.ctx), poll(ev, env.ctx)])
+    expect(env.getAiCalls()).toBe(1)
+    expect(env.getNote().status).toBe('ready')
   })
 })
