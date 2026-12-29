@@ -17,6 +17,7 @@ const FILL_SAVES_MS = 60_000
 const REQUEST_MIN_MS = 5_000
 const FILE_FAIR_MS = 20_000
 const FILES_PER_PAGE = 500
+const ATTACHED_TO = /^\/wiki\/download\/(?:attachments|thumbnails)\/(\d+)\//
 const PLAN_BYTES = 10_000_000
 const PAGES_MAX = 5_000
 const PARTS_OPEN = 2
@@ -717,7 +718,15 @@ async function filledConfluence(ctx: Ctx, source: ConfluenceSource, page: PageSt
   const swaps = new Map<string, string>()
   const uploads = new Map<string, string>()
   const kept = new Map((await ctx.db.collection('assets').list({ where: { page: page.id }, limit: FILES_PER_PAGE })).map((a) => [a.file.name, a.file.id] as const))
-  const attached = body.includes('/wiki/download/') ? await attachmentsOf(ctx, source, id, until) : new Map<string, string>()
+  const attached = new Map<string, Map<string, string>>()
+  const attachedTo = async (owner: string): Promise<Map<string, string>> => {
+    const files = attached.get(owner) ?? (await attachmentsOf(ctx, source, owner, until).catch((err: unknown) => {
+      if (owner !== id && err instanceof BadArchive) return new Map<string, string>()
+      throw err
+    }))
+    attached.set(owner, files)
+    return files
+  }
   const matches = [...body.matchAll(LINK)]
   const slugs = await slugsOf(ctx, claims, matches.flatMap((m) => pageIdOf(m[3]!) ?? []))
   for (const m of matches) {
@@ -742,9 +751,10 @@ async function filledConfluence(ctx: Ctx, source: ConfluenceSource, page: PageSt
         swaps.set(all, label)
         continue
       }
-      const attachment = path.startsWith(`/wiki/download/attachments/${id}/`) ? attached.get(name) : undefined
+      const owner = ATTACHED_TO.exec(path)?.[1]
+      const attachment = owner ? (await attachedTo(owner)).get(name) : undefined
       const asked = Date.now()
-      const stored = await confluenceFile(ctx, source, attachment ? `/wiki/rest/api/content/${id}/child/attachment/${attachment}/download` : path, name, until).catch((err: unknown) => {
+      const stored = await confluenceFile(ctx, source, attachment ? `/wiki/rest/api/content/${owner}/child/attachment/${attachment}/download` : path, name, until).catch((err: unknown) => {
         if (rateLimited(err)) throw err
         if (Date.now() >= until && until - asked < FILE_FAIR_MS) throw new OutOfTime()
         console.error('openpages: a Confluence file could not be brought in', path, err)
