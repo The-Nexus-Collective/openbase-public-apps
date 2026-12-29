@@ -12,6 +12,10 @@ export const forbidden = (message: string) => new OpenBaseError(403, 'forbidden'
 export const notFound = (what: string) => new OpenBaseError(404, 'not_found', `${what} not found`)
 export const conflict = (message: string, issues?: string[]) => new OpenBaseError(409, 'conflict', message, issues)
 
+/** Whether a write collided with an existing record holding the same unique key. */
+export const isUniqueConflict = (err: unknown, key: string): boolean =>
+  err instanceof OpenBaseError && err.status === 409 && (err.issues ?? []).includes(`unique: ${key}`)
+
 /** Whether a person acts, not the app or a schedule. */
 export function isPerson(ctx: Ctx): boolean {
   return !ctx.user.app && ctx.user.id !== APP_ACTOR_ID

@@ -1117,6 +1117,12 @@
             ]
           }
         },
+        "absenceKey": {
+          "type": "string",
+          "maxLength": 60,
+          "label": "Key",
+          "description": "The absence id, set on new sick notes so two runs never record two for one sickness."
+        },
         "state": {
           "type": "enum",
           "values": [
@@ -1277,6 +1283,11 @@
           }
         }
       },
+      "unique": [
+        [
+          "absenceKey"
+        ]
+      ],
       "guarantees": {
         "reads": "logged"
       }

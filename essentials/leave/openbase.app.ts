@@ -284,10 +284,13 @@ const certificates = defineCollection({
   // The person sends their own sick note (the file, through `sendCertificate`); everything else is HR's (leave, health).
   access: { owner: 'person', read: ['owner', ...HEALTH], write: ['owner', ...HEALTH], sensitive: ['owner', ...HEALTH] },
   guarantees: { reads: 'logged' },
+  // Optional unique key rather than `unique: [['absence']]` so live workspaces that already hold duplicates still publish and upgrade; new inserts set it to the absence id.
+  unique: [['absenceKey']],
   fields: {
     person: f.person({ required: true, label: 'Person' }),
     employment: f.string({ required: true, maxLength: 300, label: 'Employment', access: { write: [...HEALTH] } }),
     absence: f.string({ required: true, maxLength: 60, label: 'Absence', access: { write: [...HEALTH] } }),
+    absenceKey: f.string({ maxLength: 60, label: 'Key', description: 'The absence id, set on new sick notes so two runs never record two for one sickness.' }),
     state: f.enum(['expected', 'received', 'none'] as const, { required: true, label: 'Certificate', access: { write: [...HEALTH] } }),
     dueFrom: f.date({ label: 'Due from', access: { write: [...HEALTH] } }),
     kind: f.string({ maxLength: 20, label: 'Kind', description: 'eau, e-zla or paper, by the country pack.', access: { write: [...HEALTH] } }),

@@ -8,7 +8,7 @@ import { prepareAbsence, queueSync, typesOf } from './absences'
 import { ownSickness } from './account'
 import { giveBackFor } from './hr-desk'
 import { accountOf, countryOf, employmentsOfEmployee, getEmployment, peselIndex, type Employment } from './hr'
-import { conflict, invalid, listAll, notFound, requireHealth, requireHr, type Absence, type Ctx, type Rec } from './model'
+import { conflict, invalid, isUniqueConflict, listAll, notFound, requireHealth, requireHr, type Absence, type Ctx, type Rec } from './model'
 import { dayOf } from './zones'
 
 /** The most rows one file may have, and how many rows one call of `ezlaApply` writes. */
@@ -241,8 +241,8 @@ const shown = ({ data: _data, ...row }: Planned): PlanRow => row
 /** Whether a fresh plan of a row still says what the preview said. */
 const same = (a: PlanRow, b: PlanRow) => a.outcome === b.outcome && a.absence === b.absence && a.reason === b.reason && a.employment === b.employment
 
-/** Writes one planned row. */
-async function apply(ctx: Ctx, row: Planned, note: EzlaNote): Promise<void> {
+/** Writes one planned row; `changed` when another note was recorded for the sickness meanwhile. */
+async function apply(ctx: Ctx, row: Planned, note: EzlaNote): Promise<'done' | 'changed'> {
   const absences = ctx.db.collection('absences')
   const certificates = ctx.db.collection('certificates')
   const employment = row.employment ? await getEmployment(ctx, row.employment) : null
@@ -253,8 +253,18 @@ async function apply(ctx: Ctx, row: Planned, note: EzlaNote): Promise<void> {
   if (row.outcome === 'create' && row.data) {
     const made = await absences.insert(row.data)
     // Recorded before the account sync looks for the sick note, which then finds it and opens no second one.
-    await certificates.insert({ person: row.person, employment: employment.ref, absence: made.id, dueFrom: note.from, receivedOn: today, imported: 'created', ...certificate })
-    return
+    const created = { person: row.person, employment: employment.ref, absence: made.id, dueFrom: note.from, receivedOn: today, imported: 'created' as const, ...certificate }
+    try {
+      await certificates.insert({ ...created, absenceKey: made.id })
+    } catch (err) {
+      if (!isUniqueConflict(err, 'absenceKey')) throw err
+      const [now] = await certificates.list({ where: { absence: made.id }, limit: 1 })
+      if (!now) throw err
+      await certificates.update(now.id, created)
+      // The account sync that opened it saw no received sick note yet, so it gave no leave days back.
+      await queueSync(ctx, employment.ref)
+    }
+    return 'done'
   }
 
   const sick = row.absence ? await absences.get(row.absence) : null
@@ -264,10 +274,10 @@ async function apply(ctx: Ctx, row: Planned, note: EzlaNote): Promise<void> {
   if (row.outcome === 'cancel') {
     if (!cert) throw notFound('Sick note')
     await certificates.update(cert.id, { cancelled: true, state: cert.imported === 'created' ? 'none' : cert.dueFrom ? 'expected' : 'none' })
-    if (cert.imported !== 'created') return
+    if (cert.imported !== 'created') return 'done'
     if (sick.state === 'approved') await absences.transition(sick.id, 'cancel', { data: { decidedBy: ctx.user.id, decidedAt: new Date().toISOString() } })
     else if (sick.state === 'requested') await absences.transition(sick.id, 'withdraw', { data: {} })
-    return
+    return 'done'
   }
 
   if (row.outcome === 'update') {
@@ -276,12 +286,23 @@ async function apply(ctx: Ctx, row: Planned, note: EzlaNote): Promise<void> {
       current = await absences.update(sick.id, { startDate: row.data.startDate, endDate: row.data.endDate, half: 'none', days: row.data.days, amount: row.data.amount, openEnd: null })
       if (current.state === 'approved') await queueSync(ctx, employment.ref)
     }
-    const data = { ...certificate, receivedOn: cert?.state === 'received' && cert.receivedOn ? cert.receivedOn : today, imported: cert?.imported ?? ('completed' as const) }
-    if (cert) await certificates.update(cert.id, data)
-    else await certificates.insert({ person: current.person, employment: employment.ref, absence: current.id, dueFrom: note.from, ...data })
+    const completed = (c?: Rec<'certificates'>) => ({ ...certificate, receivedOn: c?.state === 'received' && c.receivedOn ? c.receivedOn : today, imported: c?.imported ?? ('completed' as const) })
+    if (cert) await certificates.update(cert.id, completed(cert))
+    else {
+      try {
+        await certificates.insert({ person: current.person, employment: employment.ref, absence: current.id, absenceKey: current.id, dueFrom: note.from, ...completed() })
+      } catch (err) {
+        if (!isUniqueConflict(err, 'absenceKey')) throw err
+        const [now] = await certificates.list({ where: { absence: current.id }, limit: 1 })
+        if (!now) throw err
+        if (now.reference && !now.cancelled && now.reference !== note.reference) return 'changed'
+        await certificates.update(now.id, completed(now))
+      }
+    }
     // A received sick note gives back the leave days the sickness covers (L8, PL12), as when HR marks it by hand.
     if (current.state === 'approved') await giveBackFor(ctx, current, employment)
   }
+  return 'done'
 }
 
 const OUTPUT = {
@@ -358,8 +379,7 @@ export const ezlaApply = defineAction(
         row.applied = 'changed'
         continue
       }
-      await apply(ctx, now, note)
-      row.applied = 'done'
+      row.applied = await apply(ctx, now, note)
     }
     const remaining = rows.filter(writes).length
     const saved = await imports.update(run.id, { rows, state: remaining ? 'applying' : 'applied', appliedAt: remaining ? null : new Date().toISOString() })

@@ -11,7 +11,7 @@ import { sameDays, totalOf, type CountedDay } from '../shared/counting'
 import { accountLines, bookingsIn, longAbsences, ownSickness, standing, stateOf, syncAccount, yearsOf, type AccountState } from './account'
 import { extraLeave, factsOf, needsPermit, payrollInsurance, polishRetention, type Employment } from './hr'
 import { giveBackFor } from './hr-desk'
-import { listAll, type Ctx, type Rec } from './model'
+import { isUniqueConflict, listAll, type Ctx, type Rec } from './model'
 import { healthPeople, hrPeople } from './scopes'
 import { keepReturns } from './returns'
 import { dayOf } from './zones'
@@ -97,24 +97,33 @@ async function send(ctx: Ctx, input: { state: AccountState; person: string; to: 
 }
 
 /** Expected or not: a sick note for each sick period, from the day the pack says (L9, L10, PQ15). */
-/** Answers whether it made a certificate. */
-async function certificatesFor(ctx: Ctx, state: AccountState, person: string): Promise<boolean> {
+/** Answers whether it made (or raced on) a certificate. */
+export async function certificatesFor(ctx: Ctx, state: AccountState, person: string): Promise<boolean> {
+  const sick = state.absences.filter((a) => a.state === 'approved' && ownSickness(state.types, a))
+  if (!sick.length) return false
   const existing = new Set((await listAll(ctx, 'certificates', { employment: state.employment.ref })).map((c) => c.absence))
   let made = false
-  for (const a of state.absences) {
-    if (a.state !== 'approved' || existing.has(a.id) || !ownSickness(state.types, a)) continue
+  for (const a of sick) {
+    if (existing.has(a.id)) continue
     const s = state.pack.sickness({ facts: state.facts, sick: [{ span: { from: a.startDate, to: a.endDate }, certificate: 'expected' }], on: a.startDate })
     const due = s.certificateFrom
     // Only the statutorily insured get an eAU (§ 109 SGB IV); Payroll data knows who is not and must hand in paper (P6).
     const insurance = s.certificate === 'eau' ? await payrollInsurance(ctx, state.employment.ref, a.startDate) : null
-    await ctx.db.collection('certificates').insert({
-      person,
-      employment: state.employment.ref,
-      absence: a.id,
-      state: due && due <= a.endDate ? 'expected' : 'none',
-      dueFrom: due && due <= a.endDate ? due : null,
-      kind: insurance === 'private' || insurance === 'other' ? 'paper' : s.certificate,
-    })
+    // Two runs can both read "none yet"; the unique absenceKey refuses the second insert so the losing run moves on.
+    await ctx.db
+      .collection('certificates')
+      .insert({
+        person,
+        employment: state.employment.ref,
+        absence: a.id,
+        absenceKey: a.id,
+        state: due && due <= a.endDate ? 'expected' : 'none',
+        dueFrom: due && due <= a.endDate ? due : null,
+        kind: insurance === 'private' || insurance === 'other' ? 'paper' : s.certificate,
+      })
+      .catch((err: unknown) => {
+        if (!isUniqueConflict(err, 'absenceKey')) throw err
+      })
     made = true
   }
   return made

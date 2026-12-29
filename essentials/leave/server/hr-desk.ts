@@ -10,7 +10,7 @@ import { accountLines, deadlinesDue, isNoCountry, ownSickness, stateOf, yearsOf,
 import { accountOf, formats, getEmployment, personOf, type Employment } from './hr'
 import { exitOf, monthLines } from './payroll'
 import { inNumber } from '../shared/strings'
-import { conflict, invalid, isHealth, listAll, notFound, peopleNames, requireHealth, requireHr, type Absence, type Ctx } from './model'
+import { conflict, invalid, isHealth, isUniqueConflict, listAll, notFound, peopleNames, requireHealth, requireHr, type Absence, type Ctx, type Rec } from './model'
 import { overlapsLeave } from './duties'
 import { dayOf } from './zones'
 
@@ -84,7 +84,18 @@ export const markCertificate = defineAction(
       followsIllness: input.followsIllness || null,
       ...(input.file ? { file: input.file } : {}),
     }
-    const saved = row ? await certificates.update(row.id, data) : await certificates.insert(data)
+    let saved: Rec<'certificates'>
+    if (row) saved = await certificates.update(row.id, data)
+    else {
+      try {
+        saved = await certificates.insert({ ...data, absenceKey: sick.id })
+      } catch (err) {
+        if (!isUniqueConflict(err, 'absenceKey')) throw err
+        const [now] = await certificates.list({ where: { absence: sick.id }, limit: 1 })
+        if (!now) throw err
+        saved = await certificates.update(now.id, data)
+      }
+    }
     const givenBack = input.state === 'received' && sick.state === 'approved' ? await giveBackFor(ctx, sick, employment) : []
     return { id: saved.id, givenBack }
   },
