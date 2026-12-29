@@ -28,10 +28,17 @@ import {
 
 export const LIVE_CHECK_MS = 10 * 60_000
 export const IDLE_END_MS = 15 * 60_000
+export const TRANSCRIPT_MIN_RECHECK_MS = 5_000
 export const TRANSCRIPT_RECHECK_MS = 5 * 60_000
 export const TRANSCRIPT_MAX_WAIT_MS = 45 * 60_000
 export const REPORT_RECOVERY_BUFFER_MS = 5_000
 export const RETENTION_MS = 180 * 86_400_000
+
+/** First re-check after 5 s, then a fifth of the time waited so far (5 s minimum, 5 min maximum). */
+export function nextTranscriptRecheckMs(waitedMs: number): number {
+  const scaled = Math.round(Math.max(0, waitedMs) / 5)
+  return Math.min(TRANSCRIPT_RECHECK_MS, Math.max(TRANSCRIPT_MIN_RECHECK_MS, scaled))
+}
 
 const REPORT_MAX_CHARS = 60_000
 const MAX_OCCURRENCE_PAGES = 200
@@ -84,7 +91,7 @@ function parseIsoMs(iso: string | null | undefined): number | null {
  * Pure state-machine decision for the `as: 'actor'` session timer.
  * - `forbidden` ends the session without a report (`status: 'failed'`, `error: 'forbidden'`).
  * - While `live`, ends when the occurrence ended or no line/heartbeat arrived for 15 minutes; otherwise re-checks in 10 minutes.
- * - After ending, waits while `transcript.status` is `recording`/`processing` (every 5 minutes up to 45 minutes after end),
+ * - After ending, waits while `transcript.status` is `recording`/`processing` (first after 5 seconds, then a fifth of the time waited so far up to 5 minutes, giving up 45 minutes after end),
  *   then builds the report from transcript passages when `done` or from `coachLines` otherwise.
  * - An expired `reportUntil` lease on a `reporting` session falls through so the timer takes over a crashed run.
  */
@@ -151,7 +158,7 @@ export function decideSessionTimer(
   }
   if (tStatus === 'recording' || tStatus === 'processing') {
     if (nowMs < deadlineMs) {
-      const nextMs = Math.min(deadlineMs, nowMs + TRANSCRIPT_RECHECK_MS)
+      const nextMs = Math.min(deadlineMs, nowMs + nextTranscriptRecheckMs(nowMs - endedMs))
       return {
         action: 'wait_transcript',
         endedAt: resolvedEndedAt,

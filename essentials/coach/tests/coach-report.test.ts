@@ -6,8 +6,10 @@ import {
   decideSessionTimer,
   IDLE_END_MS,
   LIVE_CHECK_MS,
+  nextTranscriptRecheckMs,
   REPORT_RECOVERY_BUFFER_MS,
   TRANSCRIPT_MAX_WAIT_MS,
+  TRANSCRIPT_MIN_RECHECK_MS,
   TRANSCRIPT_RECHECK_MS,
   type SessionTimerSnapshot,
 } from '../server/report'
@@ -92,7 +94,7 @@ describe('session timer end & transcript wait decisions', () => {
       action: 'wait_transcript',
       endedAt: iso(endedAt),
       reportDueAt: iso(endedAt + TRANSCRIPT_MAX_WAIT_MS),
-      nextAt: iso(now + TRANSCRIPT_RECHECK_MS),
+      nextAt: iso(now + nextTranscriptRecheckMs(now - endedAt)),
       markEnded: true,
     })
   })
@@ -111,34 +113,22 @@ describe('session timer end & transcript wait decisions', () => {
     })
   })
 
-  it('re-checks recording/processing transcripts every 5 minutes up to 45 minutes after end, then falls back to captions', () => {
+  it('backs off transcript checks from 5 s up to 5 min and falls back to captions at 45 min', () => {
     const endedAt = T0
     const dueAt = endedAt + TRANSCRIPT_MAX_WAIT_MS
+    const snap = makeSnapshot({ status: 'ended', endedAt: iso(endedAt), reportDueAt: iso(dueAt) })
+    const occ = (status: 'recording' | 'processing') =>
+      ({ outcome: 'ok' as const, occurrence: makeOccurrence({ status: 'ended', endedAt: iso(endedAt), transcript: { status, partial: false } }) })
 
-    // 42 minutes after end: next check clamps to the 45-minute deadline.
-    const at42 = endedAt + 42 * 60_000
-    expect(
-      decideSessionTimer(
-        makeSnapshot({ status: 'ended', endedAt: iso(endedAt), reportDueAt: iso(dueAt) }),
-        { outcome: 'ok', occurrence: makeOccurrence({ status: 'ended', endedAt: iso(endedAt), transcript: { status: 'recording', partial: false } }) },
-        at42,
-      ),
-    ).toEqual({
-      action: 'wait_transcript',
-      endedAt: iso(endedAt),
-      reportDueAt: iso(dueAt),
-      nextAt: iso(dueAt),
-      markEnded: false,
-    })
+    expect(nextTranscriptRecheckMs(0)).toBe(TRANSCRIPT_MIN_RECHECK_MS)
+    expect(nextTranscriptRecheckMs(20_000)).toBe(TRANSCRIPT_MIN_RECHECK_MS)
+    expect(nextTranscriptRecheckMs(120_000)).toBe(24_000)
+    expect(nextTranscriptRecheckMs(30 * 60_000)).toBe(TRANSCRIPT_RECHECK_MS)
 
-    // At 45 minutes after end: stops waiting and falls back to captions.
-    expect(
-      decideSessionTimer(
-        makeSnapshot({ status: 'ended', endedAt: iso(endedAt), reportDueAt: iso(dueAt) }),
-        { outcome: 'ok', occurrence: makeOccurrence({ status: 'ended', endedAt: iso(endedAt), transcript: { status: 'processing', partial: false } }) },
-        dueAt,
-      ),
-    ).toEqual({
+    // Right at end: waits 5 s. At 42 min: 5 min max clamps to 45 min deadline. At 45 min: falls back to captions.
+    expect(decideSessionTimer(snap, occ('processing'), endedAt)).toMatchObject({ action: 'wait_transcript', nextAt: iso(endedAt + 5_000) })
+    expect(decideSessionTimer(snap, occ('recording'), endedAt + 42 * 60_000)).toMatchObject({ action: 'wait_transcript', nextAt: iso(dueAt) })
+    expect(decideSessionTimer(snap, occ('processing'), dueAt)).toEqual({
       action: 'build_report',
       endedAt: iso(endedAt),
       source: 'captions',

@@ -16,12 +16,15 @@ import {
 } from './model'
 
 const MINUTE_MS = 60_000
-const POLL_DELAYS_MS = [2, 5, 10, 20, 30, 60].map((m) => m * MINUTE_MS)
-const MAX_POLL_MS = 6 * 60 * MINUTE_MS
+export const MIN_POLL_MS = 5_000
+export const MAX_POLL_DELAY_MS = 60 * MINUTE_MS
+export const MAX_POLL_MS = 6 * 60 * MINUTE_MS
 const PRUNE_PAGE_SIZE = 200
 
-function nextPollDelay(attempt: number): number {
-  return POLL_DELAYS_MS[Math.min(attempt, POLL_DELAYS_MS.length - 1)]!
+/** First check after 5 s, then a fifth of the time waited so far (5 s minimum, 60 min maximum). */
+export function nextPollDelay(waitedMs: number): number {
+  const scaled = Math.round(Math.max(0, waitedMs) / 5)
+  return Math.min(MAX_POLL_DELAY_MS, Math.max(MIN_POLL_MS, scaled))
 }
 
 function mergeOccurrenceParticipants(
@@ -44,19 +47,19 @@ function mergeOccurrenceParticipants(
   return normalizeParticipants(raw)
 }
 
-async function rescheduleOrFail(ctx: Ctx, note: NoteRecord, attempt: number, deadline: number, at: string | undefined): Promise<void> {
+async function rescheduleOrFail(ctx: Ctx, note: NoteRecord, since: number, deadline: number, at: string | undefined): Promise<void> {
   const now = Date.now()
   if (now >= deadline) {
     await ctx.db.collection('notes').update(note.id, { status: 'failed', reason: 'error' }, { expectedVersion: note.version }).catch(() => null)
     return
   }
-  const delay = nextPollDelay(attempt + 1)
+  const delay = nextPollDelay(now - since)
   const nextAt = Math.min(deadline, now + delay)
   await ctx.timers.set({
     trigger: 'poll',
     key: note.id,
     at: new Date(nextAt),
-    data: { note: note.id, attempt: attempt + 1, deadline, ...(at ? { at } : {}) },
+    data: { note: note.id, since, deadline, ...(at ? { at } : {}) },
   })
 }
 
@@ -212,10 +215,10 @@ export const onMeetingEnded = defineTrigger(
       await ctx.timers.set({
         trigger: 'poll',
         key: note.id,
-        at: new Date(now + POLL_DELAYS_MS[0]!),
+        at: new Date(now + MIN_POLL_MS),
         data: {
           note: note.id,
-          attempt: 0,
+          since: now,
           deadline: now + MAX_POLL_MS,
           at: event.at,
         },
@@ -235,13 +238,19 @@ export const poll = defineTrigger(
     if (event.kind !== 'timer') return
     const data = (event.data && typeof event.data === 'object' ? (event.data as Record<string, unknown>) : {}) as {
       note?: unknown
-      attempt?: unknown
+      since?: unknown
       deadline?: unknown
       at?: unknown
     }
+    const now = Date.now()
     const noteId = typeof data.note === 'string' && data.note ? data.note : event.key
-    const attempt = typeof data.attempt === 'number' && Number.isInteger(data.attempt) && data.attempt >= 0 ? data.attempt : 0
-    const deadline = typeof data.deadline === 'number' && Number.isFinite(data.deadline) ? data.deadline : Date.now() + MAX_POLL_MS
+    const deadline = typeof data.deadline === 'number' && Number.isFinite(data.deadline) ? data.deadline : now + MAX_POLL_MS
+    const since =
+      typeof data.since === 'number' && Number.isFinite(data.since)
+        ? data.since
+        : deadline - MAX_POLL_MS <= now
+          ? deadline - MAX_POLL_MS
+          : now
     const at = typeof data.at === 'string' ? data.at : undefined
 
     const note = (await ctx.db.collection('notes').get(noteId).catch(() => null)) as unknown as NoteRecord | null
@@ -277,7 +286,7 @@ export const poll = defineTrigger(
         return
       }
       if (err instanceof OpenBaseError && (err.code === 'not_found' || err.status === 404)) {
-        await rescheduleOrFail(ctx, note, attempt, deadline, at)
+        await rescheduleOrFail(ctx, note, since, deadline, at)
         return
       }
       await ctx.db.collection('notes').update(note.id, { status: 'failed', reason: 'error' }, { expectedVersion: note.version }).catch(() => null)
@@ -285,13 +294,13 @@ export const poll = defineTrigger(
     }
 
     if (!firstOcc) {
-      await rescheduleOrFail(ctx, note, attempt, deadline, at)
+      await rescheduleOrFail(ctx, note, since, deadline, at)
       return
     }
 
     const tStatus = firstOcc.transcript.status
     if (tStatus === 'recording' || tStatus === 'processing' || tStatus === 'none') {
-      await rescheduleOrFail(ctx, note, attempt, deadline, at)
+      await rescheduleOrFail(ctx, note, since, deadline, at)
       return
     }
 
@@ -353,10 +362,15 @@ export const poll = defineTrigger(
       if (item?.format === 'meeting@1' && item.title) meetingTitle = item.title
     }
 
+    // Claim writing + fresh generation token in the same expectedVersion update so overlapping polls never generate twice.
+    const token = newToken()
     try {
       await ctx.db.collection('notes').update(
         note.id,
         {
+          status: 'writing',
+          reason: null,
+          generation: token,
           meetingTitle: meetingTitle.slice(0, 200),
           session: firstOcc.session || note.session,
           startedAt: firstOcc.startedAt || note.startedAt,
@@ -369,11 +383,14 @@ export const poll = defineTrigger(
         { expectedVersion: note.version },
       )
     } catch (err) {
-      if (err instanceof OpenBaseError && err.code === 'conflict') return
-      throw err
+      if (!(err instanceof OpenBaseError && err.code === 'conflict')) throw err
+      // Someone else changed the note, for example shared it. Unless another poll claimed it, it still needs one.
+      const fresh = (await ctx.db.collection('notes').get(note.id)) as unknown as NoteRecord | null
+      if (fresh?.status === 'waiting') await rescheduleOrFail(ctx, fresh, now, deadline, at)
+      return
     }
 
-    await generateNotes(ctx, note.id)
+    await generateNotes(ctx, note.id, { expectedGeneration: token })
   },
 )
 

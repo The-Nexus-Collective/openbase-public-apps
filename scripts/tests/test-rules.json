@@ -115,13 +115,6 @@
       }
     }
   },
-  "essentials/coach/tests/coach-report.test.ts": {
-    "tests": {
-      "session timer end & transcript wait decisions re-checks recording/processing transcripts every 5 minutes up to 45 minutes after end, then falls back to captions": {
-        "lines": 32
-      }
-    }
-  },
   "essentials/coach/tests/coach.test.ts": {
     "tests": {
       "coach app (platform) [S1] runs start -> heartbeat -> lines -> tick -> feedback -> stop -> report -> CRM push -> purge end-to-end": {
