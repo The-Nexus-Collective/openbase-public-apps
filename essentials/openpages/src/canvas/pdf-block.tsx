@@ -1,5 +1,5 @@
 import { createReactBlockSpec, ResizableFileBlockWrapper } from '@blocknote/react'
-import type { PDFDocumentProxy } from 'pdfjs-dist'
+import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist'
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { useEditorWords } from './words-editor'
 
@@ -17,6 +17,7 @@ async function openPdf(blob: Blob): Promise<PDFDocumentProxy> {
   return pdfjs.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), isEvalSupported: false }).promise
 }
 
+/** One page, drawn only while it is near the screen: each drawn page holds about 12 MB. */
 function PdfPage({ pdf, n, width }: { pdf: PDFDocumentProxy; n: number; width: number }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const box = useRef<HTMLDivElement>(null)
@@ -24,21 +25,21 @@ function PdfPage({ pdf, n, width }: { pdf: PDFDocumentProxy; n: number; width: n
   const [ratio, setRatio] = useState(1.294)
   useEffect(() => {
     const el = box.current
-    if (!el || near || typeof IntersectionObserver === 'undefined') return
-    const seen = new IntersectionObserver((entries) => {
-      if (entries.some((e) => e.isIntersecting)) setNear(true)
-    }, { rootMargin: '600px 0px' })
+    if (!el || typeof IntersectionObserver === 'undefined') return
+    const seen = new IntersectionObserver((entries) => setNear(entries.at(-1)?.isIntersecting ?? false), { root: el.closest('.pdf-view'), rootMargin: '1200px 0px' })
     seen.observe(el)
     return () => seen.disconnect()
-  }, [near])
+  }, [])
   useEffect(() => {
     if (!near || !width) return
     let alive = true
     let task: { cancel(): void } | null = null
+    let shown: PDFPageProxy | null = null
     void pdf.getPage(n).then((page) => {
       const base = page.getViewport({ scale: 1 })
       const el = canvas.current
       if (!alive || !el) return
+      shown = page
       setRatio(base.height / base.width)
       const dense = Math.min(window.devicePixelRatio || 1, 2)
       const viewport = page.getViewport({ scale: (width / base.width) * dense })
@@ -50,9 +51,15 @@ function PdfPage({ pdf, n, width }: { pdf: PDFDocumentProxy; n: number; width: n
       task = render
       render.promise.catch(() => {})
     }, () => {})
+    const el = canvas.current
     return () => {
       alive = false
       task?.cancel()
+      // A scanned page also holds its decoded picture in PDF.js.
+      shown?.cleanup()
+      if (!el) return
+      el.width = 0
+      el.height = 0
     }
   }, [pdf, n, near, width])
   return (

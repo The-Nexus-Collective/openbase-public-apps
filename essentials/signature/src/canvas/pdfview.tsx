@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { GlobalWorkerOptions, getDocument, type PDFDocumentProxy } from 'pdfjs-dist'
+import { GlobalWorkerOptions, getDocument, type PDFDocumentProxy, type PDFPageProxy } from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import type { FileRef } from '@openbase/app-sdk'
 import type { PdfSource } from './types'
@@ -39,9 +39,14 @@ export function usePdf(source: PdfSource | undefined, readFile: (f: FileRef) => 
   return state
 }
 
+function scrollParent(el: HTMLElement): HTMLElement | null {
+  for (let at = el.parentElement; at; at = at.parentElement) if (/auto|scroll/.test(getComputedStyle(at).overflowY)) return at
+  return null
+}
+
 type PageSize = { width: number; height: number }
 
-/** One page as shown: rendered once it comes near the screen, with the fields laid over it. */
+/** One page as shown, with the fields laid over it: drawn only while it is near the screen, since each drawn page holds up to 18 MB. */
 function PdfPage({ pdf, n, width, children, onPointerDown }: { pdf: PDFDocumentProxy; n: number; width: number; children?: ReactNode; onPointerDown?: (e: React.PointerEvent<HTMLDivElement>, page: number) => void }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const box = useRef<HTMLDivElement>(null)
@@ -61,20 +66,21 @@ function PdfPage({ pdf, n, width, children, onPointerDown }: { pdf: PDFDocumentP
 
   useEffect(() => {
     const el = box.current
-    if (!el || near) return
-    const io = new IntersectionObserver((entries) => {
-      if (entries.some((e) => e.isIntersecting)) setNear(true)
-    }, { rootMargin: '800px 0px' })
+    if (!el) return
+    // The margin only reaches past the element that scrolls when that element is the root.
+    const io = new IntersectionObserver((entries) => setNear(entries.at(-1)?.isIntersecting ?? false), { root: scrollParent(el), rootMargin: '1200px 0px' })
     io.observe(el)
     return () => io.disconnect()
-  }, [near])
+  }, [])
 
   useEffect(() => {
     if (!near || !size || !canvas.current) return
     let task: { cancel(): void; promise: Promise<void> } | null = null
     let alive = true
+    let shown: PDFPageProxy | null = null
     void pdf.getPage(n).then((page) => {
       if (!alive || !canvas.current) return
+      shown = page
       const ratio = Math.min(window.devicePixelRatio || 1, 2)
       const viewport = page.getViewport({ scale: (width / size.width) * ratio })
       const el = canvas.current
@@ -83,9 +89,14 @@ function PdfPage({ pdf, n, width, children, onPointerDown }: { pdf: PDFDocumentP
       task = page.render({ canvas: el, viewport })
       task.promise.catch(() => undefined)
     })
+    const el = canvas.current
     return () => {
       alive = false
       task?.cancel()
+      // A scanned page also holds its decoded picture in PDF.js.
+      shown?.cleanup()
+      el.width = 0
+      el.height = 0
     }
   }, [pdf, n, near, size, width])
 
