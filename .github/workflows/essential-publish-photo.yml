@@ -1,0 +1,74 @@
+name: "Essential Publish: OpenPhoto"
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: essential-publish-photo
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+env:
+  APP: photo
+
+jobs:
+  publish:
+    name: Publish to the App Store
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      OPENBASE_URL: https://build.openbase.one
+      OPENBASE_WEB_URL: https://app.openbase.one
+      ESSENTIALS_RELEASE_KEY: ${{ secrets.ESSENTIALS_RELEASE_KEY }}
+      OPENBASE_APPS: ${{ github.workspace }}/apps
+    steps:
+      - name: This repository
+        uses: actions/checkout@v5
+        with:
+          path: apps
+          fetch-depth: 0
+          fetch-tags: true
+      - name: The platform
+        uses: actions/checkout@v5
+        with:
+          repository: The-Nexus-Collective/openbase
+          path: openbase
+          ssh-key: ${{ secrets.OPENBASE_DEPLOY_KEY }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: mozilla-actions/sccache-action@v0.0.9
+      - name: Browser build
+        env:
+          SCCACHE_GHA_ENABLED: 'true'
+          RUSTC_WRAPPER: sccache
+          OPENBASE_DESKTOP_SDK: ${{ github.workspace }}/openbase/desktop
+        run: |
+          curl --proto '=https' -fsSL -o /tmp/trunk.tar.gz https://github.com/trunk-rs/trunk/releases/download/v0.22.1/trunk-x86_64-unknown-linux-gnu.tar.gz
+          echo "2ab8d548fd5ed9cda50906f61fd8654204e7893bd52ebbfd90533862b7d71ee1  /tmp/trunk.tar.gz" | sha256sum -c -
+          sudo tar -xzf /tmp/trunk.tar.gz -C /usr/local/bin trunk
+          "$GITHUB_WORKSPACE/apps/essentials/$APP/desktop/web.sh" "$RUNNER_TEMP/web/$APP"
+          sccache --show-stats | head -5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: openbase/package-lock.json
+      - name: The platform's dependencies
+        working-directory: openbase
+        run: npm ci --no-audit --no-fund
+      - name: Build, test and publish the app on the platform
+        working-directory: openbase
+        env:
+          OPENBASE_ESSENTIALS_WEB_BUILDS: ${{ runner.temp }}/web
+          OPENBASE_DESKTOP_SDK: ${{ github.workspace }}/openbase/desktop
+        run: npx tsx scripts/essentials/publish.ts "$APP"
+      - name: Mark the commit as published
+        working-directory: apps
+        run: |
+          git tag -f "essentials-published/$APP" HEAD
+          git push -f origin "refs/tags/essentials-published/$APP"
+      - name: Summary
+        run: echo "$APP published at $(git -C apps rev-parse --short=9 HEAD)" >> "$GITHUB_STEP_SUMMARY"
