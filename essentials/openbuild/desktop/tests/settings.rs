@@ -12,6 +12,7 @@ use opencode_platform::{StoragePort, storage};
 use opencode_storage::{AppStorage, FlushReason, Storage, StorageConfig};
 use serde_json::{Value, json};
 
+const GLOBAL: &str = "opencode.global.dat";
 const APPEARANCE_39: &str = r#"{"general":{},"appearance":{"fontSize":17,"tabLayout":"horizontal","sidebarOpen":false},"permissions":{"autoApprove":true}}"#;
 const APPEARANCE_400: &str = r#"{"general":{},"appearance":{"fontSize":17},"navigation":{"mode":"tabs","tabPosition":"top","sidebarSort":"recent"}}"#;
 const CLOSED: &str = r#"{"sidebar":{"opened":false,"width":344},"terminal":{"height":280,"opened":false}}"#;
@@ -49,7 +50,7 @@ fn openbuild_3(dir: &Path) {
          CREATE TABLE state (name text NOT NULL, key text NOT NULL, value text NOT NULL, updated_at integer NOT NULL, PRIMARY KEY (name, key));",
     )
     .expect("the tables");
-    for (name, key, value) in [("default.dat", "settings.v3", APPEARANCE_39), (stored::GLOBAL, "layout", CLOSED)] {
+    for (name, key, value) in [("default.dat", "settings.v3", APPEARANCE_39), (GLOBAL, "layout", CLOSED)] {
         db.execute("INSERT INTO state VALUES (?1, ?2, ?3, 1798559142446)", [name, key, value]).expect("a row");
     }
 }
@@ -65,7 +66,7 @@ fn open(dir: &Path) {
 }
 
 fn opened() -> Option<bool> {
-    read(stored::GLOBAL, "layout")?["sidebar"]["opened"].as_bool()
+    read(GLOBAL, "layout")?["sidebar"]["opened"].as_bool()
 }
 
 fn has_the_sidebar() {
@@ -96,8 +97,8 @@ fn a_profile_of_openbuild_3_asks_again_before_the_agent_goes_on() {
 fn a_profile_that_4_0_0_saved_without_a_sidebar_is_repaired() {
     let dir = folder("saved");
     open(&dir);
-    write("default.dat", "settings.v3", &serde_json::from_str(APPEARANCE_400).expect("JSON"));
-    write(stored::GLOBAL, "layout", &serde_json::from_str(CLOSED).expect("JSON"));
+    write(GLOBAL, "settings.v3", &serde_json::from_str(APPEARANCE_400).expect("JSON"));
+    write(GLOBAL, "layout", &serde_json::from_str(CLOSED).expect("JSON"));
     has_the_sidebar();
     assert_eq!(opened(), Some(true));
 }
@@ -115,7 +116,7 @@ fn a_sidebar_that_somebody_closes_stays_closed() {
     openbuild_3(&dir);
     open(&dir);
     has_the_sidebar();
-    write(stored::GLOBAL, "layout", &json!({ "sidebar": { "opened": false } }));
+    write(GLOBAL, "layout", &json!({ "sidebar": { "opened": false } }));
     with(|s| s.flush(FlushReason::Quit, Duration::from_secs(5)));
     STORAGE.take();
     open(&dir);

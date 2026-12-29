@@ -137,6 +137,9 @@ edit "$sources" 1 's/std::env::var_os\("OPENCODE_CONFIG_DIR"\)\.filter\(\|v\| !v
 # projects to pick. OpenCode's slot there (`home.main`) stands between a search field and the list of chats.
 edit "$src/shell/view/home.rs" 1 's/^    if connection_required\(s\) \{ return connection\(s, p\); \}\n/$&    if let Some(page) = crate::openbuild::overview(s, p) { return page; }\n/m'
 
+# The overview stays when it is chosen again. OpenCode then goes back to the last chat, which may be another workspace's.
+edit "$src/shell/tabs/actions.rs" 1 's/^(    pub\(crate\) fn toggle_home\(&mut self, tx: &mut Tx\) -> bool \{\n)        if self\.home_shown\(\) \{\n.*?^        \}\n/$1/ms'
+
 # A workspace that does not answer offers another try, not another server.
 edit "$src/shell/view/home.rs" 1 's/let add_server = \(!cfg!\(target_arch = "wasm32"\)\)\.then\(/let add_server = false.then(/'
 

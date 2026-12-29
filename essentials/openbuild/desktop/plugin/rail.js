@@ -18,9 +18,9 @@ function addRail(ctx, store) {
     function workspace(w, here) {
         const words = { starting: T("workspace.starting", { workspace: w.name }), failed: T("workspace.failed", { workspace: w.name }) };
         const label = words[w.phase] ?? w.name;
-        return ui.box({ key: `row-${w.tenant}`, w: WIDTH, h: SIZE, center: true, hoverGroup: true }, [
+        return ui.box({ key: `row-${w.tenant}`, w: WIDTH, h: SIZE, center: true, hoverGroup: true, role: "listitem" }, [
             ui.box({ pin: { left: 0, top: (SIZE - (here ? 24 : 12)) / 2 }, w: 4, h: here ? 24 : 12, corners: [0, 2, 2, 0], fill: "text-strong", revealOnHover: !here }, []),
-            ui.box({ key: w.tenant, w: SIZE, h: SIZE, radius: here ? 12 : SIZE / 2, role: "radio", selected: here, focusable: true, label, help: w.name, helpSide: "right", onPress: () => store.select(w.tenant) }, [
+            ui.box({ key: w.tenant, w: SIZE, h: SIZE, radius: here ? 12 : SIZE / 2, role: "button", selected: here, focusable: true, label, help: w.name, helpSide: "right", onPress: () => store.select(w.tenant) }, [
                 ui.box({ opacity: here ? 1 : 0.7 }, [mark(w.initials, w.color, SIZE, here ? 12 : SIZE / 2)]),
                 w.phase === "starting" ? badge([spinner(12)]) : null,
                 w.phase === "failed" ? badge([ui.box({ w: 8, h: 8, radius: 4, fill: "status-danger" }, [])]) : null,
@@ -58,8 +58,11 @@ function addRail(ctx, store) {
 
     function rail({ workspaces, person, busy }) {
         const here = store.current()?.tenant;
-        return ui.col({ w: WIDTH, h: "full", align: "center", pb: 12, gap: 12, role: "list", label: T("workspace.choose") }, [
-            ui.col({ key: "workspaces", w: "full", grow: 1, shrink: true, minH: 0, scrollY: true, align: "center", gap: 8, py: 4 }, [...workspaces.map((w) => workspace(w, w.tenant === here)), add(busy)]),
+        return ui.col({ w: WIDTH, h: "full", align: "center", pb: 12, gap: 12 }, [
+            ui.col({ key: "workspaces", w: "full", grow: 1, shrink: true, minH: 0, scrollY: true, align: "center", gap: 8, py: 4 }, [
+                ui.col({ key: "list", w: "full", align: "center", gap: 8, role: "list", label: T("workspace.choose") }, workspaces.map((w) => workspace(w, w.tenant === here))),
+                add(busy),
+            ]),
             person ? me(person) : null,
         ]);
     }

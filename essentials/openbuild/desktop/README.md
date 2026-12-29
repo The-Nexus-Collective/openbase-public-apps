@@ -64,7 +64,7 @@ They do not cover that `shell` can read outside the workspace: the rule about fo
 
 ## The edits
 
-`sync.sh` makes 51 edits in OpenCode's desktop and two replacements in all texts and links. Of our own it adds `source/openbuild.rs`, `settings.rs` and `engine.rs`.
+`sync.sh` makes 52 edits in OpenCode's desktop and two replacements in all texts and links. Of our own it adds `source/openbuild.rs`, `settings.rs` and `engine.rs`.
 
 | Edit | Where | Why no plugin does it |
 |---|---|---|
@@ -78,6 +78,7 @@ They do not cover that `shell` can read outside the workspace: the rule about fo
 | No Automations in the sidebar (1) | `shell/navigation/list.rs` | A fixed row. Our servers run no automations |
 | The sidebar lists the chats of one workspace (1) | `shell/navigation/source.rs` | The list is not a slot |
 | **The overview is a page of its own** (1) | `shell/view/home.rs` | The slot `home.main` stands between OpenCode's search field and its list of chats, and scrolls in a box of its own. The edit gives the slot the whole page |
+| The overview stays when it is chosen again (1) | `shell/tabs/actions.rs` | OpenCode's button then goes back to the last chat, which may be one of another workspace |
 | No "Add server" on the page of a workspace that does not answer (1) | `shell/view/home.rs` | A fixed button |
 | Help leads to OpenBase.one (2, and the links) | `shell/menus/app_menu.rs`, `menubar.rs`, `features/narrow/src/tabs.rs` | Fixed entries |
 | Built-in plugins left out, none of the person's own loaded (3) | `embed_plugins.rs`, `plugin_host/runtime/sources.rs` | Decided before any plugin runs. Left out: debug, microsoft-office, pairing, ssh, updater, usage, wsl |
