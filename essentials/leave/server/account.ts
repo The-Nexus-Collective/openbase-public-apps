@@ -55,7 +55,12 @@ export const noCountry = () =>
 
 export const isNoCountry = (err: unknown): boolean => err instanceof OpenBaseError && err.status === 409 && err.issues?.[0] === NO_COUNTRY
 
-export async function stateOf(ctx: Ctx, employment: Employment, facts?: Facts): Promise<AccountState> {
+export type StateReads = {
+  policies?: () => Promise<Rec<'policies'>[]>
+  typeRows?: () => Promise<Rec<'types'>[]>
+}
+
+export async function stateOf(ctx: Ctx, employment: Employment, facts?: Facts, reads?: StateReads): Promise<AccountState> {
   let f = facts ?? (await factsOf(ctx, employment))
   if (!f.country) throw noCountry()
   const pack = leavePackFor(f.country)
@@ -63,8 +68,8 @@ export async function stateOf(ctx: Ctx, employment: Employment, facts?: Facts): 
     dayOf(ctx, employment),
     listAll(ctx, 'ledger', { employment: employment.ref, account: ANNUAL }),
     listAll(ctx, 'absences', { employment: employment.ref }),
-    listAll(ctx, 'policies', {}),
-    listAll(ctx, 'types', {}),
+    reads?.policies ? reads.policies() : listAll(ctx, 'policies', {}),
+    reads?.typeRows ? reads.typeRows() : listAll(ctx, 'types', {}),
     listAll(ctx, 'notices', { employment: employment.ref, to: 'person' }),
     listAll(ctx, 'certificates', { employment: employment.ref }),
     listAll(ctx, 'reductions', { employment: employment.ref, state: 'declared' }),

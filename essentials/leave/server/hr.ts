@@ -1,7 +1,7 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
 import { addDays, countryCode, createSettings, eachDay, minDay, PLANNED_REASONS, type Day, type Facts, type Flag, type PlannedDay, type WorkingTime } from '../rules/core'
 import { seniorityOf } from '../shared/seniority'
-import { invalid, listAll, type Ctx } from './model'
+import { invalid, listAll, type Ctx, type Rec } from './model'
 
 /**
  * What Leave reads at HR Core (ADR 0007). The contracts are HR Core's, not built into the SDK, so the calls are
@@ -226,16 +226,21 @@ export async function workingTimeOf(ctx: Ctx, employment: string): Promise<Worki
     .sort((a, b) => a.from.localeCompare(b.from))
 }
 
+export type FactsReads = {
+  countryOf?: (legalEntity: string) => Promise<string | null>
+  settingsOf?: (legalEntity: string) => Promise<Rec<'settings'>[]>
+}
+
 /**
  * Everything a pack may read about one employment: HR Core's facts, the flags and previous figures HR keeps in
  * Leave, and the legal entity's settings. A pack never fetches.
  */
-export async function factsOf(ctx: Ctx, employment: Employment): Promise<Facts> {
+export async function factsOf(ctx: Ctx, employment: Employment, reads?: FactsReads): Promise<Facts> {
   const [country, workingTime, own, settings] = await Promise.all([
-    countryOf(ctx, employment.legalEntity),
+    reads?.countryOf ? reads.countryOf(employment.legalEntity) : countryOf(ctx, employment.legalEntity),
     workingTimeOf(ctx, employment.ref),
     listAll(ctx, 'facts', { employment: employment.ref }),
-    listAll(ctx, 'settings', { legalEntity: employment.legalEntity }),
+    reads?.settingsOf ? reads.settingsOf(employment.legalEntity) : listAll(ctx, 'settings', { legalEntity: employment.legalEntity }),
   ])
   const flags: Flag[] = own.filter((f) => f.kind === 'flag').map((f) => ({ kind: f.key, from: f.from ?? employment.start, to: f.to ?? null }))
   const previous: Record<string, number> = {}
