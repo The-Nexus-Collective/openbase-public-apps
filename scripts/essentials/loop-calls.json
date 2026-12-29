@@ -162,7 +162,7 @@
     "server/look.ts": 3,
     "server/move-rows.ts": 4,
     "server/move.ts": 2,
-    "server/notion.ts": 6,
+    "server/notion.ts": 5,
     "server/pages.ts": 2,
     "server/property-access.ts": 2,
     "server/property-settings.ts": 4,

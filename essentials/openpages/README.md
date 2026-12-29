@@ -1200,7 +1200,8 @@ Slack notifications people set up, to origins a workspace admin allowed
   a passing reason (up to three times: after 30 s, 2 min and 10 min); when
   those tries run out, or the last one is cut off, it stops as failed and
   `resumeImport` takes it on. A step makes pages, then fills them with text,
-  pictures and links, for 45 s, and starts no save after 60 s, so it ends
+  pictures and links, saving each page as soon as its text is ready (a few saves
+  at once) and starting no new fetch after 45 s, so everything fetched is saved
   well inside a trigger run's two minutes. Each Confluence request and file
   download gets the time left in the step (at least 5 s); a file that runs
   out of time having started with at least 20 s of the step is left out and

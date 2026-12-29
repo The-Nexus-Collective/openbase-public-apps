@@ -13,7 +13,6 @@ import { sha256 } from './wiki'
 const ID = /\s([0-9a-f]{32})$/
 const CREATE_STEP_MS = 45_000
 const FILL_STEP_MS = 45_000
-const FILL_SAVES_MS = 60_000
 const REQUEST_MIN_MS = 5_000
 const FILE_FAIR_MS = 20_000
 const FILES_PER_PAGE = 500
@@ -21,6 +20,7 @@ const ATTACHED_TO = /^\/wiki\/download\/(?:attachments|thumbnails)\/(\d+)\//
 const PLAN_BYTES = 10_000_000
 const PAGES_MAX = 5_000
 const PARTS_OPEN = 2
+const SAVES_AT_ONCE = 3
 const LEASE_MS = 120_000
 const DAY = /^\d{4}-\d{2}-\d{2}/
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december']
@@ -811,75 +811,84 @@ export async function fillStep(ctx: Ctx, record: ImportRecord, plan: Plan, budge
     const entry = archive.entries.get(path)
     return entry ? { archive, entry, limits } : null
   }
-  // The bodies are worked out one after another, so no more than PARTS_OPEN parts are open at once; the pages are then
-  // saved one after another, each marked filled once it is saved.
-  // A page whose body fails stops the step after the pages before it are saved, as their bytes already count.
+  // Bodies are fetched one at a time (PARTS_OPEN for archives, Confluence's rate limit) and each page is saved as soon
+  // as its body is there, a few saves at once, so no body is fetched and thrown away when the step ends.
   const most = sized(ctx, Number.POSITIVE_INFINITY, 2)
   const pages = new Map<string, PageState | null>()
-  const passed: { at: Claim | undefined; save: { title: string; page: PageState | null; body: string } | null }[] = []
+  const done = new Map<number, boolean>()
+  const lefts = new Map<number, string[]>()
   let stopped: { reason: unknown } | null = null
+  let failed: { reason: unknown } | null = null
   let limited = false
-  const left: string[] = []
   const started = Date.now()
   const until = started + FILL_STEP_MS
   const first = from?.index ?? 0
   let loaded = first
   let fetched = 0
-  for (let i = first; i < plan.items.length; i++) {
-    const item = plan.items[i]!
-    if (i >= loaded) {
-      const window = plan.items.slice(i, i + KEYS_AT_ONCE)
-      await claims.load(window.map((w) => w.key))
-      const ids = window.flatMap((w) => {
-        const at = claims.get(w.key)
-        return at?.page && !at.filled && w.md ? [at.page] : []
+  const saving = new Set<Promise<void>>()
+  const saveOne = (i: number, at: Claim, title: string, page: PageState | null, body: string, itemLeft: string[]) => {
+    const p: Promise<void> = (async () => {
+      if (page && body.trim()) {
+        await editPage(ctx, page, { body }).catch((err: unknown) => {
+          if (!isTooLong(err)) throw err
+          itemLeft.push(`${title} (too long for one page)`)
+        })
+      }
+      await ctx.db.collection('importItems').update(at.id, { filled: true })
+      at.filled = true
+      done.set(i, true)
+      if (itemLeft.length) lefts.set(i, itemLeft)
+    })()
+      .catch((reason: unknown) => {
+        failed ??= { reason }
       })
-      const found = await pagesByIds(ctx, ids)
-      ids.forEach((id, n) => pages.set(id, found[n] ?? null))
-      loaded = i + KEYS_AT_ONCE
-    }
-    const at = claims.get(item.key)
-    if (!at?.page || at.filled || !item.md) {
-      passed.push({ at, save: null })
-      continue
-    }
-    if (fetched === most || Date.now() > until) break
-    const page = pages.get(at.page) ?? null
-    try {
-      const body = page && page.status === 'active' ? (record.source?.kind === 'confluence' ? await filledOrLeftOut(ctx, record.source, page, item, claims, until, left) : await filledBody(ctx, page, item, plan, locate, budget, claims, until)) : ''
-      passed.push({ at, save: { title: item.title, page, body } })
-      fetched++
-    } catch (err) {
-      if (rateLimited(err)) limited = true
-      else if (!(err instanceof OutOfTime)) stopped = { reason: err }
-      break
-    }
+      .finally(() => saving.delete(p))
+    saving.add(p)
   }
-  let failed: { reason: unknown } | null = null
-  let count = from?.count ?? 0
-  let index = first
-  for (const { at, save } of passed) {
-    if (save) {
-      if (Date.now() > started + FILL_SAVES_MS) break
+  try {
+    for (let i = first; i < plan.items.length && !failed; i++) {
+      const item = plan.items[i]!
+      if (i >= loaded) {
+        const window = plan.items.slice(i, i + KEYS_AT_ONCE)
+        await claims.load(window.map((w) => w.key))
+        const ids = window.flatMap((w) => {
+          const at = claims.get(w.key)
+          return at?.page && !at.filled && w.md ? [at.page] : []
+        })
+        const found = await pagesByIds(ctx, ids)
+        ids.forEach((id, n) => pages.set(id, found[n] ?? null))
+        loaded = i + KEYS_AT_ONCE
+      }
+      const at = claims.get(item.key)
+      if (!at?.page || at.filled || !item.md) {
+        done.set(i, at?.filled === true)
+        continue
+      }
+      if (fetched === most || Date.now() > until) break
+      while (saving.size >= SAVES_AT_ONCE) await Promise.race(saving)
+      if (failed || Date.now() > until) break
+      const page = pages.get(at.page) ?? null
+      const itemLeft: string[] = []
       try {
-        if (save.page && save.body.trim()) {
-          await editPage(ctx, save.page, { body: save.body }).catch((err: unknown) => {
-            if (!isTooLong(err)) throw err
-            left.push(`${save.title} (too long for one page)`)
-          })
-        }
-        await ctx.db.collection('importItems').update(at!.id, { filled: true })
-        at!.filled = true
-      } catch (reason) {
-        failed = { reason }
+        const body = page && page.status === 'active' ? (record.source?.kind === 'confluence' ? await filledOrLeftOut(ctx, record.source, page, item, claims, until, itemLeft) : await filledBody(ctx, page, item, plan, locate, budget, claims, until)) : ''
+        fetched++
+        saveOne(i, at, item.title, page, body, itemLeft)
+      } catch (err) {
+        if (rateLimited(err)) limited = true
+        else if (!(err instanceof OutOfTime)) stopped = { reason: err }
         break
       }
     }
-    if (at?.filled) count++
-    index++
+  } finally {
+    // The step gives the import's lease back when it ends, so no save may outlive it, whatever ended it.
+    await Promise.all(saving)
   }
+  let count = from?.count ?? 0
+  let index = first
+  for (; done.has(index); index++) if (done.get(index)) count++
   if (stopped) throw stopped.reason
-  if (failed) throw failed.reason
+  if (failed) throw (failed as { reason: unknown }).reason
+  const left = [...lefts].filter(([k]) => k < index).sort(([a], [b]) => a - b).flatMap(([, l]) => l)
   return { filled: count, done: index === plan.items.length, left, limited, at: { phase: 'filling', index, count } }
 }
 

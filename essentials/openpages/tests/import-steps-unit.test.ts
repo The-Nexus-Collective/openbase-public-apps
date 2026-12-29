@@ -6,8 +6,10 @@ import { continueImport } from '../server/importing'
 import { failureOf, fillStep, type ImportRecord, type Plan } from '../server/notion'
 
 const saved = vi.hoisted(() => [] as string[])
+const saveHook = vi.hoisted(() => ({ fn: null as null | ((page: { id: string }, body: string) => Promise<void>) }))
 vi.mock('../server/engine', async (original) => ({ ...(await original<typeof import('../server/engine')>()), editPage: async (_ctx: unknown, page: { id: string }, input: { body: string }) => {
   if (input.body.length > 1_000_000) throw new OpenBaseError(409, 'conflict', 'The page is too long', ['page_too_long'])
+  if (saveHook.fn) await saveHook.fn(page, input.body)
   return saved.push(input.body), page
 } }))
 
@@ -41,6 +43,7 @@ function confluence(html: string, took: Record<string, Took>, missing = 0) {
 beforeEach(() => {
   vi.useFakeTimers({ now: 0 })
   saved.length = 0
+  saveHook.fn = null
 })
 afterEach(() => vi.useRealTimers())
 
@@ -210,5 +213,114 @@ describe('an import that runs out of retries', () => {
     const { ctx, seen } = importing('free')
     await continueImport(ctx, { id: 'imp', attempt: 4 })
     expect([seen.updates, seen.timers]).toEqual([[{ phase: 'failed', error: 'The import stopped; try again', failedIn: 'filling', running: null }], []])
+  })
+})
+
+function severalPages(count: number, onFetch?: (id: string) => Promise<void> | void) {
+  const ids = Array.from({ length: count }, (_, i) => String(10 + i))
+  const items = ids.map((id) => ({ id: `c${id}`, key: id, page: `p${id}`, filled: false }))
+  const pageRows = ids.map((id) => ({ id: `p${id}`, slug: `page-${id}`, title: `Page ${id}`, status: 'active', version: 1 }))
+  const multiPlan: Plan = { items: ids.map((id) => ({ key: id, kind: 'page', title: `Page ${id}`, parent: null, md: `confluence:${id}`, dir: '' })), links: {} }
+  const fetched: string[] = []
+  let inFlight = 0
+  let maxInFlight = 0
+  const ctx = {
+    env: 'live',
+    db: {
+      collection: (name: string) => ({
+        list: async () => (name === 'importItems' ? items.map((x) => ({ ...x })) : name === 'pages' ? pageRows : []),
+        update: async (id: string, patch: { filled?: boolean }) => {
+          const hit = items.find((x) => x.id === id)
+          if (hit && patch.filled !== undefined) hit.filled = patch.filled
+          return { id }
+        },
+      }),
+    },
+    connectors: {
+      request: async ({ url }: { url: string }) => {
+        const id = /\/pages\/(\d+)\?/.exec(url)![1]!
+        fetched.push(id)
+        inFlight++
+        if (inFlight > maxInFlight) maxInFlight = inFlight
+        try {
+          if (onFetch) await onFetch(id)
+          return { status: 200, headers: {}, body: JSON.stringify({ title: `Page ${id}`, body: { export_view: { value: `<p>Text ${id}</p>` } } }) }
+        } finally {
+          inFlight--
+        }
+      },
+    },
+  } as unknown as Ctx
+  return { ctx, plan: multiPlan, items, fetched, maxInFlight: () => maxInFlight }
+}
+
+describe('saving pages as they arrive', () => {
+  it('[S917] saves each page as soon as its text is ready and keeps every page it fetched when the step runs out of time', async () => {
+    const events: string[] = []
+    const { ctx, plan: multi, fetched } = severalPages(3, (id) => {
+      events.push(`fetch:${id}`)
+      vi.setSystemTime(Date.now() + (id === '12' ? 6_000 : 20_000))
+    })
+    saveHook.fn = async (page) => {
+      events.push(`save:${page.id}`)
+      vi.setSystemTime(Date.now() + 8_000)
+    }
+    const step = await fillStep(ctx, filling, multi, { bytes: 0, input: 0 })
+    expect(step).toEqual({ filled: 2, done: false, left: [], limited: false, at: { phase: 'filling', index: 2, count: 2 } })
+    expect(fetched).toEqual(['10', '11'])
+    expect(saved).toEqual(['Text 10', 'Text 11'])
+    expect(events.indexOf('save:p10')).toBeLessThan(events.indexOf('fetch:11'))
+  })
+
+  it('[S917] fetches one Confluence page at a time', async () => {
+    const { ctx, plan: multi, maxInFlight } = severalPages(4, async () => {
+      await Promise.resolve()
+    })
+    const step = await fillStep(ctx, filling, multi, { bytes: 0, input: 0 })
+    expect([step.filled, step.done, maxInFlight()]).toEqual([4, true, 1])
+  })
+
+  it('[S917] does not move past a failed save and resumes without repeating pages already saved', async () => {
+    const { ctx, plan: multi, items, fetched } = severalPages(3)
+    let release!: () => void
+    const hold = new Promise<void>((ok) => { release = ok })
+    saveHook.fn = async (page) => {
+      if (page.id === 'p11') {
+        await hold
+        throw new OpenBaseError(409, 'conflict', 'version mismatch')
+      }
+      if (page.id === 'p12') release()
+    }
+    await expect(fillStep(ctx, filling, multi, { bytes: 0, input: 0 })).rejects.toThrow('version mismatch')
+    expect(items.map((x) => x.filled)).toEqual([true, false, true])
+    fetched.length = 0
+    saveHook.fn = null
+    const resumed = await fillStep(ctx, filling, multi, { bytes: 0, input: 0 })
+    expect(resumed).toEqual({ filled: 3, done: true, left: [], limited: false, at: { phase: 'filling', index: 3, count: 3 } })
+    expect(fetched).toEqual(['11'])
+  })
+
+  it('[S917] ends only after its open saves when loading the next pages fails', async () => {
+    const { ctx, plan: multi, items } = severalPages(51)
+    const collection = ctx.db.collection.bind(ctx.db)
+    let lists = 0
+    ctx.db.collection = ((name: 'pages') => {
+      const rows = collection(name)
+      return name === 'pages' ? { ...rows, list: async () => (++lists > 1 ? Promise.reject(new Error('the database is away')) : rows.list()) } : rows
+    }) as typeof ctx.db.collection
+    saveHook.fn = async () => {
+      for (let i = 0; i < 20; i++) await Promise.resolve()
+    }
+    await expect(fillStep(ctx, filling, multi, { bytes: 0, input: 0 })).rejects.toThrow('the database is away')
+    expect(items.filter((x) => x.filled)).toHaveLength(50)
+  })
+
+  it('[S917] stops at the rate limit after saving pages already fetched', async () => {
+    const { ctx, plan: multi, items } = severalPages(3, (id) => {
+      if (id === '12') throw Object.assign(new Error('rate limited'), { code: 'rate_limited' })
+    })
+    const step = await fillStep(ctx, filling, multi, { bytes: 0, input: 0 })
+    expect(step).toEqual({ filled: 2, done: false, left: [], limited: true, at: { phase: 'filling', index: 2, count: 2 } })
+    expect([saved, items.map((x) => x.filled)]).toEqual([['Text 10', 'Text 11'], [true, true, false]])
   })
 })
