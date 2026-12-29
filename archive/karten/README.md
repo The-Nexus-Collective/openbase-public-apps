@@ -1,6 +1,6 @@
 # Karten
 
-Personal greeting cards and card campaigns, after [karten.ai](https://karten.ai).
+Archived source for the withdrawn OpenBase.one greeting cards app, outside the Essentials publication pipeline. Personal greeting cards and card campaigns, after [karten.ai](https://karten.ai).
 A person starts a card for someone in their address book, for an occasion or
 for a campaign: an illustration from their own idea, or their own photos in a
 frame layout. They pick a format (A6, DIN long, maxi or square, upright or

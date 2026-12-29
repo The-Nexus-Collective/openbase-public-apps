@@ -83,7 +83,7 @@ export function testFiles(paths = []) {
   const listed = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', ...paths], { cwd: ROOT, encoding: 'utf8' })
   return listed
     .split('\n')
-    .filter((f) => TEST_FILE.test(f) && !f.includes('node_modules/') && existsSync(join(ROOT, f)))
+    .filter((f) => TEST_FILE.test(f) && !f.includes('node_modules/') && !f.startsWith('archive/') && existsSync(join(ROOT, f)))
     .sort()
 }
 
