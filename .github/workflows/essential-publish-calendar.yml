@@ -1,6 +1,10 @@
 name: "Essential Publish: Calendar"
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - essentials/calendar/**
   workflow_dispatch:
 
 concurrency:

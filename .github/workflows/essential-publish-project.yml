@@ -1,6 +1,10 @@
 name: "Essential Publish: Project"
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - essentials/project/**
   workflow_dispatch:
 
 concurrency:

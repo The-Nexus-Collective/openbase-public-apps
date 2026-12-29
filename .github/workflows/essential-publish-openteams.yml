@@ -1,6 +1,10 @@
 name: "Essential Publish: Teams"
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - essentials/openteams/**
   workflow_dispatch:
 
 concurrency:

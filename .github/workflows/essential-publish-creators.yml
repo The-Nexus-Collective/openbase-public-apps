@@ -1,6 +1,10 @@
 name: "Essential Publish: Creators"
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - essentials/creators/**
   workflow_dispatch:
 
 concurrency:

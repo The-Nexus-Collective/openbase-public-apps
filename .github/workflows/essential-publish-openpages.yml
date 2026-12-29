@@ -1,6 +1,10 @@
 name: "Essential Publish: OpenPages"
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - essentials/openpages/**
   workflow_dispatch:
 
 concurrency:

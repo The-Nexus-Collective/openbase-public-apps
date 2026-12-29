@@ -1,6 +1,10 @@
 name: "Essential Publish: OpenVector"
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - essentials/vector/**
   workflow_dispatch:
 
 concurrency:

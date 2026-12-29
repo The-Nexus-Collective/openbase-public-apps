@@ -1,6 +1,10 @@
 name: "Essential Publish: OpenEvents"
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - essentials/events/**
   workflow_dispatch:
 
 concurrency:

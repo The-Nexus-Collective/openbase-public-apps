@@ -1,6 +1,10 @@
 name: "Essential Publish: Approvals"
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - essentials/approvals/**
   workflow_dispatch:
 
 concurrency:

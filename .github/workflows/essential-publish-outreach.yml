@@ -1,6 +1,10 @@
 name: "Essential Publish: Outreach"
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - essentials/outreach/**
   workflow_dispatch:
 
 concurrency:

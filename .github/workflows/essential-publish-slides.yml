@@ -1,6 +1,10 @@
 name: "Essential Publish: OpenSlides"
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - essentials/slides/**
   workflow_dispatch:
 
 concurrency:

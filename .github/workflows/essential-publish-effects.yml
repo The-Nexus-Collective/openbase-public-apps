@@ -1,6 +1,10 @@
 name: "Essential Publish: OpenEffects"
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - essentials/effects/**
   workflow_dispatch:
 
 concurrency:

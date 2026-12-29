@@ -1,6 +1,10 @@
 name: "Essential Publish: HR Offboarding"
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - essentials/offboarding/**
   workflow_dispatch:
 
 concurrency:

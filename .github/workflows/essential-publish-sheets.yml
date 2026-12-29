@@ -1,6 +1,10 @@
 name: "Essential Publish: OpenSheets"
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - essentials/sheets/**
   workflow_dispatch:
 
 concurrency:

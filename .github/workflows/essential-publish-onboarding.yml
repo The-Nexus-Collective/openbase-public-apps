@@ -1,6 +1,10 @@
 name: "Essential Publish: HR Onboarding"
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - essentials/onboarding/**
   workflow_dispatch:
 
 concurrency:

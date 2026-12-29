@@ -1,6 +1,10 @@
 name: "Essential Publish: HR Analytics"
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - essentials/hr-analytics/**
   workflow_dispatch:
 
 concurrency:

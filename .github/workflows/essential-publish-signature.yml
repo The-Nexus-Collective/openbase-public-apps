@@ -1,6 +1,10 @@
 name: "Essential Publish: OpenSignature"
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - essentials/signature/**
   workflow_dispatch:
 
 concurrency:

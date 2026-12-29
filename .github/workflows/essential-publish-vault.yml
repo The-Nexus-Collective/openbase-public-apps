@@ -1,6 +1,10 @@
 name: "Essential Publish: Vault"
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - essentials/vault/**
   workflow_dispatch:
 
 concurrency:

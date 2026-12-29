@@ -1,6 +1,10 @@
 name: "Essential Publish: Pipeline"
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - essentials/pipeline/**
   workflow_dispatch:
 
 concurrency:

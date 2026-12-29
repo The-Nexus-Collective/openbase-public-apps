@@ -1,6 +1,10 @@
 name: "Essential Publish: HR Compensation"
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - essentials/compensation/**
   workflow_dispatch:
 
 concurrency:

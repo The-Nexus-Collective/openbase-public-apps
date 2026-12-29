@@ -1,6 +1,10 @@
 name: "Essential Publish: OpenContacts"
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - essentials/contacts/**
   workflow_dispatch:
 
 concurrency:

@@ -1,6 +1,10 @@
 name: "Essential Publish: Coach"
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - essentials/coach/**
   workflow_dispatch:
 
 concurrency:

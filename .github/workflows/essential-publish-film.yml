@@ -1,6 +1,10 @@
 name: "Essential Publish: OpenFilm"
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - essentials/film/**
   workflow_dispatch:
 
 concurrency:

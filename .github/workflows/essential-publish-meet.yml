@@ -1,6 +1,10 @@
 name: "Essential Publish: Meet"
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - essentials/meet/**
   workflow_dispatch:
 
 concurrency:

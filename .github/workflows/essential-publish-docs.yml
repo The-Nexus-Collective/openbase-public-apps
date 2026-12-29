@@ -1,6 +1,10 @@
 name: "Essential Publish: OpenDocs"
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - essentials/docs/**
   workflow_dispatch:
 
 concurrency:

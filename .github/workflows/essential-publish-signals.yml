@@ -1,6 +1,10 @@
 name: "Essential Publish: Signals"
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - essentials/signals/**
   workflow_dispatch:
 
 concurrency:

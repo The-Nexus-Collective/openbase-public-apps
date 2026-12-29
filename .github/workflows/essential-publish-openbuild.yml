@@ -1,6 +1,10 @@
 name: "Essential Publish: OpenBuild"
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - essentials/openbuild/**
   workflow_dispatch:
 
 concurrency:

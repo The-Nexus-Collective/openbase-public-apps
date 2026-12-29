@@ -1,6 +1,10 @@
 name: "Essential Publish: Rankings"
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - essentials/rankings/**
   workflow_dispatch:
 
 concurrency:
