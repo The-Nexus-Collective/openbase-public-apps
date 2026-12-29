@@ -3,7 +3,7 @@ import { strToU8, zipSync } from 'fflate'
 import { OpenBaseError } from '@openbase/app-sdk/server'
 import { createApiTestClient, createTestClient, TEST_PAGE_SIZE, TEST_PEOPLE } from '@openbase/app-sdk/testing'
 import app from '../openbase.app'
-import { earlierPeople, importAll, peopleRows, removeAll, slackTriggers } from '../server/slack'
+import { earlierPeople, fileNote, importAll, peopleRows, removeAll, slackTriggers } from '../server/slack'
 import { readPatch, unreadOf } from '../server/index'
 import { countUnread, onNewest } from '../server/threads'
 import { channelName, directKey, draftKeyOf, emojify, type HookRow, mentionsIn, mrkdwn, peopleOf, plainText, quote, reactionOf, ringOf, slackReach, urlsIn, webhookText, type BrowseRow, type ChannelDetail, type Extras, type MessageRecord, type Posted, type SavedMessages, type Sidebar, type Thread, type ThreadRow, type Threads, type ImportView, type Webhooks } from '../shared/teams'
@@ -984,6 +984,50 @@ describe('teams', () => {
 
     it('[S70] once the approval of Slack’s file address is withdrawn, the files keep waiting', async () => {
       expect(await fetchWith('rejected')).toEqual({ statuses: ['waiting', 'waiting'], attached: [] })
+    })
+
+    it.each([
+      ['Slack asks to slow down', async () => ({ status: 429, headers: {}, file: null }), { failed: 0, timers: 1, error: null }],
+      ['a file cannot be stored', async () => ({ status: 200, headers: {}, file: { id: 'x' } }), { failed: 0, timers: 0, error: 'full' }],
+    ])('starts no further Slack files once %s', async (_, download, expected) => {
+      const links = Array.from({ length: 10 }, (_, i) => ({ id: `l${i}`, name: `l${i}`, url: `https://files.slack.com/l${i}`, message: `m${i}`, channel: 'c', status: 'waiting' }))
+      const asked: string[] = []
+      const timers: unknown[] = []
+      const stores: Record<string, unknown> = {
+        importFiles: { list: async () => links, update: async (id: string, data: { status: string }) => Object.assign(links.find((l) => l.id === id)!, data) },
+        messages: { get: async (id: string) => ({ id, text: '' }), update: async () => ({}) },
+        attachments: { insert: async () => { throw new Error('full') } },
+      }
+      const http = { download: async ({ name }: { name: string }) => { asked.push(name); return download() } }
+      const ctx = { db: { collection: (name: string) => stores[name] }, http, timers: { set: async (t: unknown) => timers.push(t) } } as unknown as Parameters<typeof slackTriggers.fetchedFiles>[1]
+      const error = await Promise.resolve(slackTriggers.fetchedFiles({ kind: 'timer', key: 'files:i:0', at: new Date().toISOString(), data: { import: 'i' } }, ctx)).then(() => null, (err: Error) => err.message)
+      expect(asked.length).toBeLessThanOrEqual(3)
+      expect({ failed: links.filter((l) => l.status === 'failed').length, timers: timers.length, error }).toEqual(expected)
+    })
+
+    it('fetches files of three messages at once, and the files of one message after each other', async () => {
+      const links = ['m1/a', 'm1/b', 'm2/c', 'm3/d', 'm4/e'].map((id) => ({ id, name: id, url: `https://files.slack.com/${id}`, message: id.slice(0, 2), channel: 'c', status: 'waiting' }))
+      const texts = new Map(['m1', 'm2', 'm3', 'm4'].map((m) => [m, links.filter((l) => l.message === m).map((l) => fileNote(l.name)).join('\n')]))
+      const running: string[] = []
+      const seen: string[][] = []
+      const stores: Record<string, unknown> = {
+        importFiles: { list: async () => links, update: async (id: string, data: { status: string }) => Object.assign(links.find((l) => l.id === id)!, data) },
+        messages: { get: async (id: string) => ({ id, text: texts.get(id) }), update: async (id: string, data: { text: string }) => texts.set(id, data.text) },
+        attachments: { insert: async () => ({}) },
+      }
+      const download = async ({ name }: { name: string }) => {
+        running.push(name.slice(0, 2))
+        seen.push([...running])
+        for (let i = 0; i < 20; i++) await Promise.resolve()
+        running.splice(running.indexOf(name.slice(0, 2)), 1)
+        return { status: 200, headers: {}, file: { id: name } }
+      }
+      const ctx = { db: { collection: (name: string) => stores[name] }, http: { download } } as unknown as Parameters<typeof slackTriggers.fetchedFiles>[1]
+      await slackTriggers.fetchedFiles({ kind: 'timer', key: 'files:i:0', at: new Date().toISOString(), data: { import: 'i' } }, ctx)
+      expect(Math.max(...seen.map((r) => r.length))).toBe(3)
+      expect(seen.every((r) => new Set(r).size === r.length)).toBe(true)
+      expect([...texts.values()]).toEqual(['', '', '', ''])
+      expect(new Set(links.map((l) => l.status))).toEqual(new Set(['done']))
     })
 
     it('[S32] messages of someone left out do not come over; the thread they started stays as a removed message', async () => {

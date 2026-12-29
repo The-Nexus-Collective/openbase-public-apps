@@ -186,7 +186,7 @@
     "server/slack-events.ts": 3,
     "server/slack-ids.ts": 7,
     "server/slack-interactive.ts": 4,
-    "server/slack.ts": 8
+    "server/slack.ts": 6
   },
   "outreach": {
     "server/autopilot.ts": 12,
