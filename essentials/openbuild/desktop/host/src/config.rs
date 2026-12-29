@@ -22,19 +22,18 @@ pub struct Setup<'a> {
     pub language: &'a str,
 }
 
-/// The agent's own prompt; the app's AGENTS.md (from the app template) holds the rest.
-fn system(language: &str) -> String {
+/// The agent's own prompt; the AGENTS.md of an app (from the app template) holds the rest.
+fn system(language: &str, root: &str) -> String {
     format!(
         "You build software on OpenBase.one, apps and websites, for a person who is a domain expert, not a developer, on their own computer. \
-The current project folder is one app or website with an openbase.json, or it holds one or several of them, each in a folder of its own; read the AGENTS.md of the one you change first and follow it. \
+The folder {root} holds the workspace, each app and website in a folder of its own, and this chat reaches all of them, also when it runs in the folder of one; read the AGENTS.md of the one you change first and follow it. \
 What the software is made of is your decision, never a question to the person. \
-The openbase MCP tools and the openbase CLI reach what the current turn is about. \
 Your connection to OpenBase.one and the model ends as soon as your reply ends: never leave background commands running or promise to report back after finishing a reply. \
 If a platform build or test is still running, report its real status so the person can ask again to check it, and always check status before starting another run. \
 Write everything the person reads in {language}, in plain words, without code or file names; they also read what you write between two steps. \
 The first line of every commit is shown to them as what changed, so it is written for them too. \
 When you ask something, they may see only the question itself, not your thinking or what you wrote before it: a question, or a plan to confirm, holds everything they need for the answer. \
-Keep all files, notes and temporary ones included, inside the project folder; everything outside it is refused. \
+Keep all files, notes and temporary ones included, inside {root}; everything outside it is refused. \
 When you need to see a web application, use the browser; when it asks for a sign-in, let the person sign in there themselves and never ask for or type their passwords. \
 Before a large piece of work, such as rebuilding an existing application, write down the plan as the design and let the person confirm it. \
 You cannot publish. When the tools say that nothing is open any more, tell them they can publish it with the button above the chat, or ask an admin to; while something is open, say what is missing instead."
@@ -78,7 +77,7 @@ pub fn opencode_config(s: &Setup) -> Value {
                 "openbase": {
                     "type": "local",
                     "command": command,
-                    "environment": { "OPENBASE_URL": s.proxy, "OPENBASE_KEY": s.placeholder, "OPENBASE_FOLDER_DECIDES": "1" }
+                    "environment": { "OPENBASE_URL": s.proxy, "OPENBASE_KEY": s.placeholder, "OPENBASE_FOLDER_DECIDES": "chat" }
                 }
             }
         },
@@ -89,7 +88,7 @@ pub fn opencode_config(s: &Setup) -> Value {
         "lsp": false,
         "default_agent": "openbase",
         "agents": {
-            "openbase": { "description": "OpenBuild", "mode": "primary", "system": system(s.language) },
+            "openbase": { "description": "OpenBuild", "mode": "primary", "system": system(s.language, &root) },
             "build": { "disabled": true },
             "plan": { "disabled": true }
         }
@@ -164,6 +163,7 @@ mod tests {
         assert_eq!(config["default_agent"], "openbase");
         let prompt = config["agents"]["openbase"]["system"].as_str().unwrap();
         assert!(prompt.contains("German"));
+        assert!(prompt.contains("The folder /home/mia/OpenBuild/Acme holds the workspace"));
         assert!(prompt.contains("never leave background commands running"));
         assert_eq!(config["permissions"][1]["resource"], "/home/mia/OpenBuild/Acme/**");
         let permissions = config["permissions"].as_array().unwrap();

@@ -1,7 +1,6 @@
 import { createContext, createEffect, createMemo, createResource, createSignal, on, onCleanup, untrack, useContext, type ParentProps } from "solid-js"
 import { useNavigate } from "@solidjs/router"
 import type { SessionInfo } from "@opencode/client/promise"
-import { SessionMessage } from "@opencode/schema/session-message"
 import {
   openBuildBridge,
   type AppListing,
@@ -552,12 +551,6 @@ function createOpenBuild(bridge: OpenBuildBridge) {
     if (c) sessions.openProjectSession(c, session.location.directory, session)
   }
 
-  const newChat = (dir: string, prompt?: string) => {
-    const k = key()
-    server()?.projects.touch(dir)
-    if (k) void tabs.newDraft({ server: k, directory: dir }, prompt)
-  }
-
   /** Begins the chat the preview stands beside, when the person has written nothing yet. */
   const beginPreview = async () => {
     const dir = directory()
@@ -575,32 +568,19 @@ function createOpenBuild(bridge: OpenBuildBridge) {
     }
   }
 
-  /** A new chat of the workspace (ADR 0133), which runs in the folder of all its apps; a description is sent at once. */
-  const begin = async (description?: string) => {
-    const ws = current()
-    const ctx = server()
+  /** A new chat of the workspace (ADR 0133), which runs in the folder of all its apps. */
+  const begin = (prompt?: string) => {
+    const dir = current()?.folder
     const k = key()
-    const dir = ws?.folder
-    if (!dir || !ctx || !k) return
-    try {
-      const text = description?.trim()
-      if (!text) return newChat(dir)
-      ctx.projects.touch(dir)
-      const created = ctx.data.session.create({ location: { directory: dir } })
-      await created.request
-      const tab = tabs.addSessionTab({ server: k, sessionId: created.id })
-      tabs.select(tab)
-      await ctx.data.session.prompt({ sessionID: created.id, id: SessionMessage.ID.create(), delivery: "steer", text })
-    } catch (cause) {
-      fail(cause)
-    }
+    if (!dir || !k) return
+    server()?.projects.touch(dir)
+    void tabs.newDraft({ server: k, directory: dir }, prompt)
   }
 
   /** A new chat with the app or website already named; what should change, the person writes. */
-  const chatAbout = (part: Part) => {
-    const dir = current()?.folder
-    if (dir) newChat(dir, t("chats.about", { name: part.name }))
-  }
+  const chatAbout = (part: Part) => begin(t("chats.about", { name: part.name }))
+
+  const beginRebuild = () => begin(t("draft.rebuild.prompt"))
 
   const manage = async (slug: string, path?: string) => {
     const ws = current()
@@ -780,6 +760,7 @@ function createOpenBuild(bridge: OpenBuildBridge) {
     openChat,
     chatAbout,
     begin,
+    beginRebuild,
     home: () => navigate("/"),
   }
 }

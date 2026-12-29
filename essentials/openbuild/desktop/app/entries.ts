@@ -19,7 +19,11 @@ export type Part = {
   busy: boolean
   building: boolean
   changes: readonly Change[]
+  /** Who uses it, live or not yet. */
   usedBy: readonly string[]
+  /** Undefined when an older portal does not say. */
+  uses?: readonly string[]
+  version?: Overview["parts"][number]["version"]
   unfinished: Overview["parts"][number]["unfinished"]
 }
 
@@ -39,7 +43,13 @@ const NOTHING = { offline: false, busy: false, building: false, changes: [], use
 /** All apps and websites the person may change. What waits to go live comes first, the newest change on top. */
 export function partsOf(listing: AppListing | undefined, language?: string): Part[] {
   if (!listing) return []
-  const known = new Map(listing.overview?.parts.map((part) => [part.slug, part]))
+  const rows = listing.overview?.parts ?? []
+  const known = new Map(
+    rows.map((part) => {
+      const users = rows.filter((other) => other.uses?.some((used) => used.slug === part.slug)).map((other) => other.name)
+      return [part.slug, { ...part, uses: part.uses?.map((used) => used.name), usedBy: [...new Set([...part.usedBy, ...users])] }]
+    }),
+  )
   const of = (single: BuildableApp | BuildableSite, kind: Kind): Part => {
     const more = known.get(single.slug)
     known.delete(single.slug)
@@ -90,7 +100,7 @@ export const workOnAll = (parts: Part[]): Work => (parts.length === 1 ? workOn(p
 
 export type Chat = { id?: string; directory?: string }
 
-/** What a chat changed. A chat from before belongs to the folder it runs in, whatever it changed there. */
+/** What a chat changed. While that is nothing, a chat in the folder of an app, website or group still shows that one. */
 export function workOf(listing: AppListing | undefined, parts: readonly Part[], chat: Chat): Work | undefined {
   if (!listing) return undefined
   const known = listing.overview?.chats.find((one) => one.key === chat.id)
@@ -98,7 +108,7 @@ export function workOf(listing: AppListing | undefined, parts: readonly Part[], 
   if (known) {
     const changed = named(known.parts.filter((part) => part.changed).map((part) => part.slug))
     if (changed.length > 1) return together(`chat:${known.key}`, { parts: changed.map((part) => part.slug) }, changed)
-    return changed[0] && workOn(changed[0])
+    if (changed[0]) return workOn(changed[0])
   }
   const own = parts.find((part) => sameFolder(part.directory, chat.directory))
   if (own) return workOn(own)

@@ -237,7 +237,7 @@ function ChatsPanel(props: { build: OpenBuild }) {
           label={t("chats.new")}
           selected={layout.route().type === "draft"}
           disabled={!build().ready() || !canStart()}
-          onClick={() => void build().begin()}
+          onClick={() => build().begin()}
         />
         <Row
           icon={<Icon name="workspace" class="text-v2-icon-icon-muted" />}

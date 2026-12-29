@@ -18,7 +18,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use openbase_desktop::Desktop;
-use openbase_desktop::i18n::{fill, t};
+use openbase_desktop::i18n::t;
 use serde_json::json;
 
 use crate::apps::{self, read_project};
@@ -56,8 +56,6 @@ pub struct Workspace {
     pub desktop: Arc<Desktop>,
     pub sidecar: Mutex<Option<Sidecar>>,
     pub active: Mutex<Option<Active>>,
-    /// The openbase CLI: the bundled Node and the CLI's entry.
-    pub cli: Vec<String>,
     pub env: Mutex<Vec<(String, String)>>,
     /// Counts the turns that ended, so the list of apps is read again after one: it may have made an app.
     pub revision: AtomicU64,
@@ -69,8 +67,7 @@ pub struct Workspace {
 type Headers = Vec<(String, String)>;
 
 impl Workspace {
-    #[allow(clippy::too_many_arguments)]
-    pub fn new(tenant: String, slug: String, root: PathBuf, host: String, state: PathBuf, desktop: Arc<Desktop>, cli: Vec<String>) -> Workspace {
+    pub fn new(tenant: String, slug: String, root: PathBuf, host: String, state: PathBuf, desktop: Arc<Desktop>) -> Workspace {
         Workspace {
             tenant,
             slug,
@@ -82,7 +79,6 @@ impl Workspace {
             desktop,
             sidecar: Mutex::new(None),
             active: Mutex::new(None),
-            cli,
             env: Mutex::new(Vec::new()),
             revision: AtomicU64::new(0),
             on_change: Mutex::new(None),
@@ -320,18 +316,17 @@ fn ask(ws: &Workspace, turn: &str, sent: Result<ureq::Response, ureq::Error>, ou
     respond(out, status, &[("content-type", "application/json")], text.as_bytes())
 }
 
-/// The turn with the parts its bundle has by now: the agent may have made one a moment ago. Only
-/// a repository of this workspace is worth asking for, and only in a turn of a bundle.
+/// The turn with the parts its chat has by now: the agent may have made one a moment ago. Only
+/// a repository of this workspace is worth asking for.
 fn joined_since(ws: &Workspace, active: &Active, path: &str, base: &str) -> Option<Turn> {
     #[derive(serde::Deserialize)]
     struct Out {
         bundle: bundles::Remote,
     }
-    active.turn.bundle.as_ref()?;
     guard::git_repo(path, &active.turn.tenant.slug)?;
     let key = format!("Bearer {}", active.turn.session_key);
     let out: Out = ws.remote.get(&format!("{base}/v1/build-bundle")).set("authorization", &key).call().ok()?.into_json().ok()?;
-    let turn = Turn { bundle: Some(out.bundle), ..active.turn.clone() };
+    let turn = Turn { bundle: out.bundle, ..active.turn.clone() };
     let mut held = ws.active.lock().unwrap();
     if let Some(now) = held.as_mut().filter(|now| now.turn.turn.id == turn.turn.id) {
         now.turn = turn.clone();
@@ -400,7 +395,7 @@ fn begin_turn(ws: &Workspace, base: &str, auth: &str, chat: &str, body: &[u8]) -
         }
     }
     let dir = chat_folder(ws, base, auth, chat).ok_or((404, "chat not found".to_string()))?;
-    // A chat of the workspace runs in the folder of all apps; one from before chats in its app's own.
+    // Chats run in the folder of all apps; one from before chats belonged to the workspace (ADR 0133) in its app's own.
     let whole = dir == ws.root;
     let outside = t(
         "Choose what you want to build on in the list on the left, or start something new with the plus.",
@@ -426,33 +421,12 @@ fn begin_turn(ws: &Workspace, base: &str, auth: &str, chat: &str, body: &[u8]) -
             .into(),
         ));
     }
-    let folder = apps::folder_of(&dir);
-    let target = match &folder {
-        _ if whole => Some(turns::Target::Chat(chat)),
-        apps::Folder::Site(slug) => Some(turns::Target::Site(slug.as_str())),
-        apps::Folder::App(slug) => Some(turns::Target::App(slug.as_str())),
-        apps::Folder::Bundle(Some(id)) => Some(turns::Target::Bundle(id.as_str())),
-        apps::Folder::Bundle(None) => Some(turns::Target::NewBundle),
-        apps::Folder::Draft => None,
-    };
-    let turn = turns::start(&ws.desktop, &ws.tenant, &text, &turns::uuid(), target)
-        .map_err(|e| (status_of(&e), if whole { turns::chat_refusal(&e) } else { turns::refusal(&e) }))?;
+    let turn = turns::start(&ws.desktop, &ws.tenant, &text, &turns::uuid(), chat).map_err(|e| (status_of(&e), turns::refusal(&e)))?;
     if let Some(url) = &turn.platform_url {
         remember_platform(ws, url);
     }
-    *ws.active.lock().unwrap() = Some(Active { chat: chat.to_string(), turn: turn.clone(), question: None });
-    let set_up = match &turn.bundle {
-        // The agent fetches what this chat changes when it gets to it (`openbase_start_changes`).
-        _ if whole => Ok(()),
-        Some(bundle) => fetch_parts(ws, &turn, &dir, bundle),
-        None if project.is_none() => clone_into(ws, &turn, &dir, matches!(folder, apps::Folder::Site(_))),
-        None => Ok(()),
-    };
+    *ws.active.lock().unwrap() = Some(Active { chat: chat.to_string(), turn, question: None });
     ws.changed();
-    if let Err(e) = set_up {
-        finish(ws, false, Some("clone_failed"));
-        return Err((502, e.message()));
-    }
     Ok(true)
 }
 
@@ -469,240 +443,6 @@ fn chat_folder(ws: &Workspace, base: &str, auth: &str, chat: &str) -> Option<Pat
     let res = ws.local.get(&format!("{base}/api/session/{chat}")).set("authorization", auth).call().ok()?;
     let value: serde_json::Value = res.into_json().ok()?;
     value["data"]["location"]["directory"].as_str().map(PathBuf::from)
-}
-
-#[derive(Debug)]
-enum SetupError {
-    Install(InstallFailure),
-    Fetch(String),
-}
-
-/// Why npm could not install the app's dependencies, as far as the person can act on it.
-#[derive(Debug, PartialEq, Eq)]
-enum InstallFailure {
-    Network,
-    Permission,
-    DiskFull,
-    /// npm's error code, if it named one, so that a screenshot is enough for support.
-    Other(Option<String>),
-}
-
-impl From<std::io::Error> for SetupError {
-    fn from(error: std::io::Error) -> Self {
-        Self::Fetch(error.to_string())
-    }
-}
-
-impl SetupError {
-    fn message(&self) -> String {
-        match self {
-            Self::Install(failure) => failure.message(),
-            Self::Fetch(reason) => fill(
-                t(
-                    "The app could not be fetched to this computer ({}). Try again in a moment.",
-                    "Nie udało się pobrać aplikacji na ten komputer ({}). Spróbuj ponownie za chwilę.",
-                    "Die App ließ sich nicht auf diesen Computer holen ({}). Versuch es gleich noch einmal.",
-                    "Appen kunne ikke hentes til denne datamaskinen ({}). Prøv igjen om litt.",
-                ),
-                &[reason],
-            ),
-        }
-    }
-}
-
-impl InstallFailure {
-    /// Reads npm's `npm error code <CODE>` line.
-    fn of(stderr: &str) -> Self {
-        let code = stderr.lines().rev().find_map(|l| l.trim().strip_prefix("npm error code ")).map(str::trim);
-        match code {
-            Some(
-                "ENOTFOUND"
-                | "EAI_AGAIN"
-                | "EAI_FAIL"
-                | "ECONNREFUSED"
-                | "ECONNRESET"
-                | "ETIMEDOUT"
-                | "ERR_SOCKET_TIMEOUT"
-                | "ENETUNREACH"
-                | "EHOSTUNREACH"
-                | "SELF_SIGNED_CERT_IN_CHAIN"
-                | "DEPTH_ZERO_SELF_SIGNED_CERT"
-                | "UNABLE_TO_GET_ISSUER_CERT_LOCALLY"
-                | "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
-            ) => Self::Network,
-            Some("EACCES" | "EPERM" | "EROFS") => Self::Permission,
-            Some("ENOSPC") => Self::DiskFull,
-            // Only a plain code may reach the message, never a path or an address.
-            other => Self::Other(
-                other.filter(|c| c.len() <= 40 && c.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')).map(str::to_string),
-            ),
-        }
-    }
-
-    fn message(&self) -> String {
-        let what = match self {
-            Self::Network => t(
-                "OpenBuild could not finish setting up the app because the connection to the internet failed. Check your connection and any VPN or proxy.",
-                "OpenBuild nie mógł dokończyć konfiguracji aplikacji, ponieważ połączenie z internetem nie powiodło się. Sprawdź połączenie oraz VPN lub serwer proxy, jeśli ich używasz.",
-                "OpenBuild konnte die App nicht fertig einrichten, weil die Verbindung zum Internet fehlgeschlagen ist. Prüfe deine Verbindung und, falls du sie nutzt, VPN oder Proxy.",
-                "OpenBuild kunne ikke fullføre oppsettet av appen fordi tilkoblingen til internett mislyktes. Sjekk tilkoblingen og eventuell VPN eller proxy.",
-            ),
-            Self::Permission => t(
-                "OpenBuild could not finish setting up the app because this computer does not let it write to a folder it needs. Ask whoever looks after your computer for help.",
-                "OpenBuild nie mógł dokończyć konfiguracji aplikacji, ponieważ ten komputer nie pozwala mu zapisywać w potrzebnym folderze. Poproś o pomoc osobę, która opiekuje się Twoim komputerem.",
-                "OpenBuild konnte die App nicht fertig einrichten, weil es auf diesem Computer in einen benötigten Ordner nicht schreiben darf. Bitte die Person um Hilfe, die deinen Computer betreut.",
-                "OpenBuild kunne ikke fullføre oppsettet av appen fordi det ikke har lov til å skrive til en mappe det trenger på denne datamaskinen. Be den som har ansvar for datamaskinen din, om hjelp.",
-            ),
-            Self::DiskFull => t(
-                "OpenBuild could not finish setting up the app because this computer has no free storage left. Free up some space.",
-                "OpenBuild nie mógł dokończyć konfiguracji aplikacji, ponieważ na tym komputerze zabrakło wolnego miejsca. Zwolnij trochę miejsca.",
-                "OpenBuild konnte die App nicht fertig einrichten, weil auf diesem Computer kein Speicherplatz mehr frei ist. Gib etwas Speicherplatz frei.",
-                "OpenBuild kunne ikke fullføre oppsettet av appen fordi det ikke er mer ledig lagringsplass på denne datamaskinen. Frigjør litt plass.",
-            ),
-            Self::Other(_) => t(
-                "OpenBuild could not finish setting up the app on this computer.",
-                "OpenBuild nie mógł dokończyć konfiguracji aplikacji na tym komputerze.",
-                "OpenBuild konnte die App auf diesem Computer nicht fertig einrichten.",
-                "OpenBuild kunne ikke fullføre oppsettet av appen på denne datamaskinen.",
-            ),
-        };
-        let retry = t(
-            "Try again in this chat. You do not need to create the app again.",
-            "Spróbuj ponownie na tym czacie. Nie musisz tworzyć aplikacji od nowa.",
-            "Versuche es in diesem Chat erneut. Du musst die App nicht neu anlegen.",
-            "Prøv igjen i denne chatten. Du trenger ikke å opprette appen på nytt.",
-        );
-        let Self::Other(Some(code)) = self else { return format!("{what} {retry}") };
-        let support = fill(
-            t(
-                "If it keeps failing, give support this code: {}.",
-                "Jeśli problem się powtarza, podaj pomocy technicznej ten kod: {}.",
-                "Wenn es weiter scheitert, nenne dem Support diesen Code: {}.",
-                "Hvis det fortsetter å mislykkes, oppgi denne koden til brukerstøtten: {}.",
-            ),
-            &[code],
-        );
-        format!("{what} {retry} {support}")
-    }
-}
-
-/// A first message already created the remote app or website. A retry in this chat must target it,
-/// as the same kind, even if setup fails.
-fn remember_app(dir: &Path, slug: &str, site: bool) -> std::io::Result<()> {
-    let marker = if site { apps::SITE_MARKER } else { apps::MARKER };
-    if apps::read_marker(dir, marker).as_deref() != Some(slug) {
-        std::fs::File::create_new(dir.join(marker))?.write_all(slug.as_bytes())?;
-    }
-    Ok(())
-}
-
-/// Fetches a new app into its (empty) folder with the CLI, which reaches the platform through
-/// this proxy, then names the platform itself in openbase.json, which the app's repository keeps.
-fn clone_into(ws: &Workspace, turn: &Turn, dir: &Path, site: bool) -> Result<(), SetupError> {
-    let slug = &turn.app.as_ref().ok_or_else(|| SetupError::Fetch("no app".into()))?.slug;
-    remember_app(dir, slug, site)?;
-    clone_app(ws, turn, slug, dir)?;
-    let _ = std::fs::remove_file(dir.join(apps::MARKER));
-    let _ = std::fs::remove_file(dir.join(apps::SITE_MARKER));
-    Ok(())
-}
-
-/// Keeps which bundle the folder is, then fetches each part the agent changes that is not here yet.
-fn fetch_parts(ws: &Workspace, turn: &Turn, dir: &Path, bundle: &bundles::Remote) -> Result<(), SetupError> {
-    if bundles::read_marker(dir) == Some(None) {
-        bundles::remember(dir, &bundle.id)?;
-        // The list shows the new name while its first message still runs.
-        ws.revision.fetch_add(1, Ordering::Relaxed);
-        ws.changed();
-    }
-    for (slug, to) in bundles::missing(dir, &bundle.parts) {
-        std::fs::create_dir_all(&to)?;
-        if let Err(e) = clone_app(ws, turn, &slug, &to) {
-            // Made just now and not whole, so the next message fetches it again.
-            let _ = std::fs::remove_dir_all(&to);
-            return Err(e);
-        }
-    }
-    Ok(())
-}
-
-fn clone_app(ws: &Workspace, turn: &Turn, slug: &str, dir: &Path) -> Result<(), SetupError> {
-    let staging = ws.state.join("clone");
-    let _ = std::fs::remove_dir_all(&staging);
-    let env = ws.env.lock().unwrap().clone();
-    let (program, args) = ws.cli.split_first().ok_or_else(|| std::io::Error::other("no CLI"))?;
-    // stdout is the bridge's line protocol with the plugin. CLI output can contain local paths.
-    let out = std::process::Command::new(program)
-        .args(args)
-        .args(["clone", slug, "--dir"])
-        .arg(&staging)
-        .current_dir(&ws.root)
-        .envs(env.iter().map(|(k, v)| (k.as_str(), v.as_str())))
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .output()?;
-    if !out.status.success() {
-        let stderr = String::from_utf8_lossy(&out.stderr);
-        // The whole output stays on this computer, beside opencode.log: it can contain local paths.
-        if let Err(e) = std::fs::write(ws.state.join("setup.log"), stderr.as_bytes()) {
-            log::warn!("could not keep the setup's log: {e}");
-        }
-        return Err(clone_failure(&stderr).unwrap_or_else(|| SetupError::Fetch(format!("openbase clone: {}", out.status))));
-    }
-    for entry in std::fs::read_dir(&staging)? {
-        let entry = entry?;
-        std::fs::rename(entry.path(), dir.join(entry.file_name()))?;
-    }
-    std::fs::remove_dir_all(&staging)?;
-    if let Some(platform) = &turn.platform_url {
-        fix_platform(dir, &ws.proxy_url(), platform)?;
-    }
-    Ok(())
-}
-
-/// Node prints `----- Native stack trace -----` and then frames like `12: 0x1033b2bec node::...`.
-fn starts_a_stack_trace(line: &str) -> bool {
-    if line.starts_with("----- Native stack trace") {
-        return true;
-    }
-    let Some((number, rest)) = line.split_once(':') else { return false };
-    !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit()) && rest.trim_start().starts_with("0x")
-}
-
-/// What the CLI said last before it gave up, which is its reason. A Node that crashes says why
-/// first and prints its stack after it, so the stack and the decoration V8 puts around the
-/// reason are left out: the end of a crash tells the person and support nothing.
-fn clone_failure(stderr: &str) -> Option<SetupError> {
-    let lines: Vec<&str> = stderr.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
-    if lines.last()?.starts_with("npm install failed") {
-        return Some(SetupError::Install(InstallFailure::of(stderr)));
-    }
-    let said = match lines.iter().position(|l| starts_a_stack_trace(l)) {
-        None => lines,
-        Some(at) => {
-            let crashed: Vec<&str> = lines[..at]
-                .iter()
-                .map(|l| l.trim_start_matches('#').trim())
-                .filter(|l| !l.is_empty() && !l.starts_with("FailureMessage Object:"))
-                .collect();
-            if crashed.is_empty() { lines } else { crashed }
-        }
-    };
-    let start = said.len().saturating_sub(3);
-    let reason = said[start..].join(" ");
-    Some(SetupError::Fetch(reason.chars().take(400).collect()))
-}
-
-/// openbase.json names the platform the app lives on, not this run's proxy.
-pub fn fix_platform(dir: &Path, proxy: &str, platform: &str) -> std::io::Result<()> {
-    let file = dir.join("openbase.json");
-    let Ok(text) = std::fs::read_to_string(&file) else { return Ok(()) };
-    let Ok(mut value) = serde_json::from_str::<serde_json::Value>(&text) else { return Ok(()) };
-    if value["platform"].as_str().is_some_and(|p| p.starts_with(proxy) || p.starts_with("http://127.0.0.1:")) {
-        value["platform"] = json!(platform.trim_end_matches('/'));
-        std::fs::write(&file, format!("{}\n", serde_json::to_string_pretty(&value).unwrap_or_default()))?;
-    }
-    Ok(())
 }
 
 fn last_platform(state: &Path) -> Option<String> {
@@ -992,7 +732,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("openbuild-noturn-{}", turns::uuid()));
         std::fs::create_dir_all(&dir).unwrap();
         let desktop = Desktop::offline("http://127.0.0.1:1", Default::default(), vec![]);
-        let ws = Workspace::new("t1".into(), "acme".into(), dir.clone(), "127.0.0.1:4100".into(), dir.clone(), desktop, vec![]);
+        let ws = Workspace::new("t1".into(), "acme".into(), dir.clone(), "127.0.0.1:4100".into(), dir.clone(), desktop);
         let empty = Vec::new();
 
         let mut model_out = Vec::new();
@@ -1031,7 +771,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("openbuild-idle-{}", turns::uuid()));
         std::fs::create_dir_all(&dir).unwrap();
         let desktop = Desktop::offline("http://127.0.0.1:1", Default::default(), vec![]);
-        let ws = Arc::new(Workspace::new("t1".into(), "acme".into(), dir.clone(), "127.0.0.1:4100".into(), dir.clone(), desktop, vec![]));
+        let ws = Arc::new(Workspace::new("t1".into(), "acme".into(), dir.clone(), "127.0.0.1:4100".into(), dir.clone(), desktop));
         let child = std::process::Command::new(if cfg!(windows) { "cmd" } else { "sh" })
             .args(if cfg!(windows) { ["/c", "exit 0"] } else { ["-c", "exit 0"] })
             .spawn()
@@ -1056,128 +796,15 @@ mod tests {
         assert!(through.contains(&("content-type".into(), "application/json".into())));
     }
 
-    #[test]
-    fn a_failed_clone_names_its_reason() {
-        let stderr = "Cloning into 'x'...\nfatal: unable to access 'http://127.0.0.1:4100/git/acme/a.git/': Failed to connect\n\n";
-        let Some(SetupError::Fetch(reason)) = clone_failure(stderr) else { panic!("missing fetch failure") };
-        assert!(reason.contains("Failed to connect"));
-        assert!(clone_failure("  \n").is_none());
-        assert!(matches!(clone_failure(&"x".repeat(1000)), Some(SetupError::Fetch(reason)) if reason.len() == 400));
-    }
-
-    #[test]
-    fn a_crashed_cli_names_the_crash_and_not_its_stack() {
-        let stderr = "#\n# Fatal error in , line 0\n# Check failed: !had_exception.\n#\n#\n#FailureMessage Object: 0x16b2e\n----- Native stack trace -----\n\n 1: 0x1033b2bec node::Abort()\n12: 0x1033b2bec node::NodeMainInstance::NodeMainInstance(node::SnapshotData const*)\n";
-        let Some(SetupError::Fetch(reason)) = clone_failure(stderr) else { panic!("missing fetch failure") };
-        assert!(reason.contains("Check failed: !had_exception."), "{reason}");
-        assert!(!reason.contains("NodeMainInstance") && !reason.contains("0x"), "{reason}");
-    }
-
-    #[test]
-    fn a_stack_trace_without_its_heading_is_left_out_too() {
-        let stderr =
-            "FATAL ERROR: Reached heap limit - JavaScript heap out of memory\n 1: 0x1033b2bec node::Abort()\n 2: 0x1033b2c00 node::OnFatalError()\n";
-        let Some(SetupError::Fetch(reason)) = clone_failure(stderr) else { panic!("missing fetch failure") };
-        assert_eq!(reason, "FATAL ERROR: Reached heap limit - JavaScript heap out of memory");
-    }
-
-    #[test]
-    fn a_crash_that_says_nothing_still_names_what_it_can() {
-        let stderr = "----- Native stack trace -----\n 1: 0x1033b2bec node::Abort()\n";
-        let Some(SetupError::Fetch(reason)) = clone_failure(stderr) else { panic!("missing fetch failure") };
-        assert!(reason.contains("node::Abort()"), "{reason}");
-    }
-
-    #[test]
-    fn install_failure_hides_the_local_path_and_empty_repository_warning() {
-        let stderr = "Cloning into 'C:/Users/example/clone'...\r\nwarning: You appear to have cloned an empty repository.\r\nnpm install failed\r\n";
-        let failure = clone_failure(stderr).unwrap();
-        assert!(matches!(failure, SetupError::Install(InstallFailure::Other(None))));
-        let message = failure.message();
-        assert!(!message.contains("C:/") && !message.contains("repository") && !message.contains("npm"));
-    }
-
-    #[test]
-    fn a_failed_install_says_what_the_person_can_do() {
-        let of = |code: &str| InstallFailure::of(&format!("npm error code {code}\nnpm error errno {code}\nnpm install failed\n"));
-        assert_eq!(of("ECONNRESET"), InstallFailure::Network);
-        assert_eq!(of("EACCES"), InstallFailure::Permission);
-        assert_eq!(of("ENOSPC"), InstallFailure::DiskFull);
-        assert_eq!(of("ETARGET"), InstallFailure::Other(Some("ETARGET".into())));
-        assert!(of("ETARGET").message().contains("ETARGET"));
-        assert_eq!(of("/Users/mia/x"), InstallFailure::Other(None));
-    }
-
-    #[test]
-    #[cfg(unix)]
-    fn a_failed_setup_keeps_its_whole_output_on_this_computer() {
-        let dir = std::env::temp_dir().join(format!("openbuild-setuplog-{}", turns::uuid()));
-        let app = dir.join("app");
-        std::fs::create_dir_all(&app).unwrap();
-        let desktop = Desktop::offline("http://127.0.0.1:1", Default::default(), vec![]);
-        let script = "echo 'npm error code ETARGET' >&2; echo 'npm error notarget No matching version' >&2; echo 'npm install failed' >&2; exit 1";
-        let cli = ["sh", "-c", script].map(String::from).to_vec();
-        let ws = Workspace::new("t1".into(), "acme".into(), dir.clone(), "127.0.0.1:4100".into(), dir.clone(), desktop, cli);
-
-        let turn: Turn = serde_json::from_value(json!({
-            "session": { "model": "m" }, "app": { "slug": "directory" }, "tenant": { "slug": "acme" },
-            "turn": { "id": "t", "generation": 1 }, "sessionKey": "s", "modelToken": "m"
-        }))
-        .unwrap();
-
-        let failure = clone_into(&ws, &turn, &app, false).unwrap_err();
-
-        assert!(matches!(failure, SetupError::Install(InstallFailure::Other(Some(code))) if code == "ETARGET"));
-        assert!(std::fs::read_to_string(dir.join("setup.log")).unwrap().contains("No matching version"));
-        std::fs::remove_dir_all(dir).unwrap();
-    }
-
     fn bundle_turn(platform: &str, parts: &[(&str, bool)]) -> Turn {
         let parts: Vec<_> =
             parts.iter().map(|(slug, change)| json!({ "slug": slug, "name": slug, "kind": "app", "live": false, "change": change })).collect();
         serde_json::from_value(json!({
-            "session": { "model": "m" }, "app": null, "tenant": { "slug": "acme" }, "turn": { "id": "t", "generation": 1 },
+            "session": { "model": "m" }, "tenant": { "slug": "acme" }, "turn": { "id": "t", "generation": 1 },
             "bundle": { "id": "78cb0b7e-2bda-464c-afcc-78a9a6786bd4", "name": "Orders", "parts": parts },
             "sessionKey": "s", "modelToken": "m", "platformUrl": platform
         }))
         .unwrap()
-    }
-
-    #[test]
-    #[cfg(unix)]
-    fn the_parts_of_a_bundle_are_fetched_side_by_side() {
-        let dir = std::env::temp_dir().join(format!("openbuild-parts-{}", turns::uuid()));
-        let folder = dir.join("Neu");
-        std::fs::create_dir_all(&folder).unwrap();
-        std::fs::write(folder.join(bundles::MARKER), "new").unwrap();
-        let desktop = Desktop::offline("http://127.0.0.1:1", Default::default(), vec![]);
-        // `clone <slug> --dir <folder>`
-        let script = r#"mkdir -p "$4" && printf '{"app":"%s","tenant":"acme","platform":"http://127.0.0.1:4100"}' "$2" > "$4/openbase.json""#;
-        let cli = ["sh", "-c", script, "openbase"].map(String::from).to_vec();
-        let ws = Workspace::new("t1".into(), "acme".into(), dir.clone(), "127.0.0.1:4100".into(), dir.clone(), desktop, cli);
-        let turn = bundle_turn("https://app.openbase.one", &[("orders", true), ("stock", true), ("people", false)]);
-
-        fetch_parts(&ws, &turn, &folder, turn.bundle.as_ref().unwrap()).unwrap();
-
-        assert_eq!(apps::folder_of(&folder), apps::Folder::Bundle(Some(turn.bundle.as_ref().unwrap().id.clone())));
-        assert_eq!(read_project(&folder.join("orders")), Some(("orders".into(), "acme".into(), false)));
-        assert!(std::fs::read_to_string(folder.join("stock/openbase.json")).unwrap().contains("https://app.openbase.one"));
-        assert!(!folder.join("people").exists());
-        std::fs::remove_dir_all(dir).unwrap();
-    }
-
-    #[test]
-    #[cfg(unix)]
-    fn a_part_that_could_not_be_fetched_leaves_no_folder_behind() {
-        let dir = std::env::temp_dir().join(format!("openbuild-partfail-{}", turns::uuid()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let desktop = Desktop::offline("http://127.0.0.1:1", Default::default(), vec![]);
-        let cli = ["sh", "-c", "echo 'npm install failed' >&2; exit 1"].map(String::from).to_vec();
-        let ws = Workspace::new("t1".into(), "acme".into(), dir.clone(), "127.0.0.1:4100".into(), dir.clone(), desktop, cli);
-        let turn = bundle_turn("https://app.openbase.one", &[("orders", true)]);
-        assert!(fetch_parts(&ws, &turn, &dir, turn.bundle.as_ref().unwrap()).is_err());
-        assert!(!dir.join("orders").exists());
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
@@ -1199,7 +826,7 @@ mod tests {
         });
         let dir = std::env::temp_dir();
         let desktop = Desktop::offline("http://127.0.0.1:1", Default::default(), vec![]);
-        let ws = Workspace::new("t1".into(), "acme".into(), dir.clone(), "127.0.0.1:4100".into(), dir, desktop, vec![]);
+        let ws = Workspace::new("t1".into(), "acme".into(), dir.clone(), "127.0.0.1:4100".into(), dir, desktop);
         let active = Active { chat: "c".into(), turn: bundle_turn(&base, &[("orders", true)]), question: None };
         *ws.active.lock().unwrap() = Some(active.clone());
 
@@ -1224,7 +851,7 @@ mod tests {
         });
         let dir = std::env::temp_dir();
         let desktop = Desktop::offline("http://127.0.0.1:1", Default::default(), vec![]);
-        let ws = Workspace::new("t1".into(), "acme".into(), dir.clone(), "127.0.0.1:4100".into(), dir, desktop, vec![]);
+        let ws = Workspace::new("t1".into(), "acme".into(), dir.clone(), "127.0.0.1:4100".into(), dir, desktop);
         *ws.active.lock().unwrap() = Some(Active { chat: "ses_1".into(), turn: bundle_turn(&base, &[]), question: None });
 
         let mut out = Vec::new();
@@ -1239,35 +866,11 @@ mod tests {
     }
 
     #[test]
-    fn retry_after_failed_setup_keeps_the_app_of_the_first_message() {
-        let dir = std::env::temp_dir().join(format!("openbuild-retry-{}", turns::uuid()));
-        std::fs::create_dir(&dir).unwrap();
-        remember_app(&dir, "directory", false).unwrap();
-        assert_eq!(apps::folder_of(&dir), apps::Folder::App("directory".into()));
-        remember_app(&dir, "directory", false).unwrap();
-        assert!(remember_app(&dir, "another", false).is_err());
-        assert_eq!(apps::read_marker(&dir, apps::MARKER).as_deref(), Some("directory"));
-        std::fs::remove_dir_all(dir).unwrap();
-    }
-
-    #[test]
     fn git_reaches_the_platform_through_the_proxy() {
         let config = git_config(Path::new("/home/mia/.gitconfig"), "http://127.0.0.1:4100", "https://app.openbase.one/", "obph_1");
         assert!(config.contains("[url \"http://127.0.0.1:4100/git/\"]\n\tinsteadOf = https://app.openbase.one/git/\n"));
         assert!(config.contains("[credential \"http://127.0.0.1:4100\"]"));
         assert!(config.contains("password=obph_1"));
         assert!(config.starts_with("[include]\n\tpath = /home/mia/.gitconfig\n"));
-    }
-
-    #[test]
-    fn openbase_json_names_the_platform() {
-        let dir = std::env::temp_dir().join(format!("openbuild-fix-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("openbase.json"), r#"{"app":"urlaub","tenant":"acme","platform":"http://127.0.0.1:4100"}"#).unwrap();
-        fix_platform(&dir, "http://127.0.0.1:4100", "https://app.openbase.one/").unwrap();
-        let value: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.join("openbase.json")).unwrap()).unwrap();
-        assert_eq!(value["platform"], "https://app.openbase.one");
-        assert_eq!(read_project(&dir), Some(("urlaub".into(), "acme".into(), false)));
-        std::fs::remove_dir_all(dir).unwrap();
     }
 }

@@ -1,5 +1,5 @@
 //! The platform's side of a turn (apps/workspace-portal/src/app/api/openbuild/turns): each message the person
-//! sends starts or continues their build session of the app and claims that turn for this
+//! sends starts or continues the session of their chat (ADR 0133) and claims that turn for this
 //! computer, which then holds its session key and model token until the turn ends. Heartbeats
 //! keep the claim and ask whether the person may still build; a lost claim fails the turn.
 
@@ -14,9 +14,8 @@ use crate::bundles::Remote;
 #[serde(rename_all = "camelCase")]
 pub struct Turn {
     pub session: TurnSession,
-    /// The one app or website the turn is about; none in a turn of a bundle.
-    pub app: Option<TurnApp>,
-    pub bundle: Option<Remote>,
+    /// What the chat works on by now.
+    pub bundle: Remote,
     pub tenant: TurnTenant,
     pub turn: TurnId,
     pub session_key: String,
@@ -25,10 +24,9 @@ pub struct Turn {
 }
 
 impl Turn {
-    /// The repositories the turn reaches: its own, or those of every part of its bundle.
+    /// The repositories the turn reaches: those of every part of its chat.
     pub fn repos(&self) -> Vec<&str> {
-        let parts = self.bundle.iter().flat_map(|b| b.parts.iter().map(|p| p.slug.as_str()));
-        self.app.iter().map(|a| a.slug.as_str()).chain(parts).collect()
+        self.bundle.parts.iter().map(|p| p.slug.as_str()).collect()
     }
 }
 
@@ -38,11 +36,6 @@ pub struct TurnSession {
     pub model: String,
     /// The model for OpenCode's side tasks; the platform decides whether that is the session's own.
     pub small_model: Option<String>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub struct TurnApp {
-    pub slug: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -56,51 +49,8 @@ pub struct TurnId {
     pub generation: u64,
 }
 
-/// Why no turn started, in the person's language.
-pub fn refusal(e: &ApiError) -> String {
-    match e {
-        ApiError::Forbidden => t(
-            "You may not build this app in this workspace. Admins decide who builds, under Admin → Builder keys.",
-            "Nie możesz budować tej aplikacji w tej przestrzeni roboczej. O tym, kto buduje, decydują administratorzy w Administracja → Klucze buildera.",
-            "Du darfst diese App in diesem Workspace nicht bauen. Wer bauen darf, legen Admins unter Admin → Builder-Keys fest.",
-            "Du kan ikke bygge denne appen i dette arbeidsområdet. Administratorer bestemmer hvem som bygger, under Admin → Byggenøkler.",
-        )
-        .to_string(),
-        ApiError::NotFound => t(
-            "This app is not in this workspace (anymore).",
-            "Tej aplikacji nie ma (już) w tej przestrzeni roboczej.",
-            "Diese App gibt es in diesem Workspace nicht (mehr).",
-            "Denne appen finnes ikke (lenger) i dette arbeidsområdet.",
-        )
-        .to_string(),
-        // The platform's reasons (apps/workspace-portal/src/lib/openbuild/errors.ts).
-        ApiError::Status(409, msg) if msg.starts_with("This app was installed from the App Store") => t(
-            "This app comes from the App Store. To change it, make your own copy first: open it in OpenBase.one and choose Customize on its store page.",
-            "Ta aplikacja pochodzi z App Store. Aby ją zmienić, najpierw utwórz własną kopię: otwórz ją w OpenBase.one i wybierz Dostosuj na jej stronie w sklepie.",
-            "Diese App kommt aus dem App Store. Um sie zu ändern, erstelle zuerst eine eigene Kopie: Öffne sie in OpenBase.one und wähle auf ihrer Store-Seite Anpassen.",
-            "Denne appen kommer fra App Store. For å endre den må du først lage din egen kopi: åpne den i OpenBase.one og velg Tilpass på butikksiden.",
-        )
-        .to_string(),
-        ApiError::Status(409, msg) if msg.starts_with("This session is being worked on elsewhere") || msg.starts_with("This claim") => t(
-            "Your previous message on this app is still being worked on, here or on another computer. Try again in a moment.",
-            "Twoja poprzednia wiadomość dotycząca tej aplikacji jest jeszcze przetwarzana, tutaj albo na innym komputerze. Spróbuj ponownie za chwilę.",
-            "Deine vorige Nachricht zu dieser App wird noch bearbeitet, hier oder auf einem anderen Computer. Versuch es gleich noch einmal.",
-            "Den forrige meldingen din om denne appen behandles fortsatt, her eller på en annen datamaskin. Prøv igjen om et øyeblikk.",
-        )
-        .to_string(),
-        ApiError::Status(409, _) => t(
-            "This app is being built right now: by someone else, or by you in OpenBase.one. Try again when that is done, or stop that build in OpenBase.one.",
-            "Ta aplikacja jest właśnie budowana: przez kogoś innego albo przez Ciebie w OpenBase.one. Spróbuj ponownie, gdy to się skończy, albo zatrzymaj tamtą budowę w OpenBase.one.",
-            "An dieser App wird gerade gebaut: von jemand anderem oder von dir in OpenBase.one. Versuch es wieder, wenn das fertig ist, oder stoppe das Bauen dort in OpenBase.one.",
-            "Denne appen bygges akkurat nå: av noen andre, eller av deg i OpenBase.one. Prøv igjen når det er ferdig, eller stopp byggingen i OpenBase.one.",
-        )
-        .to_string(),
-        other => other.to_string(),
-    }
-}
-
 /// Why a chat of the workspace could not go on, in the person's language.
-pub fn chat_refusal(e: &ApiError) -> String {
+pub fn refusal(e: &ApiError) -> String {
     match e {
         ApiError::Forbidden | ApiError::NotFound => t(
             "You may not build in this workspace. Admins decide who builds, under Admin → Builder keys.",
@@ -141,27 +91,9 @@ pub fn question_refusal(e: &ApiError) -> String {
     }
 }
 
-/// Where the message belongs: a chat of the workspace, by OpenCode's id of it, or, in a folder from before chats, an
-/// app, a website repository (`siteSlug`) or a bundle of them.
-#[derive(Debug, Clone, Copy)]
-pub enum Target<'a> {
-    Chat(&'a str),
-    App(&'a str),
-    Site(&'a str),
-    Bundle(&'a str),
-    NewBundle,
-}
-
-pub fn start(desktop: &Desktop, tenant: &str, text: &str, client_id: &str, target: Option<Target<'_>>) -> Result<Turn, ApiError> {
-    let mut body = json!({ "text": text, "clientId": client_id });
-    match target {
-        Some(Target::Chat(id)) => body["chat"] = json!(id),
-        Some(Target::App(slug)) => body["appSlug"] = json!(slug),
-        Some(Target::Site(slug)) => body["siteSlug"] = json!(slug),
-        Some(Target::Bundle(id)) => body["bundleId"] = json!(id),
-        Some(Target::NewBundle) => body["newBundle"] = json!(true),
-        None => {}
-    }
+/// `chat` is OpenCode's id of it, whichever folder of the workspace it runs in.
+pub fn start(desktop: &Desktop, tenant: &str, text: &str, client_id: &str, chat: &str) -> Result<Turn, ApiError> {
+    let body = json!({ "text": text, "clientId": client_id, "chat": chat });
     desktop.call(tenant, |api, token| api.call_json("POST", "/api/openbuild/turns", token, &body))
 }
 
@@ -213,40 +145,21 @@ mod tests {
 
     #[test]
     fn the_turn_reads_as_the_platform_writes_it() {
-        let wire = r#"{"session":{"id":"s1","model":"claude-opus-5-6","smallModel":"claude-haiku-5-5","isNewApp":true,"locale":"de"},"app":{"slug":"urlaub","name":"Urlaub"},
-            "tenant":{"slug":"acme"},"turn":{"id":"t1","generation":2,"seq":1},"sessionKey":"obs_x","modelToken":"obm_y",
-            "platformUrl":"https://app.openbase.one","leaseSeconds":120,"recap":null}"#;
-        let turn: Turn = serde_json::from_str(wire).unwrap();
-        assert_eq!(turn.repos(), ["urlaub"]);
-        assert_eq!(turn.turn.generation, 2);
-        assert_eq!(turn.session.model, "claude-opus-5-6");
-        assert_eq!(turn.session.small_model.as_deref(), Some("claude-haiku-5-5"));
-        assert_eq!(turn.tenant.slug, "acme");
-    }
-
-    #[test]
-    fn a_turn_of_a_bundle_reaches_all_its_parts() {
         let turn: Turn = serde_json::from_value(json!({
-            "session": { "model": "m" }, "app": null, "tenant": { "slug": "acme" }, "turn": { "id": "t", "generation": 1 },
+            "session": { "id": "s1", "model": "claude-opus-5-6", "smallModel": "claude-haiku-5-5", "isNewApp": true, "locale": "de" },
+            "app": null, "tenant": { "slug": "acme" }, "turn": { "id": "t1", "generation": 2, "seq": 1 },
             "bundle": { "id": "78cb0b7e-2bda-464c-afcc-78a9a6786bd4", "name": "Orders", "parts": [
                 { "slug": "orders", "name": "Orders", "kind": "app", "live": false, "change": true, "allow": false },
                 { "slug": "front", "name": "Front", "kind": "site", "live": true, "change": false, "allow": true }
             ] },
-            "sessionKey": "s", "modelToken": "m"
+            "sessionKey": "obs_x", "modelToken": "obm_y", "platformUrl": "https://app.openbase.one", "leaseSeconds": 120, "recap": null
         }))
         .unwrap();
         assert_eq!(turn.repos(), ["orders", "front"]);
-    }
-
-    #[test]
-    fn each_refusal_has_its_own_words() {
-        let say = |msg: &str| refusal(&ApiError::Status(409, msg.to_string()));
-        let library = say("This app was installed from the App Store; customize it first");
-        let busy = say("Someone is already building this app");
-        let elsewhere = say("This session is being worked on elsewhere");
-        assert_ne!(library, busy);
-        assert_ne!(busy, elsewhere);
-        assert_eq!(say("This claim is no longer valid"), elsewhere);
+        assert_eq!(turn.turn.generation, 2);
+        assert_eq!(turn.session.model, "claude-opus-5-6");
+        assert_eq!(turn.session.small_model.as_deref(), Some("claude-haiku-5-5"));
+        assert_eq!(turn.tenant.slug, "acme");
     }
 
     #[test]
