@@ -1,0 +1,6 @@
+{
+  "name": "Accounting",
+  "subtitle": "Track invoices and payments in PLN",
+  "description": "Keep separate books for each company. Record purchases and sales, apply partial payments and see what customers still owe. Review journal entries and the trial balance before closing the month. This pilot does not send bank transfers, invoices to KSeF or tax returns.",
+  "releaseNotes": "The first experimental release includes company access roles, charts of accounts and reversals."
+}

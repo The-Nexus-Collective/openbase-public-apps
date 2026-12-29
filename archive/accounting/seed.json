@@ -1,0 +1,7 @@
+{
+  "records": [
+    { "collection": "books", "key": "sample", "data": { "name": "PLN 01", "steward": "0e5a7000-0000-4000-8000-000000000001", "operators": ["0e5a7000-0000-4000-8000-000000000001"], "reviewers": ["0e5a7000-0000-4000-8000-000000000005"] } },
+    { "collection": "periods", "key": "january", "data": { "book": "$key:sample", "month": "2026-01" } },
+    { "collection": "bills", "data": { "book": "$key:sample", "period": "$key:january", "day": "2026-01-03", "supplier": "Fixture 01", "reference": "SYN-386", "identity": "[\"fixture 01\",\"syn-386\"]", "net": { "amount": "100.00", "currency": "PLN" }, "vat": { "amount": "23.00", "currency": "PLN" } } }
+  ]
+}

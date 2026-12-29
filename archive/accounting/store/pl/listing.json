@@ -1,0 +1,6 @@
+{
+  "name": "Accounting",
+  "subtitle": "Kontroluj faktury i wpłaty w złotych",
+  "description": "Prowadź osobne księgi dla każdej spółki. Księguj zakupy i sprzedaż, rejestruj częściowe wpłaty i sprawdzaj, ile klienci mają jeszcze do zapłaty. Przed zamknięciem miesiąca przejrzyj dziennik i zestawienie obrotów i sald. Wersja pilotażowa nie zleca przelewów, nie wysyła faktur do KSeF ani nie składa deklaracji podatkowych.",
+  "releaseNotes": "W pierwszej wersji eksperymentalnej możesz nadawać dostęp do ksiąg spółki, ustawić plan kont i stornować zapisy."
+}
