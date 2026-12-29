@@ -20,6 +20,7 @@ export type {
   Release,
   Review,
   ReviewPart,
+  VisitorOpening,
   SiteBuild,
   SiteDetail,
   Trial,
