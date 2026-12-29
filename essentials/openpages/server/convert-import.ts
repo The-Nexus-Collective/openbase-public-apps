@@ -81,6 +81,7 @@ export function htmlToMarkdown(html: string): { title: string | null; markdown: 
     else line += text
   }
   let opened: string | null = null
+  let inCode = false
   const unopen = (text: string) => {
     if (cell !== null) cell = `${cell.slice(0, -text.length)} ${text}`
     else line = `${line.slice(0, -text.length)} ${text}`
@@ -102,7 +103,8 @@ export function htmlToMarkdown(html: string): { title: string | null; markdown: 
     const lt = html.indexOf('<', i)
     const text = html.slice(i, lt < 0 ? html.length : lt)
     if (text) {
-      const decoded = decodeEntities(text.replace(/\s+/g, ' '))
+      const said = decodeEntities(text.replace(/\s+/g, ' '))
+      const decoded = inCode || titleText !== null ? said : said.replace(/\$/g, '\\$')
       if (opened && /^\s/.test(decoded)) unopen(opened)
       write(opened ? decoded.trimStart() : decoded)
     }
@@ -164,7 +166,7 @@ export function htmlToMarkdown(html: string): { title: string | null; markdown: 
     if (HEADINGS.has(name)) {
       flush()
       if (!close) prefix = `${'#'.repeat(Number(name[1]))} `
-      else if (!heading && name === 'h1') heading = out.at(-1)?.replace(/^#\s+/, '') ?? null
+      else if (!heading && name === 'h1') heading = out.at(-1)?.replace(/^#\s+/, '').replace(/\\\$/g, '$') ?? null
       continue
     }
     if (name === 'br') {
@@ -279,7 +281,10 @@ export function htmlToMarkdown(html: string): { title: string | null; markdown: 
     }
     if (name === 'strong' || name === 'b') mark('**', close)
     else if (name === 'em' || name === 'i') mark('*', close)
-    else if (name === 'code') write('`')
+    else if (name === 'code') {
+      inCode = !close
+      write('`')
+    }
     else if (name === 's' || name === 'del' || name === 'strike') mark('~~', close)
   }
   flush()

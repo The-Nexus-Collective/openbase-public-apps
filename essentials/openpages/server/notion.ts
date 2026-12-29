@@ -618,6 +618,20 @@ export function resolve(from: string, href: string): string | null {
 
 const LINK = /(!?)\[((?:[^[\]\n]|\[[^[\]\n]*\](?!\())*)\]\(((?:[^()\s]|\([^()\s]*\))+)(?:\s+"[^"\n]*")?\)/g
 
+const pageLink = (slug: string, text: string) => {
+  const label = text.replace(/\\?[[|\]]/g, ' ').replace(/(?<!\\)[*`]|~~/g, '').replace(/\s+/g, ' ').trim()
+  return !label || label.length > 200 || /:\/\/|\bwww\./i.test(label) ? `[[${slug}]]` : `[[${slug}|${label}]]`
+}
+
+const swapped = (body: string, swaps: Map<string, string>) =>
+  body
+    .split('\n')
+    .map((line) => line.replace(LINK, (all) => {
+      const swap = swaps.get(all) ?? all
+      return line.startsWith('|') ? swap.replace(/(?<!\\)\|/g, '\\|') : swap
+    }))
+    .join('\n')
+
 type Located = { archive: Opened; entry: Entry; limits: Limits }
 
 class OutOfTime extends Error {
@@ -654,7 +668,7 @@ async function filledBody(ctx: Ctx, page: PageState, item: Planned, plan: Plan, 
     const to = key ? claims.get(key)?.page : undefined
     if (to) {
       const slug = slugs.get(to)
-      if (slug) swaps.set(all, `[[${slug}${text ? `|${text.replace(/[|\]]/g, ' ')}` : ''}]]`)
+      if (slug) swaps.set(all, pageLink(slug, text))
       continue
     }
     let id = uploads.get(target) ?? kept.get(nameOf(target).slice(0, 200))
@@ -673,7 +687,7 @@ async function filledBody(ctx: Ctx, page: PageState, item: Planned, plan: Plan, 
     }
     swaps.set(all, bang ? `![${text}](file:${id})` : `[${text || nameOf(target)}](file:${id})`)
   }
-  return body.replace(LINK, (all) => swaps.get(all) ?? all)
+  return swapped(body, swaps)
 }
 
 async function confluenceFile(ctx: Ctx, source: ConfluenceSource, path: string, name: string, until: number, hops = CONFLUENCE_FILE_HOPS): Promise<FileRef> {
@@ -737,7 +751,7 @@ async function filledConfluence(ctx: Ctx, source: ConfluenceSource, page: PageSt
     const to = linkedId ? claims.get(linkedId)?.page : undefined
     if (to) {
       const slug = slugs.get(to)
-      if (slug) swaps.set(all, `[[${slug}${text ? `|${text.replace(/[[|\]]/g, ' ').trim()}` : ''}]]`)
+      if (slug) swaps.set(all, pageLink(slug, text))
       continue
     }
     const path = shown?.path ?? downloadPathOf(href, source.site)
@@ -771,7 +785,7 @@ async function filledConfluence(ctx: Ctx, source: ConfluenceSource, page: PageSt
     }
     swaps.set(all, bang ? `![${label}](file:${fileId})` : `[${label || name}](file:${fileId})`)
   }
-  return body.replace(LINK, (all) => swaps.get(all) ?? all)
+  return swapped(body, swaps)
 }
 
 async function filledOrLeftOut(ctx: Ctx, source: ConfluenceSource, page: PageState, item: Planned, claims: Claims, until: number, left: string[], tries = 2): Promise<string> {
