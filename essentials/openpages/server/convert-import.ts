@@ -57,6 +57,7 @@ export function htmlToMarkdown(html: string): { title: string | null; markdown: 
   const links: { at: number; href: string }[] = []
   let table: string[][] | null = null
   let tableRows = 0
+  let inner = 0
   let cell: string | null = null
   let titleText: string | null = null
   const lower = html.replace(/[A-Z]+/g, (c) => c.toLowerCase())
@@ -90,6 +91,11 @@ export function htmlToMarkdown(html: string): { title: string | null; markdown: 
     const trailing = (cell ?? line).match(/\s*$/)![0]
     if (cell !== null) cell = `${cell.trimEnd()}${text}${trailing && ' '}`
     else line = `${line.trimEnd()}${text}${trailing && ' '}`
+  }
+  const endCell = () => {
+    const row = table?.at(-1)
+    if (cell !== null && row && row.length < ARCHIVE_LIMITS.columns) row.push(cellText(cell))
+    cell = null
   }
   let i = 0
   while (i < html.length) {
@@ -144,7 +150,13 @@ export function htmlToMarkdown(html: string): { title: string | null; markdown: 
       i = after
       continue
     }
-    if (cell !== null && (name === 'br' || name === 'ul' || name === 'ol' || name === 'li' || HEADINGS.has(name) || BLOCKS.has(name))) {
+    const innerTable = cell !== null && name === 'table' && (inner > 0 || !close)
+    if (innerTable) inner += close ? -1 : 1
+    if (inner && (name === 'td' || name === 'th')) {
+      if (!close && cell?.trim() && !cell.trimEnd().endsWith(CELL_BREAK)) cell = `${cell.trimEnd()} · `
+      continue
+    }
+    if (cell !== null && (innerTable || (inner && name === 'tr') || name === 'br' || name === 'ul' || name === 'ol' || name === 'li' || HEADINGS.has(name) || BLOCKS.has(name))) {
       if (cell.trim() && !cell.trimEnd().endsWith(CELL_BREAK)) cell = `${cell.trimEnd()}${CELL_BREAK}`
       if (name === 'li' && !close) cell += '• '
       continue
@@ -180,6 +192,7 @@ export function htmlToMarkdown(html: string): { title: string | null; markdown: 
     }
     if (name === 'ul' || name === 'ol') {
       flush()
+      if (tag.self) continue
       if (!close && !lists.length && !quotes) apart()
       if (close) lists.pop()
       else if (lists.length < LIST_DEPTH) lists.push({ ordered: name === 'ol', n: 0 })
@@ -200,6 +213,7 @@ export function htmlToMarkdown(html: string): { title: string | null; markdown: 
       continue
     }
     if (name === 'table') {
+      endCell()
       flush()
       if (!close) {
         table = []
@@ -216,6 +230,7 @@ export function htmlToMarkdown(html: string): { title: string | null; markdown: 
       continue
     }
     if (name === 'tr' && table) {
+      endCell()
       if (!close && tableRows < ARCHIVE_LIMITS.pages) {
         table.push([])
         tableRows++
@@ -223,12 +238,9 @@ export function htmlToMarkdown(html: string): { title: string | null; markdown: 
       continue
     }
     if ((name === 'td' || name === 'th') && table) {
+      endCell()
       if (!close) cell = ''
-      else if (cell !== null) {
-        const row = table.at(-1)
-        if (row && row.length < ARCHIVE_LIMITS.columns) row.push(cellText(cell))
-        cell = null
-      }
+      if (tag.self) endCell()
       continue
     }
     if (BLOCKS.has(name)) {
