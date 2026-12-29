@@ -191,6 +191,17 @@ describe('bringing in other formats', () => {
     const { markdown } = htmlToMarkdown(`<table><tr><td>${'word '.repeat(2_000)}<a href="https://example.com/plan">plan</a></td></tr></table>`)
     expect(markdown).toBe(`| ${'word '.repeat(2_000)}[plan](https://example.com/plan) |\n| --- |`)
   })
+  it('keeps the text after a table that ends with an empty cell, and every value in its own column', () => {
+    const { markdown } = htmlToMarkdown('<table><tr><th>A</th><th /><th>C</th></tr><tr><td>1</td><td /><td>3</td></tr><tr><td>Sum</td><td>4</td><td class="x" /></tr></table><h2>After</h2><p>Text</p>')
+    expect(markdown).toBe('| A |  | C |\n| --- | --- | --- |\n| 1 |  | 3 |\n| Sum | 4 |  |\n\n## After\n\nText')
+  })
+  it('keeps the rows around a table inside a table, with the inner one in its cell', () => {
+    const { markdown } = htmlToMarkdown('<table><tr><td>first</td><td>x</td></tr><tr><td><p>in</p><table><tr><th>a</th><th>b</th></tr><tr><td>1</td><td /></tr></table><p>out</p></td><td>y</td></tr><tr><td>last</td><td>z</td></tr></table><p>After</p>')
+    expect(markdown).toBe('| first | x |\n| --- | --- |\n| in<br>a · b<br>1 ·<br>out | y |\n| last | z |\n\nAfter')
+  })
+  it('does not indent the lists after an empty list', () => {
+    expect(htmlToMarkdown('<ul /><p>Text</p><ul><li>one</li></ul>').markdown).toBe('Text\n\n- one')
+  })
   it('cuts an archive too large for one upload into parts the server reads, and leaves out what is too large to bring in', () => {
     const noise = (n: number, seed: number) => Uint8Array.from({ length: n }, (_, i) => (i * 7919 + seed * 104729) % 251)
     const files: Record<string, Uint8Array | [Uint8Array, { level: 0 }]> = { 'Space/a.html': strToU8('<p>A</p>'), 'Space/b.html': strToU8('<p>B</p>') }
