@@ -95,8 +95,22 @@ edit "$general" 1 's/Some\(help_link\)/Some(help_link).filter(|_| false)/'
 edit "$src/plugin_host/runtime/boot/adapter.rs" 1 's/self\.plugins\.disabled = overrides\n/self.plugins.disabled = crate::openbuild::overrides(overrides)\n/'
 edit "$src/shell/commands/mod.rs" 1 's/^    b\.add_command\(\n        CommandEntry::<App>::from_key\("feedback",(?:.*\n)*?    \);\n/    crate::openbuild::commands().into_iter().for_each(|entry| {\n        b.add_command(entry);\n    });\n/m'
 
-# 5. The sidebar from the first start; it holds the workspaces.
-edit "$rust/features/settings/src/new_navigation.rs" 1 's/^            mode: NavMode::Tabs,\n            sidebar_sort: SidebarSort::Recent,/            mode: NavMode::Sessions,\n            sidebar_sort: SidebarSort::Recent,/m'
+# 5. The sidebar, always: it holds the workspace's chats. Whatever is stored or comes from OpenBuild 3 says otherwise, the
+# mode is the sidebar and the list has every chat, and a sidebar that was closed while nobody could see it opens once.
+nav="$rust/features/settings/src/new_navigation.rs"
+edit "$nav" 1 's/^            mode: NavMode::Tabs,\n            sidebar_sort: SidebarSort::Recent,/            mode: NavMode::Sessions,\n            sidebar_sort: SidebarSort::Recent,/m'
+edit "$nav" 1 's/^        \/\/ Side tabs were Tabs at the side.*?\n            mode: if side_tabs .*?\n            sidebar_sort: if side_tabs [^\n]*\n/        Self {\n            mode: d.mode,\n            sidebar_sort: d.sidebar_sort,\n/ms'
+edit "$settings/stored.rs" 1 's/^    let v3 = (storage::read_json\(GLOBAL, V3\)\.filter\(Value::is_object\));/    let v3 = crate::openbuild::settled($1);/m'
+edit "$src/shell/navigation/customize.rs" 1 's/^fn sort_menu\(s: &App\) -> Menu \{\n.*?\n(    Menu::new\(t!\("navigation\.view\.title"\)\)\n.*?)\n        \.submenu_value\("navv:sort",[^\n]*\n/fn sort_menu(_: &App) -> Menu {\n$1\n/ms'
+
+# The rail: OpenCode has a full-height slot at the window's right edge only, and ours stands at the left, beside the
+# sidebar and the page. OpenCode's peek at a closed sidebar starts at that same edge, so it goes; the settings
+# window has no workspaces to choose.
+edit "$src/shell/view/mod.rs" 1 's/^(        \.child\(crate::plugin_host::services::shaders::apply\(s, opencode_plugin_spec::ShaderTarget::Content, .*\))\n        \.children\(right\.elements\);/        .children(right.elements)\n$1;/m'
+edit "$src/shell/view/mod.rs" 1 's/^        \.children\(sidebar::peek\(s\)\)\n//m'
+# On a Mac the window's buttons stay at the top left when a narrow window has its title bar at the foot.
+edit "$src/shell/view/mod.rs" 1 's/let win_bottom_caption = chrome\(\)\.bottom && chrome\(\)\.caption_w > 0\.0 && !rtl;/let win_bottom_caption = chrome().bottom;/'
+edit "$src/shell/view/settings_window.rs" 1 's/\.children\(right\.elements\);/.children(right.elements.into_iter().filter(|_| false));/'
 
 # The workspaces' servers run no automations (the bridge turns them off), so nothing leads there.
 edit "$src/shell/navigation/list.rs" 1 's/\.child\(automations\.on_press\(\|s: &mut App, tx: &mut Tx\| crate::automations::toggle\(s, tx\)\)\)\n/.children(Some(automations).filter(|_| false))\n/'
@@ -122,6 +136,9 @@ edit "$sources" 1 's/std::env::var_os\("OPENCODE_CONFIG_DIR"\)\.filter\(\|v\| !v
 # Home is the overview and nothing else: the chats and their search are in the sidebar, and there are no
 # projects to pick. OpenCode's slot there (`home.main`) stands between a search field and the list of chats.
 edit "$src/shell/view/home.rs" 1 's/^    if connection_required\(s\) \{ return connection\(s, p\); \}\n/$&    if let Some(page) = crate::openbuild::overview(s, p) { return page; }\n/m'
+
+# The overview stays when it is chosen again. OpenCode then goes back to the last chat, which may be another workspace's.
+edit "$src/shell/tabs/actions.rs" 1 's/^(    pub\(crate\) fn toggle_home\(&mut self, tx: &mut Tx\) -> bool \{\n)        if self\.home_shown\(\) \{\n.*?^        \}\n/$1/ms'
 
 # A workspace that does not answer offers another try, not another server.
 edit "$src/shell/view/home.rs" 1 's/let add_server = \(!cfg!\(target_arch = "wasm32"\)\)\.then\(/let add_server = false.then(/'

@@ -212,16 +212,13 @@ function createStore(ctx) {
     const chatTitle = (session) => session.title?.trim() || T("chats.untitled");
     const openChat = (session) => void Tabs.Open({ server: session.serverId, sessionId: session.id, directory: session.directory });
 
-    /** What a chat waits for or changed stands beside its name in OpenCode's list. */
+    /** That a chat waits for the person stands beside its name in OpenCode's list. */
     function label() {
         const here = current();
         if (here?.phase !== "ready") return;
-        const [value, all] = [listing(), parts()];
         for (const session of Sessions.List({ server: keyOf(here.tenant) })) {
             const waits = here.asking?.chat === session.id;
-            const names = workOf(value, all, session)?.parts.map((part) => part.name).join(", ");
-            const badge = waits ? T("chats.waits") : names;
-            Sessions.SetOwner(session.id, badge ? { badge } : undefined);
+            Sessions.SetOwner(session.id, waits ? { badge: T("chats.waits") } : undefined);
         }
     }
 

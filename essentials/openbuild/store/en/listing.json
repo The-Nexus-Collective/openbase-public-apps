@@ -2,5 +2,5 @@
   "name": "OpenBuild",
   "subtitle": "Describe an app and see it take shape",
   "description": "Tell OpenBuild what your team needs, such as a way to book shared equipment. It asks questions, builds the app on your computer and tests it. Try the preview, ask for changes and publish it to your workspace when it’s ready. OpenBuild comes with the OpenBase.one launcher. Admins decide who can build apps. AI use comes out of your workspace credit. Based on OpenCode (MIT).",
-  "releaseNotes": "OpenBuild now needs macOS 13 or later. On macOS 12 it no longer opens after this update; your chats and files stay on the computer. On Windows nothing changes.\n\nOpenBuild starts faster and needs less memory. Your chats, apps and websites are where you left them. Settings of the window itself start afresh. After the update OpenBuild sets up its browser for the preview once, which takes a moment."
+  "releaseNotes": "The sidebar with your chats is back, and at the left edge you switch between your workspaces again, as before OpenBuild 4. After that update some computers showed only a bar at the top. If you close the sidebar, the button at the top left opens it again.\n\nOpenBuild needs macOS 13 or later. On macOS 12 it does not open; your chats and files stay on the computer."
 }
