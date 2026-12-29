@@ -212,6 +212,16 @@ export const PartDesign = Schema.Struct({
 
 export type PartDesign = typeof PartDesign.Type
 
+/** What anyone on the internet reads with a new version and could not before (packages/apps-core/src/visitor-openings.ts). */
+export const VisitorOpening = Schema.Struct({
+  label: Schema.String,
+  /** Only entries where one of these is switched on; empty: every entry. */
+  onlyIf: Schema.Array(Schema.String),
+  fields: Schema.Array(Schema.Struct({ label: Schema.String, file: Schema.Boolean })),
+})
+
+export type VisitorOpening = typeof VisitorOpening.Type
+
 export const ReviewPart = Schema.Struct({
   slug: Schema.String,
   name: Schema.String,
@@ -229,6 +239,8 @@ export const ReviewPart = Schema.Struct({
   pending: Schema.optional(Schema.Array(Change)),
   /** Why it comes along although nobody chose it: these need its new version. */
   neededBy: Schema.optional(Schema.Array(Schema.String)),
+  /** An older portal does not say. */
+  opens: Schema.optional(Schema.Array(VisitorOpening)),
   site: Schema.NullOr(Schema.Struct({ url: Schema.NullOr(Schema.String), missing: Schema.Array(Schema.Literals(["domain", "imprint", "privacy"])) })),
 })
 

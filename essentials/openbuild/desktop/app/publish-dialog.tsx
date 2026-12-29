@@ -4,12 +4,12 @@ import type { useDialog } from "@opencode/ui/context/dialog"
 import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
 import { Icon } from "@opencode/ui/icon"
 import { Loader } from "@opencode/ui/loader"
-import type { OpenBuildTextKey, Release, Review, ReviewPart } from "@opencode/gui-plugins/openbase/store"
+import type { OpenBuildTextKey, Release, Review, ReviewPart, VisitorOpening } from "@opencode/gui-plugins/openbase/store"
 import { Changes } from "./changes"
 import type { OpenBuild, Work } from "./context"
 import { DesignView } from "./design-view"
 import { canTakeBack, confirmation, publishState } from "./publish"
-import { t, when } from "./text"
+import { either, t, when } from "./text"
 
 /** While the agent works, the dialog looks again on its own until there is something to publish. */
 const LOOK_AGAIN_MS = 5_000
@@ -245,6 +245,7 @@ function Part(props: { part: ReviewPart; build: OpenBuild; onLeave: () => void }
           </div>
         )}
       </Show>
+      <Show when={props.part.state === "new" && props.part.opens?.length ? props.part.opens : undefined}>{(opens) => <NewlyPublic opens={opens()} />}</Show>
       <Show when={blocked()}>
         <div class="flex flex-col gap-1.5 ps-[26px]">
           <p>{t("publish.missing")}</p>
@@ -280,6 +281,36 @@ function Part(props: { part: ReviewPart; build: OpenBuild; onLeave: () => void }
         )}
       </Show>
     </li>
+  )
+}
+
+/** What anyone on the internet sees with this version and could not before. It stops nobody from publishing. */
+function NewlyPublic(props: { opens: readonly VisitorOpening[] }) {
+  const labels = (fields: VisitorOpening["fields"]) => fields.map((field) => field.label).join(", ")
+  const files = (opening: VisitorOpening) => opening.fields.filter((field) => field.file)
+  return (
+    <div class="flex flex-col gap-1.5 ps-[26px]">
+      <p class="flex items-center gap-2 font-medium">
+        <Icon name="outline-globe" class="shrink-0 text-v2-state-fg-warning" />
+        {t("publish.opens")}
+      </p>
+      <ul class="flex list-disc flex-col gap-1 ps-4">
+        <For each={props.opens}>
+          {(opening) => (
+            <li>
+              {opening.fields.length ? `${opening.label}: ${labels(opening.fields)}` : opening.label}
+              <Show when={opening.onlyIf.length}>
+                <p class="text-v2-text-text-muted">{t("publish.opens.onlyIf", { fields: either(opening.onlyIf) })}</p>
+              </Show>
+              <Show when={files(opening).length}>
+                <p class="text-v2-text-text-muted">{t("publish.opens.files", { fields: labels(files(opening)) })}</p>
+              </Show>
+            </li>
+          )}
+        </For>
+      </ul>
+      <p class="text-v2-text-text-muted">{t("publish.opens.hint")}</p>
+    </div>
   )
 }
 

@@ -33,11 +33,20 @@ export function Parts(props: { build: OpenBuild }) {
   return (
     <section>
       <h1 class="text-[22px] font-semibold leading-tight tracking-[-0.01em] text-v2-text-text-base">{t("parts.title")}</h1>
-      <div class="mt-5 flex min-h-8 flex-wrap items-center gap-x-3 gap-y-2 empty:hidden">
+      <div class="@container mt-5 flex min-h-8 flex-wrap items-center gap-x-3 gap-y-2 empty:hidden">
         <Show when={props.build.parts().length}>
-          <SegmentedControl class="!w-[280px]" aria-label={t("parts.filter")} value={filter()} onChange={(value) => setFilter(value === "waiting" ? "waiting" : "all")}>
-            <SegmentedControlItem value="all">{t("parts.filter.all")}</SegmentedControlItem>
-            <SegmentedControlItem value="waiting">{t("parts.filter.waiting", { count: waiting().length })}</SegmentedControlItem>
+          <SegmentedControl
+            class="!h-auto !w-max !items-stretch"
+            aria-label={t("parts.filter")}
+            value={filter()}
+            onChange={(value) => setFilter(value === "waiting" ? "waiting" : "all")}
+          >
+            <SegmentedControlItem class="!h-auto !flex-none @max-[17rem]:!px-1" value="all">
+              {t("parts.filter.all")}
+            </SegmentedControlItem>
+            <SegmentedControlItem class="!h-auto !flex-auto @max-[17rem]:!px-1" value="waiting">
+              <span class="wrap-anywhere whitespace-normal py-1.5 leading-4">{t("parts.filter.waiting", { count: waiting().length })}</span>
+            </SegmentedControlItem>
           </SegmentedControl>
         </Show>
         <Show when={together().length > 1}>

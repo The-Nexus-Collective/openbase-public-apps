@@ -19,6 +19,11 @@ export function when(value: string): string {
   return date.toLocaleString(document.documentElement.lang || "en", { dateStyle: "medium", timeStyle: "short" })
 }
 
+/** One of these, in the language of the window. */
+export function either(names: readonly string[]): string {
+  return new Intl.ListFormat(document.documentElement.lang || "en", { type: "disjunction" }).format(names)
+}
+
 /** Why a delete was refused, from the reason the platform sent back. */
 export function deleteRefusal(reason: string | undefined): string {
   if (reason === "admin") return t("app.delete.admin")
