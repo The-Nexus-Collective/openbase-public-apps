@@ -30,6 +30,7 @@ type DraftData = { account: string; from: string | null; to: Person[]; cc: Perso
 type Outbox = ReturnType<typeof useOutbox>
 
 const AUTOSAVE_MS = 2500
+const SLOW_SAVE_MS = 1000
 
 function signatureBlock(signature: string): string {
   return signature.trim() ? `\n\n-- \n${signature.trim()}` : ''
@@ -252,10 +253,12 @@ function ComposeDialog({ request, accounts, outbox, i18n }: { request: ComposeRe
     if (!parsed.some((r) => r.valid.length)) return setProblem(t('noRecipient'))
     closed.current = true
     dirty.current = true
+    closeCompose()
+    const slow = setTimeout(() => void notify({ message: t('saving') }), SLOW_SAVE_MS)
     await saveNow()
+    clearTimeout(slow)
     const payload = input()
     const back = snapshot()
-    closeCompose()
     const key = `send:${request.id}`
     if (settings.undoSeconds > 0) {
       const answer = await notify({ message: t('sent_'), action: t('undo'), duration: settings.undoSeconds })
