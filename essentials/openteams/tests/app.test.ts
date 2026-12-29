@@ -52,6 +52,15 @@ describe('teams', () => {
     expect(rowOf(await colleague().action<Sidebar>('sidebar', {}), c.id)).toBeTruthy()
   })
 
+  it('counts the members of several channels together, also with more members than one read returns', async () => {
+    const people = [COLLEAGUE, EMPLOYEE, TEST_PEOPLE.member.id].slice(0, TEST_PAGE_SIZE)
+    const [busy, quiet] = [await newChannel(), await newChannel()]
+    await admin().action('addMembers', { id: busy.id, people })
+    const { items } = await admin().action<{ items: BrowseRow[] }>('browse', {})
+    const members = (id: string) => items.find((r) => r.id === id)?.members
+    expect([members(busy.id), members(quiet.id)]).toEqual([people.length + 1, 1])
+  })
+
   it('[S2] a private channel stays hidden from people who are not in it', async () => {
     const c = await newChannel({ public: false })
     expect((await failure(employee().action('channel', { id: c.id }))).status).toBe(404)
