@@ -939,6 +939,8 @@ const requestSlackFiles = defineAction(
 
 export const FILES_TRIGGER = 'fetchedFiles'
 const FILES_PER_RUN = 10
+/** The platform allows an app 120 requests a minute to one origin; at 1.5 s a file, three stay below it. */
+const FILES_AT_ONCE = 3
 const RATE_PAUSE_MS = 30_000
 
 type FilesRun = { import: string; round?: number }
@@ -965,7 +967,7 @@ const fetchSlackFiles = defineAction(
   },
 )
 
-/** Fetches a few files of an import, attaches them, and sets itself again while files wait; it pauses when the app's request rate is reached. */
+/** Fetches a few files of an import, three messages at a time, attaches them, and sets itself again while files wait; it pauses when the app's request rate is reached. */
 const fetchedFiles = defineTrigger(
   app,
   { on: { timer: true }, as: 'app', description: 'Fetches the next files of a Slack import from Slack and attaches them to their messages' },
@@ -976,26 +978,37 @@ const fetchedFiles = defineTrigger(
     const messages = ctx.db.collection('messages')
     const batch = await links.list({ where: { import: data.import, status: 'waiting' }, limit: FILES_PER_RUN })
     let pause = false
-    for (const l of batch) {
+    let withdrawn = false
+    const errors: unknown[] = []
+    const stopped = () => pause || withdrawn || errors.length > 0
+    const copy = async (l: (typeof batch)[number]) => {
       const m = l.message ? ((await messages.get(l.message).catch(() => null)) as unknown as MessageRecord | null) : null
       if (!m || m.deleted || !l.channel) {
         await links.update(l.id, { status: 'failed' })
-        continue
+        return
       }
+      if (stopped()) return
       let got: Awaited<ReturnType<typeof ctx.http.download>> | null = null
       try {
         got = await ctx.http.download({ url: l.url, collection: 'attachments', field: 'file', name: l.name })
       } catch (err) {
         if (err instanceof OpenBaseError && err.code === 'rate_limited') {
           pause = true
-          break
+          return
         }
         // Slack redirects a file it does not hand over to a login page, and the platform refuses that address like one nobody approved: only a withdrawn approval stops the rest.
-        if (err instanceof OpenBaseError && err.code === 'forbidden' && (await filesApproval(ctx)) !== 'approved') return
+        if (err instanceof OpenBaseError && err.code === 'forbidden' && (await filesApproval(ctx)) !== 'approved') {
+          withdrawn = true
+          return
+        }
+      }
+      if (got?.status === 429) {
+        pause = true
+        return
       }
       if (!got?.file) {
         await links.update(l.id, { status: 'failed' })
-        continue
+        return
       }
       await ctx.db.collection('attachments').insert({ message: m.id, channel: l.channel, file: got.file })
       const lines = (m.text ?? '').split('\n')
@@ -1004,6 +1017,20 @@ const fetchedFiles = defineTrigger(
       await messages.update(m.id, { hasFiles: true, text: lines.join('\n').trim() })
       await links.update(l.id, { status: 'done' })
     }
+    // Files of one message change the same text, so they follow each other.
+    const groups = [...new Set(batch.map((l) => l.message))].map((id) => batch.filter((l) => l.message === id))
+    await Promise.all(
+      Array.from({ length: FILES_AT_ONCE }, async () => {
+        for (let group = groups.shift(); group; group = groups.shift()) {
+          for (const l of group) {
+            if (stopped()) return
+            await copy(l).catch((err) => errors.push(err))
+          }
+        }
+      }),
+    )
+    if (errors.length) throw errors[0]
+    if (withdrawn) return
     if (pause || batch.length === FILES_PER_RUN) {
       const round = (data.round ?? 0) + 1
       await ctx.timers.set({ trigger: FILES_TRIGGER, key: `files:${data.import}:${round}`, at: new Date(Date.now() + (pause ? RATE_PAUSE_MS : 0)), data: { ...data, round } })
