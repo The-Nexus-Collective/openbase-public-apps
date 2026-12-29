@@ -2,13 +2,14 @@ import { APP_ACTOR_ID, f } from '@openbase/app-sdk'
 import { defineAction, defineTrigger, OpenBaseError } from '@openbase/app-sdk/server'
 import { defineImport, type ImportLookup, type ImportCheck, type ImportRow, type ImportTarget, type ImportWritten, type WrittenRecord } from '@openbase/app-sdk/import'
 import app from '../openbase.app'
-import { round } from '../rules/core'
-import { ANNUAL, PARTS, type Part } from '../shared/catalog'
+import { round, type Day, type Facts, type PlannedDay } from '../rules/core'
+import { leavePackFor } from '../rules/registry'
+import { ANNUAL, PARTS, typesFor, type Part, type TypeDef } from '../shared/catalog'
 import { PERSONIO_COLUMNS as P, PERSONIO_TYPES, folded, personioStatus } from '../shared/personio'
 import { inDate, strings, type Key } from '../shared/strings'
-import { prepareAbsence, queueSync, typesOf } from './absences'
+import { prepareAbsence, queueSync, type AbsenceReads } from './absences'
 import { accountLines, stateOf } from './account'
-import { accountOf, countryOf, formats, getEmployment, type Employment } from './hr'
+import { accountOf, countryOf, employmentsOf, factsOf, formats, getEmployment, plannedDays, type Employment } from './hr'
 import { conflict, forbidden, invalid, isHr, isPerson, listAll, notFound, type Collections, type Ctx, type Rec } from './model'
 import { dayOf } from './zones'
 import { nameFields, namedIn, personKey, personLookup, personOf } from './people-match'
@@ -20,6 +21,97 @@ type Lookup = ImportLookup<Collections>
 const L = (key: Key) => strings.byLanguage(key)
 
 const lower = (v: string) => v.trim().toLowerCase()
+
+type Me = Awaited<ReturnType<Ctx['access']['me']>>
+
+/**
+ * Facts read once for a single import step (at most 50 rows / 60 s) and passed explicitly down to every helper,
+ * keeping the real `ctx` untouched so `people-match.ts` and `zones.ts` (keyed by `ctx`) stay aligned.
+ * Absences, the ledger, waiting rows, notices, certificates, reductions and overtime are never kept here and are
+ * always read fresh on every row. The caller's roles and the person's account are read once per row: a role may be
+ * withdrawn and a person may sign in for the first time while a step runs.
+ */
+type StepReads = AbsenceReads & {
+  /** Forgets what holds for one row only, when the next row begins. */
+  begin: (row: ImportRow) => void
+  employment: (ref: string) => Promise<Employment | null>
+  account: (employment: Employment) => Promise<string | null>
+  countryOf: (legalEntity: string) => Promise<string | null>
+  typeRows: () => Promise<Rec<'types'>[]>
+  types: (country: string | null) => Promise<TypeDef[]>
+  policies: () => Promise<Rec<'policies'>[]>
+  settingsOf: (legalEntity: string) => Promise<Rec<'settings'>[]>
+  employmentsOf: (person: string) => Promise<Employment[]>
+  factsOf: (employment: Employment) => Promise<Facts>
+  plannedDays: (employment: string, from: Day, to: Day) => Promise<PlannedDay[]>
+  worked: Map<string, unknown>
+}
+
+const once = <K, V>(map: Map<K, Promise<V>>, key: K, read: () => Promise<V>): Promise<V> => {
+  let held = map.get(key)
+  if (!held) {
+    held = read()
+    map.set(key, held)
+    held.catch(() => map.delete(key))
+  }
+  return held
+}
+
+function createStepReads(ctx: Ctx): StepReads {
+  let mePromise: Promise<Me> | null = null
+  let current = ''
+  const employments = new Map<string, Promise<Employment | null>>()
+  const accounts = new Map<string, Promise<string | null>>()
+  const countries = new Map<string, Promise<string | null>>()
+  const settings = new Map<string, Promise<Rec<'settings'>[]>>()
+  const personEmployments = new Map<string, Promise<Employment[]>>()
+  const facts = new Map<string, Promise<Facts>>()
+  const planned = new Map<string, Promise<PlannedDay[]>>()
+  const singleton = new Map<string, Promise<unknown>>()
+
+  const getMe = () => {
+    if (!mePromise) {
+      mePromise = ctx.access.me()
+      mePromise.catch(() => {
+        mePromise = null
+      })
+    }
+    return mePromise
+  }
+
+  const reads: StepReads = {
+    begin: (row) => {
+      const key = `${row.run}:${row.line}`
+      if (key === current) return
+      current = key
+      mePromise = null
+      accounts.clear()
+    },
+    isHr: async () => (!isPerson(ctx) ? !ctx.user.app : (await getMe()).isAdmin || (await getMe()).roles.includes('leaveAdmin')),
+    isHealth: async () => (!isPerson(ctx) ? !ctx.user.app : (await getMe()).roles.includes('leaveHealth')),
+    employment: (ref) => once(employments, ref, () => getEmployment(ctx, ref)),
+    account: (e) => (e.employee ? once(accounts, e.employee, () => accountOf(ctx, e)) : Promise.resolve(null)),
+    countryOf: (legalEntity) => (legalEntity ? once(countries, legalEntity, () => countryOf(ctx, legalEntity)) : Promise.resolve(null)),
+    typeRows: () => once(singleton, 'types', () => listAll(ctx, 'types', {})) as Promise<Rec<'types'>[]>,
+    types: async (country) => typesFor(leavePackFor(country).types, await reads.typeRows()),
+    policies: () => once(singleton, 'policies', () => listAll(ctx, 'policies', {})) as Promise<Rec<'policies'>[]>,
+    settingsOf: (legalEntity) => once(settings, legalEntity, () => listAll(ctx, 'settings', { legalEntity })),
+    employmentsOf: (person) => once(personEmployments, person, () => employmentsOf(ctx, person)),
+    factsOf: (e) => once(facts, e.ref, () => factsOf(ctx, e, { countryOf: reads.countryOf, settingsOf: reads.settingsOf })),
+    plannedDays: (employment, from, to) => once(planned, `${employment}|${from}|${to}`, () => plannedDays(ctx, employment, from, to)),
+    worked: new Map(),
+  }
+  return reads
+}
+
+// One StepReads per defineImport trigger/action invocation; WeakMap lets GC drop it as soon as the step ends.
+const steps = new WeakMap<object, StepReads>()
+function stepOf(ctx: Ctx, row: ImportRow): StepReads {
+  let step = steps.get(ctx)
+  if (!step) steps.set(ctx, (step = createStepReads(ctx)))
+  step.begin(row)
+  return step
+}
 
 const runLanguages = new Map<string, string>()
 
@@ -43,20 +135,19 @@ const remember = (run: string, language: string) => {
 
 /**
  * What `check` worked out for a row of a run, which the `write` right after it in the same step uses instead of reading
- * it all again (the run checks each row once more before it writes it). Only for a run, never a dry run.
+ * it all again (the run checks each row once more before it writes it). Only for a run, never a dry run, and scoped
+ * to this step so a crashed and retried step never reuses stale state.
  */
-const worked = new Map<string, unknown>()
-function keep<T>(row: ImportRow, what: string, value: T): T {
+function keep<T>(step: StepReads, row: ImportRow, what: string, value: T): T {
   if (row.dryRun) return value
-  if (worked.size > 200) worked.clear()
-  worked.set(`${row.run}:${row.line}:${what}`, value)
+  step.worked.set(`${row.run}:${row.line}:${what}`, value)
   return value
 }
-async function reuse<T>(row: ImportRow, what: string, work: () => Promise<T>): Promise<T> {
+async function reuse<T>(step: StepReads, row: ImportRow, what: string, work: () => Promise<T>): Promise<T> {
   const key = `${row.run}:${row.line}:${what}`
-  if (!worked.has(key)) return work()
-  const value = worked.get(key) as T
-  worked.delete(key)
+  if (!step.worked.has(key)) return work()
+  const value = step.worked.get(key) as T
+  step.worked.delete(key)
   return value
 }
 
@@ -104,24 +195,23 @@ const named = (ctx: Ctx, row: ImportRow) => personOf(ctx, row, (key, vars) => sa
 type Row = ImportRow & { bookedBy?: string }
 
 /** The row's employment and its person at HR Core, with their Openbase account once they have one. */
-async function rowPerson(ctx: Ctx, row: Row): Promise<{ employment: Employment; account: string | null }> {
+async function rowPerson(row: Row, step: StepReads): Promise<{ employment: Employment; account: string | null }> {
   const ref = row.refs.person
-  const e = ref ? await getEmployment(ctx, ref) : null
+  const e = ref ? await step.employment(ref) : null
   if (!e) throw notFound('Employment')
-  return { employment: e, account: await accountOf(ctx, e) }
+  return { employment: e, account: await step.account(e) }
 }
 
 /** The Openbase account of the row's employment, or the row is refused. */
-async function rowAccount(ctx: Ctx, row: Row): Promise<{ ref: string; person: string }> {
-  const { employment, account } = await rowPerson(ctx, row)
+async function rowAccount(ctx: Ctx, row: Row, step: StepReads): Promise<{ employment: Employment; ref: string; person: string }> {
+  const { employment, account } = await rowPerson(row, step)
   if (!account) throw conflict(await say(ctx, row, 'importNoAccount'))
-  return { ref: employment.ref, person: account }
+  return { employment, ref: employment.ref, person: account }
 }
 
 /** A type cell: the type's key, or its name in any language, or a company type's own name. */
-async function typeOfCell(ctx: Ctx, employment: string, cell: string, row?: ImportRow): Promise<string> {
-  const e = await getEmployment(ctx, employment)
-  const types = await typesOf(ctx, e ? await countryOf(ctx, e.legalEntity) : null)
+async function typeOfCell(ctx: Ctx, employment: Employment | null, cell: string, step: StepReads, row?: ImportRow): Promise<string> {
+  const types = await step.types(employment ? await step.countryOf(employment.legalEntity) : null)
   const want = lower(cell)
   for (const t of types) {
     if (lower(t.key) === want || (t.name && lower(t.name) === want)) return t.key
@@ -138,7 +228,7 @@ async function typeOfCell(ctx: Ctx, employment: string, cell: string, row?: Impo
 
 const HALVES = ['none', 'start', 'end', 'both'] as const
 
-const absencesTarget: Target = {
+export const absencesTarget: Target = {
   labels: L('importAbsences'),
   fields: {
     ...PERSON_FIELDS,
@@ -157,20 +247,22 @@ const absencesTarget: Target = {
   key: (v, texts) => `${personKey(v, texts)}|${String(v.type ?? '')}|${String(v.startDate ?? '')}|${String(v.endDate ?? v.startDate ?? '')}`,
   allowed,
   check: async (row, ctx) => {
+    const step = stepOf(ctx as Ctx, row)
     if (await notApproved(row, ctx as Ctx)) return 'skip'
     await named(ctx as Ctx, row)
-    const w = keep(row, 'waits', await waitsFor(ctx as Ctx, row, 'absences'))
+    const w = keep(step, row, 'waits', await waitsFor(ctx as Ctx, row, 'absences', step))
     if (w) return waiting(ctx as Ctx, row, w)
-    const p = keep(row, 'plan', await plan(row, ctx))
+    const p = keep(step, row, 'plan', await plan(row, ctx as Ctx, step))
     return p.existing ? 'skip' : 'create'
   },
   write: async (row, ctx) => {
+    const step = stepOf(ctx as Ctx, row)
     const status = await notApproved(row, ctx as Ctx)
     if (status) return { status: 'skipped', message: await say(ctx as Ctx, row, 'importNotApproved', { status }) }
     await named(ctx as Ctx, row)
-    const w = await reuse(row, 'waits', () => waitsFor(ctx as Ctx, row, 'absences'))
+    const w = await reuse(step, row, 'waits', () => waitsFor(ctx as Ctx, row, 'absences', step))
     if (w) return wait(ctx as Ctx, row, 'absences', w)
-    const p = await reuse(row, 'plan', () => plan(row, ctx))
+    const p = await reuse(step, row, 'plan', () => plan(row, ctx as Ctx, step))
     if (p.existing) return { status: 'skipped', message: await say(ctx as Ctx, row, 'importAlreadyThere') }
     const made = await ctx.db.collection('absences').insert(p.data)
     const given = typeof row.values.days === 'number' ? row.values.days : null
@@ -203,16 +295,17 @@ function halfOf(row: ImportRow): (typeof HALVES)[number] {
 }
 
 /** An imported absence, booked by HR: checked by the same rules as a request, approved at once by the app. */
-async function plan(row: Row, ctx: Ctx) {
-  const { ref, person: account } = await rowAccount(ctx, row)
+async function plan(row: Row, ctx: Ctx, step: StepReads) {
+  const { employment, ref, person: account } = await rowAccount(ctx, row, step)
   const startDate = String(row.values.startDate ?? '')
   const endDate = String(row.values.endDate ?? startDate)
-  const type = await typeOfCell(ctx, ref, String(row.values.type ?? ''), row)
+  const type = await typeOfCell(ctx, employment, String(row.values.type ?? ''), step, row)
   const same = (await listAll(ctx, 'absences', { person: account, startDate })).find((a) => a.endDate === endDate && (a.healthType || a.type) === type && a.state !== 'withdrawn' && a.state !== 'rejected')
   if (same) return { existing: true as const, data: null as never }
   const { data } = await prepareAbsence(
     { type, startDate, endDate, half: halfOf(row), comment: (row.values.comment as string | undefined) ?? null, person: account, employment: ref },
     ctx,
+    step,
   )
   // A waiting row the app books later is booked for the HR person who imported it, as if they ran the import then.
   return { existing: false as const, data: row.bookedBy && !isPerson(ctx) ? { ...data, bookedBy: row.bookedBy } : data }
@@ -223,7 +316,7 @@ async function plan(row: Row, ctx: Ctx) {
  * posts the difference to what its own rules and the imported absences give, as an adjustment with a reason, so
  * the account starts where the old one ended. Import the absences first.
  */
-const balancesTarget: Target = {
+export const balancesTarget: Target = {
   labels: L('importBalances'),
   fields: {
     ...PERSON_FIELDS,
@@ -241,23 +334,25 @@ const balancesTarget: Target = {
   key: (v, texts) => `${personKey(v, texts)}|${String(v.year ?? v.asOf ?? '')}|${String(v.type ?? '')}|${String(v.part ?? 'statutory')}`,
   allowed,
   check: async (row, ctx) => {
+    const step = stepOf(ctx as Ctx, row)
     // An export with one column per type (Personio's people list) leaves the cells empty for someone without the type.
     if (!leftOf(row)) return 'skip'
     await named(ctx as Ctx, row)
-    if (await otherType(row, ctx)) return 'skip'
-    const w = keep(row, 'waits', await waitsFor(ctx as Ctx, row, 'balances'))
+    if (await otherType(row, ctx as Ctx, step)) return 'skip'
+    const w = keep(step, row, 'waits', await waitsFor(ctx as Ctx, row, 'balances', step))
     if (w) return waiting(ctx as Ctx, row, w)
-    const b = keep(row, 'balance', await balance(row, ctx))
+    const b = keep(step, row, 'balance', await balance(row, ctx as Ctx, step))
     return Math.abs(b.diff) < 1e-6 ? 'skip' : b.opened ? 'update' : 'create'
   },
   write: async (row, ctx) => {
+    const step = stepOf(ctx as Ctx, row)
     if (!leftOf(row)) return { status: 'skipped', message: await say(ctx as Ctx, row, 'importNoBalance') }
     await named(ctx as Ctx, row)
-    const other = await otherType(row, ctx)
+    const other = await otherType(row, ctx as Ctx, step)
     if (other) return { status: 'skipped', message: await say(ctx as Ctx, row, 'importOtherBalance', { type: other }) }
-    const w = await reuse(row, 'waits', () => waitsFor(ctx as Ctx, row, 'balances'))
+    const w = await reuse(step, row, 'waits', () => waitsFor(ctx as Ctx, row, 'balances', step))
     if (w) return wait(ctx as Ctx, row, 'balances', w)
-    const b = await reuse(row, 'balance', () => balance(row, ctx))
+    const b = await reuse(step, row, 'balance', () => balance(row, ctx as Ctx, step))
     if (Math.abs(b.diff) < 1e-6) return { status: 'skipped', message: await say(ctx as Ctx, row, 'importBalanceShown') }
     const note = (row.values.note as string | undefined)?.trim() || 'Balance at go-live, imported'
     const made = await ctx.db.collection('ledger').post(
@@ -279,10 +374,13 @@ function leftOf(row: ImportRow): boolean {
 }
 
 /** A balance row of another type than vacation (an export of every account lists them all): its type, else null. */
-async function otherType(row: ImportRow, ctx: Ctx): Promise<string | null> {
+async function otherType(row: ImportRow, ctx: Ctx, step: StepReads): Promise<string | null> {
   const cell = typeof row.values.type === 'string' ? row.values.type.trim() : ''
   if (!cell || !row.refs.person) return null
-  const key = await typeOfCell(ctx, row.refs.person, cell).catch(() => null)
+  const key = await step
+    .employment(row.refs.person)
+    .then((e) => typeOfCell(ctx, e, cell, step))
+    .catch(() => null)
   return key === 'vacation' ? null : cell
 }
 
@@ -291,11 +389,9 @@ async function otherType(row: ImportRow, ctx: Ctx): Promise<string | null> {
  * total per year), the difference to the year's total: less is taken from the statutory part first, as leave is
  * used, then the contractual and the company part; more goes to the statutory part.
  */
-async function balance(row: ImportRow, ctx: Ctx) {
-  const { ref, person: account } = await rowAccount(ctx, row)
-  const e = await getEmployment(ctx, ref)
-  if (!e) throw notFound('Employment')
-  const state = await stateOf(ctx, e)
+async function balance(row: Row, ctx: Ctx, step: StepReads) {
+  const { employment: e, ref, person: account } = await rowAccount(ctx, row, step)
+  const state = await stateOf(ctx, e, await step.factsOf(e), step)
   const asOf = typeof row.values.asOf === 'string' ? row.values.asOf : null
   const year = row.values.year !== undefined ? Number(row.values.year) : Number((asOf ?? (await dayOf(ctx, e))).slice(0, 4))
   const given = row.values.part as Part | undefined
@@ -352,15 +448,15 @@ const sayIn = (language: string | null | undefined, key: Key, vars?: Record<stri
  * dry run; the rest of the rules run when the app books it. Null when the person has an account: the row is booked
  * now. `already`: a row waiting from this or an earlier import books the same.
  */
-async function waitsFor(ctx: Ctx, row: Row, target: WaitTarget): Promise<Waits | null> {
+async function waitsFor(ctx: Ctx, row: Row, target: WaitTarget, step: StepReads): Promise<Waits | null> {
   if (row.bookedBy) return null
-  const { employment, account } = await rowPerson(ctx, row)
+  const { employment, account } = await rowPerson(row, step)
   if (account) return null
   const lang = await languageOfRun(ctx, row.run)
   const values = kept(target, row.values)
   if (target === 'absences') {
     // The type as HR Leave's key, so the same absence in another language's export is found as the same.
-    values.type = await typeOfCell(ctx, employment.ref, String(row.values.type ?? ''), row)
+    values.type = await typeOfCell(ctx, employment, String(row.values.type ?? ''), step, row)
     const start = String(row.values.startDate ?? '')
     const end = String(row.values.endDate ?? start)
     if (end < start) throw invalid(sayIn(lang, 'importEndBeforeStart'))

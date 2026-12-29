@@ -8,7 +8,7 @@ import { leavePackFor } from '../rules/registry'
 import { approvalKind, typeKey, healthTypeOf, inCountry, offeredIn, shownAsOf, teamTypeOf, typeOfAbsence, typesFor, type TypeDef } from '../shared/catalog'
 import { countDays, countFrom, totalOf, type CountedDay, type Half } from '../shared/counting'
 import { inEveryLanguage, inPeriod, strings, type Key, type Localized } from '../shared/strings'
-import { accountLines, isNoCountry, policyIn, shortfall, stateOf, syncAccount } from './account'
+import { accountLines, isNoCountry, policyIn, shortfall, stateOf, syncAccount, type StateReads } from './account'
 import { runDuties, tellNoCountry } from './duties'
 import { keepHolidays } from './holidays'
 import { hrPeople } from './scopes'
@@ -187,11 +187,21 @@ async function openEndOf(ctx: Ctx, input: { startDate: Day; endDate?: Day | null
   return maxDay(input.endDate ?? input.startDate, addDays(maxDay(input.startDate, today), OPEN_AHEAD_DAYS))
 }
 
+/** Pre-read steady HR/configuration facts that an import step passes in explicitly. */
+export type AbsenceReads = StateReads & {
+  isHr?: () => Promise<boolean>
+  isHealth?: () => Promise<boolean>
+  employmentsOf?: (person: string) => Promise<Employment[]>
+  countryOf?: (legalEntity: string) => Promise<string | null>
+  factsOf?: (employment: Employment) => Promise<Facts>
+  plannedDays?: (employment: string, from: Day, to: Day) => Promise<PlannedDay[]>
+}
+
 /**
  * Checks an absence by every rule and answers what to insert, reading only: the request action and the import's
  * dry run share it (ADR 0014), so both refuse the same.
  */
-export async function prepareAbsence(input: AbsenceInput, ctx: Ctx) {
+export async function prepareAbsence(input: AbsenceInput, ctx: Ctx, reads?: AbsenceReads) {
     const issues: string[] = []
     if (!isDay(input.startDate) || !isDay(input.endDate)) issues.push('startDate, endDate: days, YYYY-MM-DD')
     else if (input.endDate < input.startDate) issues.push('endDate: on or after startDate')
@@ -201,36 +211,36 @@ export async function prepareAbsence(input: AbsenceInput, ctx: Ctx) {
 
     const self = ctx.user.id
     const person = input.person ?? self
-    const hr = await isHr(ctx)
+    const hr = reads?.isHr ? await reads.isHr() : await isHr(ctx)
     const forOther = person !== self
     if (forOther && !hr && !(await manages(ctx, person))) throw forbidden('Only HR for leave, or the person’s manager, books an absence for someone else')
 
-    const list = await employmentsOf(ctx, person)
+    const list = reads?.employmentsOf ? await reads.employmentsOf(person) : await employmentsOf(ctx, person)
     const employment = input.employment ? list.find((e) => e.ref === input.employment) : employmentOn(list, input.startDate)
     if (!employment) throw conflict('No employment at HR Core covers this period', ['employment: HR Core has no employment of this person on the first day'])
     if (input.startDate < employment.start || (employment.exit && input.endDate > employment.exit)) throw invalid('The absence lies outside the employment', [`period: from ${employment.start}${employment.exit ? ` until ${employment.exit}` : ''}`])
 
-    const country = await countryOf(ctx, employment.legalEntity)
-    const type = (await typesOf(ctx, country)).find((t) => t.key === input.type && t.active)
+    const country = reads?.countryOf ? await reads.countryOf(employment.legalEntity) : await countryOf(ctx, employment.legalEntity)
+    const all = reads?.typeRows ? typesFor(leavePackFor(country).types, await reads.typeRows()) : await typesOf(ctx, country)
+    const type = all.find((t) => t.key === input.type && t.active)
     if (!type || !offeredIn(type, employment.legalEntity) || !inCountry(type, country)) throw invalid('Unknown type', [`type: not a type of this legal entity, or switched off`])
     if (half !== 'none' && !type.halfDays) throw invalid('This type takes whole days', ['half: none'])
     // Statutory types HR records (maternity, long leave) are booked by HR; a person asks for the others.
     if (!forOther && type.bookedBy === 'hr') throw forbidden('HR for leave books this type')
     if (forOther && !hr && type.bookedBy === 'hr') throw forbidden('HR for leave books this type')
     // The manager sees every sickness only as sick, so a kind of sickness beyond that is the person's or HR's to record.
-    if (forOther && healthTypeOf(type) && !(await isHealth(ctx))) throw forbidden('HR (leave, health), or the person, records this kind of absence')
+    if (forOther && healthTypeOf(type) && !(reads?.isHealth ? await reads.isHealth() : await isHealth(ctx))) throw forbidden('HR (leave, health), or the person, records this kind of absence')
 
     const mine = (await listAll(ctx, 'absences', { person })).filter((a) => a.id !== input.replaces)
-    const all = await typesOf(ctx, country)
     // A sickness that interrupts leave may lie over approved leave: it gives those days back once certified (L8, PL12).
     const interrupts = (a: (typeof mine)[number]) => type.interruptsLeave && a.state === 'approved' && all.find((t) => t.key === typeOfAbsence(a))?.counts === 'annual'
     const clash = mine.find((a) => !input.besides?.includes(a.id) && (OPEN as readonly string[]).includes(a.state) && overlaps({ from: a.startDate, to: a.endDate }, { from: input.startDate, to: input.endDate }) && !interrupts(a))
     if (clash) throw conflict('Another absence covers some of these days', [`overlaps the absence ${clash.startDate} to ${clash.endDate}`])
 
     if (input.openEnd && type.counts !== 'none') throw invalid('Only a type that takes nothing, such as sickness, is asked for without an end', ['openEnd'])
-    const loaded = await stateOf(ctx, employment)
+    const loaded = await stateOf(ctx, employment, reads?.factsOf ? await reads.factsOf(employment) : undefined, reads)
     const state = { ...loaded, absences: loaded.absences.filter((a) => a.id !== input.replaces) }
-    const plan = await plannedDays(ctx, employment.ref, input.startDate, input.endDate)
+    const plan = reads?.plannedDays ? await reads.plannedDays(employment.ref, input.startDate, input.endDate) : await plannedDays(ctx, employment.ref, input.startDate, input.endDate)
     const takes = type.counts !== 'none'
     // PL18, PL19: a release taken in hours is one day with the hours asked for, at most the day's planned hours.
     const inHours = input.hours !== undefined && input.hours !== null
