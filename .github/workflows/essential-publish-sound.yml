@@ -1,6 +1,10 @@
 name: "Essential Publish: OpenSound"
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - essentials/sound/**
   workflow_dispatch:
 
 concurrency:

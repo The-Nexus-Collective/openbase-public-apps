@@ -1,6 +1,10 @@
 name: "Essential Publish: Mail"
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - essentials/mail/**
   workflow_dispatch:
 
 concurrency:

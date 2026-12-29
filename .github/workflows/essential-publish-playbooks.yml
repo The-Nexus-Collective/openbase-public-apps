@@ -1,6 +1,10 @@
 name: "Essential Publish: Playbooks"
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - essentials/playbooks/**
   workflow_dispatch:
 
 concurrency:

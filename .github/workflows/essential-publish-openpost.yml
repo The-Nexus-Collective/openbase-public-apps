@@ -1,6 +1,10 @@
 name: "Essential Publish: OpenPost"
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - essentials/openpost/**
   workflow_dispatch:
 
 concurrency:

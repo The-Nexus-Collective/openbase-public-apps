@@ -1,6 +1,10 @@
 name: "Essential Publish: OpenCRM"
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - essentials/crm/**
   workflow_dispatch:
 
 concurrency:

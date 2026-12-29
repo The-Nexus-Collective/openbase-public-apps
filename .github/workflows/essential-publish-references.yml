@@ -1,6 +1,10 @@
 name: "Essential Publish: HR References"
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - essentials/references/**
   workflow_dispatch:
 
 concurrency:

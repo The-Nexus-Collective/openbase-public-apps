@@ -1,6 +1,10 @@
 name: "Essential Publish: Brain"
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - essentials/brain/**
   workflow_dispatch:
 
 concurrency:

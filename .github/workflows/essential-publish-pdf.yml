@@ -1,6 +1,10 @@
 name: "Essential Publish: OpenPDF"
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - essentials/pdf/**
   workflow_dispatch:
 
 concurrency:

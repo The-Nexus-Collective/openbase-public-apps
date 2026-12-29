@@ -1,6 +1,10 @@
 name: "Essential Publish: Notetaker"
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - essentials/notetaker/**
   workflow_dispatch:
 
 concurrency:

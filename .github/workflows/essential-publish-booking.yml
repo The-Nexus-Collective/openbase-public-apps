@@ -1,6 +1,10 @@
 name: "Essential Publish: Booking"
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - essentials/booking/**
   workflow_dispatch:
 
 concurrency:

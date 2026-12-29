@@ -1,6 +1,10 @@
 name: "Essential Publish: HR Payroll data"
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - essentials/payroll-data/**
   workflow_dispatch:
 
 concurrency:

@@ -1,6 +1,10 @@
 name: "Essential Publish: OpenDictate"
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - essentials/dictation/**
   workflow_dispatch:
 
 concurrency:

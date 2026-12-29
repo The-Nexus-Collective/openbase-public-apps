@@ -1,6 +1,10 @@
 name: "Essential Publish: OpenMaterial"
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - essentials/material/**
   workflow_dispatch:
 
 concurrency:

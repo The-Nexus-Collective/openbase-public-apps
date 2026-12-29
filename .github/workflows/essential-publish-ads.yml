@@ -1,6 +1,10 @@
 name: "Essential Publish: Ads"
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - essentials/ads/**
   workflow_dispatch:
 
 concurrency:

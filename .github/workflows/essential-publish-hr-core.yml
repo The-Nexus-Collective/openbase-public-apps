@@ -1,6 +1,10 @@
 name: "Essential Publish: HR Core"
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - essentials/hr-core/**
   workflow_dispatch:
 
 concurrency:

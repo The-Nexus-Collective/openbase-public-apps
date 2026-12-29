@@ -1,6 +1,10 @@
 name: "Essential Publish: OpenLight"
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - essentials/light/**
   workflow_dispatch:
 
 concurrency:
