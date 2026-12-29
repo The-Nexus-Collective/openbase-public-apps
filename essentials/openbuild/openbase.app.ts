@@ -10,7 +10,7 @@ export default defineApp({
   collections: {},
   upstream: {
     repo: 'https://github.com/anomalyco/opencode',
-    tag: 'v2.4.4',
+    tag: 'v2.7.0',
     license: 'MIT',
   },
   desktop: { name: 'OpenBuild', program: true, targets: ['macos-universal', 'windows-x64'] },

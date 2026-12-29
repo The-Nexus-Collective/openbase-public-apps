@@ -1,0 +1,67 @@
+name: OpenBuild tests
+
+# OpenBuild's program (essentials/openbuild/desktop): its edits still fit the pinned OpenCode, the plugin fits its
+# types, and the real server still keeps the promises in server/server.test.mjs. The desktop SDK and the CLI in it are
+# the platform's.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - essentials/openbuild/desktop/**
+      - essentials/openbuild/openbase.app.ts
+      - .github/workflows/openbuild-tests.yml
+
+concurrency:
+  group: openbuild-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: OpenBuild plugin, bridge and server
+    # The tests build with the platform's own code, and a pull request from a fork has no key to read it.
+    if: github.event.pull_request.head.repo.full_name == github.repository && !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/essentials/openbuild/desktop
+    env:
+      OPENBASE_DESKTOP_SDK: ${{ github.workspace }}/openbase/desktop
+      RUSTUP_TOOLCHAIN: 1.99.1
+    steps:
+      - name: This repository
+        uses: actions/checkout@v5
+        with:
+          path: apps
+          persist-credentials: false
+      - name: The platform
+        uses: actions/checkout@v5
+        with:
+          repository: The-Nexus-Collective/openbase
+          path: openbase
+          ssh-key: ${{ secrets.OPENBASE_DEPLOY_KEY }}
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.1
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libdbus-1-dev pkg-config
+      - name: Apply OpenBuild's edits to the pinned OpenCode release
+        run: bash sync.sh
+      - name: Check the plugin against OpenCode's types
+        run: bash tests/types.sh .upstream
+      - name: Test the plugin and the build scripts
+        run: node --test 'tests/*.test.mjs'
+      - name: Test where the browser engine comes from
+        run: rustc --edition 2024 --test source/engine.rs -o "$RUNNER_TEMP/engine" && "$RUNNER_TEMP/engine"
+      - name: Test the bridge
+        run: cargo test --manifest-path .work/Cargo.toml --locked -p openbuild-bridge
+      - name: Ask the real server
+        run: |
+          bash server/prepare.sh .upstream .work .parts
+          OPENBUILD_TEST_PARTS="$PWD/.parts" node --test server/server.test.mjs

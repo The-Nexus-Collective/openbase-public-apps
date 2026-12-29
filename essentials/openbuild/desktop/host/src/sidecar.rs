@@ -110,10 +110,12 @@ pub fn start(binary: &Path, cwd: &Path, env: &[(String, String)], password: Stri
     let port = free_port()?;
     let out = std::fs::File::create(log)?;
     let mut cmd = Command::new(binary);
-    cmd.args(["serve", "--hostname", "127.0.0.1", "--port", &port.to_string()])
+    // `--stdio` ends the server when the bridge's end of its input closes, which every system does however the
+    // bridge ended. It also keeps the server's password from the agent's shell.
+    cmd.args(["serve", "--stdio", "--hostname", "127.0.0.1", "--port", &port.to_string()])
         .current_dir(cwd)
         .envs(env.iter().map(|(k, v)| (k.as_str(), v.as_str())))
-        .stdin(Stdio::null())
+        .stdin(Stdio::piped())
         .stdout(out.try_clone()?)
         .stderr(out);
     #[cfg(windows)]

@@ -6,24 +6,10 @@ as apps, websites or both, tests and shows it. The person then publishes it
 here. Apps are built here or with a builder key (ADR 0099).
 
 The app on the web (`src/`) only says what OpenBuild is and where to get it.
-The program lives in `desktop/`:
-
-- `sync.sh` checks out OpenCode at the tag `openbase.app.ts` names and makes
-  OpenBuild's anchored edits.
-- `host/` holds the bridge (Rust). It signs in through the launcher, runs one
-  OpenCode server per workspace and guards it, and sends the model calls
-  through the platform's model gateway.
-- `plugin/` is the built-in OpenCode plugin. It starts the bridge, lists the
-  workspaces as OpenCode's servers, and holds OpenBuild's strings and
-  settings (technical view, account).
-- `app/` holds OpenBuild's own screens, copied into OpenCode's app by the
-  sync: the sign-in, the workspace rail, each workspace's chats, the
-  overview that manages its apps and websites, and the titlebar
-  with the preview and publishing.
-- `build.sh <macos-universal|windows-x64> <out-dir>` builds the package, with
-  Node.js, the `openbase` CLI and git bundled. `universal.mjs` joins the two
-  macOS builds.
-- `brand/` holds the program icons (`desktop/craft-icons.sh essentials/openbuild openbuild`).
+The program lives in [`desktop/`](desktop/README.md): OpenCode's Rust desktop
+at the tag `openbase.app.ts` names, OpenBuild's screens as one plugin, the
+bridge to the platform and the packages for macOS and Windows. Its README says
+how to run, test and build it, what was measured and what is missing.
 
 Admins may always build. Admins choose which members may build, in the same setting as hosted
 building: nobody, everyone, or named groups and people.
@@ -32,9 +18,7 @@ It speaks English, German, Polish and Norwegian, in the language each person
 chose in OpenBase.one. OpenBuild's own screens are complete in all four; a
 few of OpenCode's strings stay English where OpenCode has no translation yet.
 
-The OpenBuild tests workflow runs on Linux for ready pull requests that touch
-the program, the pinned release or the desktop SDK. It runs the bridge tests
-and the dictation and editor tests in the tree produced by `desktop/sync.sh`.
-It needs no desktop packaging label. The web app's Vitest suite runs separately.
+The workflow "OpenBuild tests" runs the program's tests on Linux for ready
+pull requests that touch it. The web app's Vitest suite runs separately.
 
 Experimental.

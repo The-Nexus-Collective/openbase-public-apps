@@ -49,7 +49,8 @@ pub fn opencode_config(s: &Setup) -> Value {
     policies.extend(deny_all_but("mcp.use", "openbase"));
     // OpenCode also checks a configured provider against `integration.use` under the provider's own id.
     policies.extend(deny_all_but("integration.use", "openbase"));
-    for action in ["plugin.use", "websearch.use", "integration.connect"] {
+    // Pairing another device would open the server to more than this window.
+    for action in ["plugin.use", "websearch.use", "integration.connect", "experimental.server.pair"] {
         policies.push(json!({ "action": action, "resource": "*", "effect": "deny" }));
     }
     let root = s.root.to_string_lossy();
@@ -70,7 +71,17 @@ pub fn opencode_config(s: &Setup) -> Value {
             { "action": "external_directory", "resource": "*", "effect": "deny" },
             { "action": "external_directory", "resource": format!("{root}/**"), "effect": "allow" },
             { "action": "webfetch", "resource": "*", "effect": "ask" },
-            { "action": "websearch", "resource": "*", "effect": "deny" }
+            { "action": "websearch", "resource": "*", "effect": "deny" },
+            // These call the server from inside it, past the proxy: a script could answer its own questions and
+            // start chats the platform has no turn for.
+            { "action": "opencode_api", "resource": "*", "effect": "deny" },
+            { "action": "opencode_session_create", "resource": "*", "effect": "deny" },
+            { "action": "opencode_session_prompt", "resource": "*", "effect": "deny" },
+            { "action": "opencode_session_move", "resource": "*", "effect": "deny" },
+            { "action": "handoff", "resource": "*", "effect": "deny" },
+            { "action": "artifact_publish", "resource": "*", "effect": "deny" },
+            { "action": "generate_image", "resource": "*", "effect": "deny" },
+            { "action": "generate_video", "resource": "*", "effect": "deny" }
         ],
         "mcp": {
             "servers": {
@@ -85,6 +96,8 @@ pub fn opencode_config(s: &Setup) -> Value {
         "share": "disabled",
         "update": "disable",
         "automations": false,
+        // One level of subagents, as before OpenCode v2.6.
+        "experimental": { "subagent_depth": 1 },
         "lsp": false,
         "default_agent": "openbase",
         "agents": {

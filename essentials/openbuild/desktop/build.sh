@@ -2,22 +2,23 @@
 # Builds OpenBuild for one target and writes its one package into <out-dir>, as OpenBase.one's
 # desktop build machines call it (openbase_guide("desktop")):
 #
-#   desktop/build.sh <macos-universal|windows-x64> <out-dir>
+#   build.sh <macos-universal|windows-x64> <out-dir>
 #
-# OpenBuild is OpenCode's desktop app (Electron) with the edits desktop/sync.sh makes, plus what
-# building an OpenBase.one app needs on a computer that has nothing installed, staged in the app's
-# resources (openbuild/):
-#   openbuild-bridge   the bridge (desktop/host): sign-in, workspaces, the guard in front of OpenCode
+# OpenBuild is OpenCode's desktop program (Rust) with the edits sync.sh makes, plus what building an
+# OpenBase.one app needs on a computer that has nothing installed, beside the program in openbuild/:
+#
+#   openbuild-bridge   the bridge: sign-in, workspaces, the guard in front of OpenCode
+#   opencode-cli       OpenCode's server of the same version, as OpenCode publishes it
 #   node/              Node.js with npm, pinned by hash below
 #   cli/               the openbase CLI from OpenBase.one's /sdk/cli.tgz with its dependencies
 #   git/               git: built from source for macOS, MinGit on Windows, pinned by hash
+#   engine/            the browser engine for the preview as OpenCode signs it, pinned in engine.json
 #
-# The machine sets OPENBASE_DESKTOP_*; without them the names default to OpenBuild's and the
-# version to 0.0.0, which never asks for updates. OPENBUILD_CLI_URL overrides where the CLI comes from.
+# The machine sets OPENBASE_DESKTOP_*; without them the names default to OpenBuild's and the version to
+# 0.0.0, which never asks for updates. OPENBUILD_CLI_URL overrides where the CLI comes from.
 #
-# Needs: bun at the version OpenCode's package.json names, cargo, node, python3, curl. On macOS
-# Xcode (clang, lipo, iconutil, hdiutil) and both Rust targets (aarch64-apple-darwin,
-# x86_64-apple-darwin). On Windows Git Bash, PowerShell and Python 3 (${PYTHON:-python3}); the package is the portable zip.
+# Needs: rustup, node, python3, curl. On macOS Xcode (clang, lipo, iconutil, hdiutil). On Windows Git
+# Bash, PowerShell 7, MSVC and Python 3 (${PYTHON:-python3}); the package is the portable zip.
 #
 # Signing, when the machine is set up for it:
 #   OPENBASE_SIGN_MAC_IDENTITY        Developer ID Application identity for codesign
@@ -38,7 +39,6 @@ stem="${OPENBASE_DESKTOP_STEM:-openbuild}"
 name="${OPENBASE_DESKTOP_NAME:-OpenBuild}"
 version="${OPENBASE_DESKTOP_VERSION:-0.0.0}"
 bundle="${OPENBASE_DESKTOP_BUNDLE:-one.openbase.openbuild}"
-export OPENBASE_DESKTOP_NAME="$name" OPENBASE_DESKTOP_VERSION="$version" OPENBASE_DESKTOP_BUNDLE="$bundle"
 base="$stem-$version-$target"
 cli_url="${OPENBUILD_CLI_URL:-https://build.openbase.one/sdk/cli.tgz}"
 
@@ -53,18 +53,35 @@ mingit_sha=e9a9cad9be796c049d2bf709aadb728d85615011675b8e0c67548bda66f30d28
 
 upstream="${OPENBASE_UPSTREAM_DIR:-$here/.upstream}"
 work="$here/.work"
-OPENBUILD_SYNC_REUSE="${OPENBUILD_SYNC_REUSE:-1}" "$here/sync.sh" "$upstream" "$work"
+OPENBUILD_SYNC_REUSE="${OPENBUILD_SYNC_REUSE:-1}" bash "$here/sync.sh" "$upstream" "$work"
 tag="$(git -C "$upstream" describe --tags --exact-match)"
-# CI installs the bun of .bun-version before the upstream is cloned; a tag bump moves both.
-bun_wanted="$(sed -n 's/.*"packageManager": *"bun@\([^"]*\)".*/\1/p' "$upstream/package.json")"
-[ "$(tr -d '[:space:]' <"$here/.bun-version")" = "$bun_wanted" ] || { echo "$here/.bun-version must name bun $bun_wanted, which OpenCode $tag uses" >&2; exit 1; }
-[ "$(bun --version)" = "$bun_wanted" ] || { echo "OpenCode $tag builds with bun $bun_wanted, this machine has $(bun --version)" >&2; exit 1; }
-electron="$upstream/packages/desktop"
-bin="${CARGO_TARGET_DIR:-$work/target}"
+rust="$upstream/packages/desktop"
+RUSTUP_TOOLCHAIN="$(sed -n 's/^channel *= *"\(.*\)"/\1/p' "$rust/rust-toolchain.toml")"
+export RUSTUP_TOOLCHAIN
+rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
 cache="$here/.cache"
+
+# get URL FILE: every download. Windows reports a revocation server it cannot reach as a TLS error, which
+# --retry alone gives up on. Never into a pipe: a retry would send the bytes again.
+get() { curl -fsSL --retry 6 --retry-all-errors -o "$2" "$1"; }
+
 stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
 mkdir -p "$cache"
+# The compilers on Windows take no path over 260 characters, and a build machine starts deep in its temporary folder.
+if [ "$target" = windows-x64 ]; then export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$(cygpath -m "$stage/t")}"; fi
+bin="${CARGO_TARGET_DIR:-$work/target}"
+
+# OpenCode's own build variables. `stable` picks its release icons, which sync.sh replaced with ours.
+export OPENCODE_RUNE_VERSION="$version" OPENCODE_RUNE_BUILD_CHANNEL=stable OPENCODE_RUNE_APP_NAME="$name" OPENCODE_RUNE_EXECUTABLE="$name" \
+  OPENCODE_RUNE_WINDOW_TITLE="$name" OPENCODE_RUNE_BUNDLE_ID="$bundle" OPENCODE_RUNE_URL_SCHEME=openbuild CARGO_INCREMENTAL=0 \
+  OPENCODE_RUNE_BUNDLE_CLI=0 OPENCODE_RUNE_SQUIRREL_BRIDGE=0
+# Its scripts change what they build by the name of a pull request's branch.
+unset GITHUB_HEAD_REF
+# OpenBuild makes no documents, and nobody's computer should ask OpenCode for the engine that shows them. A blank
+# turns it off; Windows may drop a variable that is empty, and the program would then name OpenCode's address.
+export OPENCODE_OFFICE_ENGINE_SOURCE=' '
+unset OPENCODE_BROWSER_ENGINE_TRUST OPENCODE_BROWSER_CEF_TRUST
 
 digest() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
 
@@ -73,7 +90,7 @@ fetch() {
   local file
   file="$cache/$(basename "$1")"
   if [ ! -f "$file" ] || [ "$(digest "$file")" != "$2" ]; then
-    curl -fsSL --retry 4 -o "$file" "$1"
+    get "$1" "$file"
     [ "$(digest "$file")" = "$2" ] || { echo "$1 does not match its pinned hash" >&2; exit 1; }
   fi
   echo "$file"
@@ -82,65 +99,46 @@ fetch() {
 # cli DIR NPM: the openbase CLI with its production dependencies (plain JavaScript, the same on every system).
 cli() {
   mkdir -p "$1"
-  curl -fsSL --retry 4 -L "$cli_url" | tar -xz -C "$1" --strip-components=1
+  get "$cli_url" "$stage/cli.tgz"
+  tar -xzf "$stage/cli.tgz" -C "$1" --strip-components=1
   (cd "$1" && "$2" install --omit=dev --ignore-scripts --no-audit --no-fund >&2)
   test -f "$1/dist/index.js"
 }
 
-# icons: OpenBuild's icons in place of OpenCode's, after OpenCode's build copied its own.
-icons() {
-  local icons="$electron/resources/icons" hicolor="$here/brand/hicolor"
-  cp "$hicolor/512x512/apps/$stem.png" "$icons/icon.png"
-  cp "$here/brand/$stem.ico" "$icons/icon.ico"
-  if command -v iconutil >/dev/null; then
-    local set
-    set="$(mktemp -d)/icon.iconset"
-    mkdir -p "$set"
-    for size in 16 32 128 256 512; do
-      cp "$hicolor/${size}x${size}/apps/$stem.png" "$set/icon_${size}x${size}.png"
-      cp "$hicolor/$((size * 2))x$((size * 2))/apps/$stem.png" "$set/icon_${size}x${size}@2x.png"
-    done
-    iconutil -c icns -o "$icons/icon.icns" "$set"
-  fi
+# server TARGET DIR: OpenCode's server. On x64 it is the one without AVX2, so it runs on every x64 processor.
+server() {
+  node "$rust/scripts/fetch-cli.mjs" --target "$1" --dest "$2" --version "${tag#v}"
 }
 
-# app OPENCODE-TARGET ELECTRON-ARCH ELECTRON-PLATFORM: the unpacked app for one system and architecture. On x64
-# OpenCode's desktop bundles the CLI built without AVX2 (`-baseline`), so it runs on every x64 processor.
-app() {
-  local cli_target="$1"
-  [ "$2" = x64 ] && cli_target="$1-baseline"
-  (cd "$upstream/packages/cli" && OPENCODE_CHANNEL=latest OPENCODE_VERSION="${tag#v}" OPENCODE_TARGET="$cli_target" bun run build)
-  (cd "$electron" && OPENCODE_CHANNEL=prod OPENCODE_VERSION="${tag#v}" OPENCODE_TARGET="$1" bun run build)
-  # electron-vite's output does not depend on the architecture but differs from run to run (source maps), and
-  # the universal app needs the same JavaScript in both halves: every system after the first reuses the first's.
-  if [ -d "$stage/out" ]; then
-    rm -rf "$electron/out"
-    cp -R "$stage/out" "$electron/out"
-  else
-    cp -R "$electron/out" "$stage/out"
-  fi
-  icons
-  rm -rf "$electron/dist"
-  (cd "$electron" && OPENCODE_CHANNEL=prod OPENCODE_TARGET="$1" bunx electron-builder "--$3" "--$2" --dir \
-    --publish never --config electron-builder.openbuild.ts)
-}
+# engine DIR SYSTEM…: the browser engine's archives, which the program unpacks at its first start.
+engine() { node "$here/engine.mjs" "$upstream" "$cache" "$@"; }
 
 case "$target" in
   macos-universal)
-    (cd "$upstream" && bun install --frozen-lockfile --os=darwin --cpu="*")
-    export MACOSX_DEPLOYMENT_TARGET=12.0
+    # The machine has both for its own toolchain, not for the one OpenCode pins.
+    rustup target add aarch64-apple-darwin x86_64-apple-darwin
+    set="$stage/icon.iconset"
+    mkdir -p "$set"
+    for size in 16 32 128 256 512; do
+      cp "$here/brand/hicolor/${size}x${size}/apps/$stem.png" "$set/icon_${size}x${size}.png"
+      cp "$here/brand/hicolor/$((size * 2))x$((size * 2))/apps/$stem.png" "$set/icon_${size}x${size}@2x.png"
+    done
+    iconutil -c icns -o "$stage/icon.icns" "$set"
+    export OPENCODE_RUNE_ICON="$stage/icon.icns" MACOSX_DEPLOYMENT_TARGET=13.0
+
     git_src="$stage/git-$git_version"
     archive="$(fetch "https://www.kernel.org/pub/software/scm/git/git-$git_version.tar.xz" "$git_sha")"
     tar -xJf "$archive" -C "$stage"
     for arch in arm64 x64; do
-      triple="$([ "$arch" = arm64 ] && echo aarch64 || echo x86_64)-apple-darwin"
       cpu="$([ "$arch" = arm64 ] && echo arm64 || echo x86_64)"
-      res="$electron/openbuild"
-      rm -rf "$res"
+      triple="$([ "$arch" = arm64 ] && echo aarch64 || echo x86_64)-apple-darwin"
+      OPENCODE_RUNE_TARGET="$triple" OPENCODE_RUNE_SYMBOLS="$stage" bash "$rust/apps/desktop/scripts/build-app.sh" "$stage/$arch"
+      res="$stage/$arch/$name.app/Contents/Resources/openbuild"
       mkdir -p "$res/node"
 
       cargo build --locked --release --manifest-path "$work/Cargo.toml" -p openbuild-bridge --target "$triple" --target-dir "$bin"
       cp "$bin/$triple/release/openbuild-bridge" "$res/"
+      server "darwin-$arch" "$res"
 
       sha="node_sha_darwin_$arch"
       archive="$(fetch "https://nodejs.org/dist/$node_version/node-$node_version-darwin-$arch.tar.gz" "${!sha}")"
@@ -157,40 +155,17 @@ case "$target" in
         NO_EXPAT=YesPlease NO_INSTALL_HARDLINKS=YesPlease SKIP_DASHED_BUILT_INS=YesPlease INSTALL_SYMLINKS=YesPlease \
         install >/dev/null
       rm -rf "$res/git/share/man" "$res/git/share/gitweb" "$res/git/share/perl5"
-
-      cli "$res/cli" "$res/node/bin/npm"
-      app "darwin-$arch" "$arch" mac
-      mv "$electron/dist/mac$([ "$arch" = arm64 ] && echo -arm64)/$name.app" "$stage/$name-$arch.app"
     done
+    # One copy of the CLI for both: two installs could take a dependency released in between.
+    cli "$stage/cli" "$stage/$([ "$(uname -m)" = arm64 ] && echo arm64 || echo x64)/$name.app/Contents/Resources/openbuild/node/bin/npm"
+    for arch in arm64 x64; do cp -R "$stage/cli" "$stage/$arch/$name.app/Contents/Resources/openbuild/cli"; done
 
-    # The two apps become one: Mach-O files that differ are joined with lipo. Native modules that exist for one
-    # architecture only are copied into the other app first, so both hold every file.
     mkdir -p "$stage/dmg"
-    node "$here/universal.mjs" "$electron" "$stage/$name-x64.app" "$stage/$name-arm64.app" "$stage/dmg/$name.app"
     app="$stage/dmg/$name.app"
-    # macOS displays the permission prompt in the system language before the first recording.
-    for locale in en de pl nb; do
-      strings="$app/Contents/Resources/$locale.lproj"
-      mkdir -p "$strings"
-      catalog="$locale"
-      if [ "$locale" = nb ]; then catalog=no; fi
-      usage="$(bun -e '
-        const { default: t } = await import(process.argv[1])
-        const text = t["voice.usage"]?.trim()
-        if (!text) throw new Error("Missing voice.usage in " + process.argv[1])
-        console.log(text)
-      ' "$here/plugin/i18n/$catalog.ts")"
-      if [ "$locale" = en ]; then
-        plutil -replace NSMicrophoneUsageDescription -string "$usage" "$app/Contents/Info.plist"
-      fi
-      file="$strings/InfoPlist.strings"
-      if [ -f "$file" ]; then
-        plutil -convert xml1 "$file"
-      else
-        plutil -create xml1 "$file"
-      fi
-      plutil -replace NSMicrophoneUsageDescription -string "$usage" "$file"
-    done
+    node "$here/join.mjs" "$stage/x64/$name.app" "$stage/arm64/$name.app" "$app"
+    node "$here/plist.mjs" "$app/Contents"
+    # Both, because join.mjs would refuse one half's: they stay the archives OpenCode signed and Apple checked.
+    engine "$app/Contents/Resources/openbuild/engine" macos-arm64 macos-x64
 
     if [ -n "${OPENBASE_SIGN_MAC_IDENTITY:-}" ]; then
       identity="$OPENBASE_SIGN_MAC_IDENTITY" timestamp=--timestamp
@@ -198,18 +173,17 @@ case "$target" in
       identity=- timestamp=--timestamp=none
     fi
     entitlements="$upstream/.github/release/entitlements"
-    # Inside out: every nested Mach-O file and bundle, deepest first, then the app. OpenCode's CLI and everything in
-    # openbuild/ (Node, git, the bridge) run JIT code or load native modules, so they get OpenCode's CLI entitlements.
-    # Node's own also allow unsigned executable memory, as its official signature does, for Intel Macs.
+    # Inside out: every nested Mach-O file, deepest first, then the app. OpenCode's server and everything else in
+    # openbuild/ run JIT code or load native modules, so they get OpenCode's CLI entitlements. Node's own also allow
+    # unsigned executable memory, as its official signature does, for Intel Macs.
     find "$app/Contents" -type f -print0 | while IFS= read -r -d '' file; do
       case "$(file -b --mime-type "$file")" in application/x-mach-binary*) printf '%s\n' "$file" ;; esac
     done >"$stage/sign.txt"
-    find "$app/Contents" -type d \( -name '*.app' -o -name '*.framework' \) -print >>"$stage/sign.txt"
     awk -F/ '{ print NF "\t" $0 }' "$stage/sign.txt" | sort -t "$(printf '\t')" -k1,1nr | cut -f2- |
       while IFS= read -r item; do
         case "$item" in
           "$app/Contents/Resources/openbuild/node/bin/node") plist="$here/node.plist" ;;
-          "$app/Contents/Resources/opencode-cli" | "$app/Contents/Resources/openbuild/"*) plist="$entitlements/desktop-cli.plist" ;;
+          "$app/Contents/Resources/openbuild/"*) plist="$entitlements/desktop-cli.plist" ;;
           *) plist="$entitlements/desktop.plist" ;;
         esac
         codesign --force "$timestamp" --options runtime --entitlements "$plist" --sign "$identity" "$item"
@@ -218,6 +192,8 @@ case "$target" in
     codesign --verify --deep --strict --verbose=2 "$app"
     for cpu in arm64 x86_64; do
       if arch "-$cpu" /usr/bin/true 2>/dev/null; then
+        arch "-$cpu" "$app/Contents/MacOS/$name" --version
+        arch "-$cpu" "$app/Contents/Resources/openbuild/opencode-cli" --version
         arch "-$cpu" "$app/Contents/Resources/openbuild/node/bin/node" -e 0
       fi
     done
@@ -235,58 +211,42 @@ case "$target" in
     fi
     ;;
   windows-x64)
-    (cd "$upstream" && bun install --frozen-lockfile)
-    triple=x86_64-pc-windows-msvc
-    res="$electron/openbuild"
-    rm -rf "$res"
+    # It calls cargo where it is started, and cargo reads OpenCode's linker settings from there.
+    (cd "$rust" && pwsh -NoProfile -File apps/installer/scripts/package.ps1 -Out "$(cygpath -w "$stage/program")" -Arch x64 -Profile release -StageOnly)
+    app="$stage/program/stage"
+    # The launcher finds the program by its stem, and the program its library by its own name.
+    mv "$app/opencode-desktop.exe" "$app/$stem.exe"
+    mv "$app/opencode-desktop.dll" "$app/$stem.dll"
+    res="$app/openbuild"
     mkdir -p "$res/node" "$res/git"
 
+    triple=x86_64-pc-windows-msvc
     RUSTFLAGS="${RUSTFLAGS:-} -C target-feature=+crt-static" \
       cargo build --locked --release --manifest-path "$work/Cargo.toml" -p openbuild-bridge --target "$triple" --target-dir "$bin"
     cp "$bin/$triple/release/openbuild-bridge.exe" "$res/"
+    server windows-x64 "$res"
 
     archive="$(fetch "https://nodejs.org/dist/$node_version/node-$node_version-win-x64.zip" "$node_sha_win_x64")"
     unzip -q "$archive" -d "$stage/node"
     cp -R "$stage/node/node-$node_version-win-x64/." "$res/node/"
     archive="$(fetch "$mingit_url" "$mingit_sha")"
     unzip -q "$archive" -d "$res/git"
-    # Unsigned monorepo test builds exercise the proposed CLI before it is on /sdk/cli.tgz.
-    repo="$here/../../.."
-    if [ "$version" = 0.0.0 ] && [ -z "${OPENBUILD_CLI_URL:-}" ] && [ -f "$repo/packages/cli/package.json" ]; then
-      mkdir -p "$stage/packages/cli"
-      cp "$repo/tsconfig.base.json" "$stage/"
-      cp -R "$repo/packages/cli/"{package.json,tsconfig.build.json,src,scripts} "$stage/packages/cli/"
-      cp -R "$repo/packages/app-template" "$stage/packages/"
-      (
-        cd "$stage/packages/cli"
-        npm install --ignore-scripts --no-audit --no-fund
-        node node_modules/typescript/bin/tsc -p tsconfig.build.json
-        node scripts/copy-template.mjs
-        npm pack --silent
-      )
-      cli_url="$(node -p 'require("node:url").pathToFileURL(process.argv[1]).href' "$stage"/packages/cli/*.tgz)"
-    fi
     cli "$res/cli" "$res/node/npm.cmd"
+    engine "$(cygpath -m "$res/engine")" windows-x64
 
-    app windows-x64 x64 win
-    unpacked="$electron/dist/win-unpacked"
-    bundle_dir="$unpacked/resources/openbuild"
-    "$bundle_dir/node/node.exe" "$here/check-setup.mjs" "$bundle_dir"
+    "$res/node/node.exe" "$here/check-setup.mjs" "$res"
     sign() {
       [ -n "${OPENBASE_SIGN_WIN_CERT:-}" ] || return 0
       signtool sign /sha1 "$OPENBASE_SIGN_WIN_CERT" /fd sha256 /td sha256 /tr "${OPENBASE_SIGN_WIN_TIMESTAMP:-http://timestamp.digicert.com}" /d "$name" "$1"
       signtool verify /pa "$1"
     }
-    node "$here/windows-version.mjs" "$electron" "$unpacked/$stem.exe" "$version"
-    sign "$unpacked/$stem.exe"
-    sign "$unpacked/resources/opencode-cli.exe"
-    sign "$unpacked/resources/openbuild/openbuild-bridge.exe"
+    for file in "$app/$stem.exe" "$app/$stem.dll" "$res/opencode-cli.exe" "$res/openbuild-bridge.exe"; do sign "$file"; done
     # Check what the launcher will read on Windows, including after signing.
-    OPENBUILD_EXE="$(cygpath -w "$unpacked/$stem.exe")" powershell -NoProfile -Command '
+    OPENBUILD_EXE="$(cygpath -w "$app/$stem.exe")" OPENBUILD_VERSION="$version" pwsh -NoProfile -Command '
       $actual = [Diagnostics.FileVersionInfo]::GetVersionInfo($env:OPENBUILD_EXE).ProductVersion
-      if ($actual -cne $env:OPENBASE_DESKTOP_VERSION) { throw "Windows ProductVersion $actual does not match $env:OPENBASE_DESKTOP_VERSION" }
+      if ($actual -cne $env:OPENBUILD_VERSION) { throw "Windows ProductVersion $actual does not match $env:OPENBUILD_VERSION" }
     '
-    "${PYTHON:-python3}" "$here/portable-zip.py" "$unpacked" "$out/$base-portable.zip"
+    "${PYTHON:-python3}" "$here/portable-zip.py" "$app" "$out/$base-portable.zip"
     ;;
   *)
     echo "unknown target $target" >&2

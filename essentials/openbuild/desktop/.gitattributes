@@ -1,0 +1,2 @@
+# sync.sh compares these files with OpenCode's by their line endings, also on Windows.
+* text=auto eol=lf

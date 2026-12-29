@@ -8,7 +8,8 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 const PATH: &str = "/api/transcribe";
-const MAX_BYTES: usize = 8 * 1024 * 1024;
+// Uncompressed: five minutes are 9.6 MB.
+const MAX_BYTES: usize = 10 * 1024 * 1024;
 
 #[derive(Deserialize)]
 struct Availability {
@@ -54,7 +55,7 @@ fn multipart(audio: &str, duration_ms: u32, account: &Account, boundary: &str) -
         .unwrap_or_default();
     let mut body = format!(
         "--{boundary}\r\nContent-Disposition: form-data; name=\"durationMs\"\r\n\r\n{duration_ms}\r\n\
-         {hint}--{boundary}\r\nContent-Disposition: form-data; name=\"audio\"; filename=\"dictation.webm\"\r\nContent-Type: audio/webm\r\n\r\n"
+         {hint}--{boundary}\r\nContent-Disposition: form-data; name=\"audio\"; filename=\"dictation.wav\"\r\nContent-Type: audio/wav\r\n\r\n"
     )
     .into_bytes();
     body.extend(bytes);
@@ -110,7 +111,7 @@ mod tests {
     fn sends_binary_audio_and_billing_duration() {
         let account = Account { language: Some("pl-PL".into()), locale: Some("de".into()) };
         let body = multipart("AP8=", 2561, &account, "test").unwrap();
-        assert!(body.ends_with(b"Content-Type: audio/webm\r\n\r\n\x00\xff\r\n--test--\r\n"));
+        assert!(body.ends_with(b"Content-Type: audio/wav\r\n\r\n\x00\xff\r\n--test--\r\n"));
         let head = String::from_utf8_lossy(&body);
         assert!(head.contains("name=\"durationMs\"\r\n\r\n2561\r\n"));
         assert!(head.contains("name=\"language\"\r\n\r\npl\r\n"));
