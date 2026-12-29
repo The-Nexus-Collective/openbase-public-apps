@@ -352,6 +352,7 @@ fn opencode(ws: &Workspace, method: &str, path: &str, query: &str, headers: &Hea
         None => false,
     };
     let query = guard::rewrite_query(query, auth.trim_start_matches("Basic "));
+    let query = crate::uploads::placed(&ws.root, path, query);
     let target = if query.is_empty() { path.to_string() } else { format!("{path}?{query}") };
     let mut up = ws.local.request(method, &format!("{base}{target}")).set("host", &ws.host);
     if method != "OPTIONS" {

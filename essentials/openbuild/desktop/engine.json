@@ -1,0 +1,25 @@
+{
+  "version": "158.0.7-77",
+  "targets": {
+    "macos-arm64": {
+      "url": "https://opencode.ai/files/bin/latest-158.0.7-77-52467006000-1/OpenCode-Browser-Engine-158.0.7.77-macos-arm64.zip",
+      "size": 136976916,
+      "sha256": "139af225a8b3ffa347546ea76be4eeb41b35932a0376938a712fc3dd8d1897c1"
+    },
+    "macos-x64": {
+      "url": "https://opencode.ai/files/bin/latest-158.0.7-77-52467006000-1/OpenCode-Browser-Engine-158.0.7.77-macos-x64.zip",
+      "size": 156158444,
+      "sha256": "3e2c2d1a455ad1d63628ba02e65440b7695d7acbeb902e415cf3863ad9e9863f"
+    },
+    "windows-x64": {
+      "url": "https://opencode.ai/files/bin/latest-158.0.7-77-52467006000-1/OpenCode-Browser-Engine-158.0.7.77-windows-x64.tar.zst",
+      "size": 150866007,
+      "sha256": "c2178ccaf5b42787f4adf5d18041f040efa19e49fcde9e6a33b27919389c0f1f"
+    },
+    "linux-x64": {
+      "url": "https://opencode.ai/files/bin/latest-158.0.7-77-52467006000-1/OpenCode-Browser-Engine-158.0.7.77-linux-x64.tar.zst",
+      "size": 138811197,
+      "sha256": "c6aa3092e1e35fc65cc8159c8c6a7a7d409f6e99e6bbf88fa126ddc90a057fc2"
+    }
+  }
+}

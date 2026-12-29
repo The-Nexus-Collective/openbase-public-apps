@@ -1,0 +1,18 @@
+{
+  "en": {
+    "files": "OpenBuild opens files here when you attach them, or when you allow the agent to.",
+    "network": "OpenBuild opens pages from your local network in the preview when you go to them."
+  },
+  "de": {
+    "files": "OpenBuild öffnet hier Dateien, wenn du sie anhängst oder es dem Agenten erlaubst.",
+    "network": "OpenBuild öffnet Seiten aus deinem lokalen Netzwerk in der Vorschau, wenn du sie aufrufst."
+  },
+  "pl": {
+    "files": "OpenBuild otwiera tu pliki, gdy je załączasz albo gdy pozwolisz na to agentowi.",
+    "network": "OpenBuild otwiera w podglądzie strony z Twojej sieci lokalnej, gdy je odwiedzasz."
+  },
+  "nb": {
+    "files": "OpenBuild åpner filer her når du legger dem ved, eller når du lar agenten gjøre det.",
+    "network": "OpenBuild åpner sider fra lokalnettverket ditt i forhåndsvisningen når du går til dem."
+  }
+}

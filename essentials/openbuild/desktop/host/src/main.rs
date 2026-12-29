@@ -14,12 +14,16 @@ mod bundles;
 mod config;
 mod dictation;
 mod guard;
+mod history;
 mod http;
+mod language;
 mod protocol;
 mod proxy;
+mod recording;
 mod sidecar;
 mod sites;
 mod turns;
+mod uploads;
 mod whole;
 
 use std::collections::HashMap;
@@ -193,7 +197,7 @@ impl Bridge {
 
     fn refresh_workspaces(&self) -> Result<(), String> {
         self.desktop.reload();
-        let result = if self.desktop.signed_in() { self.desktop.refresh_workspaces().map(|_| ()) } else { Ok(()) };
+        let result = if self.desktop.signed_in() { self.desktop.refresh_workspaces().map(|_| language::follow(&self.desktop)) } else { Ok(()) };
         // Another program can change the shared account even when the network is down.
         let running: Vec<_> = self.running.lock().unwrap().keys().cloned().collect();
         for tenant in running {
@@ -220,6 +224,8 @@ impl Bridge {
             let result = if add { bridge.desktop.add_account() } else { bridge.desktop.sign_in() };
             if let Err(e) = result {
                 log::warn!("sign-in: {e}");
+            } else {
+                language::follow(&bridge.desktop);
             }
             *bridge.busy.lock().unwrap() = false;
             bridge.publish();
@@ -279,7 +285,7 @@ impl Bridge {
                 serde_json::to_value(listing).map_err(|e| e.to_string())
             }
             Command::CanDictate { tenant } => dictation::available(&self.desktop, &tenant),
-            Command::Transcribe { tenant, audio, duration_ms } => Ok(dictation::transcribe(&self.desktop, &tenant, &audio, duration_ms)),
+            Command::Transcribe { tenant, audio, duration_ms } => Ok(dictation::transcribe(&self.desktop, &tenant, &recording::read(&audio), duration_ms)),
             Command::Manage { tenant, slug, path } => {
                 apps::manage_entry(&self.desktop, &tenant, &slug, path.as_deref()).map(serde_json::Value::String).map_err(|e| turns::refusal(&e))
             }
@@ -383,6 +389,17 @@ fn start_workspace(desktop: Arc<Desktop>, tenant: &str) -> Result<Arc<Workspace>
     let opencode = config::opencode_config(&setup);
     let commands = sidecar::command_dir(&state, &resources).map_err(|e| e.to_string())?;
     let path = sidecar::search_path(&[commands, sidecar::node_dir(&resources), sidecar::git_dir(&resources)]);
+    history::keep(&state, history::OPENCODE).map_err(|e| {
+        fill(
+            t(
+                "Your chats could not be copied before the update, so they were left alone: {}",
+                "Nie udało się skopiować Twoich czatów przed aktualizacją, więc pozostały nietknięte: {}",
+                "Deine Chats ließen sich vor der Aktualisierung nicht sichern und blieben deshalb unberührt: {}",
+                "Chattene dine kunne ikke kopieres før oppdateringen, så de er urørt: {}",
+            ),
+            &[&e],
+        )
+    })?;
     let password = turns::secret();
     let env = config::opencode_env(&state, &opencode, &password, &path, &setup);
     *ws.env.lock().unwrap() = env.clone();
@@ -433,9 +450,25 @@ fn open_folder(dir: &Path) {
     }
 }
 
+/// The program ends a plugin's processes with SIGTERM once the plugin stops, and the bridge first has to end
+/// its turn on the platform. A handler that does nothing lets it leave through its closed input; unlike an
+/// ignored signal it is not passed on to the servers.
+#[cfg(unix)]
+fn outlive_sigterm() {
+    unsafe extern "C" {
+        fn signal(number: i32, handler: extern "C" fn(i32)) -> usize;
+    }
+    extern "C" fn nothing(_: i32) {}
+    // SAFETY: the handler touches nothing, so it may run at any point.
+    unsafe { signal(15, nothing) };
+}
+
 fn main() {
+    #[cfg(unix)]
+    outlive_sigterm();
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).target(env_logger::Target::Stderr).init();
     openbase_desktop::platform::set_app_id("one.openbase.openbuild");
+    language::recall();
     let bridge = Bridge::new(Desktop::load());
     bridge.publish();
     // The workspace the person built in last opens with the app, as the other programs open theirs.

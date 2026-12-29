@@ -1,0 +1,18 @@
+#:schema ../plugin.schema.json
+id = "openbase"
+name = "OpenBase.one"
+version = "0.2.0"
+contract = "1.23"
+description = "Signs in to OpenBase.one, opens its workspaces and shows, tries and publishes their apps and websites"
+entry = "init.js"
+app = "app.js"
+capabilities = ["servers", "process", "server-write", "embeds", "microphone", "power"]
+
+[[stores]]
+name = "workspace"
+
+[[stores]]
+name = "preview"
+
+[[stores]]
+name = "technical"

@@ -168,7 +168,7 @@ pub fn folders(root: &Path) -> Vec<PathBuf> {
     dirs
 }
 
-/// The files the person attached to chats, beside the apps (desktop/app/uploads.ts writes them).
+/// The files the person attached to chats, beside the apps (uploads.rs writes them).
 const UPLOADS: &str = ".uploads";
 const UPLOADS_KEPT: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 
