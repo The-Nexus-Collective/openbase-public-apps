@@ -159,6 +159,7 @@ export const eventTeams = defineCollection({
   writes: 'actions',
   access: { read: ['role:organizer', 'admin', 'app', 'field:viewers', 'field:managers'], write: ['role:organizer', 'admin', 'app', 'field:managers'] },
   unique: [['event']],
+  removed: ['editForm'],
   fields: {
     event: f.ref('events', { required: true, label: 'Event' }),
     viewers: f.people({ label: 'Viewers' }),
