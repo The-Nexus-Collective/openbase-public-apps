@@ -1,4 +1,5 @@
 import { createResource, Show } from "solid-js"
+import { Icon } from "@opencode/ui/icon"
 import { openBuildBridge, type BuildableApp } from "@opencode/gui-plugins/openbase/store"
 import type { Status } from "./entries"
 import { t } from "./text"
@@ -15,8 +16,6 @@ const APP_COLORS: Record<BuildableApp["color"], string> = {
   pink: "#ec4899",
   slate: "#64748b",
 }
-
-const PLAIN_COLOR = "#64748b"
 
 export function initials(name: string): string {
   const words = name.split(/\s+/).filter((word) => /^[\p{L}\p{N}]/u.test(word))
@@ -45,7 +44,7 @@ export function Mark(props: { label: string; color: string; size: number; radius
   )
 }
 
-/** An app's own icon image, or its initials on its colour; a website shows its initials. */
+/** An app's own icon image, or its initials on its colour; a website shows a globe. */
 export function AppMark(props: { tenant: string; app?: BuildableApp; name: string; size: number }) {
   const [image] = createResource(
     () => {
@@ -60,12 +59,20 @@ export function AppMark(props: { tenant: string; app?: BuildableApp; name: strin
     <Show
       when={image()}
       fallback={
-        <Mark
-          label={initials(props.name)}
-          color={props.app ? APP_COLORS[props.app.color] : PLAIN_COLOR}
-          size={props.size}
-          radius={radius()}
-        />
+        <Show
+          when={props.app}
+          fallback={
+            <span
+              aria-hidden="true"
+              class="inline-flex shrink-0 items-center justify-center bg-v2-background-bg-layer-02 text-v2-icon-icon-base"
+              style={{ width: `${props.size}px`, height: `${props.size}px`, "border-radius": `${radius()}px` }}
+            >
+              <Icon name="globe" />
+            </span>
+          }
+        >
+          {(app) => <Mark label={initials(props.name)} color={APP_COLORS[app().color]} size={props.size} radius={radius()} />}
+        </Show>
       }
     >
       {(src) => (

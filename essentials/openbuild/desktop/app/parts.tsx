@@ -1,4 +1,4 @@
-import { createSignal, Match, Show, Switch, type JSX } from "solid-js"
+import { createSignal, For, Match, Show, Switch, type JSX } from "solid-js"
 import { Key } from "@solid-primitives/keyed"
 import { Button } from "@opencode/ui/button"
 import { useDialog } from "@opencode/ui/context/dialog"
@@ -7,18 +7,21 @@ import { IconButton } from "@opencode/ui/icon-button"
 import { Loader } from "@opencode/ui/loader"
 import { Menu } from "@opencode/ui/menu"
 import { SegmentedControl, SegmentedControlItem } from "@opencode/ui/segmented-control"
+import { Tooltip } from "@opencode/ui/tooltip"
 import { Changes } from "./changes"
 import type { OpenBuild, Part } from "./context"
-import { statusOf, workOn, workOnAll } from "./entries"
+import { statusOf, workOn, workOnAll, type Kind } from "./entries"
 import { AppMark, StatusBadge } from "./look"
 import { DeleteDialog, DomainsDialog, OfflineDialog, RenameDialog } from "./part-dialogs"
 import { askPublish } from "./publish-dialog"
-import { t } from "./text"
+import { t, when } from "./text"
 
 /** As many as one step names (host/src/whole.rs); what they need comes along. */
 const MAX_TOGETHER = 24
 
-/** All apps and websites of the workspace: what waits to go live, and everything the person can do with each. */
+const KINDS: readonly Kind[] = ["site", "app"]
+
+/** All websites and apps of the workspace, each kind for itself: what waits to go live, and everything the person can do with each. */
 export function Parts(props: { build: OpenBuild }) {
   const dialog = useDialog()
   const [filter, setFilter] = createSignal<"all" | "waiting">("all")
@@ -28,9 +31,9 @@ export function Parts(props: { build: OpenBuild }) {
   const together = () => waiting().filter((part) => !part.unfinished && !part.offline).slice(0, MAX_TOGETHER)
 
   return (
-    <section class="mt-14">
-      <div class="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-2">
-        <h2 class="text-[15px] font-semibold text-v2-text-text-base">{t("parts.title")}</h2>
+    <section>
+      <h1 class="text-[22px] font-semibold leading-tight tracking-[-0.01em] text-v2-text-text-base">{t("parts.title")}</h1>
+      <div class="mt-5 flex min-h-8 flex-wrap items-center gap-x-3 gap-y-2 empty:hidden">
         <Show when={props.build.parts().length}>
           <SegmentedControl class="!w-[280px]" aria-label={t("parts.filter")} value={filter()} onChange={(value) => setFilter(value === "waiting" ? "waiting" : "all")}>
             <SegmentedControlItem value="all">{t("parts.filter.all")}</SegmentedControlItem>
@@ -56,13 +59,28 @@ export function Parts(props: { build: OpenBuild }) {
           <Loader class="mt-5 size-4" />
         </Match>
         <Match when={true}>
-          <ul class="mt-3 flex flex-col divide-y divide-v2-border-border-muted border-y border-v2-border-border-muted empty:hidden">
-            <Key each={shown()} by="key">
-              {(part) => <Row part={part()} build={props.build} />}
-            </Key>
-          </ul>
+          <For each={KINDS}>
+            {(kind) => {
+              const some = () => shown().filter((part) => part.kind === kind)
+              return (
+                <Show when={some().length}>
+                  <h2 class="mt-8 text-[13px] font-semibold text-v2-text-text-base">{t(`parts.group.${kind}`)}</h2>
+                  <ul class="mt-2 flex flex-col divide-y divide-v2-border-border-muted border-y border-v2-border-border-muted">
+                    <Key each={some()} by="key">
+                      {(part) => <Row part={part()} build={props.build} />}
+                    </Key>
+                  </ul>
+                </Show>
+              )
+            }}
+          </For>
           <Show when={!shown().length}>
-            <p class="mt-3 text-[13px] text-v2-text-text-faint">{t(props.build.parts().length ? "parts.waiting.none" : "parts.empty")}</p>
+            <p class="mt-5 text-[13px] text-v2-text-text-faint">{t(props.build.parts().length ? "parts.waiting.none" : "parts.empty")}</p>
+            <Show when={!props.build.parts().length && (props.build.apps()?.build.canStart ?? true)}>
+              <Button class="mt-4 self-start" variant="contrast" onClick={() => props.build.begin()}>
+                {t("chats.new")}
+              </Button>
+            </Show>
           </Show>
         </Match>
       </Switch>
@@ -73,9 +91,26 @@ export function Parts(props: { build: OpenBuild }) {
 function Row(props: { part: Part; build: OpenBuild }) {
   const dialog = useDialog()
   const [open, setOpen] = createSignal(false)
+  const [opening, setOpening] = createSignal(false)
+  const preview = () => {
+    setOpening(true)
+    void props.build.openPreview(props.part).finally(() => setOpening(false))
+  }
   const status = () => statusOf([props.part])
   const more = () => props.part.changes.length > 0 || !!props.part.unfinished
   const publish = () => askPublish(dialog, props.build, workOn(props.part))
+  const version = () => {
+    const live = props.part.version
+    if (live) return t("parts.version", { number: live.number, date: when(live.since) })
+    return status() === "changed" ? t("parts.status.live") : undefined
+  }
+  const connections = () => {
+    const { kind, uses, usedBy, built } = props.part
+    return [
+      ...(uses?.length ? [t("parts.uses", { names: uses.join(", ") })] : uses && built && kind === "site" ? [t("parts.uses.none")] : []),
+      ...(usedBy.length ? [t("parts.usedBy", { names: usedBy.join(", ") })] : []),
+    ]
+  }
 
   return (
     <li class="py-3">
@@ -84,13 +119,26 @@ function Row(props: { part: Part; build: OpenBuild }) {
         <div class="min-w-0 flex-1">
           <div class="flex min-w-0 items-baseline gap-2">
             <span class="truncate text-[14px] font-medium text-v2-text-text-base">{props.part.name}</span>
-            <span class="shrink-0 text-[12px] text-v2-text-text-faint">{t(`parts.kind.${props.part.kind}`)}</span>
+            <Show when={props.part.live && props.part.site?.liveUrl}>
+              {(url) => (
+                <button
+                  type="button"
+                  class="min-w-0 truncate text-[12px] text-v2-text-text-muted underline-offset-2 hover:text-v2-text-text-base hover:underline"
+                  onClick={() => props.build.openLive(props.part.slug, url())}
+                >
+                  {new URL(url()).host}
+                </button>
+              )}
+            </Show>
           </div>
           <div class="flex flex-wrap items-center gap-x-3 text-[12px] text-v2-text-text-muted">
-            <StatusBadge
-              status={status()}
-              label={status() === "changed" ? t("parts.status.changed.count", { count: props.part.changes.length }) : undefined}
-            />
+            <StatusBadge status={status()} label={version()} />
+            <Show when={props.part.live && props.part.changes.length}>
+              {(count) => <span class="font-medium text-v2-text-text-base">{t("parts.changes", { count: count() })}</span>}
+            </Show>
+            <Show when={!props.part.live && !props.part.offline && props.part.changes[0]}>
+              {(newest) => <span>{t("parts.newest", { date: when(newest().at) })}</span>}
+            </Show>
             <Show when={props.part.busy || props.part.building}>
               <span class="inline-flex items-center gap-1.5">
                 <Loader class="size-3" />
@@ -100,10 +148,10 @@ function Row(props: { part: Part; build: OpenBuild }) {
             <Show when={props.part.unfinished}>
               <span class="font-medium text-v2-state-fg-warning">{t("parts.unfinished")}</span>
             </Show>
-            <Show when={props.part.usedBy.length}>
-              <span class="min-w-0 truncate">{t("parts.usedBy", { names: props.part.usedBy.join(", ") })}</span>
-            </Show>
           </div>
+          <Show when={connections().length}>
+            <p class="mt-0.5 text-[12px] leading-[1.5] text-v2-text-text-muted">{connections().join(" · ")}</p>
+          </Show>
         </div>
         <Show when={more()}>
           <IconButton
@@ -114,6 +162,16 @@ function Row(props: { part: Part; build: OpenBuild }) {
             aria-expanded={open()}
             onClick={() => setOpen((shown) => !shown)}
           />
+        </Show>
+        <Show when={props.part.built && !props.part.offline}>
+          <Tooltip value={t("parts.preview.title")} placement="bottom">
+            <Button size="small" variant="ghost" aria-label={t("parts.preview", { name: props.part.name })} disabled={opening()} onClick={preview}>
+              <Show when={opening()}>
+                <Loader class="size-3" />
+              </Show>
+              {t("site.preview")}
+            </Button>
+          </Tooltip>
         </Show>
         <Show when={props.part.changes.length && !props.part.offline}>
           <Button size="small" variant="neutral" aria-label={t("publish.ask", { name: props.part.name })} onClick={publish}>

@@ -1,5 +1,5 @@
-//! Apps and websites that belong together, under one name (ADR 0125): one folder on this
-//! computer with a folder per part, one chat, and one place to try and publish them.
+//! Apps and websites that were built together under one name before chats belonged to the workspace (ADR 0125, 0133):
+//! one folder on this computer with a folder per part, whose chats go on like every other.
 //! The platform's side is apps/workspace-portal/src/app/api/openbuild/bundles.
 
 use std::path::{Path, PathBuf};
@@ -7,9 +7,9 @@ use std::path::{Path, PathBuf};
 use openbase_desktop::{ApiError, Desktop};
 use serde::{Deserialize, Serialize};
 
-use crate::apps::{Folder, folder_of, folders, read_project};
+use crate::apps::{Folder, folder_of, folders};
 
-/// Marks the folder of a bundle with its id, or with `new` until its first message made it.
+/// Marks the folder of a bundle with its id, or with `new` when it never had a message.
 /// The openbase CLI looks for it too (packages/cli/src/together.ts).
 pub const MARKER: &str = ".openbase-group";
 const NEW: &str = "new";
@@ -78,7 +78,7 @@ pub fn merge(root: &Path, remote: Vec<Remote>) -> Vec<Bundle> {
         .collect()
 }
 
-/// The bundle a folder belongs to: `Some(None)` before its first message.
+/// The bundle a folder belongs to: `Some(None)` when it never had a message.
 pub fn read_marker(dir: &Path) -> Option<Option<String>> {
     let text = std::fs::read_to_string(dir.join(MARKER)).ok()?;
     let id = text.trim();
@@ -88,26 +88,8 @@ pub fn read_marker(dir: &Path) -> Option<Option<String>> {
     is_id(id).then(|| Some(id.to_string()))
 }
 
-/// Keeps which bundle the folder became, so the next message continues it.
-pub fn remember(dir: &Path, id: &str) -> std::io::Result<()> {
-    std::fs::write(dir.join(MARKER), id)
-}
-
 pub fn is_id(s: &str) -> bool {
     s.len() == 36 && s.bytes().enumerate().all(|(i, b)| if matches!(i, 8 | 13 | 18 | 23) { b == b'-' } else { b.is_ascii_hexdigit() })
-}
-
-/// The parts the agent changes that have no folder in the bundle's folder yet, each with the one it gets.
-pub fn missing(dir: &Path, parts: &[Part]) -> Vec<(String, PathBuf)> {
-    let present: Vec<String> = folders(dir).iter().filter_map(|d| read_project(d)).map(|(slug, _, _)| slug).collect();
-    parts
-        .iter()
-        .filter(|p| p.change && !present.contains(&p.slug))
-        .map(|p| {
-            let to = (1..).map(|n| dir.join(if n == 1 { p.slug.clone() } else { format!("{}-{n}", p.slug) })).find(|d| !d.exists());
-            (p.slug.clone(), to.expect("a free name"))
-        })
-        .collect()
 }
 
 #[cfg(test)]
@@ -127,11 +109,11 @@ mod tests {
     }
 
     #[test]
-    fn a_folder_without_a_first_message_becomes_the_bundle_of_it() {
+    fn a_folder_names_its_bundle_once_it_had_a_message() {
         let dir = scratch("new");
         std::fs::write(dir.join(MARKER), NEW).unwrap();
         assert_eq!(folder_of(&dir), Folder::Bundle(None));
-        remember(&dir, ID).unwrap();
+        std::fs::write(dir.join(MARKER), ID).unwrap();
         assert_eq!(folder_of(&dir), Folder::Bundle(Some(ID.into())));
         std::fs::remove_dir_all(dir).unwrap();
     }
@@ -141,24 +123,13 @@ mod tests {
         let root = scratch("list");
         let dir = root.join("Orders");
         std::fs::create_dir_all(&dir).unwrap();
-        remember(&dir, ID).unwrap();
+        std::fs::write(dir.join(MARKER), ID).unwrap();
         let other = "00000000-0000-4000-8000-000000000000";
         let remote = |id: &str| Remote { id: id.into(), name: "Orders".into(), parts: vec![part("stock", true)] };
         let out = merge(&root, vec![remote(ID), remote(other)]);
         assert_eq!(out[0].directory.as_deref(), Some(dir.to_string_lossy().as_ref()));
         assert_eq!(out[1].directory, None);
         std::fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn only_parts_the_agent_changes_are_fetched_and_only_once() {
-        let dir = scratch("missing");
-        std::fs::create_dir_all(dir.join("Lager")).unwrap();
-        std::fs::write(dir.join("Lager/openbase.json"), r#"{"app":"stock","tenant":"acme"}"#).unwrap();
-        std::fs::create_dir_all(dir.join("orders")).unwrap();
-        let parts = [part("stock", true), part("orders", true), part("people", false)];
-        assert_eq!(missing(&dir, &parts), vec![("orders".to_string(), dir.join("orders-2"))]);
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

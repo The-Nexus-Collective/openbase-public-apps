@@ -1,7 +1,6 @@
 import { createContext, createEffect, createMemo, createResource, createSignal, on, onCleanup, untrack, useContext, type ParentProps } from "solid-js"
 import { useNavigate } from "@solidjs/router"
 import type { SessionInfo } from "@opencode/client/promise"
-import { SessionMessage } from "@opencode/schema/session-message"
 import {
   openBuildBridge,
   type AppListing,
@@ -24,9 +23,9 @@ import { ServerConnection } from "@/runtime/server/registry"
 import { useLayout } from "@/shell/state/layout"
 import { useTabs } from "@/shell/tabs/tabs"
 import { createProjectSessionActions } from "@/shell/tabs/project-sessions"
-import { partsOf, sameFolder, tryableOf, unpublished, workOf, type Chat, type Part, type Work } from "./entries"
+import { partsOf, sameFolder, tryableOf, unpublished, workOf, workOn, type Chat, type Part, type Work } from "./entries"
 import { t } from "./text"
-import { createTrial } from "./trial"
+import { createTrial, linkTo } from "./trial"
 
 export type { Part, Work } from "./entries"
 
@@ -552,12 +551,6 @@ function createOpenBuild(bridge: OpenBuildBridge) {
     if (c) sessions.openProjectSession(c, session.location.directory, session)
   }
 
-  const newChat = (dir: string, prompt?: string) => {
-    const k = key()
-    server()?.projects.touch(dir)
-    if (k) void tabs.newDraft({ server: k, directory: dir }, prompt)
-  }
-
   /** Begins the chat the preview stands beside, when the person has written nothing yet. */
   const beginPreview = async () => {
     const dir = directory()
@@ -575,32 +568,19 @@ function createOpenBuild(bridge: OpenBuildBridge) {
     }
   }
 
-  /** A new chat of the workspace (ADR 0133), which runs in the folder of all its apps; a description is sent at once. */
-  const begin = async (description?: string) => {
-    const ws = current()
-    const ctx = server()
+  /** A new chat of the workspace (ADR 0133), which runs in the folder of all its apps. */
+  const begin = (prompt?: string) => {
+    const dir = current()?.folder
     const k = key()
-    const dir = ws?.folder
-    if (!dir || !ctx || !k) return
-    try {
-      const text = description?.trim()
-      if (!text) return newChat(dir)
-      ctx.projects.touch(dir)
-      const created = ctx.data.session.create({ location: { directory: dir } })
-      await created.request
-      const tab = tabs.addSessionTab({ server: k, sessionId: created.id })
-      tabs.select(tab)
-      await ctx.data.session.prompt({ sessionID: created.id, id: SessionMessage.ID.create(), delivery: "steer", text })
-    } catch (cause) {
-      fail(cause)
-    }
+    if (!dir || !k) return
+    server()?.projects.touch(dir)
+    void tabs.newDraft({ server: k, directory: dir }, prompt)
   }
 
   /** A new chat with the app or website already named; what should change, the person writes. */
-  const chatAbout = (part: Part) => {
-    const dir = current()?.folder
-    if (dir) newChat(dir, t("chats.about", { name: part.name }))
-  }
+  const chatAbout = (part: Part) => begin(t("chats.about", { name: part.name }))
+
+  const beginRebuild = () => begin(t("draft.rebuild.prompt"))
 
   const manage = async (slug: string, path?: string) => {
     const ws = current()
@@ -621,6 +601,22 @@ function createOpenBuild(bridge: OpenBuildBridge) {
 
   /** What is live, as people use it: a website at its address, an app inside OpenBase.one. */
   const openLive = (slug: string, url: string | null, path = `/apps/${slug}`) => (url ? platform.openExternal(url) : void manage(slug, path))
+
+  /** The newest version in the person's browser, live or not: what the preview beside a chat shows, without a chat. */
+  const openPreview = async (part: Part) => {
+    const ws = current()
+    if (!ws) return
+    try {
+      const target = tryableOf(workOn(part))
+      const url = target
+        ? linkTo(await bridge.tryOut(ws.tenant, target.whole), part.slug)
+        : await bridge.siteDetail(ws.tenant, part.slug).then((site) => site.previewUrl ?? site.liveUrl)
+      if (!url) throw new Error(t("site.preview.failed"))
+      platform.openExternal(url)
+    } catch (cause) {
+      fail(cause)
+    }
+  }
 
   /** The list and the versions follow what was just published or taken back. */
   const published = () => {
@@ -738,6 +734,7 @@ function createOpenBuild(bridge: OpenBuildBridge) {
     manage,
     manageWork,
     openLive,
+    openPreview,
     published,
     siteDetail,
     goLive,
@@ -780,6 +777,7 @@ function createOpenBuild(bridge: OpenBuildBridge) {
     openChat,
     chatAbout,
     begin,
+    beginRebuild,
     home: () => navigate("/"),
   }
 }

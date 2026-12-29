@@ -148,11 +148,11 @@ edit "$general" 1 's/^(        <Show when=\{settings\.general\.newNavigation\(\)
 
 # A new chat is headed by the app it changes; its folder is the app's, so there is no project or folder to pick.
 draft="$ui/src/new-session/view.tsx"
-edit "$draft" 1 's/^(import \{ NewSessionWordmark \} from "\.\/wordmark"\n)/$1import { OpenBuildDraftHeading } from "\@\/openbuild\/draft"\n/m'
+edit "$draft" 1 's/^(import \{ NewSessionWordmark \} from "\.\/wordmark"\n)/$1import { OpenBuildDraftHeading, OpenBuildDraftHints } from "\@\/openbuild\/draft"\n/m'
 edit "$draft" 1 's/^( *)(<NewSessionWordmark\n)/$1<OpenBuildDraftHeading \/>\n$1<Show when={false as boolean}>\n$1$2/m'
 edit "$draft" 1 's/^(              play\n              sound=\{settings\.sounds\.interfaceEnabled\}\n            \/>\n)/$1            <\/Show>\n/m'
 edit "$draft" 1 's/<Show when=\{props\.project\.selected\(\)\}>/<Show when={false as boolean \&\& props.project.selected()}>/'
-edit "$draft" 1 's/<Show when=\{props\.project\.empty\(\)\}>/<Show when={false as boolean \&\& props.project.empty()}>/'
+edit "$draft" 1 's/^( *)<Show when=\{props\.project\.empty\(\)\}>/$1<OpenBuildDraftHints \/>\n$1<Show when={false as boolean \&\& props.project.empty()}>/m'
 edit "$draft" 1 's/^( *)(<NewSessionTips selection=\{props\.composer\.model\.selection\} onDone=\{props\.composer\.restoreFocus\} \/>\n)/$1<Show when={false as boolean}>\n$1  $2$1<\/Show>\n/m'
 
 # What the agent asks before it changes existing apps stands where OpenCode asks for permissions.

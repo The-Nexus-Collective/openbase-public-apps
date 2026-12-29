@@ -10,6 +10,23 @@ export type TrialPart = { slug: string; name: string; people: TrialPerson[] }
 
 export type TrialState = "off" | "starting" | "open" | "none" | "failed"
 
+type EnvironmentPart = Environment["parts"][number]
+
+const peopleOf = (part: EnvironmentPart) => TRIAL_PEOPLE.filter((who) => part.links[who])
+
+/** A website is looked at as its visitor; an app shows most to an admin. */
+function firstPerson(part: EnvironmentPart): TrialPerson | undefined {
+  const people = peopleOf(part)
+  return part.kind !== "site" && people.includes("admin") ? "admin" : people[0]
+}
+
+/** Where one part of a test environment opens when nobody has chosen a person. */
+export function linkTo(trial: Environment, slug: string): string | undefined {
+  const part = trial.parts.find((item) => item.slug === slug)
+  const who = part && firstPerson(part)
+  return who && part.links[who]
+}
+
 /**
  * The preview of an app or a bundle: all its parts in one test environment, and which part the person sees as whom.
  * Changing either stays in the same environment, so what a visitor did is there for the team to see.
@@ -38,18 +55,17 @@ export function createTrial(input: {
   const parts = createMemo((): TrialPart[] => {
     const names = new Map(input.target()?.parts.map((part) => [part.slug, part.name]))
     return (trial()?.parts ?? [])
-      .map((part) => ({ slug: part.slug, name: names.get(part.slug) ?? part.name ?? part.slug, people: TRIAL_PEOPLE.filter((who) => part.links[who]) }))
+      .map((part) => ({ slug: part.slug, name: names.get(part.slug) ?? part.name ?? part.slug, people: peopleOf(part) }))
       .filter((part) => part.people.length > 0)
   })
   const part = createMemo(() => parts().find((item) => item.slug === picked().slug) ?? parts()[0])
-  // A website is looked at as its visitor; an app shows most to an admin.
   const person = createMemo((): TrialPerson | undefined => {
     const current = part()
     if (!current) return undefined
     const wanted = picked().person
     if (wanted && current.people.includes(wanted)) return wanted
-    const site = trial()?.parts.find((item) => item.slug === current.slug)?.kind === "site"
-    return !site && current.people.includes("admin") ? "admin" : current.people[0]
+    const opened = trial()?.parts.find((item) => item.slug === current.slug)
+    return opened && firstPerson(opened)
   })
   const url = createMemo(() => {
     const who = person()

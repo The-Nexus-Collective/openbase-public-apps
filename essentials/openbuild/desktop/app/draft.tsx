@@ -1,4 +1,5 @@
 import { Show } from "solid-js"
+import { Button } from "@opencode/ui/button"
 import { useOpenBuild } from "./context"
 import { AppMark } from "./look"
 import { t } from "./text"
@@ -17,5 +18,23 @@ export function OpenBuildDraftHeading() {
         </Show>
       </h1>
     </div>
+  )
+}
+
+/** Below the message of a new chat: what to expect, and the one beginning that needs its own words. */
+export function OpenBuildDraftHints() {
+  const build = useOpenBuild()
+
+  return (
+    <Show when={!build?.selected() && build}>
+      {(b) => (
+        <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-1 text-[12px] text-v2-text-text-faint">
+          <span>{t("draft.hint")}</span>
+          <Button variant="ghost-muted" size="small" icon="window-cursor" onClick={b().beginRebuild}>
+            {t("draft.rebuild")}
+          </Button>
+        </div>
+      )}
+    </Show>
   )
 }

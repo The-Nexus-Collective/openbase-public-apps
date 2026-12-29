@@ -308,7 +308,7 @@ impl Bridge {
             Command::TakeBack { tenant, whole, release } => {
                 whole::take_back(&self.desktop, &tenant, &whole, &release).map_err(|e| whole::refusal(&e))
             }
-            Command::Question { tenant, question } => asks::read(&self.desktop, &tenant, &question).map_err(|e| turns::chat_refusal(&e)),
+            Command::Question { tenant, question } => asks::read(&self.desktop, &tenant, &question).map_err(|e| turns::refusal(&e)),
             Command::Answer { tenant, question, allow } => {
                 let ws = self.workspace(&tenant)?;
                 let answered = asks::answer(&self.desktop, &tenant, &question, allow);
@@ -376,7 +376,6 @@ fn start_workspace(desktop: Arc<Desktop>, tenant: &str) -> Result<Arc<Workspace>
         format!("127.0.0.1:{port}"),
         state.clone(),
         Arc::clone(&desktop),
-        cli.clone(),
     ));
     proxy::write_git_config(&ws, None).map_err(|e| e.to_string())?;
     let proxy_url = ws.proxy_url();

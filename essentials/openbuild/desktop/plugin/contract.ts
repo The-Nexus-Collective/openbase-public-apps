@@ -153,6 +153,10 @@ export const Overview = Schema.Struct({
       /** Newest first; empty while the newest version is live. */
       changes: Schema.Array(Change),
       usedBy: Schema.Array(Schema.String),
+      /** What it takes from others, also before it is live. Older portals do not say. */
+      uses: Schema.optional(Schema.Array(Schema.Struct({ slug: Schema.String, name: Schema.String }))),
+      /** The version people use now, and since when. Older portals do not say. */
+      version: Schema.optional(Schema.NullOr(Schema.Struct({ number: Schema.Number, since: Schema.String }))),
       /** The agent stopped halfway and said so; it does not go live like this. */
       unfinished: Schema.NullOr(Schema.Struct({ note: Schema.String, by: Schema.String, mine: Schema.Boolean, chat: Schema.NullOr(Schema.String) })),
     }),

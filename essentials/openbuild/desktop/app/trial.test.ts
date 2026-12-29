@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { createMemo, createRoot, createSignal } from "solid-js"
 import type { Trial } from "@opencode/gui-plugins/openbase/store"
 import type { Tryable } from "./entries"
-import { createTrial } from "./trial"
+import { createTrial, linkTo } from "./trial"
 
 const bundle = (id: string, slugs: string[]): Tryable => ({
   key: `bundle:${id}`,
@@ -46,6 +46,17 @@ function setup(first: Tryable | undefined, answer: (n: number) => Trial | Error,
     return { trial, setCurrent, setShown, log }
   })
 }
+
+describe("the preview without a chat", () => {
+  test("opens the part asked for: an app as an admin, a website as its visitor", () => {
+    expect(linkTo(result(1), "stock")).toBe("stock-admin-1")
+    expect(linkTo(result(1), "shop")).toBe("shop-visitor-1")
+  })
+
+  test("has no address for a part the environment left out", () => {
+    expect(linkTo(result(1), "orders")).toBeUndefined()
+  })
+})
 
 describe("the preview in a test environment", () => {
   test("an app opens as an admin and a website as its visitor, in the same environment", async () => {

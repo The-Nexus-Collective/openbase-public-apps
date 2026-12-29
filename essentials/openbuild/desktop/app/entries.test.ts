@@ -32,6 +32,12 @@ describe("the overview", () => {
     expect([shop?.key, statusOf([shop!]), shop?.usedBy]).toEqual(["site:shop", "offline", ["CRM"]])
   })
 
+  test("what uses what is told on both sides, also before the user is live", () => {
+    const parts = [row("shop", { kind: "site", live: false, uses: [{ slug: "stock", name: "Stock" }] }), row("stock", { uses: [], usedBy: ["CRM"] })]
+    const list = partsOf(listing({ sites: [site("shop")], apps: [app("stock")], overview: overview({ parts }) }))
+    expect(list.map((part) => [part.slug, part.uses, part.usedBy])).toEqual([["shop", ["Stock"], []], ["stock", [], ["CRM", "shop"]]])
+  })
+
   test("a portal without the overview still lists everything", () => {
     const parts = partsOf(listing({ apps: [app("a", { published: false, hasPreview: false })], sites: [site("s")] }))
     expect(parts.map((part) => [part.key, statusOf([part])])).toEqual([["app:a", "building"], ["site:s", "live"]])
@@ -74,6 +80,12 @@ describe("what a chat works on", () => {
     const list = listing({ apps: [app("a", { directory: "/w/a" }), app("b"), app("crm")], bundles, overview: overview({}) })
     expect(work(list, { id: "old", directory: "/w/a/" })?.key).toBe("app:a")
     expect(work(list, { id: "old", directory: "/w/shop" })).toMatchObject({ name: "Shop", whole: { bundle: "x" }, parts: [{ slug: "b" }] })
+  })
+
+  test("a chat in the folder of a website shows it until it changed something, whatever that is", () => {
+    const more = { sites: [site("shop", { directory: "/w/shop" })], apps: [app("crm", { directory: "/w/crm" })] }
+    const at = (changed: Record<string, boolean>) => work(listing({ ...more, overview: overview({ chats: [chat("s1", changed)] }) }), { id: "s1", directory: "/w/shop" })?.key
+    expect([at({}), at({ crm: false }), at({ crm: true })]).toEqual(["site:shop", "site:shop", "app:crm"])
   })
 
   test("a single website that calls apps is tried with them", () => {
