@@ -45,6 +45,7 @@ The workflow "OpenBuild tests" runs all of them on every pull request that is re
 | `sync.sh` | Does every edit still find its place? |
 | `tests/types.sh` | Does the plugin fit OpenCode's own types? |
 | `node --test 'tests/*.test.mjs'` | Do the screens decide right, does every text exist in every language? |
+| `tests/settings.sh` | Does everyone have the sidebar: after an update from 3.x, after one from 4.0.0, on a new computer? |
 | `rustc --test source/engine.rs`, `cargo test` | Where the engine comes from, and the bridge's own tests |
 | `server/server.test.mjs` | Does the real server keep what we promise? See below |
 
@@ -63,7 +64,7 @@ They do not cover that `shell` can read outside the workspace: the rule about fo
 
 ## The edits
 
-`sync.sh` makes 44 edits in OpenCode's desktop and two replacements in all texts and links. Of our own it adds `source/openbuild.rs`, `settings.rs` and `engine.rs`.
+`sync.sh` makes 51 edits in OpenCode's desktop and two replacements in all texts and links. Of our own it adds `source/openbuild.rs`, `settings.rs` and `engine.rs`.
 
 | Edit | Where | Why no plugin does it |
 |---|---|---|
@@ -72,7 +73,9 @@ They do not cover that `shell` can read outside the workspace: the rule about fo
 | No choice of model, effort or agent, and no advice to connect a provider (5) | `composer/toolbar.rs`, `home/tip.rs`, `opencode-kernel/src/commands.rs` | The pickers, their commands and the advice are not slots |
 | Settings without servers, providers, models and experiments, and without rows OpenBase.one decides (9) | `features/settings/src/shell.rs`, `preferences.rs`, `pages/general.rs`, `search/mod.rs`, `plugin_host/ui/surfaces.rs` | A plugin adds pages and rows. It cannot hide one |
 | The technical view, and the account's language (2) | `plugin_host/runtime/boot/adapter.rs`, `shell/commands/mod.rs` | A plugin cannot turn other plugins on or off, nor set the language |
-| Sidebar from the first start, without Automations (2) | `features/settings/src/new_navigation.rs`, `shell/navigation/list.rs` | A default of the person's settings, and a fixed row. Our servers run no automations |
+| **Always the sidebar, with every chat** (4) | `features/settings/src/new_navigation.rs`, `stored.rs`, `shell/navigation/customize.rs` | OpenCode lets the person choose between chats as tabs and the sidebar, and reads the choice from the stored settings. With tabs the workspaces, the overview and the account would have no place. `source/settings.rs` also repairs what OpenBuild 3 and 4.0.0 stored (below) |
+| **The rail at the left edge** (4) | `shell/view/mod.rs`, `settings_window.rs` | The slot `window.right` is the only one as high as the window, and it stands at the right edge. The edit moves it to the left. OpenCode's peek at a closed sidebar comes from that edge, so it goes, and the settings window has no rail. A Mac's window buttons never lie on the rail |
+| No Automations in the sidebar (1) | `shell/navigation/list.rs` | A fixed row. Our servers run no automations |
 | The sidebar lists the chats of one workspace (1) | `shell/navigation/source.rs` | The list is not a slot |
 | **The overview is a page of its own** (1) | `shell/view/home.rs` | The slot `home.main` stands between OpenCode's search field and its list of chats, and scrolls in a box of its own. The edit gives the slot the whole page |
 | No "Add server" on the page of a workspace that does not answer (1) | `shell/view/home.rs` | A fixed button |
@@ -92,9 +95,24 @@ Before a server of a new OpenCode version starts for the first time, the bridge 
 
 Tested with a history the OpenCode of OpenBuild 3.x (v2.4.4) wrote: 304 chats, one of them with 492 messages, one with a picture and one with an interrupted turn. v2.7.0 was ready after 0.4 s, all chats were listed with their names, and those three each answered a new message.
 
-The settings of the window do not carry over, because Electron kept them elsewhere. The account file and the folders do. Whether the sign-in survives on macOS and Windows depends on the app's signature and can only be tried with a signed build.
+The account file and the folders stay as they are. Whether the sign-in survives on macOS and Windows depends on the app's signature and can only be tried with a signed build.
 
-Also tried with that history:
+### The window's settings
+
+A finished build carries the settings of OpenBuild 3.x over at its first start, with OpenCode's own import: it reads the Electron program's folder (`one.openbase.openbuild`) and never writes there. A development build or one with another data folder looks for OpenCode's own folder instead and finds nothing, so **an update from 3.x can only be tried with the stable channel**, which `dev/build.sh` uses.
+
+| What 3.x left | What happens |
+|---|---|
+| Theme, text size, fonts, zoom, shortcuts, sounds, notifications, the window's place, texts not sent yet, sign-ins of the browser | Carried over |
+| Chats as tabs, and a closed sidebar. 3.x stored both without showing it | Not kept: the sidebar opens. 4.0.0 took them over and showed only a bar at the top; its stored settings are repaired the same way, once. Who closes the sidebar after that finds it closed, with the button at the top left to open it |
+| "Accept permissions automatically" | Off. This OpenBuild has no switch for it |
+| The chats that were open | Not reopened. All of them are in the list |
+| Servers, models, projects | OpenBuild's workspaces are the only servers, whatever is stored |
+
+`tests/settings.sh` runs that import on a database like the one 3.9 leaves and checks this.
+
+### Also tried with that history
+
 
 - **The disk is full.** The workspace does not start and says that the chats could not be copied and were left alone. The half copy is removed, the chats are as they were, and the next start with room makes the copy.
 - **A server of the old version still runs on the chats,** as after a crash of the old bridge. The copy is whole, the new server starts beside it and both list the chats.
@@ -160,6 +178,7 @@ In the window of the Linux build with the plugin built in, against the stand-in 
 | Attach by paste (a picture, a file) and by drop (a file) | In the window: both files stored in `.uploads`, the picture shown in the message |
 | Dictate in a new chat and in an open one, and send while recording | In the window, with a stand-in microphone and transcription |
 | The last chat and its preview reopen after a normal quit | In the window. On Linux closing the window ends the program and its servers, as in 3.x. Windows takes the same way in the code; on macOS the program stays in the Dock, as before |
+| The update from 3.9 and from 4.0.0, with the folders those left | In the window: the sidebar is open, the rail has both workspaces |
 | Publish one part, publish all, take back, ask before changing | In the window. The platform's side is the stand-in's |
 | Preview, the same page in the browser with phone sizes | In the window |
 | Pairing, scripts, subagents, killed bridge | By `server/server.test.mjs`, with the real server |
@@ -175,7 +194,6 @@ None of them stops building, previewing or publishing.
 - While a recording runs, OpenBuild 3.x refused to send. This one sends the text, and the recording goes on in the same field. On the overview or in the settings it stops and waits in the next message field. Another workspace neither sees nor pays for it: it waits in the one it was spoken in.
 - `@` in the message field offers OpenCode's own skills and subagents (`opencode`, `report`, `browser`, `general`, `explore`).
 - "Browser settings" in the browser's menu opens a page that the settings list only in the technical view.
-- The window's settings start afresh after 3.x.
 - The browser engine is stored twice, packed in the program and unpacked.
 
 Risks that stay: the plugin contract is young, and a changed meaning stops no build, so every update of OpenCode needs a look at the running program beside the tests. A new version can bring tools that are allowed unless we deny them, as `opencode_api` was; the server tests name those we know.

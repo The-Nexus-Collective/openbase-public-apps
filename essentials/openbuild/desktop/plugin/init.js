@@ -11,6 +11,7 @@ const { createOverview } = require("./overview.js");
 const { createPartDialogs } = require("./part-dialogs.js");
 const { createPreview } = require("./preview.js");
 const { createPublishDialog } = require("./publish-dialog.js");
+const { addRail } = require("./rail.js");
 const { addSidebar } = require("./sidebar.js");
 const { createStore } = require("./store.js");
 
@@ -22,6 +23,7 @@ module.exports = plugin.defineWindow((ctx) => {
     const builds = createBuilds(ctx, store, preview);
 
     addGate(ctx, store);
+    addRail(ctx, store);
     addSidebar(ctx, store);
     createOverview(ctx, store, { ...createPartDialogs(ctx, store), publish });
     createChat(ctx, store, preview, publish);
