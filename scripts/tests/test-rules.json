@@ -878,46 +878,6 @@
       }
     }
   },
-  "essentials/karten/tests/campaigns.test.ts": {
-    "tests": {
-      "campaigns [S22][S31] keeps contacts and campaigns to people with the Campaigns role and one contact per address": {
-        "scenarios": 2
-      },
-      "campaigns [S26] sends a test mail, then the mails in batches only after consent, skipping who asked for no mail": {
-        "settles": 4
-      },
-      "campaigns [S27] pauses, resumes and stops the batches still to come, and sends failed mails again": {
-        "awaits": 16
-      }
-    }
-  },
-  "essentials/karten/tests/cards.test.ts": {
-    "tests": {
-      "making a card [S17][S30] keeps cards, versions and the address book private to the person who made them": {
-        "scenarios": 2
-      },
-      "making a card [S7] paints surroundings around the frames of a photo card and keeps the photos out of it": {
-        "awaits": 16
-      }
-    }
-  },
-  "essentials/karten/tests/occasions.test.ts": {
-    "tests": {
-      "occasions and reminders [S19] reminds the owner when the date is near, then plans next year": {
-        "settles": 3
-      }
-    }
-  },
-  "essentials/karten/tests/sharing.test.ts": {
-    "tests": {
-      "sharing a card as links [S14] gives every recipient their own link and their own message on the back": {
-        "awaits": 16
-      },
-      "sharing a card as links [S15] mails a published card from a shared mailbox of the app, now or later, and cancels a planned mail": {
-        "awaits": 19
-      }
-    }
-  },
   "essentials/leave/tests/absences.test.ts": {
     "tests": {
       "Approvals (L13) [S10] a request goes to Approvals as the app; its decision approves the absence": {
