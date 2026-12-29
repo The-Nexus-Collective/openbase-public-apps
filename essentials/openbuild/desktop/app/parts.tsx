@@ -7,6 +7,7 @@ import { IconButton } from "@opencode/ui/icon-button"
 import { Loader } from "@opencode/ui/loader"
 import { Menu } from "@opencode/ui/menu"
 import { SegmentedControl, SegmentedControlItem } from "@opencode/ui/segmented-control"
+import { Tooltip } from "@opencode/ui/tooltip"
 import { Changes } from "./changes"
 import type { OpenBuild, Part } from "./context"
 import { statusOf, workOn, workOnAll, type Kind } from "./entries"
@@ -90,6 +91,11 @@ export function Parts(props: { build: OpenBuild }) {
 function Row(props: { part: Part; build: OpenBuild }) {
   const dialog = useDialog()
   const [open, setOpen] = createSignal(false)
+  const [opening, setOpening] = createSignal(false)
+  const preview = () => {
+    setOpening(true)
+    void props.build.openPreview(props.part).finally(() => setOpening(false))
+  }
   const status = () => statusOf([props.part])
   const more = () => props.part.changes.length > 0 || !!props.part.unfinished
   const publish = () => askPublish(dialog, props.build, workOn(props.part))
@@ -156,6 +162,16 @@ function Row(props: { part: Part; build: OpenBuild }) {
             aria-expanded={open()}
             onClick={() => setOpen((shown) => !shown)}
           />
+        </Show>
+        <Show when={props.part.built && !props.part.offline}>
+          <Tooltip value={t("parts.preview.title")} placement="bottom">
+            <Button size="small" variant="ghost" aria-label={t("parts.preview", { name: props.part.name })} disabled={opening()} onClick={preview}>
+              <Show when={opening()}>
+                <Loader class="size-3" />
+              </Show>
+              {t("site.preview")}
+            </Button>
+          </Tooltip>
         </Show>
         <Show when={props.part.changes.length && !props.part.offline}>
           <Button size="small" variant="neutral" aria-label={t("publish.ask", { name: props.part.name })} onClick={publish}>

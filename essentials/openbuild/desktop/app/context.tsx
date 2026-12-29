@@ -23,9 +23,9 @@ import { ServerConnection } from "@/runtime/server/registry"
 import { useLayout } from "@/shell/state/layout"
 import { useTabs } from "@/shell/tabs/tabs"
 import { createProjectSessionActions } from "@/shell/tabs/project-sessions"
-import { partsOf, sameFolder, tryableOf, unpublished, workOf, type Chat, type Part, type Work } from "./entries"
+import { partsOf, sameFolder, tryableOf, unpublished, workOf, workOn, type Chat, type Part, type Work } from "./entries"
 import { t } from "./text"
-import { createTrial } from "./trial"
+import { createTrial, linkTo } from "./trial"
 
 export type { Part, Work } from "./entries"
 
@@ -602,6 +602,22 @@ function createOpenBuild(bridge: OpenBuildBridge) {
   /** What is live, as people use it: a website at its address, an app inside OpenBase.one. */
   const openLive = (slug: string, url: string | null, path = `/apps/${slug}`) => (url ? platform.openExternal(url) : void manage(slug, path))
 
+  /** The newest version in the person's browser, live or not: what the preview beside a chat shows, without a chat. */
+  const openPreview = async (part: Part) => {
+    const ws = current()
+    if (!ws) return
+    try {
+      const target = tryableOf(workOn(part))
+      const url = target
+        ? linkTo(await bridge.tryOut(ws.tenant, target.whole), part.slug)
+        : await bridge.siteDetail(ws.tenant, part.slug).then((site) => site.previewUrl ?? site.liveUrl)
+      if (!url) throw new Error(t("site.preview.failed"))
+      platform.openExternal(url)
+    } catch (cause) {
+      fail(cause)
+    }
+  }
+
   /** The list and the versions follow what was just published or taken back. */
   const published = () => {
     setViewingBuild(null)
@@ -718,6 +734,7 @@ function createOpenBuild(bridge: OpenBuildBridge) {
     manage,
     manageWork,
     openLive,
+    openPreview,
     published,
     siteDetail,
     goLive,
