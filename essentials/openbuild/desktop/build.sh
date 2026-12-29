@@ -253,4 +253,7 @@ case "$target" in
     exit 2
     ;;
 esac
+# Nobody may get a program that does not open, and only here is it as people get it: signed. The rehearsal checks
+# afterwards, so that it still has the package when the check fails.
+if [ -z "${OPENBUILD_CHECK_LATER:-}" ]; then bash "$here/check-package.sh" "$target" "$out" "$stage/window.png"; fi
 echo "wrote $(ls "$out")"

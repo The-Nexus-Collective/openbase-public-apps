@@ -114,7 +114,10 @@ OpenBuild 3.x (OpenCode v2.4.4) and this one (v2.7.0) on the same Linux machine:
 | Start until "New chat" is complete (5 runs) | 2.97 to 3.01 s | 1.53 to 1.70 s | better |
 | Memory at rest (2 readings) | 819 and 826 MB, 14 processes | 417 and 412 MB, 4 processes | better |
 | Memory after one turn, preview open (2 readings) | 897 and 917 MB, 16 processes | 777 and 765 MB, 14 processes | better |
-@@SIZES@@
+| **The program as a zip**, which is all a person downloads | 323 MB | **354 MB**, of which the browser engine is 139 MB | **worse** |
+| On disk after the first start | 1,094 MB, of which 267 MB is a copy of the server | 992 MB, of which 139 MB is the packed engine and 375 MB the unpacked one | better |
+| The macOS package | 764 MB (3.9.0) | about 851 MB: 558 MB built without the engine, and 293 MB for the engines of both architectures | worse |
+| The Windows package | 464 MB (3.9.0) | about 464 MB: 313 MB built without the engine, and 151 MB for it | the same |
 
 - The start of v2.7.0 was measured with our plugin loaded from a folder, not built in as in a release.
 - Memory is that of all processes together, the browser engine included, with shared pages counted once (PSS).
@@ -132,7 +135,7 @@ OpenBuild 3.x (OpenCode v2.4.4) and this one (v2.7.0) on the same Linux machine:
 
 ### A release without the store
 
-The workflow "OpenBuild release rehearsal" in the platform's repository builds both packages with the script the build machines run and a stand-in for the store (`dev/release.mjs`), unsigned. Then the machine opens its package and starts every program in it (`check-package.sh`). At the end it starts OpenBuild itself (`start/check.mjs`) and fails unless the window opens, the browser engine is unpacked out of the package and the program still runs. The packages and a picture of each window stay a week as the run's artifacts.
+The workflow "OpenBuild release rehearsal" in the platform's repository builds both packages with the script the build machines run and a stand-in for the store (`dev/release.mjs`), unsigned. Then the machine opens its package and starts every program in it (`check-package.sh`). At the end it starts OpenBuild itself (`start/check.mjs`) and fails unless the window opens, the browser engine is unpacked out of the package and the program still runs. A release runs the same check on the signed package before it hands it over. The packages and a picture of each window stay a week as the run's artifacts.
 
 It starts by hand or with a label on a pull request there: `openbuild: rehearse`, or with `macos` or `windows` behind it for one system.
 
@@ -156,11 +159,11 @@ In the window of the Linux build with the plugin built in, against the stand-in 
 | Attach a file through the plus menu | In the window: chosen in the system's dialog, stored in `.uploads`, read by the agent |
 | Attach by paste (a picture, a file) and by drop (a file) | In the window: both files stored in `.uploads`, the picture shown in the message |
 | Dictate in a new chat and in an open one, and send while recording | In the window, with a stand-in microphone and transcription |
-| The last chat and its preview reopen after a normal quit | In the window. Closing the window keeps the program running, and opening it again shows the chat with its unsent text |
+| The last chat and its preview reopen after a normal quit | In the window. On Linux closing the window ends the program and its servers, as in 3.x. Windows takes the same way in the code; on macOS the program stays in the Dock, as before |
 | Publish one part, publish all, take back, ask before changing | In the window. The platform's side is the stand-in's |
 | Preview, the same page in the browser with phone sizes | In the window |
 | Pairing, scripts, subagents, killed bridge | By `server/server.test.mjs`, with the real server |
-@@ENGINE@@
+| On a computer without any network but its own, with OpenBase.one's stand-in on it | The window opens after 0.5 s, the engine is unpacked a second later. Signing in, a message, a finished turn and its preview work. A trace of every connection the program and all it started tried shows this computer's own addresses and Chromium's test whether there is IPv6, no name lookup and no address of OpenCode |
 | On macOS and Windows | By the release rehearsal (above) only: every program starts, the window opens. Nobody has worked with it there |
 | A signed build, a real microphone, the real platform, a real model | Not checked |
 
