@@ -62,6 +62,9 @@ jobs:
       - name: Prepare the database the tests run against
         working-directory: openbase
         run: node --experimental-strip-types packages/db/scripts/migrate.ts
+      - name: The SDK the tests run on
+        working-directory: openbase
+        run: npm run build -w @openbase/app-sdk
       - name: Test the app
         working-directory: openbase
         run: npx tsx scripts/essentials/test.ts "$APP"
