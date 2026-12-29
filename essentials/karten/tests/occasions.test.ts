@@ -27,7 +27,9 @@ describe('occasions and reminders', () => {
     const notes = await client.notifications.list({ limit: 50 })
     expect(notes.items.some((n) => n.title === 'Birthday Ben soon')).toBe(true)
     const after = await client.collection('occasions').get(occasion.id)
-    expect(new Date(after!.nextReminder!).getUTCFullYear()).toBe(new Date(day(3)).getUTCFullYear() + 1)
+    const following = new Date(day(3))
+    following.setUTCFullYear(following.getUTCFullYear() + 1)
+    expect(new Date(after!.nextReminder!).toISOString().slice(0, 10)).toBe(new Date(following.getTime() - 7 * 86_400_000).toISOString().slice(0, 10))
   })
 
   it('[S20] drops the reminder of a one-off occasion once its date has passed', async () => {
