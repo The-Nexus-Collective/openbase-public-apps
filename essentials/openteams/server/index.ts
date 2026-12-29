@@ -1,4 +1,4 @@
-import { createWorker, defineAction, defineTrigger, OpenBaseError, type ActionContext } from '@openbase/app-sdk/server'
+import { createWorker, defineAction, defineTrigger, OpenBaseError, pageSize, type ActionContext } from '@openbase/app-sdk/server'
 import { f, type AppDefinition, type Language, type TriggerEvent } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { slackActions, slackTriggers } from './slack'
@@ -337,6 +337,24 @@ const sidebar = defineAction(
   },
 )
 
+/** The most records one read returns. */
+const ONE_READ = 500
+
+/** How many members each channel has, counted from one read for many channels. More members than a read returns: each half by itself. */
+async function membersIn(ctx: Ctx, channels: string[]): Promise<[string, number][]> {
+  const memberships = ctx.db.collection('memberships')
+  if (channels.length === 1) return [[channels[0]!, await memberships.count({ channel: channels[0]! })]]
+  const most = pageSize(ctx, ONE_READ)
+  const rows = await memberships.select(['channel']).list({ where: { channel: { in: channels } }, limit: most })
+  if (rows.length >= most) {
+    const half = Math.ceil(channels.length / 2)
+    return (await Promise.all([membersIn(ctx, channels.slice(0, half)), membersIn(ctx, channels.slice(half))])).flat()
+  }
+  const out = new Map<string, number>()
+  for (const { channel } of rows) out.set(String(channel), (out.get(String(channel)) ?? 0) + 1)
+  return [...out]
+}
+
 const browse = defineAction(
   app,
   { description: 'The public channels of the workspace matching what the person typed, with how many members each has and whether the person is one', effect: 'read', input: { query: f.string({ maxLength: 80 }), archived: f.boolean() } },
@@ -351,8 +369,8 @@ const browse = defineAction(
       .filter((c) => Boolean(c.archived) === Boolean(input.archived))
       .filter((c) => !q || (c.name ?? '').includes(q) || (c.topic ?? '').toLocaleLowerCase().includes(q))
       .slice(0, 200)
-    const counts = await inBatches(found, (c) => ctx.db.collection('memberships').count({ channel: c.id }))
-    const items: BrowseRow[] = found.map((c, i) => ({ id: c.id, name: c.name ?? '', topic: c.topic ?? '', purpose: c.purpose ?? '', members: counts[i] ?? 0, joined: mine.has(c.id), archived: Boolean(c.archived), lastMessageAt: c.lastMessageAt ?? null }))
+    const counts = new Map(await byIds<[string, number]>(found.map((c) => c.id), (ids) => membersIn(ctx, ids)))
+    const items: BrowseRow[] = found.map((c) => ({ id: c.id, name: c.name ?? '', topic: c.topic ?? '', purpose: c.purpose ?? '', members: counts.get(c.id) ?? 0, joined: mine.has(c.id), archived: Boolean(c.archived), lastMessageAt: c.lastMessageAt ?? null }))
     return { items: items.sort((a, b) => Number(b.joined) - Number(a.joined) || b.members - a.members || a.name.localeCompare(b.name)) }
   },
 )
