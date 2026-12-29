@@ -73,7 +73,7 @@
     "server/gender.ts": 1,
     "server/holidays.ts": 1,
     "server/import.ts": 9,
-    "server/model.ts": 6,
+    "server/model.ts": 5,
     "server/org.ts": 4,
     "server/pay.ts": 6,
     "server/people.ts": 7,

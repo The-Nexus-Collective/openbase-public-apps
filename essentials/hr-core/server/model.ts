@@ -47,6 +47,8 @@ export type Source = { check: Check; fields: readonly string[] }
 
 // An `in` filter takes up to 50 values, so a batch that raced is read again in one call.
 const PATCHES_PER_CALL = 50
+// How often a batch that lost is read again before what is left of it is written one record at a time.
+const REREADS = 3
 
 const sameValue = (a: unknown, b: unknown) => JSON.stringify(Array.isArray(a) ? [...a].sort() : (a ?? null)) === JSON.stringify(Array.isArray(b) ? [...b].sort() : (b ?? null))
 
@@ -73,14 +75,41 @@ async function changed(ctx: Ctx, check: Check): Promise<boolean> {
 }
 
 /**
+ * A batch as its records are now, without what already matches: those unchanged since it was read (`quiet`), those someone wrote (`raced`). One deleted meanwhile needs no upkeep.
+ * A field someone changed since the last reading (`seen`) stays theirs: they worked it out after this round did.
+ */
+async function reread(ctx: Ctx, batch: readonly Patch[], seen: Map<string, Record<string, unknown>>): Promise<{ quiet: Patch[]; raced: Patch[] }> {
+  const quiet: Patch[] = []
+  const raced: Patch[] = []
+  for (const collection of new Set(batch.map((p) => p.collection))) {
+    const mine = batch.filter((p) => p.collection === collection)
+    const now = new Map(((await ctx.db.collection(collection).list({ where: { id: { in: mine.map((p) => p.id) } }, limit: PATCHES_PER_CALL })) as { id: string; version: number }[]).map((r) => [r.id, r as Record<string, unknown> & { version: number }]))
+    for (const p of mine) {
+      const current = now.get(p.id)
+      if (!current) continue
+      const last = seen.get(p.id)
+      seen.set(p.id, current)
+      const rest = Object.fromEntries(Object.entries(p.patch).filter(([k, v]) => !sameValue(current[k], v) && (!last || sameValue(current[k], last[k]))))
+      if (!Object.keys(rest).length) continue
+      const next = { ...p, version: current.version, patch: rest }
+      if (current.version === p.version) quiet.push(next)
+      else raced.push(next)
+    }
+  }
+  return { quiet, raced }
+}
+
+/**
  * Writes the upkeep's patches (reader lists and the like) up to 50 in one
  * atomic call instead of one call each, so a change that reaches every
  * record of a large workspace stays quick. When a record of a batch changed
  * since it was read (another round of upkeep wrote it), the batch is read
- * again and only what still differs is written. Fields derived from a
- * `source` are written only while it is unchanged, checked in the same
- * atomic call: the platform runs an app's writes one after another, so no
- * change of the source lands between the check and the write.
+ * again and only what still differs is written. When it loses again, the
+ * records someone keeps writing go separately from the others, so only those
+ * may end up written one at a time. Fields derived from a `source` are
+ * written only while it is unchanged, checked in the same atomic call: the
+ * platform runs an app's writes one after another, so no change of the
+ * source lands between the check and the write.
  */
 /**
  * `leaveRaced`: a batch that still loses after it was read again is left to whoever keeps writing those records
@@ -98,38 +127,42 @@ export async function patchAll(ctx: Ctx, patches: readonly Patch[], source?: Sou
   }
   const drop = (batch: readonly Patch[]) => (dropped.length ? batch.map((p) => ({ ...p, patch: without(p.patch, dropped) })).filter((p) => Object.keys(p.patch).length) : [...batch])
   const checksOf = (batch: readonly Patch[]) => (live && batch.some((p) => live!.fields.some((f) => f in p.patch)) ? [live.check] : [])
+  const writeOne = async (p: Patch) => {
+    const derived = live ? live.fields.filter((f) => f in p.patch) : []
+    const rest = without(p.patch, derived)
+    if (Object.keys(rest).length) {
+      const now = await ctx.db.collection(p.collection).update(p.id, rest as never)
+      written?.set(p.id, now as unknown as Record<string, unknown>)
+    }
+    if (derived.length) await writeChecked(ctx, { ...p, patch: only(p.patch, derived) }, stillLive, written)
+  }
   for (let i = 0; i < patches.length; i += PATCHES_PER_CALL) {
-    let batch = drop(patches.slice(i, i + PATCHES_PER_CALL))
-    if (await writeBatch(ctx, batch, checksOf(batch), written)) continue
-    await stillLive()
-    batch = drop(batch)
-    const fresh: Patch[] = []
-    const unread: Patch[] = []
-    for (const collection of new Set(batch.map((p) => p.collection))) {
-      const mine = batch.filter((p) => p.collection === collection)
-      const now = new Map(((await ctx.db.collection(collection).list({ where: { id: { in: mine.map((p) => p.id) } }, limit: PATCHES_PER_CALL })) as { id: string; version: number }[]).map((r) => [r.id, r as Record<string, unknown> & { version: number }]))
-      for (const p of mine) {
-        const current = now.get(p.id)
-        if (!current) {
-          unread.push(p)
-          continue
-        }
-        const rest = Object.fromEntries(Object.entries(p.patch).filter(([k, v]) => !sameValue(current[k], v)))
-        if (Object.keys(rest).length) fresh.push({ ...p, version: current.version, patch: rest })
+    let left = drop(patches.slice(i, i + PATCHES_PER_CALL))
+    if (await writeBatch(ctx, left, checksOf(left), written)) continue
+    const alone: Patch[] = []
+    const seen = new Map<string, Record<string, unknown>>()
+    for (let round = 1; left.length; round++) {
+      const before = live
+      await stillLive()
+      const { quiet, raced } = await reread(ctx, drop(left), seen)
+      left = []
+      for (const part of round === 1 ? [[...quiet, ...raced]] : [quiet, raced]) {
+        if (!(await writeBatch(ctx, part, checksOf(part), written))) left.push(...part)
+      }
+      if (leaveRaced) break
+      // Refused although neither a record nor the source changed: a record that cannot be written, found by writing them alone.
+      if (round === REREADS || (!raced.length && live === before)) {
+        alone.push(...left)
+        break
       }
     }
-    const alone = (await writeBatch(ctx, fresh, checksOf(fresh), written)) || leaveRaced ? unread : [...fresh, ...unread]
-    for (const p of drop(alone)) {
-      const derived = live ? live.fields.filter((f) => f in p.patch) : []
-      const rest = without(p.patch, derived)
-      if (Object.keys(rest).length) written?.set(p.id, (await ctx.db.collection(p.collection).update(p.id, rest as never)) as unknown as Record<string, unknown>)
-      if (derived.length) await writeChecked(ctx, { ...p, patch: only(p.patch, derived) }, stillLive)
-    }
+    // The source may change between two of them.
+    for (const p of alone) for (const rest of drop([p])) await writeOne(rest)
   }
 }
 
 /** Writes fields derived from the source onto one record at its current version, while the source is unchanged. */
-async function writeChecked(ctx: Ctx, p: Patch, stillLive: () => Promise<Source | null>): Promise<void> {
+async function writeChecked(ctx: Ctx, p: Patch, stillLive: () => Promise<Source | null>, written?: Written): Promise<void> {
   for (let attempt = 0; attempt < 3; attempt++) {
     const source = await stillLive()
     if (!source) return
@@ -137,7 +170,7 @@ async function writeChecked(ctx: Ctx, p: Patch, stillLive: () => Promise<Source 
     if (!now) return
     const patch = Object.fromEntries(Object.entries(p.patch).filter(([k, v]) => !sameValue(now[k], v)))
     if (!Object.keys(patch).length) return
-    if (await writeBatch(ctx, [{ ...p, version: now.version, patch }], [source.check])) return
+    if (await writeBatch(ctx, [{ ...p, version: now.version, patch }], [source.check], written)) return
   }
   throw conflict('A record kept changing while HR Core wrote which apps may read it; the next round of upkeep writes it')
 }
