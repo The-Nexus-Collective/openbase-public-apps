@@ -82,6 +82,25 @@ describe('an import step and its deadline', () => {
     expect([step.filled, step.left, seen.assets]).toEqual([1, [], ['f-[New] plan.pdf', 'f-a.png']])
     expect(saved[0]).toContain('[[New] plan.pdf](file:f-[New] plan.pdf)')
   })
+
+  it('[S917] brings in a file attached to another page through that page, and goes on when the page is gone', async () => {
+    const link = (page: string, name: string) => `<p><a href="/wiki/download/attachments/${page}/${name}?version=1">${name}</a></p>`
+    const { ctx, seen } = confluence('', { 'flyer.pdf': { ms: 1_000 } })
+    const asked: string[] = []
+    ctx.connectors.request = (async ({ url }: { url: string }) => {
+      const path = url.slice(source.site.length)
+      asked.push(path)
+      if (path.includes('body-format=')) return { status: 200, headers: {}, body: JSON.stringify({ title: 'Home', body: { export_view: { value: link('77', 'flyer.pdf') + link('88', 'lost.pdf') } } }) }
+      if (path.startsWith('/wiki/api/v2/pages/77/attachments')) return { status: 200, headers: {}, body: JSON.stringify({ results: [{ id: 'att7', title: 'flyer.pdf' }] }) }
+      if (path.startsWith('/wiki/api/v2/pages/10/attachments')) return { status: 200, headers: {}, body: JSON.stringify({ results: [] }) }
+      if (path === '/wiki/rest/api/content/77/child/attachment/att7/download') return { status: 302, headers: { location: 'https://media.test/flyer.pdf' }, body: '' }
+      return { status: path.startsWith('/wiki/download/') ? 401 : 404, headers: {}, body: '' }
+    }) as unknown as typeof ctx.connectors.request
+    const step = await fillStep(ctx, filling, plan, { bytes: 0, input: 0 })
+    expect([step.filled, step.left, seen.assets]).toEqual([1, ['lost.pdf (Confluence answered 401)'], ['f-flyer.pdf']])
+    expect(saved).toEqual(['[flyer.pdf](file:f-flyer.pdf)\n\nlost.pdf'])
+    expect(asked).not.toContain('/wiki/download/attachments/77/flyer.pdf?version=1')
+  })
 })
 
 function importing(lease: 'refused' | 'free', record = filling) {
