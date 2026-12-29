@@ -1,0 +1,56 @@
+name: "Essential Publish: HR Payroll data"
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: essential-publish-payroll-data
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+env:
+  APP: payroll-data
+
+jobs:
+  publish:
+    name: Publish to the App Store
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      OPENBASE_URL: https://build.openbase.one
+      OPENBASE_WEB_URL: https://app.openbase.one
+      ESSENTIALS_RELEASE_KEY: ${{ secrets.ESSENTIALS_RELEASE_KEY }}
+      OPENBASE_APPS: ${{ github.workspace }}/apps
+    steps:
+      - name: This repository
+        uses: actions/checkout@v5
+        with:
+          path: apps
+          fetch-depth: 0
+          fetch-tags: true
+      - name: The platform
+        uses: actions/checkout@v5
+        with:
+          repository: The-Nexus-Collective/openbase
+          path: openbase
+          ssh-key: ${{ secrets.OPENBASE_DEPLOY_KEY }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: openbase/package-lock.json
+      - name: The platform's dependencies
+        working-directory: openbase
+        run: npm ci --no-audit --no-fund
+      - name: Build, test and publish the app on the platform
+        working-directory: openbase
+        run: npx tsx scripts/essentials/publish.ts "$APP"
+      - name: Mark the commit as published
+        working-directory: apps
+        run: |
+          git tag -f "essentials-published/$APP" HEAD
+          git push -f origin "refs/tags/essentials-published/$APP"
+      - name: Summary
+        run: echo "$APP published at $(git -C apps rev-parse --short=9 HEAD)" >> "$GITHUB_STEP_SUMMARY"

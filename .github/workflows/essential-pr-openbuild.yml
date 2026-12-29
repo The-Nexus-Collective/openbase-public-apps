@@ -1,0 +1,70 @@
+name: "Essential PR: OpenBuild"
+
+on:
+  pull_request:
+    paths:
+      - essentials/openbuild/**
+      - .github/workflows/essential-pr-openbuild.yml
+
+concurrency:
+  group: essential-pr-openbuild-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  APP: openbuild
+
+jobs:
+  check:
+    name: Build, check and test
+    # The checks run the platform's own code, and a pull request from a fork has no key to read it.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: essentials_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/essentials_test
+      OPENBASE_APPS: ${{ github.workspace }}/apps
+    steps:
+      - name: This repository
+        uses: actions/checkout@v5
+        with:
+          path: apps
+          fetch-depth: 0
+          fetch-tags: true
+      - name: The platform
+        uses: actions/checkout@v5
+        with:
+          repository: The-Nexus-Collective/openbase
+          path: openbase
+          ssh-key: ${{ secrets.OPENBASE_DEPLOY_KEY }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: openbase/package-lock.json
+      - name: The platform's dependencies
+        working-directory: openbase
+        run: npm ci --no-audit --no-fund
+      - name: Build the app and check it as the App Store gate does
+        working-directory: openbase
+        run: npx tsx scripts/essentials/check.ts "$APP"
+      - name: Prepare the database the tests run against
+        working-directory: openbase
+        run: node --experimental-strip-types packages/db/scripts/migrate.ts
+      - name: The SDK the tests run on
+        working-directory: openbase
+        run: npm run build -w @openbase/app-sdk
+      - name: Test the app
+        working-directory: openbase
+        run: npx tsx scripts/essentials/test.ts "$APP"
