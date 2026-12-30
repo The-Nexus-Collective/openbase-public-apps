@@ -88,8 +88,7 @@ export async function copyInto(ctx: Ctx, from: PageState, to: PageState, filled?
   const records = new Map<string, string>()
   const files = new Map<string, string>()
   for (const a of await assets.list({ where: { page: from.id }, limit: 500 })) {
-    const { bytes } = await ctx.files.read(a.file.id)
-    const file = await ctx.files.upload({ collection: 'assets', field: 'file', name: a.file.name, contentType: a.file.contentType }, bytes)
+    const file = await ctx.files.copy(a.file.id, { collection: 'assets', field: 'file' })
     const made = await assets.insert({ page: to.id, file })
     records.set(a.id, made.id)
     files.set(a.file.id, file.id)

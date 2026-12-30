@@ -8,6 +8,7 @@ import { stripComments } from './wiki'
 import { requireExport } from './space-rules'
 
 const EXPORT_MAX = 200
+const EXPORT_FILE_BYTES = 20 * 1024 * 1024
 const NAME = /[\\/:*?"<>|\u0000-\u001f\u007f]+/g
 
 export type Layout = (string | { columns: { width: number; markdown: string }[] })[]
@@ -127,8 +128,13 @@ export async function exportOne(ctx: Ctx, { page, path, folder }: Placed, at: Ex
   const layout = envelope && blocks?.some((b) => b.type === 'columnList') ? layoutOf(blocks, envelope.provenance) : null
   const assets = await ctx.db.collection('assets').list({ where: { page: page.id }, limit: 500 })
   const moved: [string, string][] = []
+  const tooLarge = new Map<string, string>()
   for (const a of assets) {
     if (!markdown.includes(`file:${a.file.id}`)) continue
+    if (!at.fileIds && a.file.size > EXPORT_FILE_BYTES) {
+      tooLarge.set(a.file.id, a.file.name)
+      continue
+    }
     const file = `${folder}/${at.folderOf(folder).file(a.file.name)}`
     out.files.push({ path: file, file: a.file.id, name: a.file.name })
     if (!at.fileIds) moved.push([`file:${a.file.id}`, relative(path, file)])
@@ -136,6 +142,7 @@ export async function exportOne(ctx: Ctx, { page, path, folder }: Placed, at: Ex
   const rewrite = (text: string) =>
     moved
       .reduce((all, [from, to]) => all.replaceAll(from, to), stripComments(text))
+      .replace(/!?\[((?:\\.|[^\]\\])*)\]\(file:([^)\s]+)[^)]*\)/g, (all, label: string, id: string) => (tooLarge.has(id) ? label || tooLarge.get(id)! : all))
       .replace(/\[\[([a-z0-9-]{1,80})(?:\|([^\]]*))?\]\]/g, (all, slug: string, label?: string) => {
         const to = at.bySlug.get(slug)
         return to ? `[${label || slug}](${relative(path, to)})` : label || all

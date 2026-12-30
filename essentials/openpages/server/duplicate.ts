@@ -50,8 +50,7 @@ async function copyRow(ctx: Ctx, cell: CellRecord, schema: DatabaseSchema, to: s
       if (f.link) await ctx.db.collection('cellFiles').insert({ page: row.id, database: to, property: f.property, link: f.link, ...(typeof f.position === 'number' ? { position: f.position } : {}) })
       continue
     }
-    const { bytes } = await ctx.files.read(f.file.id)
-    const file = await ctx.files.upload({ collection: 'cellFiles', field: 'file', name: f.file.name, contentType: f.file.contentType }, bytes)
+    const file = await ctx.files.copy(f.file.id, { collection: 'cellFiles', field: 'file' })
     await ctx.db.collection('cellFiles').insert({ page: row.id, database: to, property: f.property, file, ...(typeof f.position === 'number' ? { position: f.position } : {}) })
   }
   for (const a of await ctx.db.collection('aiFills').list({ where: { page: cell.page }, limit: 50 })) {

@@ -120,7 +120,9 @@ platform allows whoever may change the page.
 - The canvas has no network. A picture is uploaded through the shell into
   `assets.file`, `attachAsset` keeps it with the page, and the block holds
   `file:<id>`; the canvas reads it back through the shell. A picture from
-  the web is not shown.
+  the web is not shown. A page file or a file of a row may be up to 1 GB
+  (`PAGE_FILE_MB`); one placed in the canvas goes through the shell, which
+  takes up to 200 MB.
 - The top of the page is part of the canvas: the cover, the icon (an emoji
   from a picker in the canvas, or a picture) and the title, edited in place.
   Add icon and Add cover show when the pointer is over the top. A cover or a
@@ -1133,7 +1135,8 @@ Slack notifications people set up, to origins a workspace admin allowed
   out as their source block where the person may read it and left out
   otherwise. Pictures and files sit in the folder of their page under names
   that never clash with a page, a folder or another file, and names made only
-  of dots become "Untitled". Links between exported pages point at each
+  of dots become "Untitled". A file past 20 MB stays out, since the archive is
+  built in the browser; the page keeps its name. Links between exported pages point at each
   other. HTML writes equations as MathML, so the file needs no fonts or
   styles, columns side by side (one under the other on a narrow screen), and
   an embed as a sandboxed frame of its provider with the link below; Markdown
