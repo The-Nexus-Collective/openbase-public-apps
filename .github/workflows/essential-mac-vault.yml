@@ -297,6 +297,7 @@ jobs:
     env:
       OPENBASE_DESKTOP_SDK: ${{ github.workspace }}/openbase/desktop
       OPENBASE_SCRIPTS: ${{ github.workspace }}/openbase/scripts
+      VAULT_WALKTHROUGH_TIMEOUT: 480
     steps:
       - name: This repository
         uses: actions/checkout@v5
