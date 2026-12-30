@@ -3,7 +3,7 @@ import { defineXlsxPlugin, type XlsxPlugin, type XlsxPluginGeometry } from '@bet
 import { fieldOf, writeInto, type Field } from './field'
 import { a1Range, canReference, type Cell } from './suggest'
 
-type Drag = { field: Field; at: number; through: number; from: Cell; sheet: string }
+type Drag = { field: Field; at: number; through: number; from: Cell; to: Cell; sheet: string }
 /** The reference the last drag left, so the next one replaces it instead of writing a second one. */
 type Written = { field: Field; at: number; end: number; text: string }
 
@@ -72,14 +72,17 @@ export function usePointMode(mode: PointMode, active: boolean): void {
       const cell = mode.cellAt(e.clientX, e.clientY)
       if (!cell) return
       stop(e)
-      drag = { field, at, through: again && written ? written.end : caret, from: cell, sheet: cell.sheet }
+      drag = { field, at, through: again && written ? written.end : caret, from: cell, to: cell, sheet: cell.sheet }
       reference(drag, cell)
     }
     const onMove = (e: PointerEvent) => {
       if (!drag) return
       stop(e)
       const cell = mode.cellAt(e.clientX, e.clientY)
-      if (cell && cell.sheet === drag.sheet) reference(drag, cell)
+      // A mouse sends moves far faster than it crosses cells, and every write is a change of the document.
+      if (!cell || cell.sheet !== drag.sheet || (cell.row === drag.to.row && cell.col === drag.to.col)) return
+      drag.to = cell
+      reference(drag, cell)
     }
     const onUp = (e: PointerEvent) => {
       if (!drag) return

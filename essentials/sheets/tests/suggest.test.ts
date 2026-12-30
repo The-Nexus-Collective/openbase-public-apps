@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { a1, a1Range, argumentAt, canReference, complete, hintFor, typedName } from '../src/canvas/suggest'
+import { a1, a1Range, argumentAt, canReference, closeBrackets, complete, hintFor, typedName } from '../src/canvas/suggest'
 import { functionNamed, signature } from '../src/canvas/functions'
 
 const at = (text: string) => hintFor(text, text.length)
@@ -125,6 +125,19 @@ describe('what the cell editor offers while a formula is typed', () => {
     expect(a1Range({ row: 0, col: 0 }, { row: 4, col: 2 })).toBe('A1:C5')
     expect(a1Range({ row: 4, col: 2 }, { row: 0, col: 0 })).toBe('A1:C5')
     expect(a1Range({ row: 4, col: 0 }, { row: 0, col: 2 })).toBe('A1:C5')
+  })
+
+  it('closes the brackets a formula still has open, as Excel does on Enter', () => {
+    expect(closeBrackets('=SUM(A1:A3')).toBe('=SUM(A1:A3)')
+    expect(closeBrackets('=IF(A1>1,SUM(B1:B2')).toBe('=IF(A1>1,SUM(B1:B2))')
+    expect(closeBrackets('=SUM(A1:A3)')).toBe('=SUM(A1:A3)')
+  })
+
+  it('leaves alone what is not a formula with brackets open', () => {
+    expect(closeBrackets('12')).toBe('12')
+    expect(closeBrackets('a (note')).toBe('a (note')
+    expect(closeBrackets('=IF(A1="a (b"')).toBe('=IF(A1="a (b")')
+    expect(closeBrackets('=IF(A1="unclosed')).toBe('=IF(A1="unclosed')
   })
 
   it('writes a signature the way the hint shows it', () => {

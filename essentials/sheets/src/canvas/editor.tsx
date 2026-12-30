@@ -12,6 +12,7 @@ import { SheetAgent } from './agent/tools'
 import { editorHistory as ownHistory, HistoryToolbar, useHistoryKeys } from './undo'
 import { usePaste } from './paste'
 import { PhoneFrame, usePhone } from './phone'
+import { useClosedBrackets } from './closing'
 import { PointMode, usePointMode } from './point'
 import { FormulaSuggestions } from './suggestions'
 import { Loading } from './loading'
@@ -169,6 +170,7 @@ function DocumentEditor({ document, context }: { document: CanvasDocument; conte
   useHistoryKeys(history, !readOnly)
   usePaste(!readOnly)
   usePointMode(point, !readOnly)
+  useClosedBrackets(!readOnly)
 
   const editor = (
     <div style={COLUMN}>
