@@ -6,8 +6,8 @@ use crate::item::{Contents, Field, Section};
 use crate::secret_ref::{RefItem, RefVault, SecretRefError, item, items, reference, resolve};
 use crate::ssh::SshKey;
 
-const ED25519_PKCS8: &str = include_str!("../../../../../tests/fixtures/vault-ssh/ed25519-pkcs8.pem");
-const ED25519_PUB: &str = include_str!("../../../../../tests/fixtures/vault-ssh/ed25519.pub");
+const ED25519_PKCS8: &str = include_str!(concat!(env!("VAULT_SSH_KEYS"), "/ed25519-pkcs8.pem"));
+const ED25519_PUB: &str = include_str!(concat!(env!("VAULT_SSH_KEYS"), "/ed25519.pub"));
 const RFC6238: &str = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
 
 fn field(label: &str, value: &str, id: &str, kind: &str) -> Field {

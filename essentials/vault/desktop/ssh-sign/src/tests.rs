@@ -13,7 +13,17 @@ use ssh_key::{HashAlg, LineEnding, PrivateKey, PublicKey, Signature, SshSig};
 
 use super::*;
 
-const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../tests/fixtures/vault-ssh");
+// The SSH test keys live in the platform's tests/fixtures/vault-ssh, which the app repository does
+// not carry: OPENBASE_DESKTOP_SDK names the platform's desktop/ folder, and in the OpenBase.one
+// repository the keys are found beside the app without the variable.
+fn fixtures() -> PathBuf {
+    let beside = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../tests/fixtures/vault-ssh"));
+    std::env::var("OPENBASE_DESKTOP_SDK")
+        .ok()
+        .map(|sdk| PathBuf::from(sdk).join("../tests/fixtures/vault-ssh"))
+        .filter(|dir| dir.join("ed25519").exists())
+        .unwrap_or(beside)
+}
 
 struct Dir(PathBuf);
 
@@ -37,7 +47,7 @@ impl Drop for Dir {
 }
 
 fn fixture(name: &str) -> String {
-    fs::read_to_string(Path::new(FIXTURES).join(name)).unwrap()
+    fs::read_to_string(fixtures().join(name)).unwrap()
 }
 
 fn key(name: &str) -> PrivateKey {

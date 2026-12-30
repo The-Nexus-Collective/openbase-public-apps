@@ -11,23 +11,23 @@ fn armor(label: &str, body: &str) -> String {
     format!("-----BEGIN {label}-----\n{body}-----END {label}-----\n")
 }
 
-const ED25519: &str = include_str!("../../../../../tests/fixtures/vault-ssh/ed25519");
-const ED25519_PUB: &str = include_str!("../../../../../tests/fixtures/vault-ssh/ed25519.pub");
-const ED25519_ENCRYPTED: &str = include_str!("../../../../../tests/fixtures/vault-ssh/ed25519-encrypted");
-const ED25519_ENCRYPTED_PUB: &str = include_str!("../../../../../tests/fixtures/vault-ssh/ed25519-encrypted.pub");
-const ED25519_PKCS8: &str = include_str!("../../../../../tests/fixtures/vault-ssh/ed25519-pkcs8.pem");
-const ED25519_PKCS8_ENCRYPTED: &str = include_str!("../../../../../tests/fixtures/vault-ssh/ed25519-pkcs8-encrypted.pem");
-const RSA2048: &str = include_str!("../../../../../tests/fixtures/vault-ssh/rsa2048");
-const RSA2048_PUB: &str = include_str!("../../../../../tests/fixtures/vault-ssh/rsa2048.pub");
-const RSA2048_ENCRYPTED: &str = include_str!("../../../../../tests/fixtures/vault-ssh/rsa2048-encrypted");
-const RSA2048_ENCRYPTED_PUB: &str = include_str!("../../../../../tests/fixtures/vault-ssh/rsa2048-encrypted.pub");
-const RSA2048_PKCS8: &str = include_str!("../../../../../tests/fixtures/vault-ssh/rsa2048-pkcs8.pem");
-const RSA2048_PKCS8_ENCRYPTED: &str = include_str!("../../../../../tests/fixtures/vault-ssh/rsa2048-pkcs8-encrypted.pem");
-const RSA3072: &str = include_str!("../../../../../tests/fixtures/vault-ssh/rsa3072");
-const RSA3072_PUB: &str = include_str!("../../../../../tests/fixtures/vault-ssh/rsa3072.pub");
-const RSA3072_PKCS1: &str = include_str!("../../../../../tests/fixtures/vault-ssh/rsa3072-pkcs1.pem");
-const RSA4096: &str = include_str!("../../../../../tests/fixtures/vault-ssh/rsa4096");
-const RSA4096_PUB: &str = include_str!("../../../../../tests/fixtures/vault-ssh/rsa4096.pub");
+const ED25519: &str = include_str!(concat!(env!("VAULT_SSH_KEYS"), "/ed25519"));
+const ED25519_PUB: &str = include_str!(concat!(env!("VAULT_SSH_KEYS"), "/ed25519.pub"));
+const ED25519_ENCRYPTED: &str = include_str!(concat!(env!("VAULT_SSH_KEYS"), "/ed25519-encrypted"));
+const ED25519_ENCRYPTED_PUB: &str = include_str!(concat!(env!("VAULT_SSH_KEYS"), "/ed25519-encrypted.pub"));
+const ED25519_PKCS8: &str = include_str!(concat!(env!("VAULT_SSH_KEYS"), "/ed25519-pkcs8.pem"));
+const ED25519_PKCS8_ENCRYPTED: &str = include_str!(concat!(env!("VAULT_SSH_KEYS"), "/ed25519-pkcs8-encrypted.pem"));
+const RSA2048: &str = include_str!(concat!(env!("VAULT_SSH_KEYS"), "/rsa2048"));
+const RSA2048_PUB: &str = include_str!(concat!(env!("VAULT_SSH_KEYS"), "/rsa2048.pub"));
+const RSA2048_ENCRYPTED: &str = include_str!(concat!(env!("VAULT_SSH_KEYS"), "/rsa2048-encrypted"));
+const RSA2048_ENCRYPTED_PUB: &str = include_str!(concat!(env!("VAULT_SSH_KEYS"), "/rsa2048-encrypted.pub"));
+const RSA2048_PKCS8: &str = include_str!(concat!(env!("VAULT_SSH_KEYS"), "/rsa2048-pkcs8.pem"));
+const RSA2048_PKCS8_ENCRYPTED: &str = include_str!(concat!(env!("VAULT_SSH_KEYS"), "/rsa2048-pkcs8-encrypted.pem"));
+const RSA3072: &str = include_str!(concat!(env!("VAULT_SSH_KEYS"), "/rsa3072"));
+const RSA3072_PUB: &str = include_str!(concat!(env!("VAULT_SSH_KEYS"), "/rsa3072.pub"));
+const RSA3072_PKCS1: &str = include_str!(concat!(env!("VAULT_SSH_KEYS"), "/rsa3072-pkcs1.pem"));
+const RSA4096: &str = include_str!(concat!(env!("VAULT_SSH_KEYS"), "/rsa4096"));
+const RSA4096_PUB: &str = include_str!(concat!(env!("VAULT_SSH_KEYS"), "/rsa4096.pub"));
 const PASSPHRASE: &str = "correct horse";
 
 fn line(public: &str) -> String {
@@ -119,12 +119,12 @@ fn encrypted_keys_need_the_right_passphrase() {
 #[test]
 fn other_key_types_and_sizes_are_refused() {
     let refused = [
-        include_str!("../../../../../tests/fixtures/vault-ssh/ecdsa").to_string(),
-        include_str!("../../../../../tests/fixtures/vault-ssh/ecdsa-pkcs8.pem").to_string(),
-        include_str!("../../../../../tests/fixtures/vault-ssh/dsa-pkcs8.pem").to_string(),
-        include_str!("../../../../../tests/fixtures/vault-ssh/rsa1024").to_string(),
-        include_str!("../../../../../tests/fixtures/vault-ssh/rsa1024-pkcs1.pem").to_string(),
-        include_str!("../../../../../tests/fixtures/vault-ssh/rsa2048-e3-pkcs1.pem").to_string(),
+        include_str!(concat!(env!("VAULT_SSH_KEYS"), "/ecdsa")).to_string(),
+        include_str!(concat!(env!("VAULT_SSH_KEYS"), "/ecdsa-pkcs8.pem")).to_string(),
+        include_str!(concat!(env!("VAULT_SSH_KEYS"), "/dsa-pkcs8.pem")).to_string(),
+        include_str!(concat!(env!("VAULT_SSH_KEYS"), "/rsa1024")).to_string(),
+        include_str!(concat!(env!("VAULT_SSH_KEYS"), "/rsa1024-pkcs1.pem")).to_string(),
+        include_str!(concat!(env!("VAULT_SSH_KEYS"), "/rsa2048-e3-pkcs1.pem")).to_string(),
         armor("DSA PRIVATE KEY", "AAAA\n"),
         armor("EC PRIVATE KEY", "AAAA\n"),
         armor("RSA PRIVATE KEY", "Proc-Type: 4,ENCRYPTED\nDEK-Info: AES-128-CBC,00\n\nAAAA\n"),
