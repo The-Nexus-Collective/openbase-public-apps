@@ -84,6 +84,22 @@ as the function names do (`openooxml/betteroffice#3565`).
 `tests/functions.test.ts` computes every name in the engine, so the list never
 offers a function a cell would answer with `#NAME?`.
 
+## A reference taken from the sheet
+
+BetterOffice commits the cell on any press in the grid and has no mode for
+pointing at a reference, so a formula could not take one from the sheet: the
+press ended the edit and `=SUM(` was stored as text. `src/canvas/point.tsx`
+takes the press in the capture phase before the grid sees it, asks the
+editor's own hit test which cell is under the pointer (`getPositionAtPoint`,
+reachable only through a plugin) and writes the reference into the field. A
+drag writes a rectangle, the next drag rewrites it as Excel does, and a comma
+starts the next argument.
+
+It holds back wherever the gesture means something else: a press on the field
+itself moves the caret, a finger drags the sheet to scroll it, and a press
+anywhere but inside a formula at a place a value may begin is left to the
+editor.
+
 ## Donna in the editor
 
 In an open spreadsheet the assistant works with BetterOffice's own agent tools
