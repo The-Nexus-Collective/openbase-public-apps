@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { argumentAt, complete, hintFor, typedName } from '../src/canvas/suggest'
+import { a1, a1Range, argumentAt, canReference, complete, hintFor, typedName } from '../src/canvas/suggest'
 import { functionNamed, signature } from '../src/canvas/functions'
 
 const at = (text: string) => hintFor(text, text.length)
@@ -100,6 +100,31 @@ describe('what the cell editor offers while a formula is typed', () => {
     expect(typedName('=SU', 3)).toBe('SU')
     expect(typedName('=SUM(A:A', 8)).toBeNull()
     expect(typedName('=SUM(A1)', 4)).toBeNull()
+  })
+
+  it('takes a reference where a value may begin, and nowhere else', () => {
+    expect(canReference('=SUM(', 5)).toBe(true)
+    expect(canReference('=SUM(A1,', 8)).toBe(true)
+    expect(canReference('=1+', 3)).toBe(true)
+    expect(canReference('=SUM(A1:', 8)).toBe(true)
+    expect(canReference('=SUM', 4)).toBe(false)
+    expect(canReference('=SUM(A1', 7)).toBe(false)
+    expect(canReference('12', 2)).toBe(false)
+    expect(canReference('=IF(A1="a,', 10)).toBe(false)
+  })
+
+  it('writes a cell the way a formula names it', () => {
+    expect(a1({ row: 0, col: 0 })).toBe('A1')
+    expect(a1({ row: 4, col: 25 })).toBe('Z5')
+    expect(a1({ row: 0, col: 26 })).toBe('AA1')
+    expect(a1({ row: 1048575, col: 16383 })).toBe('XFD1048576')
+  })
+
+  it('writes a dragged rectangle from whichever corner it started', () => {
+    expect(a1Range({ row: 0, col: 0 }, { row: 0, col: 0 })).toBe('A1')
+    expect(a1Range({ row: 0, col: 0 }, { row: 4, col: 2 })).toBe('A1:C5')
+    expect(a1Range({ row: 4, col: 2 }, { row: 0, col: 0 })).toBe('A1:C5')
+    expect(a1Range({ row: 4, col: 0 }, { row: 0, col: 2 })).toBe('A1:C5')
   })
 
   it('writes a signature the way the hint shows it', () => {

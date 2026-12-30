@@ -12,6 +12,7 @@ import { SheetAgent } from './agent/tools'
 import { editorHistory as ownHistory, HistoryToolbar, useHistoryKeys } from './undo'
 import { usePaste } from './paste'
 import { PhoneFrame, usePhone } from './phone'
+import { PointMode, usePointMode } from './point'
 import { FormulaSuggestions } from './suggestions'
 import { Loading } from './loading'
 
@@ -86,7 +87,8 @@ function DocumentEditor({ document, context }: { document: CanvasDocument; conte
     return { agent, history }
   }, [document])
   const assist = useMemo(() => new SheetAssist(() => api.current, agent, () => shared.current), [agent])
-  const plugins = useMemo(() => [assist.plugin], [assist])
+  const point = useMemo(() => new PointMode(), [])
+  const plugins = useMemo(() => [assist.plugin, point.plugin], [assist, point])
 
   useEffect(() => {
     if (!ready) return
@@ -166,6 +168,7 @@ function DocumentEditor({ document, context }: { document: CanvasDocument; conte
   const readOnly = !document.writable || (phone && !editing)
   useHistoryKeys(history, !readOnly)
   usePaste(!readOnly)
+  usePointMode(point, !readOnly)
 
   const editor = (
     <div style={COLUMN}>

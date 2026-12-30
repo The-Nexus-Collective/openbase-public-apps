@@ -1,5 +1,7 @@
 import { FUNCTIONS, functionNamed, type SheetFunction } from './functions'
 
+export type Cell = { row: number; col: number }
+
 export type Hint =
   | { kind: 'names'; names: readonly SheetFunction[] }
   | { kind: 'args'; fn: SheetFunction; argument: number }
@@ -91,4 +93,31 @@ export function complete(text: string, caret: number, f: SheetFunction): { text:
   const at = caret - typed.length
   const call = f.args.length ? `${f.name}(` : `${f.name}()`
   return { text: `${text.slice(0, at)}${call}${text.slice(caret)}`, caret: at + call.length }
+}
+
+/** A cell reference may be written where a value may: after `=`, a bracket, a separator or an operator. */
+const REFERENCE_STARTS_AFTER = /[=(,;:+\-*/^&<>% ]/
+
+export function canReference(text: string, caret: number): boolean {
+  if (!text.startsWith('=') || caret < 1 || caret > text.length) return false
+  if (openCalls(text.slice(0, caret)).quoted) return false
+  const before = text[caret - 1]
+  return before !== undefined && REFERENCE_STARTS_AFTER.test(before)
+}
+
+export function a1(cell: Cell): string {
+  let n = cell.col + 1
+  let name = ''
+  while (n > 0) {
+    name = String.fromCharCode(65 + ((n - 1) % 26)) + name
+    n = Math.floor((n - 1) / 26)
+  }
+  return `${name}${cell.row + 1}`
+}
+
+/** `A1` for one cell, `A1:B3` for a rectangle, whichever corner it was dragged from. */
+export function a1Range(from: Cell, to: Cell): string {
+  const top = { row: Math.min(from.row, to.row), col: Math.min(from.col, to.col) }
+  const bottom = { row: Math.max(from.row, to.row), col: Math.max(from.col, to.col) }
+  return top.row === bottom.row && top.col === bottom.col ? a1(top) : `${a1(top)}:${a1(bottom)}`
 }

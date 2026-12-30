@@ -1,12 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
+import { fieldOf, writeInto, type Field } from './field'
 import { argText, signature, type SheetFunction } from './functions'
 import { argumentAt, complete, hintFor, type Hint } from './suggest'
 import './suggestions.css'
-
-type Field = HTMLInputElement | HTMLTextAreaElement
-
-/** Where BetterOffice's editor takes a formula: the cell being edited and the formula bar. */
-const FIELDS = '[data-testid="xlsx-cell-editor"], [data-testid="xlsx-formula-input"]'
 
 const WORDS = {
   en: 'Functions',
@@ -21,11 +17,6 @@ function words(locale: string) {
   const lang = locale.toLowerCase().split(/[-_]/)[0]
   return WORDS[(lang === 'no' || lang === 'nn' ? 'nb' : lang) as keyof typeof WORDS] ?? WORDS.en
 }
-
-const fieldOf = (target: EventTarget | null): Field | null =>
-  (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) && target.matches(FIELDS) && !target.readOnly && !target.disabled
-    ? target
-    : null
 
 const LIST = 'ob-fx-list'
 const OPTION = 'ob-fx-option-'
@@ -56,18 +47,10 @@ function stillOffered(field: Field, want: SheetFunction): SheetFunction | null {
   return live.hint.names.some((f) => f.name === want.name) ? want : null
 }
 
-/**
- * The editor holds the field's value in React, so a completion has to arrive
- * the way typing does: through the value setter of the element itself, with
- * the caret set before the event the editor listens for.
- */
 function accept(field: Field, picked: SheetFunction) {
   const caret = field.selectionStart ?? field.value.length
   const next = complete(field.value, caret, picked)
-  const proto = field instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype
-  Object.getOwnPropertyDescriptor(proto, 'value')?.set?.call(field, next.text)
-  field.setSelectionRange(next.caret, next.caret)
-  field.dispatchEvent(new Event('input', { bubbles: true }))
+  writeInto(field, next.text, next.caret)
 }
 
 /**
