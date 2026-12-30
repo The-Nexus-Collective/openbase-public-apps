@@ -5,6 +5,7 @@ import { Breadcrumbs, Canvas, EmptyState, List, ListItem, Page, RichText, Sectio
 import app, { type cells, type pages } from '../../openbase.app'
 import type { ReaderMessage, ReaderProps } from '../canvas/reader'
 import { useStrings } from '../i18n'
+import { downloadFile } from './download'
 import { readableMarkdown } from '../shared'
 
 type PageRecord = RecordOf<typeof pages>
@@ -72,6 +73,7 @@ export function PageReader({ id, block = null }: { id: string; block?: string | 
           label={page.title}
           props={{ content, fullWidth: page.fullWidth ?? false, smallText: page.smallText ?? false, font: page.font ?? 'default', focus: block ? { block, at: 0 } : null }}
           files={[content, ...files]}
+          onMessage={(message) => message.type === 'download' && void downloadFile(message.file, t)}
         />
       ) : page.body ? (
         <Section>

@@ -950,6 +950,8 @@ const strings: Strings = {
   notionPreparing: 'Przygotowywanie eksportu…',
   notionUploading: 'Przesyłanie eksportu, część {part} z {parts}…',
   notionReading: 'Odczytywanie eksportu…',
+  downloadReady: 'Plik jest gotowy.',
+  downloadFile: 'Pobierz',
   exportPage: 'Eksportuj',
   addToBrain: 'Dodaj do Brain',
   addedToBrain: 'Dodano do Brain',

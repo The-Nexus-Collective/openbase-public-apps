@@ -65,7 +65,7 @@ describe('the selection menu, as Notion lays it out', () => {
       page: null,
       onComment: (anchor: TextAnchor) => commented.push(anchor),
       onReact: (anchor: TextAnchor, emoji: string) => reacted.push([anchor, emoji]),
-      onMore: () => more++,
+      onMore: () => more++, onDownload: () => {},
       onAsk: (_block: string, _selection: string, _range: unknown, mode: AiSkill) => asked.push(mode),
     })
     const host = await render(createElement('div', { ref: frame }, createElement(BlockNoteView, { editor: editor as never, formattingToolbar: false, sideMenu: false, slashMenu: false }, menu)))

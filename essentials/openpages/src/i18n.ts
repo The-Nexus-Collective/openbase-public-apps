@@ -613,6 +613,8 @@ const en = {
   notionPreparing: 'Preparing the export…',
   notionUploading: 'Uploading the export, part {part} of {parts}…',
   notionReading: 'Reading the export…',
+  downloadReady: 'The file is ready.',
+  downloadFile: 'Download',
   exportPage: 'Export',
   addToBrain: 'Add to Brain',
   addedToBrain: 'Added to Brain',

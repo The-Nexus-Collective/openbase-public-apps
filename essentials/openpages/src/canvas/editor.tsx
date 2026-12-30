@@ -14,13 +14,13 @@ import {
   CreateLinkButton,
   FileCaptionButton,
   FileDeleteButton,
-  FileDownloadButton,
   FilePreviewButton,
   FileRenameButton,
   FileReplaceButton,
   FormattingToolbar,
   FormattingToolbarController,
   getDefaultReactSlashMenuItems,
+  LinkToolbarController,
   NestBlockButton,
   SideMenuController,
   SuggestionMenuController,
@@ -39,6 +39,7 @@ import { parseEnvelope, serializeEnvelope } from '../../shared/blocks/envelope'
 import { toMarkdown } from '../../shared/blocks/markdown'
 import type { Block } from '../../shared/blocks/types'
 import { digestOf, type Snapshot } from './autosave'
+import { cardFile, DownloadButton, FileLinkToolbar, followLink, isPageLink, linkedFile, type PageFile } from './downloads'
 import { pageFiles } from './files'
 import { PageHead, type Head, type HeadMessage } from './head'
 import { guardStore } from './guard'
@@ -175,6 +176,7 @@ export type EditorMessage =
   | { type: 'open'; slug: string }
   | { type: 'asset'; file: FileRef }
   | { type: 'missing' }
+  | { type: 'download'; file: PageFile }
   | { type: 'preview'; url: string }
   | { type: 'cloudFile'; url: string }
   | { type: 'restored'; at: number; ok: boolean }
@@ -317,6 +319,8 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
     }),
   )
 
+  const download = (file: PageFile) => host.current.emit({ type: 'download', file })
+
   const [drop] = useState(columnDrop)
   const keyHooks = useRef<KeyHooks>({ comment: () => {}, pageLink: () => {}, actions: () => {}, toPage: () => {} })
   const [keys] = useState(() => pageKeys(() => keyHooks.current))
@@ -333,6 +337,7 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
       tables: TABLES,
       uploadFile: (file: File) => held.upload(file),
       resolveFileUrl: (url: string) => held.resolve(url),
+      links: { isValidLink: isPageLink, onClick: (event) => followLink(event, download) },
       pasteHandler: ({ event, editor, defaultPasteHandler }) => {
         const done = pasteLink(editor as unknown as PageEditor, event.clipboardData?.getData('text/plain') ?? '', host.current.props?.pages ?? [])
         if (!done) return defaultPasteHandler()
@@ -391,7 +396,12 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
 
   const follow = (event: MouseEvent<HTMLDivElement>) => {
     const slug = (event.target as HTMLElement).closest<HTMLElement>('[data-page]')?.dataset.page
-    if (slug) emit({ type: 'open', slug })
+    if (slug) return emit({ type: 'open', slug })
+    if (editor.isEditable) return
+    const file = linkedFile(event.target) ?? cardFile(event.target, editor as unknown as PageEditor)
+    if (!file) return
+    event.preventDefault()
+    download(file)
   }
 
   const words = wordsFor(context.locale)
@@ -767,8 +777,9 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
             />
           ) : null}
           {newer ? <p className="page-newer" role="status">{session.newer ? `${words.newer} ${words.newerHidden}` : words.newer}</p> : null}
-          <BlockNoteView editor={editor} editable={editable} theme={context.theme} emojiPicker={false} slashMenu={false} formattingToolbar={false} sideMenu={false}>
+          <BlockNoteView editor={editor} editable={editable} theme={context.theme} emojiPicker={false} slashMenu={false} formattingToolbar={false} sideMenu={false} linkToolbar={false}>
             <SideMenuController sideMenu={sideMenu} />
+            <LinkToolbarController linkToolbar={(link) => <FileLinkToolbar {...link} download={download} />} />
             {touch ? null : <FormattingToolbarController
               formattingToolbar={() => (
                 <SelectionMenu
@@ -778,6 +789,7 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
                   onComment={(anchor) => host.current.emit({ type: 'comment', ...withSpan(editor, anchor) })}
                   onReact={(anchor, emoji) => host.current.emit({ type: 'reactWords', emoji, ...withSpan(editor, anchor) })}
                   onMore={showActions}
+                  onDownload={download}
                   onAsk={(block, selection, anchor, mode) => host.current.emit({ type: 'ai', block, selection, anchor, mode })}
                   suggest={<SuggestButton label={suggest.on ? more.stopSuggesting : more.suggestEdits} on={suggest.on} onToggle={suggest.toggle} />}
                 />
@@ -883,10 +895,11 @@ type SelectionHooks = {
   onComment: (anchor: TextAnchor) => void
   onReact: (anchor: TextAnchor, emoji: string) => void
   onMore: () => void
+  onDownload: (file: PageFile) => void
   onAsk: (block: string, selection: string, range: AiRange | null, mode: AiSkill) => void
 }
 
-export function SelectionMenu({ words, frame, page, onComment, onReact, onMore, onAsk, suggest }: SelectionHooks) {
+export function SelectionMenu({ words, frame, page, onComment, onReact, onMore, onDownload, onAsk, suggest }: SelectionHooks) {
   const Components = useComponentsContext()
   const editor = useBlockNoteEditor()
   const [reacting, setReacting] = useState(false)
@@ -907,7 +920,7 @@ export function SelectionMenu({ words, frame, page, onComment, onReact, onMore, 
         <FileReplaceButton />
         <FileRenameButton />
         <FileDeleteButton />
-        <FileDownloadButton />
+        <DownloadButton download={onDownload} />
         <FilePreviewButton />
         <AltTextButton />
         <ImageLinkButton />

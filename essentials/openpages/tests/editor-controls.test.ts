@@ -100,7 +100,7 @@ describe('the last used colour', () => {
   it('shows in the selection menu once a text colour was used, and applies it to the selected words', async () => {
     const editor = editorWith([{ id: 'a', type: 'paragraph', content: 'Night shift' }])
     const frame = { current: null }
-    const menu = () => view(editor, createElement(SelectionMenu, { words, frame, page: null, onComment: () => {}, onReact: () => {}, onMore: () => {}, onAsk: () => {} }))
+    const menu = () => view(editor, createElement(SelectionMenu, { words, frame, page: null, onComment: () => {}, onReact: () => {}, onMore: () => {}, onDownload: () => {}, onAsk: () => {} }))
     const host = await render(menu())
     expect(host.querySelector('.last-colour')).toBeNull()
     rememberColour({ style: 'textColor', value: 'blue' })
