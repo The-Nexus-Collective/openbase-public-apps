@@ -53,7 +53,7 @@ jobs:
           repository: The-Nexus-Collective/openbase
           path: openbase
           ssh-key: ${{ secrets.OPENBASE_DEPLOY_KEY }}
-      - run: python3 openbase/scripts/android/check-words.py essentials/meet/android/app/src/main Calendar
+      - run: python3 openbase/scripts/android/check-words.py essentials/meet/android/app/src/main Meet
 
   debug:
     name: Meet Android (debug build)
