@@ -13,6 +13,7 @@ name: "Essential Android: Mail"
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - essentials/mail/android/**
       - essentials/mail/ios/engine/**
@@ -53,7 +54,7 @@ jobs:
           repository: The-Nexus-Collective/openbase
           path: openbase
           ssh-key: ${{ secrets.OPENBASE_DEPLOY_KEY }}
-      - run: python3 openbase/scripts/android/check-words.py essentials/mail/android/app/src/main Calendar
+      - run: python3 openbase/scripts/android/check-words.py essentials/mail/android/app/src/main Mail
 
   debug:
     name: Mail Android (debug build)
