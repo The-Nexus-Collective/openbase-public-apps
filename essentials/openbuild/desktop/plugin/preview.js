@@ -245,6 +245,7 @@ function createPreview(ctx, store) {
         spec: () => ({
             id: PANEL,
             title: T("site.preview"),
+            description: "",
             icon: "eye",
             order: 0,
             first: true,

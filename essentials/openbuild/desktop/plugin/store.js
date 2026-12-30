@@ -17,6 +17,7 @@ function createStore(ctx) {
     const Commands = ctx.GetService("Commands");
     const Contracts = ctx.GetService("Contracts");
     const I18n = ctx.GetService("I18n");
+    const Images = ctx.GetService("Images");
     const Layout = ctx.GetService("Layout");
     const Servers = ctx.GetService("Servers");
     const Sessions = ctx.GetService("Sessions");
@@ -40,8 +41,10 @@ function createStore(ctx) {
     const T = (key, args) => I18n.T(key, args);
     const touch = () => changed.Fire();
     const now = () => (live.State() === "active" ? live.Get() : null);
+    /** How far each app's own icon is: a picture that lands draws nothing again by itself. */
+    const pictures = () => Object.values(icons).map((icon) => (icon ? Images.State(icon).status : "")).join();
     /** Everything the screens draw from moves this. */
-    const version = () => `${live.Generation()}:${changed.Version()}:${App.Locale()}`;
+    const version = () => `${live.Generation()}:${changed.Version()}:${App.Locale()}:${pictures()}`;
 
     /** A moment in the person's language. */
     function when(value) {
@@ -184,7 +187,7 @@ function createStore(ctx) {
             icons[key] = null;
             ask("icon", { tenant: id, sha }).then(
                 (src) => {
-                    icons[key] = src;
+                    icons[key] = Images.Load(src);
                     touch();
                 },
                 () => {},

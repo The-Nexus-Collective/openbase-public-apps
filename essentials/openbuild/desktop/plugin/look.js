@@ -34,9 +34,9 @@ function mark(label, color, size, radius = Math.round(size * 0.26)) {
 function appMark(store, app, name, size) {
     const radius = Math.round(size * 0.26);
     if (!app) return ui.box({ w: size, h: size, radius, center: true, fill: "surface-2" }, [ui.icon("globe", { size: Math.round(size / 2), color: "icon-base" })]);
-    const src = app.iconImage ? store.icon(app.iconImage) : null;
+    const image = app.iconImage ? store.icon(app.iconImage) : null;
     const plain = mark(initials(name), APP_COLORS[app.color] ?? APP_COLORS.slate, size, radius);
-    return src ? ui.image({ src, w: size, h: size, radius, fit: "cover" }, plain) : plain;
+    return image ? ui.image({ image, w: size, h: size, radius, fit: "cover" }, plain) : plain;
 }
 
 const kindIcon = (kind) => ui.icon(kind === "site" ? "outline-globe" : "window-cursor", { size: 16, color: "icon-weak" });
