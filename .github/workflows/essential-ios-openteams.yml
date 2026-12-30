@@ -1,0 +1,142 @@
+name: "Essential iOS: Teams"
+
+# Teams's iPhone and iPad app (essentials/openteams/ios): a Rust engine on the OpenBase.one desktop SDK
+# under SwiftUI, built with its own build.sh. The platform is checked out beside the app for the
+# desktop SDK, scripts/ios and the Xcode action.
+#
+# Started by hand: the App Store build, straight from Xcode to App Store Connect, then to every
+# external TestFlight group and to Apple's beta review (scripts/ios/release-external.py). The app's
+# version stays as its project.yml has it; every build gets a new build number. The release mostly
+# waits for Apple, so it runs on Linux: the Mac is free as soon as the upload is done.
+#
+# The keys live in the app-release environment, which only main may use. Without them the App Store
+# build stops at its first step and says which secret is missing.
+
+on:
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: Upload to App Store Connect (TestFlight)
+        type: boolean
+        default: true
+      whats_new:
+        description: What to test (English)
+        type: string
+        default: ''
+      whats_new_de:
+        description: Was zu testen ist (Deutsch)
+        type: string
+        default: ''
+
+concurrency:
+  group: essential-ios-openteams-${{ github.event_name == 'pull_request' && github.ref || 'release' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  testflight:
+    name: Teams iOS (App Store)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-latest
+    timeout-minutes: 90
+    environment: app-release
+    outputs:
+      build: ${{ steps.build.outputs.build }}
+    env:
+      OPENBASE_DESKTOP_SDK: ${{ github.workspace }}/openbase/desktop
+      OPENBASE_SCRIPTS: ${{ github.workspace }}/openbase/scripts
+      OPENBASE_IOS_TEAM: ${{ secrets.OPENBASE_IOS_TEAM_ID }}
+      OPENBASE_ASC_KEY_ID: ${{ secrets.OPENBASE_ASC_KEY_ID }}
+      OPENBASE_ASC_ISSUER: ${{ secrets.OPENBASE_ASC_ISSUER }}
+      OPENBASE_IOS_UPLOAD: ${{ inputs.upload && '1' || '0' }}
+    steps:
+      - name: This repository
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: The platform
+        uses: actions/checkout@v5
+        with:
+          repository: The-Nexus-Collective/openbase
+          path: openbase
+          ssh-key: ${{ secrets.OPENBASE_DEPLOY_KEY }}
+      - uses: ./openbase/.github/actions/xcode
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+      - run: essentials/openteams/desktop/sdk.sh
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: essentials/openteams/desktop/engine
+          key: openteams-ios
+          cache-on-failure: true
+      - name: Signing
+        env:
+          ASC_KEY: ${{ secrets.OPENBASE_ASC_KEY }}
+          CERT_P12: ${{ secrets.OPENBASE_IOS_CERT_P12 }}
+          CERT_PASSWORD: ${{ secrets.OPENBASE_IOS_CERT_PASSWORD }}
+        run: |
+          test -n "$OPENBASE_IOS_TEAM" && test -n "$ASC_KEY" || { echo "set OPENBASE_IOS_TEAM_ID and the App Store Connect key secrets in the app-release environment" >&2; exit 1; }
+          printf '%s' "$ASC_KEY" >"$RUNNER_TEMP/asc.p8"
+          echo "OPENBASE_ASC_KEY_PATH=$RUNNER_TEMP/asc.p8" >>"$GITHUB_ENV"
+          if [ -n "$CERT_P12" ]; then
+            keychain="$RUNNER_TEMP/signing.keychain-db"
+            password="$(openssl rand -hex 16)"
+            security create-keychain -p "$password" "$keychain"
+            security set-keychain-settings -lut 21600 "$keychain"
+            security unlock-keychain -p "$password" "$keychain"
+            printf '%s' "$CERT_P12" | base64 --decode >"$RUNNER_TEMP/cert.p12"
+            security import "$RUNNER_TEMP/cert.p12" -k "$keychain" -P "$CERT_PASSWORD" -T /usr/bin/codesign -T /usr/bin/xcodebuild
+            rm -f "$RUNNER_TEMP/cert.p12"
+            security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
+            security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          fi
+      - name: Build and upload
+        id: build
+        run: |
+          build="$(date -u +%y%m%d%H%M)"
+          OPENTEAMS_IOS_BUILD="$build" essentials/openteams/ios/build.sh ios "$RUNNER_TEMP/out"
+          ls -l "$RUNNER_TEMP/out"
+          echo "build=$build" >>"$GITHUB_OUTPUT"
+      - name: Forget the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/asc.p8"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openteams-ios
+          path: ${{ runner.temp }}/out/*
+          retention-days: 30
+
+  release:
+    name: Teams iOS to external testers
+    needs: testflight
+    if: github.event_name == 'workflow_dispatch' && inputs.upload
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: app-release
+    env:
+      OPENBASE_ASC_KEY_ID: ${{ secrets.OPENBASE_ASC_KEY_ID }}
+      OPENBASE_ASC_ISSUER: ${{ secrets.OPENBASE_ASC_ISSUER }}
+    steps:
+      - name: The platform, for the release script
+        uses: actions/checkout@v5
+        with:
+          repository: The-Nexus-Collective/openbase
+          path: openbase
+          ssh-key: ${{ secrets.OPENBASE_DEPLOY_KEY }}
+          sparse-checkout: scripts/ios
+      - name: Release to external testers
+        env:
+          ASC_KEY: ${{ secrets.OPENBASE_ASC_KEY }}
+          BUILD: ${{ needs.testflight.outputs.build }}
+          WHATS_NEW: ${{ inputs.whats_new }}
+          WHATS_NEW_DE: ${{ inputs.whats_new_de }}
+        run: |
+          export OPENBASE_ASC_KEY_PATH="$RUNNER_TEMP/asc.p8"
+          printf '%s' "$ASC_KEY" >"$OPENBASE_ASC_KEY_PATH"
+          python3 -u openbase/scripts/ios/release-external.py one.openbase.teams "$BUILD" "$WHATS_NEW" "$WHATS_NEW_DE"
+      - name: Forget the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/asc.p8"

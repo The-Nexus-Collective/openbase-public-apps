@@ -1,0 +1,227 @@
+name: "Essential iOS: Meet"
+
+# Meet's iPhone and iPad app (essentials/meet/ios): a Rust engine on the OpenBase.one desktop SDK
+# under SwiftUI, built with its own build.sh. The platform is checked out beside the app for the
+# desktop SDK, scripts/ios and the Xcode action.
+#
+# On a pull request: the engine's tests and the app's words in every language, and the simulator
+# build on macOS, which a public repository gets for free.
+#
+# Started by hand: the App Store build, straight from Xcode to App Store Connect, then to every
+# external TestFlight group and to Apple's beta review (scripts/ios/release-external.py). The app's
+# version stays as its project.yml has it; every build gets a new build number. The release mostly
+# waits for Apple, so it runs on Linux: the Mac is free as soon as the upload is done.
+#
+# The keys live in the app-release environment, which only main may use. Without them the App Store
+# build stops at its first step and says which secret is missing.
+
+on:
+  pull_request:
+    paths:
+      - essentials/meet/ios/**
+      - essentials/meet/desktop/macos/**
+      - essentials/meet/desktop/windows/**
+      - .github/workflows/essential-ios-meet.yml
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: Upload to App Store Connect (TestFlight)
+        type: boolean
+        default: true
+      whats_new:
+        description: What to test (English)
+        type: string
+        default: ''
+      whats_new_de:
+        description: Was zu testen ist (Deutsch)
+        type: string
+        default: ''
+
+concurrency:
+  group: essential-ios-meet-${{ github.event_name == 'pull_request' && github.ref || 'release' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  engine:
+    name: Meet engine and words
+    # The checks read the platform, and a pull request from a fork has no key to read it.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      OPENBASE_DESKTOP_SDK: ${{ github.workspace }}/openbase/desktop
+    steps:
+      - name: This repository
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: The platform
+        uses: actions/checkout@v5
+        with:
+          repository: The-Nexus-Collective/openbase
+          path: openbase
+          ssh-key: ${{ secrets.OPENBASE_DEPLOY_KEY }}
+      - run: sudo apt-get update -q && sudo apt-get install -y -q libdbus-1-dev pkg-config
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - run: essentials/meet/ios/sdk.sh
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: essentials/meet/ios/engine
+          key: meet-ios-engine
+          cache-on-failure: true
+      - name: Engine
+        working-directory: essentials/meet/ios/engine
+        run: |
+          cargo fmt --check -p openmeet-engine
+          cargo clippy --all-targets --locked -- -D warnings
+          cargo test --locked
+      - run: python3 openbase/scripts/ios/check-words.py essentials/meet/ios/OpenMeet
+
+  simulator:
+    name: Meet (iOS simulator)
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: macos-latest
+    timeout-minutes: 90
+    env:
+      OPENBASE_DESKTOP_SDK: ${{ github.workspace }}/openbase/desktop
+      OPENBASE_SCRIPTS: ${{ github.workspace }}/openbase/scripts
+    steps:
+      - name: This repository
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: The platform
+        uses: actions/checkout@v5
+        with:
+          repository: The-Nexus-Collective/openbase
+          path: openbase
+          ssh-key: ${{ secrets.OPENBASE_DEPLOY_KEY }}
+      - uses: ./openbase/.github/actions/xcode
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios-sim
+      - run: essentials/meet/ios/sdk.sh
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: essentials/meet/ios/engine
+          key: meet-ios-simulator
+          cache-on-failure: true
+      - name: Build
+        run: |
+          essentials/meet/ios/build.sh ios-simulator "$RUNNER_TEMP/out"
+          ls -l "$RUNNER_TEMP/out"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: meet-ios-simulator
+          path: ${{ runner.temp }}/out/*
+          retention-days: 14
+
+  testflight:
+    name: Meet iOS (App Store)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-latest
+    timeout-minutes: 90
+    environment: app-release
+    outputs:
+      build: ${{ steps.build.outputs.build }}
+    env:
+      OPENBASE_DESKTOP_SDK: ${{ github.workspace }}/openbase/desktop
+      OPENBASE_SCRIPTS: ${{ github.workspace }}/openbase/scripts
+      OPENBASE_IOS_TEAM: ${{ secrets.OPENBASE_IOS_TEAM_ID }}
+      OPENBASE_ASC_KEY_ID: ${{ secrets.OPENBASE_ASC_KEY_ID }}
+      OPENBASE_ASC_ISSUER: ${{ secrets.OPENBASE_ASC_ISSUER }}
+      OPENBASE_IOS_UPLOAD: ${{ inputs.upload && '1' || '0' }}
+    steps:
+      - name: This repository
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: The platform
+        uses: actions/checkout@v5
+        with:
+          repository: The-Nexus-Collective/openbase
+          path: openbase
+          ssh-key: ${{ secrets.OPENBASE_DEPLOY_KEY }}
+      - uses: ./openbase/.github/actions/xcode
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+      - run: essentials/meet/ios/sdk.sh
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: essentials/meet/ios/engine
+          key: meet-ios
+          cache-on-failure: true
+      - name: Signing
+        env:
+          ASC_KEY: ${{ secrets.OPENBASE_ASC_KEY }}
+          CERT_P12: ${{ secrets.OPENBASE_IOS_CERT_P12 }}
+          CERT_PASSWORD: ${{ secrets.OPENBASE_IOS_CERT_PASSWORD }}
+        run: |
+          test -n "$OPENBASE_IOS_TEAM" && test -n "$ASC_KEY" || { echo "set OPENBASE_IOS_TEAM_ID and the App Store Connect key secrets in the app-release environment" >&2; exit 1; }
+          printf '%s' "$ASC_KEY" >"$RUNNER_TEMP/asc.p8"
+          echo "OPENBASE_ASC_KEY_PATH=$RUNNER_TEMP/asc.p8" >>"$GITHUB_ENV"
+          if [ -n "$CERT_P12" ]; then
+            keychain="$RUNNER_TEMP/signing.keychain-db"
+            password="$(openssl rand -hex 16)"
+            security create-keychain -p "$password" "$keychain"
+            security set-keychain-settings -lut 21600 "$keychain"
+            security unlock-keychain -p "$password" "$keychain"
+            printf '%s' "$CERT_P12" | base64 --decode >"$RUNNER_TEMP/cert.p12"
+            security import "$RUNNER_TEMP/cert.p12" -k "$keychain" -P "$CERT_PASSWORD" -T /usr/bin/codesign -T /usr/bin/xcodebuild
+            rm -f "$RUNNER_TEMP/cert.p12"
+            security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
+            security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          fi
+      - name: Build and upload
+        id: build
+        run: |
+          build="$(date -u +%y%m%d%H%M)"
+          OPENBASE_IOS_BUILD="$build" essentials/meet/ios/build.sh ios "$RUNNER_TEMP/out"
+          ls -l "$RUNNER_TEMP/out"
+          echo "build=$build" >>"$GITHUB_OUTPUT"
+      - name: Forget the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/asc.p8"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: meet-ios
+          path: ${{ runner.temp }}/out/*
+          retention-days: 30
+
+  release:
+    name: Meet iOS to external testers
+    needs: testflight
+    if: github.event_name == 'workflow_dispatch' && inputs.upload
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: app-release
+    env:
+      OPENBASE_ASC_KEY_ID: ${{ secrets.OPENBASE_ASC_KEY_ID }}
+      OPENBASE_ASC_ISSUER: ${{ secrets.OPENBASE_ASC_ISSUER }}
+    steps:
+      - name: The platform, for the release script
+        uses: actions/checkout@v5
+        with:
+          repository: The-Nexus-Collective/openbase
+          path: openbase
+          ssh-key: ${{ secrets.OPENBASE_DEPLOY_KEY }}
+          sparse-checkout: scripts/ios
+      - name: Release to external testers
+        env:
+          ASC_KEY: ${{ secrets.OPENBASE_ASC_KEY }}
+          BUILD: ${{ needs.testflight.outputs.build }}
+          WHATS_NEW: ${{ inputs.whats_new }}
+          WHATS_NEW_DE: ${{ inputs.whats_new_de }}
+        run: |
+          export OPENBASE_ASC_KEY_PATH="$RUNNER_TEMP/asc.p8"
+          printf '%s' "$ASC_KEY" >"$OPENBASE_ASC_KEY_PATH"
+          python3 -u openbase/scripts/ios/release-external.py one.openbase.meet "$BUILD" "$WHATS_NEW" "$WHATS_NEW_DE"
+      - name: Forget the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/asc.p8"
