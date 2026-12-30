@@ -1,0 +1,190 @@
+name: "Essential Native: Teams"
+
+# Teams' native apps (essentials/openteams/{desktop,ios,android}): macOS, Windows, the iPhone
+# simulator and Android, on every change to them. Each package stays as a run artifact to install
+# from, and each app is started in its demo workspace to keep screenshots of it. The platform is
+# checked out beside the app for the desktop SDK and the Xcode action.
+#
+# The store's builds come from the platform's desktop-programs.yml, TestFlight from
+# essential-ios-openteams.yml and Google Play from essential-android-openteams.yml.
+#
+# A pull request builds every target unsigned, which a public repository gets for free. The signed
+# and notarised Mac package is a build of its own, started by hand, in the app-release environment
+# that only main may use.
+
+on:
+  pull_request:
+    paths:
+      - essentials/openteams/desktop/**
+      - essentials/openteams/ios/**
+      - essentials/openteams/android/**
+      - essentials/openteams/shared/emoji-names.json
+      - .github/workflows/essential-native-openteams.yml
+  workflow_dispatch:
+    inputs:
+      signed:
+        description: Sign and notarise the Mac package (needs the keys)
+        type: boolean
+        default: false
+
+concurrency:
+  group: essential-native-openteams-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  OPENBASE_DESKTOP_VERSION: 0.1.${{ github.run_number }}
+
+jobs:
+  words:
+    name: Teams words
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      OPENBASE_SCRIPTS: ${{ github.workspace }}/openbase/scripts
+    steps:
+      - name: This repository
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: The platform
+        uses: actions/checkout@v5
+        with:
+          repository: The-Nexus-Collective/openbase
+          path: openbase
+          ssh-key: ${{ secrets.OPENBASE_DEPLOY_KEY }}
+      - run: python3 essentials/openteams/desktop/check-words.py
+
+  app:
+    name: Teams (${{ matrix.target }})
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, target: macos-universal, rust: 'aarch64-apple-darwin,x86_64-apple-darwin' }
+          - { os: windows-latest, target: windows-x64, rust: '' }
+          - { os: macos-latest, target: ios-simulator, rust: aarch64-apple-ios-sim }
+          - { os: ubuntu-latest, target: android-debug, rust: 'aarch64-linux-android,x86_64-linux-android' }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    env:
+      OPENBASE_DESKTOP_SDK: ${{ github.workspace }}/openbase/desktop
+      OPENBASE_SCRIPTS: ${{ github.workspace }}/openbase/scripts
+    steps:
+      - name: This repository
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: The platform
+        uses: actions/checkout@v5
+        with:
+          repository: The-Nexus-Collective/openbase
+          path: openbase
+          ssh-key: ${{ secrets.OPENBASE_DEPLOY_KEY }}
+      # The same Xcode as the store's Mac build and the TestFlight build.
+      - if: runner.os == 'macOS'
+        uses: ./openbase/.github/actions/xcode
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust }}
+      # Gradle and the Android SDK's NDK, which the runner image carries; the engine's bindings are
+      # generated from a Linux build, whose keychain crate links D-Bus.
+      - if: matrix.target == 'android-debug'
+        run: sudo apt-get update -q && sudo apt-get install -y -q libdbus-1-dev pkg-config
+      - if: matrix.target == 'android-debug'
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: essentials/openteams/desktop/sdk.sh
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: essentials/openteams/desktop/engine -> ${{ runner.os == 'Windows' && '../../../../t' || 'target' }}
+          key: openteams-${{ matrix.target }}-${{ env.XCODE_VERSION }}
+          cache-on-failure: true
+      - if: runner.os == 'Windows'
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          echo "$USERPROFILE/.dotnet/tools" >> "$GITHUB_PATH"
+          echo "PYTHON=python" >> "$GITHUB_ENV"
+          echo "CARGO_TARGET_DIR=$(cygpath -m "$GITHUB_WORKSPACE")/t" >> "$GITHUB_ENV"
+      - name: Build
+        run: |
+          essentials/openteams/${{ matrix.target == 'ios-simulator' && 'ios' || matrix.target == 'android-debug' && 'android' || 'desktop' }}/build.sh ${{ matrix.target }} "$RUNNER_TEMP/out"
+          ls -l "$RUNNER_TEMP/out"
+          test "$(find "$RUNNER_TEMP/out" -maxdepth 1 -type f | wc -l)" -eq 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: teams-${{ matrix.target }}
+          path: ${{ runner.temp }}/out/*
+          retention-days: 30
+      - name: Screenshots
+        if: matrix.target != 'android-debug'
+        continue-on-error: true
+        run: essentials/openteams/desktop/screens.sh ${{ matrix.target }} "$RUNNER_TEMP/out" "$RUNNER_TEMP/screens"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: teams-screens-${{ matrix.target }}
+          path: ${{ runner.temp }}/screens/*
+          if-no-files-found: ignore
+          retention-days: 14
+
+  signed:
+    name: Teams (macOS, signed and notarised)
+    if: github.event_name == 'workflow_dispatch' && inputs.signed
+    runs-on: macos-latest
+    timeout-minutes: 90
+    environment: app-release
+    env:
+      OPENBASE_DESKTOP_SDK: ${{ github.workspace }}/openbase/desktop
+      OPENBASE_SCRIPTS: ${{ github.workspace }}/openbase/scripts
+      OPENBASE_SIGN_MAC_IDENTITY: ${{ secrets.OPENBASE_SIGN_MAC_IDENTITY }}
+      OPENBASE_SIGN_MAC_NOTARY_PROFILE: ${{ secrets.OPENBASE_SIGN_MAC_NOTARY_PROFILE }}
+    steps:
+      - name: This repository
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: The platform
+        uses: actions/checkout@v5
+        with:
+          repository: The-Nexus-Collective/openbase
+          path: openbase
+          ssh-key: ${{ secrets.OPENBASE_DEPLOY_KEY }}
+      - uses: ./openbase/.github/actions/xcode
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - run: essentials/openteams/desktop/sdk.sh
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: essentials/openteams/desktop/engine
+          key: openteams-macos-signed-${{ env.XCODE_VERSION }}
+          cache-on-failure: true
+      - name: Signing keychain
+        uses: ./openbase/.github/actions/mac-signing
+        with:
+          certificate: ${{ secrets.OPENBASE_MAC_CERT_P12 }}
+          password: ${{ secrets.OPENBASE_MAC_CERT_PASSWORD }}
+          identity: ${{ secrets.OPENBASE_SIGN_MAC_IDENTITY }}
+          notary-profile: ${{ secrets.OPENBASE_SIGN_MAC_NOTARY_PROFILE }}
+          notary-key: ${{ secrets.OPENBASE_NOTARY_KEY }}
+          notary-key-id: ${{ secrets.OPENBASE_NOTARY_KEY_ID }}
+          notary-issuer: ${{ secrets.OPENBASE_NOTARY_ISSUER }}
+      - name: Build
+        run: |
+          essentials/openteams/desktop/build.sh macos-universal "$RUNNER_TEMP/out"
+          ls -l "$RUNNER_TEMP/out"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: teams-macos-universal-signed
+          path: ${{ runner.temp }}/out/*
+          retention-days: 30
