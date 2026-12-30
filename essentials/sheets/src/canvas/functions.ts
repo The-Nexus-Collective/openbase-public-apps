@@ -1,9 +1,10 @@
-export type Arg = { name: string; optional?: true; repeat?: true }
+export type Arg = { name: string; optional?: true; repeat?: true; also?: readonly string[] }
 export type SheetFunction = { name: string; args: readonly Arg[] }
 
 const a = (name: string): Arg => ({ name })
 const opt = (name: string): Arg => ({ name, optional: true })
 const more = (name: string): Arg => ({ name, repeat: true })
+const pairs = (name: string, second: string): Arg => ({ name, repeat: true, also: [second] })
 const fn = (name: string, ...args: Arg[]): SheetFunction => ({ name, args })
 
 /**
@@ -21,7 +22,7 @@ export const FUNCTIONS: readonly SheetFunction[] = [
   fn('AVERAGE', more('number')),
   fn('AVERAGEA', more('value')),
   fn('AVERAGEIF', a('range'), a('criteria'), opt('average_range')),
-  fn('AVERAGEIFS', a('average_range'), a('range'), more('criteria')),
+  fn('AVERAGEIFS', a('average_range'), pairs('range', 'criteria')),
   fn('CEILING', a('number'), a('significance')),
   fn('CHOOSE', a('index'), more('value')),
   fn('CLEAN', a('text')),
@@ -34,7 +35,7 @@ export const FUNCTIONS: readonly SheetFunction[] = [
   fn('COUNTA', more('value')),
   fn('COUNTBLANK', a('range')),
   fn('COUNTIF', a('range'), a('criteria')),
-  fn('COUNTIFS', a('range'), more('criteria')),
+  fn('COUNTIFS', pairs('range', 'criteria')),
   fn('DATE', a('year'), a('month'), a('day')),
   fn('DATEDIF', a('start_date'), a('end_date'), a('unit')),
   fn('DATEVALUE', a('date_text')),
@@ -44,7 +45,6 @@ export const FUNCTIONS: readonly SheetFunction[] = [
   fn('EOMONTH', a('start_date'), a('months')),
   fn('EXACT', a('text1'), a('text2')),
   fn('EXP', a('number')),
-  fn('FILTER', a('array'), a('include'), opt('if_empty')),
   fn('FIND', a('find_text'), a('within_text'), opt('start')),
   fn('FLOOR', a('number'), a('significance')),
   fn('FV', a('rate'), a('periods'), a('payment'), opt('present_value'), opt('type')),
@@ -53,7 +53,7 @@ export const FUNCTIONS: readonly SheetFunction[] = [
   fn('IF', a('test'), a('then'), opt('otherwise')),
   fn('IFERROR', a('value'), a('if_error')),
   fn('IFNA', a('value'), a('if_na')),
-  fn('IFS', more('test_then')),
+  fn('IFS', pairs('test', 'then')),
   fn('INDEX', a('array'), a('row'), opt('column')),
   fn('INDIRECT', a('reference')),
   fn('INT', a('number')),
@@ -106,25 +106,21 @@ export const FUNCTIONS: readonly SheetFunction[] = [
   fn('SECOND', a('time')),
   fn('SIGN', a('number')),
   fn('SMALL', a('array'), a('k')),
-  fn('SORT', a('array'), opt('sort_index'), opt('order')),
-  fn('SORTBY', a('array'), more('by_array')),
   fn('SQRT', a('number')),
   fn('STDEV', more('number')),
   fn('SUBSTITUTE', a('text'), a('old_text'), a('new_text'), opt('instance')),
   fn('SUBTOTAL', a('function_num'), more('range')),
   fn('SUM', more('number')),
   fn('SUMIF', a('range'), a('criteria'), opt('sum_range')),
-  fn('SUMIFS', a('sum_range'), a('range'), more('criteria')),
+  fn('SUMIFS', a('sum_range'), pairs('range', 'criteria')),
   fn('SUMPRODUCT', more('array')),
-  fn('SWITCH', a('expression'), more('value_result')),
+  fn('SWITCH', a('expression'), pairs('value', 'result')),
   fn('TEXT', a('value'), a('format')),
   fn('TEXTJOIN', a('separator'), a('ignore_empty'), more('text')),
   fn('TIME', a('hour'), a('minute'), a('second')),
   fn('TODAY'),
-  fn('TRANSPOSE', a('array')),
   fn('TRIM', a('text')),
   fn('TRUNC', a('number'), opt('digits')),
-  fn('UNIQUE', a('array')),
   fn('UPPER', a('text')),
   fn('VALUE', a('text')),
   fn('VAR', more('number')),
@@ -141,8 +137,11 @@ const BY_NAME = new Map(FUNCTIONS.map((f) => [f.name, f]))
 
 export const functionNamed = (name: string): SheetFunction | null => BY_NAME.get(name.toUpperCase()) ?? null
 
-/** An argument as both the list and the hint write it: `[sum_range]` optional, `number…` repeating. */
-export const argText = (arg: Arg): string => (arg.optional ? `[${arg.name}]` : arg.repeat ? `${arg.name}\u2026` : arg.name)
+/** An argument as both the list and the hint write it: `[sum_range]` optional, `number…` repeating, `range, criteria, …` a repeating group. */
+export const argText = (arg: Arg): string => {
+  if (arg.also) return `${[arg.name, ...arg.also].join(', ')}, \u2026`
+  return arg.optional ? `[${arg.name}]` : arg.repeat ? `${arg.name}\u2026` : arg.name
+}
 
 /** `SUMIF(range, criteria, [sum_range])`, the way the hint and the list show it. */
 export const signature = (f: SheetFunction): string => `${f.name}(${f.args.map(argText).join(', ')})`

@@ -63,20 +63,30 @@ export function usePointMode(mode: PointMode, active: boolean): void {
       // A press in the field itself moves the caret; only the grid names a cell.
       if (fieldOf(e.target)) return
       const field = editing()
-      const caret = field?.selectionStart ?? null
-      if (!field || caret === null) return
+      const start = field?.selectionStart ?? null
+      const end = field?.selectionEnd ?? null
+      if (!field || start === null || end === null) return
       // A drag that starts where the last one ended rewrites that reference, as Excel does.
-      const again = written && written.field === field && written.end === caret && field.value.slice(written.at, written.end) === written.text
-      const at = again && written ? written.at : caret
-      if (!again && !canReference(field.value, caret)) return
+      const again = written && written.field === field && start === end && written.end === end && field.value.slice(written.at, written.end) === written.text
+      const at = again && written ? written.at : start
+      if (!again && !canReference(field.value, start, end)) return
       const cell = mode.cellAt(e.clientX, e.clientY)
       if (!cell) return
       stop(e)
-      drag = { field, at, through: again && written ? written.end : caret, from: cell, to: cell, sheet: cell.sheet }
+      drag = { field, at, through: end, from: cell, to: cell, sheet: cell.sheet }
       reference(drag, cell)
+    }
+    const finish = () => {
+      if (!drag) return
+      drag.field.focus({ preventScroll: true })
+      drag.field.setSelectionRange(drag.through, drag.through)
+      written = { field: drag.field, at: drag.at, end: drag.through, text: drag.field.value.slice(drag.at, drag.through) }
+      drag = null
     }
     const onMove = (e: PointerEvent) => {
       if (!drag) return
+      // A release outside the window or during an app switch never arrives as pointerup.
+      if ((e.buttons & 1) === 0) return finish()
       stop(e)
       const cell = mode.cellAt(e.clientX, e.clientY)
       // A mouse sends moves far faster than it crosses cells, and every write is a change of the document.
@@ -87,10 +97,7 @@ export function usePointMode(mode: PointMode, active: boolean): void {
     const onUp = (e: PointerEvent) => {
       if (!drag) return
       stop(e)
-      drag.field.focus({ preventScroll: true })
-      drag.field.setSelectionRange(drag.through, drag.through)
-      written = { field: drag.field, at: drag.at, end: drag.through, text: drag.field.value.slice(drag.at, drag.through) }
-      drag = null
+      finish()
     }
     window.addEventListener('pointerdown', onDown, true)
     window.addEventListener('pointermove', onMove, true)
