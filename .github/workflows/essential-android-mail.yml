@@ -13,6 +13,7 @@ name: "Essential Android: Mail"
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - essentials/mail/android/**
       - essentials/mail/ios/engine/**

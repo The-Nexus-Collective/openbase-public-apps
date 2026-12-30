@@ -13,6 +13,7 @@ name: "Essential Android: Meet"
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - essentials/meet/android/**
       - essentials/meet/ios/engine/**
