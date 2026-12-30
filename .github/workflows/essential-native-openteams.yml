@@ -43,10 +43,19 @@ jobs:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    env:
+      OPENBASE_SCRIPTS: ${{ github.workspace }}/openbase/scripts
     steps:
-      - uses: actions/checkout@v5
+      - name: This repository
+        uses: actions/checkout@v5
         with:
           persist-credentials: false
+      - name: The platform
+        uses: actions/checkout@v5
+        with:
+          repository: The-Nexus-Collective/openbase
+          path: openbase
+          ssh-key: ${{ secrets.OPENBASE_DEPLOY_KEY }}
       - run: python3 essentials/openteams/desktop/check-words.py
 
   app:

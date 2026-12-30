@@ -8,6 +8,7 @@ Android keeps its words as resources (`R.string.…`, `R.plurals.…` in `res/va
 the quantities each language needs and the places `%1$s` and `%1$d`."""
 
 import importlib.util
+import os
 import re
 import sys
 import xml.etree.ElementTree as ET
@@ -91,8 +92,10 @@ def check(app, sources, words):
 
 
 def check_android():
-    # Android's words are checked by the script every Android app shares.
-    spec = importlib.util.spec_from_file_location("android_words", HERE / "../../../scripts/android/check-words.py")
+    # Android's words are checked by the script every Android app shares. OPENBASE_SCRIPTS names
+    # the platform's scripts/ folder; in the OpenBase.one repository it is found without it.
+    scripts = Path(os.environ.get("OPENBASE_SCRIPTS") or HERE / "../../../scripts")
+    spec = importlib.util.spec_from_file_location("android_words", scripts / "android/check-words.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module.check(HERE / "../android/app/src/main")
