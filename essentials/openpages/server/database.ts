@@ -964,8 +964,7 @@ async function copyFiles(ctx: Ctx, work: Copying, step: Step): Promise<boolean> 
     for (const f of fresh) {
       const placed = typeof f.position === 'number' ? { position: f.position } : {}
       if (f.file) {
-        const { bytes } = await ctx.files.read(f.file.id)
-        const file = await ctx.files.upload({ collection: 'cellFiles', field: 'file', name: f.file.name, contentType: f.file.contentType }, bytes)
+        const file = await ctx.files.copy(f.file.id, { collection: 'cellFiles', field: 'file' })
         await col.insert({ page: f.page, database: work.database, property: work.to, file, ...placed })
       } else if (f.link) await col.insert({ page: f.page, database: work.database, property: work.to, link: f.link, ...placed })
       seen = f.createdAt === after ? [...seen, f.id] : [f.id]

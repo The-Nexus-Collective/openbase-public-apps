@@ -6,6 +6,7 @@ import type { Block, Inline } from './shared/blocks/types'
 export type BlockChange = { kind: 'move'; after: string | null; before: string | null; parent: string | null } | { kind: 'turn'; type: string; props: Record<string, unknown> } | { kind: 'add'; after: string; block: Block } | { kind: 'remove' }
 export type BlockText = { inline: Inline[]; after?: string | null; change?: BlockChange }
 
+export const PAGE_FILE_MB = 1024
 export const REVISION_KINDS = ['create', 'manual_edit', 'retract'] as const
 export const REVISION_ACTORS = ['user', 'system'] as const
 export const PAGE_KINDS = ['page', 'space', 'database', 'row'] as const
@@ -353,7 +354,7 @@ export const assets = defineCollection({
   access: { read: ['app'], write: ['app'], inherit: ['page'] },
   fields: {
     page: f.ref('pages', { required: true, label: 'Page' }),
-    file: f.file({ required: true, maxSizeMb: 20, label: 'File', description: 'A picture or file placed on the page.' }),
+    file: f.file({ required: true, maxSizeMb: PAGE_FILE_MB, label: 'File', description: 'A picture or file placed on the page.' }),
   },
 })
 
@@ -661,7 +662,7 @@ export const cellFiles = defineCollection({
     page: f.ref('pages', { required: true, label: 'Row' }),
     database: f.ref('pages', { required: true, label: 'Database' }),
     property: f.string({ required: true, maxLength: 20, label: 'Property', description: 'The Files & media property of the database the file is a value of.' }),
-    file: f.file({ maxSizeMb: 20, label: 'File', description: 'An uploaded file; empty for a link to a file in a cloud storage.' }),
+    file: f.file({ maxSizeMb: PAGE_FILE_MB, label: 'File', description: 'An uploaded file; empty for a link to a file in a cloud storage.' }),
     link: f.json<CellLink>({ label: 'Cloud file', description: 'A link to a file in Google Drive or OneDrive, with the name and kind last read through the person who added it.' }),
     position: f.number({ label: 'Position', description: 'Order among the files of the same row and property, lowest first; the order they were added in when not set.' }),
   },

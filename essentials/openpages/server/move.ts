@@ -55,8 +55,7 @@ export async function copyFiles(ctx: Ctx, from: string, to: string, wanted: Set<
   const assets = ctx.db.collection('assets')
   for (const a of await assets.list({ where: { page: from }, limit: 500 })) {
     if (!wanted.has(a.file.id) || files.has(a.file.id)) continue
-    const { bytes } = await ctx.files.read(a.file.id)
-    const file = await ctx.files.upload({ collection: 'assets', field: 'file', name: a.file.name, contentType: a.file.contentType }, bytes)
+    const file = await ctx.files.copy(a.file.id, { collection: 'assets', field: 'file' })
     await assets.insert({ page: to, file })
     files.set(a.file.id, file.id)
   }

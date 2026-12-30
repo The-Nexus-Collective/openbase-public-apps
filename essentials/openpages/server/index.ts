@@ -1,6 +1,6 @@
 import { createWorker, defineAction, defineTrigger, OpenBaseError } from '@openbase/app-sdk/server'
 import { f, type FileRef } from '@openbase/app-sdk'
-import app, { CONVERTIBLE_TYPES, DEPENDENCY_SHIFTS, FILTER_MATCHES, OPEN_IN, PAGE_FONTS, PAGE_SHOWS, PAGE_STRUCTURES, PDF_SIZES, PROPERTY_TYPES, SITE_ICON_TYPES, ROLLUP_AGGREGATES, SPACE_ACCESS, SPACE_TYPES, SUB_ITEM_DISPLAYS, VIEW_TYPES } from '../openbase.app'
+import app, { CONVERTIBLE_TYPES, DEPENDENCY_SHIFTS, FILTER_MATCHES, OPEN_IN, PAGE_FILE_MB, PAGE_FONTS, PAGE_SHOWS, PAGE_STRUCTURES, PDF_SIZES, PROPERTY_TYPES, SITE_ICON_TYPES, ROLLUP_AGGREGATES, SPACE_ACCESS, SPACE_TYPES, SUB_ITEM_DISPLAYS, VIEW_TYPES } from '../openbase.app'
 import {
   archivePage,
   assetRecords,
@@ -377,7 +377,7 @@ const attachAssetAction = defineAction(
     effect: 'write',
     input: {
       page: f.ref('pages', { required: true }),
-      file: f.file({ required: true, maxSizeMb: 20, description: 'The picture or file, uploaded for assets.file' }),
+      file: f.file({ required: true, maxSizeMb: PAGE_FILE_MB, description: 'The picture or file, uploaded for assets.file' }),
     },
   },
   async (input, ctx) => {
@@ -1738,7 +1738,7 @@ const attachCellFileAction = defineAction(
     input: {
       row: f.ref('pages', { required: true }),
       property: f.string({ required: true, maxLength: 20 }),
-      file: f.file({ required: true, maxSizeMb: 20, description: 'The file, uploaded for cellFiles.file' }),
+      file: f.file({ required: true, maxSizeMb: PAGE_FILE_MB, description: 'The file, uploaded for cellFiles.file' }),
     },
   },
   async (input, ctx) => {
