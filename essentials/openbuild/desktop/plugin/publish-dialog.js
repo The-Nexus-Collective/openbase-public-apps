@@ -161,6 +161,12 @@ function createPublishDialog(ctx, store) {
                   ])
                 : null,
             missing.length ? ui.col({ w: "full", gap: 6 }, [para(T("publish.site.missing"), { color: "text-weak" }), lines(missing.map((item) => T(`publish.site.${item}`)), { color: "text-weak" })]) : null,
+            ...(part.site?.empty ?? []).map((app) =>
+                box([
+                    para(T("publish.empty", { app: app.name })),
+                    app.live ? ui.row({ w: "full" }, [button(T("publish.open", { name: app.name }), () => store.openLive(app.slug, null), { key: `fill-${app.slug}`, variant: "neutral" })]) : null,
+                ], { key: `empty-${app.slug}`, fill: "status-warning-bg" }),
+            ),
             part.design ? fold(mine, `design-${part.slug}`, T("publish.how"), !several && part.design.status !== "confirmed", () => [design(part.design)]) : null,
         ].filter(Boolean);
         return ui.col({ key: part.slug, w: "full", px: 14, py: 12, gap: 10, role: "listitem" }, [

@@ -1,6 +1,7 @@
 // What the screens of one window share: the bridge's commands as promises, the workspace the window
 // works in, what that workspace has, and what the open chat works on.
 
+const { dataOf, withNote } = require("./data.js");
 const { partsOf, sameFolder, tryableOf, unpublished, workOf, workOn } = require("./entries.js");
 const { linkTo } = require("./trial.js");
 
@@ -26,6 +27,8 @@ function createStore(ctx) {
 
     const live = Contracts.Use("openbase");
     const chosen = Store.Value("workspace", "");
+    /** Websites the person wants to see with real data; all others show test data. */
+    const real = Store.Value("previewReal", []);
     const changed = ctx.CreateSignal();
     const waiting = new Map();
     /** Per workspace, what the platform last said it has. */
@@ -255,15 +258,27 @@ function createStore(ctx) {
     /** What is live, as people use it: a website at its address, an app inside OpenBase.one. */
     const openLive = (slug, url, path = `/apps/${slug}`) => (url ? System.OpenExternal(url) : manage(slug, path));
 
+    // ---- Which data a website's preview shows
+
+    const nameOfPart = (slug) => `${tenant()} ${slug}`;
+    const chosenData = (slug) => (real.Get().includes(nameOfPart(slug)) ? "real" : "test");
+    function chooseData(slug, data) {
+        const others = real.Get().filter((name) => name !== nameOfPart(slug));
+        real.Set(data === "real" ? [...others, nameOfPart(slug)] : others);
+        touch();
+    }
+    const previewData = (part) => dataOf(part, part && chosenData(part.slug));
+    const tryable = (work) => tryableOf(work, work?.site && chosenData(work.site.slug));
+
     /** The newest version in the person's browser, live or not: what the preview beside a chat shows, without a chat. */
     async function openPreview(part) {
         const id = tenant();
-        const target = tryableOf(workOn(part));
+        const target = tryable(workOn(part));
         let url;
         if (target) url = linkTo(await ask("tryOut", { tenant: id, whole: target.whole }), part.slug);
         else {
             const site = await ask("siteDetail", { tenant: id, slug: part.slug });
-            url = site.previewUrl ?? site.liveUrl;
+            url = withNote(site.previewUrl ?? site.liveUrl, App.Locale());
         }
         if (!url) throw new Error(T("site.preview.failed"));
         System.OpenExternal(url);
@@ -322,8 +337,8 @@ function createStore(ctx) {
         waiting: () => unpublished(parts()),
         isAdmin: () => listing()?.overview?.viewer.isAdmin === true,
         canStart: () => listing()?.build.canStart ?? true,
-        route, chat, fieldOf, selected, chatById, chatTitle, openChat,
-        begin, manage, manageWork, openLive, openPreview, closeFolder, heard,
+        language: () => App.Locale(), route, chat, fieldOf, selected, chatById, chatTitle, openChat,
+        begin, manage, manageWork, openLive, openPreview, previewData, chooseData, tryable, closeFolder, heard,
         chatAbout: (part) => begin(T("chats.about", { name: part.name })),
     };
 }

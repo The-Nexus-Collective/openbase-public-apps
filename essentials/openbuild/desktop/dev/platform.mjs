@@ -98,6 +98,8 @@ const server = createServer(async (req, res) => {
   if (path === '/_naming') return json(res, 200, { ms: (server.naming = Number(url.searchParams.get('ms'))) })
   // The person changes the language of their account: /_locale?to=de
   if (path === '/_locale') return json(res, 200, { locale: (server.locale = url.searchParams.get('to')) })
+  // What a chat that starts after this has changed: /_changed?part=website
+  if (path === '/_changed') return json(res, 200, { part: (server.changed = url.searchParams.get('part')) })
   if (path === '/_seen') return json(res, 200, { seen, tools: server.tools ?? [], models: [...new Set(server.models ?? [])], heard: server.heard ?? null, request: server.request ?? null })
 
   // The browser's side of the sign-in, with the PKCE exchange of the real one.
@@ -157,9 +159,10 @@ const server = createServer(async (req, res) => {
     turns.set(modelToken, { id, tenant })
     const slug = workspaces.find((w) => w.tenantId === tenant)?.slug
     const { chat } = JSON.parse(await read(req))
-    // Whatever the message says, the chat has changed the leave planner.
-    const chats = known[tenant].chats
-    if (!chats.some((one) => one.key === chat)) chats.push({ key: chat, id: randomUUID(), parts: [{ slug: 'leave', name: 'Leave planner', kind: 'app', changed: true }] })
+    // Whatever the message says, the chat has changed the leave planner, or what /_changed names.
+    const { chats, parts } = known[tenant]
+    const { slug: part, name, kind } = parts.find((one) => one.slug === server.changed) ?? parts[0]
+    if (!chats.some((one) => one.key === chat)) chats.push({ key: chat, id: randomUUID(), parts: [{ slug: part, name, kind, changed: true }] })
     return json(res, 200, {
       session: { id: `s-${id}`, model: 'claude-opus-5-6', smallModel: 'claude-haiku-5-5' },
       app: null, bundle: { id: 'new', name: 'New chat', parts: [] }, tenant: { slug }, turn: { id, generation: 1, seq: 1 },

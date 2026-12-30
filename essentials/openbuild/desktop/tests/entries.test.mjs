@@ -93,10 +93,11 @@ describe('what a chat works on', () => {
     expect([at({}), at({ crm: false }), at({ crm: true })]).toEqual(['site:shop', 'site:shop', 'app:crm'])
   })
 
-  test('a single website is tried with the apps it calls, and otherwise shows its visitor preview', () => {
-    const list = listing({ sites: [site('s', { directory: '/w/s', callsApps: true }), site('r', { directory: '/w/r' })], apps: [app('a', { directory: '/w/a' })] })
+  test('a single website is tried with test data until the person wants real data, and without apps shows its visitor preview', () => {
+    const list = listing({ sites: [site('s', { directory: '/w/s', usesApps: true }), site('r', { directory: '/w/r' })], apps: [app('a', { directory: '/w/a' })] })
     expect(tryableOf(work(list, { directory: '/w/s' }))).toMatchObject({ key: 'site:s', whole: { part: 's' } })
+    expect(tryableOf(work(list, { directory: '/w/s' }), 'real')).toBe(undefined)
     expect(tryableOf(work(list, { directory: '/w/r' }))).toBe(undefined)
-    expect(tryableOf(work(list, { directory: '/w/a' })).whole).toEqual({ part: 'a' })
+    expect(tryableOf(work(list, { directory: '/w/a' }), 'real').whole).toEqual({ part: 'a' })
   })
 })

@@ -1,11 +1,11 @@
 // The preview beside a chat, in a tab of its own: apps in a test environment, as whoever the person
-// chooses; a website that calls no app as its visitors see it. The page on screen stays until a newer
-// one is ready.
+// chooses; a website with test data or, when the person wants that, as its visitors see it. The page on
+// screen stays until a newer one is ready.
 
 const ui = require("@opencode/ui");
-const { tryableOf } = require("./entries.js");
+const { usesApps, waitsFor, withNote } = require("./data.js");
 const { previewLinkExpiry, sameCommit } = require("./facts.js");
-const { button, centered, para, spinner } = require("./look.js");
+const { button, centered, para, small, spinner } = require("./look.js");
 const { createTrial } = require("./trial.js");
 
 const PANEL = "preview";
@@ -37,7 +37,7 @@ function createPreview(ctx, store) {
     let shown = false;
 
     const open = () => Boolean(store.chat()) && Layout.PanelState(PANEL, store.chat()) !== "closed";
-    const target = () => (viewing ? undefined : tryableOf(store.selected()));
+    const target = () => (viewing ? undefined : store.tryable(store.selected()));
     /** The single website that shows its visitor preview instead. */
     const visited = () => (target() ? undefined : store.selected()?.site);
 
@@ -141,7 +141,8 @@ function createPreview(ctx, store) {
         }
         if (site && busy.was) site.turn++;
 
-        const url = address();
+        // The line above the page says which data it shows, so the page does not.
+        const url = withNote(address(), "off");
         if (shown && url) store.run(() => show(url));
     }
 
@@ -189,6 +190,28 @@ function createPreview(ctx, store) {
         ]);
     }
 
+    function pick(data) {
+        viewing = null;
+        store.chooseData(store.selected().site.slug, data);
+    }
+
+    /** Which data the page shows. Only a website has a choice, and real data only once the apps it shows are live. */
+    function notice() {
+        const website = store.selected()?.site;
+        const data = target() ? "test" : usesApps(website) ? "real" : undefined;
+        if (!data) return null;
+        const line = (title, rest) =>
+            ui.row({ key: "data", w: "full", px: 12, py: 6, gap: 10, wrap: true, align: "center", fill: data === "test" ? "status-warning-bg" : "surface-1" }, [small(title, { weight: "medium", color: "text-strong", wrap: false }), ...rest]);
+        if (!website) return line(T("data.app"), [small(T("data.hint.app"), { shrink: true })]);
+        const waits = waitsFor(store.selected().parts[0]);
+        const choice = (id, more) => button(T(`data.${id}`), () => pick(id), { key: `data-${id}`, variant: data === id ? "neutral" : "ghost", pressed: data === id, ...more });
+        return line(T("data.with"), [
+            ui.row({ role: "group", label: T("data.with"), gap: 4 }, [choice("test"), choice("real", { disabled: waits.length > 0 })]),
+            small(T(`data.hint.${data}`), { shrink: true }),
+            waits.length ? small(T("data.waits", { names: waits.join(", ") }), { shrink: true }) : null,
+        ]);
+    }
+
     /** Stands where the page would, while there is none. */
     function instead() {
         const state = target() ? trial.state() : site?.failed ? "failed" : site && !site.url ? "starting" : "open";
@@ -204,7 +227,7 @@ function createPreview(ctx, store) {
     }
 
     const render = () =>
-        ui.col({ w: "full", h: "full" }, [choices(), instead() ?? ui.embed({ key: "page", embed, w: "full", grow: 1, minH: 0, label: T("site.preview") })]);
+        ui.col({ w: "full", h: "full" }, [choices(), notice(), instead() ?? ui.embed({ key: "page", embed, w: "full", grow: 1, minH: 0, label: T("site.preview") })]);
 
     store.changed.Connect(follow);
     ctx.GetService("App").RouteChanged.Connect(() => {

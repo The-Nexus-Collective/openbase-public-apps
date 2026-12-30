@@ -3,6 +3,7 @@
 
 const ui = require("@opencode/ui");
 const { changesList } = require("./changes.js");
+const { emptyApps, flowsOf, waitsFor } = require("./data.js");
 const { publishable, statusOf, workOn, workOnAll } = require("./entries.js");
 const { appMark, button, centered, para, small, spinner, status } = require("./look.js");
 
@@ -40,11 +41,18 @@ function createOverview(ctx, store, dialogs) {
         });
     }
 
+    /** The data the preview button does not show, for a website that has the choice. */
+    function otherData(part) {
+        const data = part.site && part.built && !part.offline && store.previewData(part);
+        return data && !waitsFor(part).length ? (data === "test" ? "real" : "test") : undefined;
+    }
+
     function actions(part) {
+        const other = otherData(part);
         const usable = !part.offline;
         const item = (id, title, more) => ({ id, title, ...more });
         const groups = [
-            [usable && item("chat", T("parts.chat"), { icon: "edit" }), usable && part.live && item("view", T("parts.view"), { icon: "square-arrow-top-right" })],
+            [usable && item("chat", T("parts.chat"), { icon: "edit" }), usable && part.live && item("view", T("parts.view"), { icon: "square-arrow-top-right" }), other && item("other", T(`data.preview.${other}`), { icon: "eye" })],
             [
                 usable && item("publish", T("publish")),
                 usable && item("earlier", T("parts.earlier")),
@@ -68,6 +76,10 @@ function createOverview(ctx, store, dialogs) {
         const does = {
             chat: () => store.chatAbout(part),
             view: () => store.openLive(part.slug, part.site?.liveUrl ?? null, part.site?.managePath),
+            other: () => {
+                store.chooseData(part.slug, otherData(part));
+                preview(part);
+            },
             publish: () => dialogs.publish(workOn(part)),
             earlier: () => dialogs.publish(workOn(part), true),
             rename: () => dialogs.rename(tenant, part),
@@ -97,12 +109,27 @@ function createOverview(ctx, store, dialogs) {
         ]);
     }
 
-    function connections({ kind, uses, usedBy, built }) {
+    function connections(part) {
+        const { kind, uses, usedBy, built } = part;
+        const flows = flowsOf(part, store.language()).map(({ key, args }) => T(key, args));
         const said = [
-            ...(uses?.length ? [T("parts.uses", { names: uses.join(", ") })] : uses && built && kind === "site" ? [T("parts.uses.none")] : []),
+            ...flows,
+            ...(flows.length ? [] : uses?.length ? [T("parts.uses", { names: uses.join(", ") })] : uses && built && kind === "site" ? [T("parts.uses.none")] : []),
             ...(usedBy.length ? [T("parts.usedBy", { names: usedBy.join(", ") })] : []),
         ];
         return said.length ? small(said.join(" · ")) : null;
+    }
+
+    /** A website whose app has nothing yet looks broken to its visitors, and nothing else says why. */
+    function empty(part) {
+        if (!part.live) return [];
+        return emptyApps(part).map((app) =>
+            ui.row({ key: `empty-${app.slug}`, w: "full", gap: 8, align: "center", wrap: true }, [
+                ui.icon("warning", { size: 14, color: "status-warning" }),
+                small(T("parts.empty.app", { app: app.name }), { color: "text-base", shrink: true }),
+                button(T("publish.open", { name: app.name }), () => store.openLive(app.slug, null)),
+            ]),
+        );
     }
 
     function details(part) {
@@ -110,6 +137,11 @@ function createOverview(ctx, store, dialogs) {
             part.unfinished ? para(T("parts.unfinished.hint", { note: part.unfinished.note }), { color: "text-weak" }) : null,
             part.changes.length ? changesList(store, { changes: part.changes, label: T("changes.title"), all: whole.has(part.key), onAll: () => flip(whole, part.key) }) : null,
         ]);
+    }
+
+    function previewHelp(part) {
+        const data = store.previewData(part);
+        return [T("parts.preview.title"), data && T(`data.preview.${data}`)].filter(Boolean).join(" · ");
     }
 
     function row(part) {
@@ -130,12 +162,13 @@ function createOverview(ctx, store, dialogs) {
                     ]),
                     facts(part),
                     connections(part),
+                    ...empty(part),
                 ]),
                 more
                     ? ui.iconButton({ key: `more-${part.key}`, icon: shown ? "chevron-down" : "chevron-right", variant: "ghost-muted", size: "small", expanded: shown, label: `${T("changes.show")}: ${part.name}`, onPress: () => flip(open, part.key) })
                     : null,
                 part.built && !part.offline
-                    ? button(T("site.preview"), () => preview(part), { label: T("parts.preview", { name: part.name }), help: T("parts.preview.title"), loading: opening.has(part.key), disabled: opening.has(part.key) })
+                    ? button(T("site.preview"), () => preview(part), { label: T("parts.preview", { name: part.name }), help: previewHelp(part), loading: opening.has(part.key), disabled: opening.has(part.key) })
                     : null,
                 part.changes.length && !part.offline ? button(T("publish"), () => dialogs.publish(workOn(part)), { label: T("publish.ask", { name: part.name }), variant: "neutral" }) : null,
                 ui.iconButton({ key: `menu-${part.key}`, icon: "outline-dots", variant: "ghost-muted", size: "small", label: T("parts.menu", { name: part.name }), menuTrigger: true, onPress: () => store.run(() => choose(part)) }),
