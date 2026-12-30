@@ -1,0 +1,104 @@
+name: "Essential Android: Teams"
+
+# Teams' Android app (essentials/openteams/android): Jetpack Compose on the Rust engine it shares
+# with the iPhone, iPad and Mac apps (essentials/openteams/desktop/engine), built with android/build.sh.
+# The platform is checked out beside the app for the desktop SDK and scripts/android.
+#
+# Started by hand only: the Play Store build, straight from Gradle to Google Play's internal testing
+# track. The version name stays as app/build.gradle.kts has it; every build gets a new version code.
+# Teams has no words check or debug build of its own here, as it had none before.
+#
+# The keys live in the app-release environment, which only main may use. Without them the build
+# stops at its first step and says which secret is missing.
+
+on:
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: Upload to Google Play (internal testing)
+        type: boolean
+        default: true
+      status:
+        description: Release status (a draft until the app's first release is rolled out in Play Console)
+        type: choice
+        options: [completed, draft]
+        default: completed
+
+concurrency:
+  group: essential-android-openteams-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  play:
+    name: Teams Android (Play internal testing)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    environment: app-release
+    env:
+      OPENBASE_DESKTOP_SDK: ${{ github.workspace }}/openbase/desktop
+      TEAMS_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.TEAMS_ANDROID_KEYSTORE_PASSWORD }}
+      TEAMS_ANDROID_KEY_ALIAS: ${{ secrets.TEAMS_ANDROID_KEY_ALIAS }}
+      TEAMS_ANDROID_KEY_PASSWORD: ${{ secrets.TEAMS_ANDROID_KEY_PASSWORD }}
+      TEAMS_ANDROID_FIREBASE_APP_ID: ${{ secrets.TEAMS_ANDROID_FIREBASE_APP_ID }}
+      TEAMS_ANDROID_FIREBASE_API_KEY: ${{ secrets.TEAMS_ANDROID_FIREBASE_API_KEY }}
+      TEAMS_ANDROID_FIREBASE_PROJECT_ID: ${{ secrets.TEAMS_ANDROID_FIREBASE_PROJECT_ID }}
+      TEAMS_ANDROID_FIREBASE_SENDER_ID: ${{ secrets.TEAMS_ANDROID_FIREBASE_SENDER_ID }}
+    steps:
+      - name: This repository
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: The platform
+        uses: actions/checkout@v5
+        with:
+          repository: The-Nexus-Collective/openbase
+          path: openbase
+          ssh-key: ${{ secrets.OPENBASE_DEPLOY_KEY }}
+      - run: sudo apt-get update -q && sudo apt-get install -y -q libdbus-1-dev pkg-config
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+      - run: essentials/openteams/desktop/sdk.sh
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: essentials/openteams/desktop/engine
+          key: openteams-android-release
+          cache-on-failure: true
+      - name: Signing
+        env:
+          KEYSTORE: ${{ secrets.TEAMS_ANDROID_KEYSTORE }}
+        run: |
+          test -n "$KEYSTORE" && test -n "$TEAMS_ANDROID_KEYSTORE_PASSWORD" && test -n "$TEAMS_ANDROID_KEY_ALIAS" || { echo "set the TEAMS_ANDROID_KEYSTORE secrets in the app-release environment" >&2; exit 1; }
+          test -n "$TEAMS_ANDROID_FIREBASE_APP_ID" || { echo "set the TEAMS_ANDROID_FIREBASE_* secrets; without them the app has no push" >&2; exit 1; }
+          printf '%s' "$KEYSTORE" | base64 --decode >"$RUNNER_TEMP/upload.jks"
+          echo "TEAMS_ANDROID_KEYSTORE=$RUNNER_TEMP/upload.jks" >>"$GITHUB_ENV"
+      - name: Build
+        run: |
+          build="$(date -u +%y%m%d%H%M | cut -c1-9)"
+          TEAMS_ANDROID_BUILD="$build" essentials/openteams/android/build.sh android "$RUNNER_TEMP/out"
+          ls -l "$RUNNER_TEMP/out"
+          echo "AAB=$(ls "$RUNNER_TEMP"/out/*.aab)" >>"$GITHUB_ENV"
+      - name: Forget the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload.jks"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openteams-android
+          path: ${{ runner.temp }}/out/*
+          retention-days: 30
+      - name: Upload to Google Play
+        if: inputs.upload
+        uses: r0adkll/upload-google-play@v1.1.3
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.OPENBASE_PLAY_SERVICE_ACCOUNT }}
+          packageName: one.openbase.teams
+          releaseFiles: ${{ env.AAB }}
+          track: internal
+          status: ${{ inputs.status }}

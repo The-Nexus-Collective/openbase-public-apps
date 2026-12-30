@@ -1,0 +1,168 @@
+name: "Essential Android: Mail"
+
+# Mail's Android app (essentials/mail/android): Jetpack Compose on the Rust engine it shares
+# with the iPhone, iPad and Mac apps (essentials/mail/ios/engine), built with android/build.sh.
+# The platform is checked out beside the app for the desktop SDK and scripts/android.
+#
+# On a pull request: the app's words in every language, and a debug build. Started by hand: the
+# Play Store build, straight from Gradle to Google Play's internal testing track. The version name
+# stays as app/build.gradle.kts has it; every build gets a new version code.
+#
+# The keys live in the app-release environment, which only main may use. Without them the Play job
+# stops at its first step and says which secret is missing.
+
+on:
+  pull_request:
+    paths:
+      - essentials/mail/android/**
+      - essentials/mail/ios/engine/**
+      - .github/workflows/essential-android-mail.yml
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: Upload to Google Play (internal testing)
+        type: boolean
+        default: true
+      status:
+        description: Release status (a draft until the app's first release is rolled out in Play Console)
+        type: choice
+        options: [completed, draft]
+        default: completed
+
+concurrency:
+  group: essential-android-mail-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  words:
+    name: Mail Android words
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: This repository
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: The platform
+        uses: actions/checkout@v5
+        with:
+          repository: The-Nexus-Collective/openbase
+          path: openbase
+          ssh-key: ${{ secrets.OPENBASE_DEPLOY_KEY }}
+      - run: python3 openbase/scripts/android/check-words.py essentials/mail/android/app/src/main Calendar
+
+  debug:
+    name: Mail Android (debug build)
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      OPENBASE_DESKTOP_SDK: ${{ github.workspace }}/openbase/desktop
+    steps:
+      - name: This repository
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: The platform
+        uses: actions/checkout@v5
+        with:
+          repository: The-Nexus-Collective/openbase
+          path: openbase
+          ssh-key: ${{ secrets.OPENBASE_DEPLOY_KEY }}
+      # The engine's bindings are generated from a Linux build, whose keychain crate links D-Bus.
+      - run: sudo apt-get update -q && sudo apt-get install -y -q libdbus-1-dev pkg-config
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+      - run: essentials/mail/ios/sdk.sh
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: essentials/mail/ios/engine
+          key: mail-android-debug
+          cache-on-failure: true
+      - run: essentials/mail/android/build.sh android-debug "$RUNNER_TEMP/out"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mail-android-debug
+          path: ${{ runner.temp }}/out/*
+          retention-days: 7
+
+  play:
+    name: Mail Android (Play internal testing)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    environment: app-release
+    env:
+      OPENBASE_DESKTOP_SDK: ${{ github.workspace }}/openbase/desktop
+      MAIL_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.MAIL_ANDROID_KEYSTORE_PASSWORD }}
+      MAIL_ANDROID_KEY_ALIAS: ${{ secrets.MAIL_ANDROID_KEY_ALIAS }}
+      MAIL_ANDROID_KEY_PASSWORD: ${{ secrets.MAIL_ANDROID_KEY_PASSWORD }}
+      MAIL_ANDROID_FIREBASE_APP_ID: ${{ secrets.MAIL_ANDROID_FIREBASE_APP_ID }}
+      MAIL_ANDROID_FIREBASE_API_KEY: ${{ secrets.MAIL_ANDROID_FIREBASE_API_KEY }}
+      MAIL_ANDROID_FIREBASE_PROJECT_ID: ${{ secrets.MAIL_ANDROID_FIREBASE_PROJECT_ID }}
+      MAIL_ANDROID_FIREBASE_SENDER_ID: ${{ secrets.MAIL_ANDROID_FIREBASE_SENDER_ID }}
+    steps:
+      - name: This repository
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: The platform
+        uses: actions/checkout@v5
+        with:
+          repository: The-Nexus-Collective/openbase
+          path: openbase
+          ssh-key: ${{ secrets.OPENBASE_DEPLOY_KEY }}
+      - run: sudo apt-get update -q && sudo apt-get install -y -q libdbus-1-dev pkg-config
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+      - run: essentials/mail/ios/sdk.sh
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: essentials/mail/ios/engine
+          key: mail-android-release
+          cache-on-failure: true
+      - name: Signing
+        env:
+          KEYSTORE: ${{ secrets.MAIL_ANDROID_KEYSTORE }}
+        run: |
+          test -n "$KEYSTORE" && test -n "$MAIL_ANDROID_KEYSTORE_PASSWORD" && test -n "$MAIL_ANDROID_KEY_ALIAS" || { echo "set the MAIL_ANDROID_KEYSTORE secrets in the app-release environment" >&2; exit 1; }
+          test -n "$MAIL_ANDROID_FIREBASE_APP_ID" || { echo "set the MAIL_ANDROID_FIREBASE_* secrets; without them the app has no push" >&2; exit 1; }
+          printf '%s' "$KEYSTORE" | base64 --decode >"$RUNNER_TEMP/upload.jks"
+          echo "MAIL_ANDROID_KEYSTORE=$RUNNER_TEMP/upload.jks" >>"$GITHUB_ENV"
+      - name: Build
+        run: |
+          build="$(date -u +%y%m%d%H%M | cut -c1-9)"
+          MAIL_ANDROID_BUILD="$build" essentials/mail/android/build.sh android "$RUNNER_TEMP/out"
+          ls -l "$RUNNER_TEMP/out"
+          echo "AAB=$(ls "$RUNNER_TEMP"/out/*.aab)" >>"$GITHUB_ENV"
+      - name: Forget the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload.jks"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mail-android
+          path: ${{ runner.temp }}/out/*
+          retention-days: 30
+      - name: Upload to Google Play
+        if: inputs.upload
+        uses: r0adkll/upload-google-play@v1.1.3
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.OPENBASE_PLAY_SERVICE_ACCOUNT }}
+          packageName: one.openbase.mail
+          releaseFiles: ${{ env.AAB }}
+          track: internal
+          status: ${{ inputs.status }}
