@@ -121,3 +121,13 @@ export function a1Range(from: Cell, to: Cell): string {
   const bottom = { row: Math.max(from.row, to.row), col: Math.max(from.col, to.col) }
   return top.row === bottom.row && top.col === bottom.col ? a1(top) : `${a1(top)}:${a1(bottom)}`
 }
+
+/**
+ * The brackets a formula still has open, closed. Excel closes them when the person
+ * commits; BetterOffice stores `=SUM(A1:A3` as text instead, and the cell shows an error.
+ */
+export function closeBrackets(text: string): string {
+  if (!text.startsWith('=')) return text
+  const { calls, quoted } = openCalls(text)
+  return quoted || !calls.length ? text : `${text}${')'.repeat(calls.length)}`
+}
