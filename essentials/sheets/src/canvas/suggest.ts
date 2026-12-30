@@ -96,13 +96,17 @@ export function complete(text: string, caret: number, f: SheetFunction): { text:
 }
 
 /** A cell reference may be written where a value may: after `=`, a bracket, a separator or an operator. */
-const REFERENCE_STARTS_AFTER = /[=(,;:+\-*/^&<>% ]/
+const REFERENCE_STARTS_AFTER = /[=(,;:+\-*/^&<>]/
+/** What a reference written in front of it would run into, leaving one word or two values side by side. */
+const REFERENCE_RUNS_INTO = /[\p{L}\p{N}$_.'"([{!#]/u
 
-export function canReference(text: string, caret: number): boolean {
-  if (!text.startsWith('=') || caret < 1 || caret > text.length) return false
-  if (openCalls(text.slice(0, caret)).quoted) return false
-  const before = text[caret - 1]
-  return before !== undefined && REFERENCE_STARTS_AFTER.test(before)
+/** Whether the stretch from `start` to `end` may be replaced by a reference; spaces around it do not count. */
+export function canReference(text: string, start: number, end: number = start): boolean {
+  if (!text.startsWith('=') || start < 1 || end > text.length) return false
+  if (openCalls(text.slice(0, start)).quoted || openCalls(text.slice(0, end)).quoted) return false
+  const before = text.slice(0, start).trimEnd().at(-1)
+  const after = text.slice(end).trimStart().charAt(0)
+  return before !== undefined && REFERENCE_STARTS_AFTER.test(before) && !REFERENCE_RUNS_INTO.test(after)
 }
 
 export function a1(cell: Cell): string {

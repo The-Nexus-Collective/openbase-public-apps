@@ -21,8 +21,7 @@ function words(locale: string) {
 const LIST = 'ob-fx-list'
 const OPTION = 'ob-fx-option-'
 
-/** `picked`: the person moved through the list, so Enter means the function and not the cell. */
-type Shown = { field: Field; hint: Hint; chosen: number; picked: boolean; left: number; top: number; above: boolean }
+type Shown = { field: Field; hint: Hint; chosen: number; left: number; top: number; above: boolean }
 
 /** Under the field, or over it where the window ends too soon. */
 function place(field: Field): Pick<Shown, 'left' | 'top' | 'above'> {
@@ -32,12 +31,12 @@ function place(field: Field): Pick<Shown, 'left' | 'top' | 'above'> {
   return { left: Math.max(4, Math.min(box.left, window.innerWidth - 280)), top: above ? box.top - 4 : box.bottom + 4, above }
 }
 
-function shownFor(field: Field, chosen = 0, picked = false): Shown | null {
+function shownFor(field: Field, chosen = 0): Shown | null {
   const caret = field.selectionStart
   const hint = caret === null ? null : hintFor(field.value, caret)
   if (!hint) return null
   const at = hint.kind === 'names' ? Math.min(chosen, hint.names.length - 1) : chosen
-  return { field, hint, chosen: at, picked, ...place(field) }
+  return { field, hint, chosen: at, ...place(field) }
 }
 
 /** The function the list still offers for what the field holds now, so a moved caret completes nothing. */
@@ -117,11 +116,10 @@ export function FormulaSuggestions({ active, locale }: { active: boolean; locale
       const names = at.hint.names
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         stop(e)
-        set({ ...at, chosen: (at.chosen + (e.key === 'ArrowDown' ? 1 : names.length - 1)) % names.length, picked: true })
+        set({ ...at, chosen: (at.chosen + (e.key === 'ArrowDown' ? 1 : names.length - 1)) % names.length })
         return
       }
-      // Enter commits the cell unless the person went through the list, as it does in Excel.
-      const want = e.key === 'Tab' || (e.key === 'Enter' && at.picked) ? names[at.chosen] : null
+      const want = e.key === 'Tab' || e.key === 'Enter' ? names[at.chosen] : null
       const picked = want ? stillOffered(at.field, want) : null
       if (!picked) return
       stop(e)
@@ -134,7 +132,7 @@ export function FormulaSuggestions({ active, locale }: { active: boolean; locale
     const onSelection = () => {
       const at = open.current
       const field = at && fieldOf(window.document.activeElement)
-      if (at && field === at.field) set(shownFor(at.field, at.chosen, at.picked))
+      if (at && field === at.field) set(shownFor(at.field, at.chosen))
     }
     const onMoved = () => {
       const at = open.current

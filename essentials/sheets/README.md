@@ -95,10 +95,13 @@ reachable only through a plugin) and writes the reference into the field. A
 drag writes a rectangle, the next drag rewrites it as Excel does, and a comma
 starts the next argument.
 
-A formula is committed as the person meant it: Enter and Tab close the brackets
-still open (`src/canvas/closing.ts`), because BetterOffice stores `=SUM(A1:A3`
-as text and the cell then shows an error for a formula that only lacked its
-last bracket. Excel closes them, so nobody types the last one.
+A formula is committed as the person meant it: whichever way the entry ends,
+the brackets still open are closed (`src/canvas/closing.ts`). BetterOffice
+stores `=SUM(A1:A3` as text, and the cell then shows an error for a formula
+that only lacked its last bracket; Excel closes them, so nobody types the last
+one. Enter and Tab are not the only ways an entry ends, so a press elsewhere
+and the loss of the focus close them too. Escape still drops the entry, and a
+cell opened but not written in is left as it was.
 
 It holds back wherever the gesture means something else: a press on the field
 itself moves the caret, a finger drags the sheet to scroll it, and a press

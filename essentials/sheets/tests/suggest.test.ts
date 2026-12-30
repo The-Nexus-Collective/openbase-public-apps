@@ -113,6 +113,50 @@ describe('what the cell editor offers while a formula is typed', () => {
     expect(canReference('=IF(A1="a,', 10)).toBe(false)
   })
 
+  it('takes no reference after a percentage, which has ended a value', () => {
+    expect(canReference('=A1*10%', 7)).toBe(false)
+    expect(canReference('=A1*10% ', 8)).toBe(false)
+  })
+
+  it('takes a reference after every operator and separator', () => {
+    for (const ch of '=(,;:+-*/^&<>') expect(canReference(`=1${ch}`, 3), ch).toBe(true)
+  })
+
+  it('looks past spaces for what the reference follows', () => {
+    expect(canReference('=1+ ', 4)).toBe(true)
+    expect(canReference('=A1 ', 4)).toBe(false)
+    expect(canReference('=SUM(A1) ', 9)).toBe(false)
+  })
+
+  it('takes no reference that would run into what follows the caret', () => {
+    expect(canReference('=A1', 1)).toBe(false)
+    expect(canReference('= A1', 1)).toBe(false)
+    expect(canReference('=$A$1', 1)).toBe(false)
+    expect(canReference('=(1+2)', 1)).toBe(false)
+    expect(canReference('=1+2', 3)).toBe(false)
+    expect(canReference(`='My sheet'!A1`, 1)).toBe(false)
+    expect(canReference('=Łódź!A1', 1)).toBe(false)
+  })
+
+  it('takes a reference in front of what may follow one', () => {
+    expect(canReference('=SUM()', 5)).toBe(true)
+    expect(canReference('=+1', 1)).toBe(true)
+    expect(canReference('=SUM(,A1)', 5)).toBe(true)
+    expect(canReference('=:B5', 1)).toBe(true)
+  })
+
+  it('takes a reference in place of a selected stretch', () => {
+    expect(canReference('=SUM(A1)', 5, 7)).toBe(true)
+    expect(canReference('=A1+B2', 1, 6)).toBe(true)
+  })
+
+  it('takes no reference in place of a selection that cuts a word or a text', () => {
+    expect(canReference('=SUM(A1)', 5, 6)).toBe(false)
+    expect(canReference('=SUM(A1)', 6, 7)).toBe(false)
+    expect(canReference('=1&"ab"', 3, 5)).toBe(false)
+    expect(canReference('=A1', 0, 3)).toBe(false)
+  })
+
   it('writes a cell the way a formula names it', () => {
     expect(a1({ row: 0, col: 0 })).toBe('A1')
     expect(a1({ row: 4, col: 25 })).toBe('Z5')
