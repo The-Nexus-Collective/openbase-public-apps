@@ -12,6 +12,12 @@ const change = (hours, what, more) => ({ at: ago(hours), by: person, mine: true,
 const part = (slug, name, kind, more) => ({ slug, name, kind, live: true, offline: false, state: 'current', busy: false, building: false, changes: [], usedBy: [], version: { number: 4, since: ago(300) }, unfinished: null, ...more })
 const app = (slug, name, description, color, more) => ({ slug, name, description, color, iconImage: null, published: true, hasPreview: true, canRename: true, managePath: `/apps/${slug}`, ...more })
 
+const data = (contract, en, de, pl, nb) => ({ contract, label: { en, de, pl, nb } })
+const websiteFlows = [
+  { slug: 'stock', name: 'Stock', live: true, empty: true, shows: [data('product@1', 'Products', 'Produkte', 'Produkty', 'Produkter')], sends: [] },
+  { slug: 'orders', name: 'Orders', live: true, empty: false, shows: [], sends: [data('order@1', 'Orders', 'Bestellungen', 'Zamówienia', 'Bestillinger')] },
+]
+
 const design = {
   version: 3,
   hash: 'h3',
@@ -27,7 +33,7 @@ const design = {
 }
 
 export function createWorkspaces(origin) {
-  const site = { slug: 'website', siteId: 's1', name: 'Company website', canChange: true, published: true, hasPreview: true, callsApps: false, previewUrl: `${origin}/preview/website`, liveUrl: `${origin}/live/website`, managePath: '/websites/website' }
+  const site = { slug: 'website', siteId: 's1', name: 'Company website', canChange: true, published: true, hasPreview: true, callsApps: true, usesApps: true, previewUrl: `${origin}/preview/website`, liveUrl: `${origin}/live/website`, managePath: '/websites/website' }
   const acme = {
     viewer: { isAdmin: true, mayPublish: true },
     apps: [
@@ -42,7 +48,7 @@ export function createWorkspaces(origin) {
       part('rooms', 'Room booking', 'app', { live: false, state: 'new', version: undefined, changes: [change(1, 'Rooms can be booked for a whole day')] }),
       part('stock', 'Stock', 'app', { usedBy: ['Orders'] }),
       part('orders', 'Orders', 'app', { state: 'unbuilt', uses: [{ slug: 'stock', name: 'Stock' }], unfinished: { note: 'The print view is missing', by: person, mine: true, chat: null } }),
-      part('website', 'Company website', 'site', { state: 'new', changes: [change(5, 'New opening hours')] }),
+      part('website', 'Company website', 'site', { state: 'new', uses: [{ slug: 'stock', name: 'Stock' }, { slug: 'orders', name: 'Orders' }], flows: websiteFlows, changes: [change(5, 'New opening hours')] }),
     ],
     chats: [],
     releases: [{ id: randomUUID(), kind: 'publish', at: ago(300), by: 'Jonas Berg', undoneById: null, mayTakeBack: true, parts: [{ slug: 'leave', name: 'Leave planner', from: 3, first: false, current: true, needsAdmin: false }] }],
@@ -63,7 +69,7 @@ const reviewed = (w, one) => {
     reasons: one.state === 'unbuilt' ? ['The last version does not start: the print view is missing.'] : [],
     kinds: [], design: one.kind === 'app' && waits ? design : null,
     opens: one.slug === 'rooms' ? [{ label: 'Rooms', onlyIf: ['Shown on the website is ticked'], fields: [{ label: 'Name', file: false }, { label: 'Photo', file: true }] }, { label: 'Opening hours', onlyIf: [], fields: [{ label: 'Day', file: false }, { label: 'Hours', file: false }] }] : [],
-    site: one.kind === 'site' ? { url: 'https://www.acme.example', missing: ['privacy'] } : null,
+    site: one.kind === 'site' ? { url: 'https://www.acme.example', missing: ['privacy'], empty: websiteFlows.filter((flow) => flow.empty).map(({ slug, name, live }) => ({ slug, name, live })) } : null,
   }
 }
 

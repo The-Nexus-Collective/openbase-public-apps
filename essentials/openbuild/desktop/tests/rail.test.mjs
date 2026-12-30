@@ -1,19 +1,10 @@
-import { Module } from 'node:module'
 import { test } from 'node:test'
 import { expect, plugin } from './expect.mjs'
+import { all, memo } from './screen.mjs'
 
-// OpenCode's nodes as plain objects, so a test reads what a screen drew.
-const node = (kind) => (...args) => {
-  const children = Array.isArray(args.at(-1)) ? args.pop() : []
-  const text = typeof args[0] === 'string' ? args.shift() : undefined
-  return { kind, text, props: args[0] ?? {}, children: children.filter(Boolean) }
-}
-const load = Module._load
-Module._load = (name, ...rest) => (name === '@opencode/ui' ? new Proxy({}, { get: (_, kind) => node(kind) }) : load(name, ...rest))
 const { addRail } = plugin('./rail')
 
 const workspace = (tenant, more) => ({ tenant, name: tenant.toUpperCase(), initials: tenant, color: '#111111', phase: 'ready', ...more })
-const all = (from) => [from, ...from.children.flatMap(all)]
 const labels = (from) => all(from).map((n) => n.props.label).filter(Boolean)
 const find = (from, key) => all(from).find((n) => n.props.key === key)
 
@@ -35,7 +26,7 @@ function setup({ workspaces, picked = null }) {
   }
   let slot
   addRail({ GetService: (name) => services[name], AddSlot: (made) => (slot = made) }, store)
-  return { log, slot, rail: slot.render({ Memo: (_key, _version, draw) => draw() }) }
+  return { log, slot, rail: slot.render(memo()) }
 }
 
 test('the rail has every workspace, marks the open one and switches to another', () => {

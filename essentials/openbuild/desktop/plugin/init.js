@@ -14,9 +14,9 @@ const { createPublishDialog } = require("./publish-dialog.js");
 const { addRail } = require("./rail.js");
 const { addSidebar } = require("./sidebar.js");
 const { createStore } = require("./store.js");
+const { keepTitled } = require("./titled.js");
 
 module.exports = plugin.defineWindow((ctx) => {
-    const I18n = ctx.GetService("I18n");
     const store = createStore(ctx);
     const publish = createPublishDialog(ctx, store);
     const preview = createPreview(ctx, store);
@@ -29,13 +29,8 @@ module.exports = plugin.defineWindow((ctx) => {
     createChat(ctx, store, preview, publish);
     addMicrophone(ctx, store);
 
-    // The host reads these titles once, so another language registers them again.
-    let titled = [];
-    function title() {
-        for (const contribution of titled) contribution.Withdraw();
-        titled = [ctx.AddPanel(preview.spec()), ctx.AddPanel(builds.spec()), ...settingsPages(ctx, store).map((page) => ctx.AddSettingsPage(page()))];
-    }
-    title();
-    I18n.Changed.Connect(title);
+    const pages = settingsPages(ctx, store);
+    keepTitled(ctx, store, (spec) => ctx.AddPanel(spec), () => [preview.spec(), builds.spec()]);
+    keepTitled(ctx, store, (spec) => ctx.AddSettingsPage(spec), () => pages.map((page) => page()));
     store.heard();
 });

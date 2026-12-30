@@ -1,6 +1,7 @@
 // What the screens of one window share: the bridge's commands as promises, the workspace the window
 // works in, what that workspace has, and what the open chat works on.
 
+const { dataOf, withNote } = require("./data.js");
 const { partsOf, sameFolder, tryableOf, unpublished, workOf, workOn } = require("./entries.js");
 const { linkTo } = require("./trial.js");
 
@@ -16,6 +17,7 @@ function createStore(ctx) {
     const Commands = ctx.GetService("Commands");
     const Contracts = ctx.GetService("Contracts");
     const I18n = ctx.GetService("I18n");
+    const Images = ctx.GetService("Images");
     const Layout = ctx.GetService("Layout");
     const Servers = ctx.GetService("Servers");
     const Sessions = ctx.GetService("Sessions");
@@ -26,6 +28,8 @@ function createStore(ctx) {
 
     const live = Contracts.Use("openbase");
     const chosen = Store.Value("workspace", "");
+    /** Websites the person wants to see with real data; all others show test data. */
+    const real = Store.Value("previewReal", []);
     const changed = ctx.CreateSignal();
     const waiting = new Map();
     /** Per workspace, what the platform last said it has. */
@@ -37,8 +41,10 @@ function createStore(ctx) {
     const T = (key, args) => I18n.T(key, args);
     const touch = () => changed.Fire();
     const now = () => (live.State() === "active" ? live.Get() : null);
+    /** How far each app's own icon is: a picture that lands draws nothing again by itself. */
+    const pictures = () => Object.values(icons).map((icon) => (icon ? Images.State(icon).status : "")).join();
     /** Everything the screens draw from moves this. */
-    const version = () => `${live.Generation()}:${changed.Version()}:${App.Locale()}`;
+    const version = () => `${live.Generation()}:${changed.Version()}:${App.Locale()}:${pictures()}`;
 
     /** A moment in the person's language. */
     function when(value) {
@@ -181,7 +187,7 @@ function createStore(ctx) {
             icons[key] = null;
             ask("icon", { tenant: id, sha }).then(
                 (src) => {
-                    icons[key] = src;
+                    icons[key] = Images.Load(src);
                     touch();
                 },
                 () => {},
@@ -255,15 +261,27 @@ function createStore(ctx) {
     /** What is live, as people use it: a website at its address, an app inside OpenBase.one. */
     const openLive = (slug, url, path = `/apps/${slug}`) => (url ? System.OpenExternal(url) : manage(slug, path));
 
+    // ---- Which data a website's preview shows
+
+    const nameOfPart = (slug) => `${tenant()} ${slug}`;
+    const chosenData = (slug) => (real.Get().includes(nameOfPart(slug)) ? "real" : "test");
+    function chooseData(slug, data) {
+        const others = real.Get().filter((name) => name !== nameOfPart(slug));
+        real.Set(data === "real" ? [...others, nameOfPart(slug)] : others);
+        touch();
+    }
+    const previewData = (part) => dataOf(part, part && chosenData(part.slug));
+    const tryable = (work) => tryableOf(work, work?.site && chosenData(work.site.slug));
+
     /** The newest version in the person's browser, live or not: what the preview beside a chat shows, without a chat. */
     async function openPreview(part) {
         const id = tenant();
-        const target = tryableOf(workOn(part));
+        const target = tryable(workOn(part));
         let url;
         if (target) url = linkTo(await ask("tryOut", { tenant: id, whole: target.whole }), part.slug);
         else {
             const site = await ask("siteDetail", { tenant: id, slug: part.slug });
-            url = site.previewUrl ?? site.liveUrl;
+            url = withNote(site.previewUrl ?? site.liveUrl, App.Locale());
         }
         if (!url) throw new Error(T("site.preview.failed"));
         System.OpenExternal(url);
@@ -322,8 +340,8 @@ function createStore(ctx) {
         waiting: () => unpublished(parts()),
         isAdmin: () => listing()?.overview?.viewer.isAdmin === true,
         canStart: () => listing()?.build.canStart ?? true,
-        route, chat, fieldOf, selected, chatById, chatTitle, openChat,
-        begin, manage, manageWork, openLive, openPreview, closeFolder, heard,
+        language: () => App.Locale(), route, chat, fieldOf, selected, chatById, chatTitle, openChat,
+        begin, manage, manageWork, openLive, openPreview, previewData, chooseData, tryable, closeFolder, heard,
         chatAbout: (part) => begin(T("chats.about", { name: part.name })),
     };
 }

@@ -2,5 +2,5 @@
   "name": "OpenBuild",
   "subtitle": "Describe an app and see it take shape",
   "description": "Tell OpenBuild what your team needs, such as a way to book shared equipment. It asks questions, builds the app on your computer and tests it. Try the preview, ask for changes and publish it to your workspace when it’s ready. OpenBuild comes with the OpenBase.one launcher. Admins decide who can build apps. AI use comes out of your workspace credit. Based on OpenCode (MIT).",
-  "releaseNotes": "The sidebar with your chats is back, and at the left edge you switch between your workspaces again, as before OpenBuild 4. After that update some computers showed only a bar at the top. If you close the sidebar, the button at the top left opens it again.\n\nOpenBuild needs macOS 13 or later. On macOS 12 it does not open; your chats and files stay on the computer."
+  "releaseNotes": "Every preview now says what it works with: test data or real data. Apps and websites open with test data, where you can try everything. You can switch a website to real data once the apps behind it are live. You then see it as visitors do, and sending is off.\n\nThe overview shows which data a website gets from which app, and where it sends something. If a website still lacks real content, you see that in the overview and before you publish."
 }

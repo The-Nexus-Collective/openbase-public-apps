@@ -1,5 +1,7 @@
 // What the workspace has, and what a chat works on. No service of the program is used here, so `node --test` runs it.
 
+const { dataOf } = require("./data.js");
+
 /** @typedef {"app" | "site"} Kind */
 /** @typedef {"offline" | "building" | "new" | "changed" | "live"} Status */
 
@@ -109,9 +111,9 @@ function workOf(listing, parts, chat) {
     return bundle && together(`bundle:${bundle.id}`, { bundle: bundle.id }, named(bundle.parts.filter((part) => part.change).map((part) => part.slug)), bundle.name);
 }
 
-/** What opens in a test environment. A single website that calls no app is not tried this way: its preview shows the workspace's live data (ADR 0123, ADR 0136). */
-function tryableOf(work) {
-    return work && (!work.site || work.site.callsApps) ? { key: work.key, whole: work.whole, parts: work.parts } : undefined;
+/** What opens in a test environment. A single website does not when the person wants to see it with real data, or when it has no data of apps at all (ADR 0145). */
+function tryableOf(work, chosen) {
+    return work && (!work.site || dataOf(work.parts[0], chosen) === "test") ? { key: work.key, whole: work.whole, parts: work.parts } : undefined;
 }
 
 module.exports = { byName, partsOf, publishable, sameFolder, statusOf, tryableOf, unpublished, workOf, workOn, workOnAll };

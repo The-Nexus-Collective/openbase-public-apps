@@ -176,6 +176,7 @@ function createBuilds(ctx, store, preview) {
         spec: () => ({
             id: "builds",
             title: T("site.builds"),
+            description: "",
             icon: "clock",
             order: 1,
             enabled: () => Boolean(site()),

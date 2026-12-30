@@ -69,6 +69,9 @@ pub struct RemoteSite {
     /// It calls actions of apps. An older platform does not say.
     #[serde(default)]
     pub calls_apps: bool,
+    /// It shows records of apps or calls them, so its preview has test data and real data to choose from.
+    #[serde(default)]
+    pub uses_apps: bool,
     pub preview_url: Option<String>,
     pub live_url: Option<String>,
     pub manage_path: String,
@@ -429,15 +432,18 @@ mod tests {
     }
 
     #[test]
-    fn a_website_reaches_the_window_with_whether_it_calls_apps() {
+    fn a_website_reaches_the_window_with_whether_it_calls_and_uses_apps() {
         let mut wire = serde_json::json!({
             "slug": "shop", "siteId": "s1", "name": "Shop", "canChange": true, "published": true, "hasPreview": true,
-            "callsApps": true, "previewUrl": null, "liveUrl": null, "managePath": "/websites/shop",
+            "callsApps": true, "usesApps": true, "previewUrl": null, "liveUrl": null, "managePath": "/websites/shop",
         });
         let site: RemoteSite = serde_json::from_value(wire.clone()).unwrap();
         assert_eq!(serde_json::to_value(site).unwrap(), wire);
-        wire.as_object_mut().unwrap().remove("callsApps");
-        assert!(!serde_json::from_value::<RemoteSite>(wire).unwrap().calls_apps);
+        for told_later in ["callsApps", "usesApps"] {
+            wire.as_object_mut().unwrap().remove(told_later);
+        }
+        let older: RemoteSite = serde_json::from_value(wire).unwrap();
+        assert!(!older.calls_apps && !older.uses_apps);
     }
 
     #[test]
@@ -470,6 +476,7 @@ mod tests {
             published: false,
             has_preview: true,
             calls_apps: true,
+            uses_apps: true,
             preview_url: Some("https://preview.example/".into()),
             live_url: None,
             manage_path: "/websites/reabc".into(),
