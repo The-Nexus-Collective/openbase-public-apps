@@ -3,8 +3,11 @@ import path from 'node:path'
 
 const here = path.dirname(new URL(import.meta.url).pathname)
 const root = path.resolve(here, '../../..')
+// The languages come from the platform: OPENBASE_SCRIPTS names its scripts/ folder, and in the
+// OpenBase.one repository the platform is this app's own root.
+const platform = process.env.OPENBASE_SCRIPTS ? path.resolve(process.env.OPENBASE_SCRIPTS, '..') : root
 const strings = path.join(here, 'macos/Localization')
-const config = fs.readFileSync(path.join(root, 'apps/workspace-portal/src/i18n/config.ts'), 'utf8')
+const config = fs.readFileSync(path.join(platform, 'apps/workspace-portal/src/i18n/config.ts'), 'utf8')
 const locales = JSON.parse(config.match(/LOCALES = (\[[^\]]*\])/)[1].replace(/'/g, '"'))
 const forms = { pl: ['one', 'few', 'many'] }
 const sameAsEnglish = JSON.parse(fs.readFileSync(path.join(strings, 'same-as-english.json'), 'utf8'))

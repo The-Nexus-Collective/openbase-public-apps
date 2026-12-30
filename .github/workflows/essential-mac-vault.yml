@@ -1,0 +1,330 @@
+name: "Essential Mac: Vault"
+
+# Vault for Mac (essentials/vault/desktop): the Rust engine, its command-line tool, the browser
+# host and the SSH signer, the SwiftUI app and its AutoFill extension. The platform is checked out
+# beside the app for the desktop SDK, the Xcode action and the essentials test runner.
+#
+# On a pull request: the engine's checks and tests, the shared test vectors, the app's Mac-engine
+# tests against Postgres, and an unsigned build of the app, which a public repository gets free.
+# Every night, when Vault changed that day: the walkthrough that opens every screen and keeps the
+# pictures. Started by hand: the signed and notarised build, in the app-release environment that
+# only main may use.
+
+on:
+  pull_request:
+    paths:
+      - essentials/vault/**
+      - .github/workflows/essential-mac-vault.yml
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+    inputs:
+      signed:
+        description: Sign and notarise the app (needs the keys)
+        type: boolean
+        default: false
+
+concurrency:
+  group: essential-mac-vault-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  OPENBASE_DESKTOP_VERSION: 0.1.${{ github.run_number }}
+
+jobs:
+  changed:
+    name: Vault changed today
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      vault: ${{ steps.log.outputs.vault }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: log
+        run: |
+          commits="$(git log --since=24.hours --format=%H -- essentials/vault .github/workflows/essential-mac-vault.yml)"
+          echo "vault=$([ -n "$commits" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+  engine:
+    name: Vault engine and vectors
+    # The tests run the platform's own code, and a pull request from a fork has no key to read it.
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: vault_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/vault_test
+      OPENBASE_DESKTOP_SDK: ${{ github.workspace }}/openbase/desktop
+      OPENBASE_SCRIPTS: ${{ github.workspace }}/openbase/scripts
+      OPENBASE_APPS: ${{ github.workspace }}
+    steps:
+      - name: This repository
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: The platform
+        uses: actions/checkout@v5
+        with:
+          repository: The-Nexus-Collective/openbase
+          path: openbase
+          ssh-key: ${{ secrets.OPENBASE_DEPLOY_KEY }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libdbus-1-dev pkg-config
+      - run: essentials/vault/desktop/sdk.sh
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: essentials/vault/desktop/engine
+          cache-on-failure: true
+      - working-directory: essentials/vault/desktop/engine
+        run: |
+          cargo fmt --check -p vault-engine
+          cargo clippy --locked -p vault-engine --all-targets --all-features -- -D warnings
+          cargo test --locked -p vault-engine
+          VAULT_WRITE_VECTORS=1 cargo test --locked -p vault-engine write_rust_vectors
+          cargo test --locked -p vault-engine --features walkthrough walkthrough
+      - working-directory: essentials/vault/desktop/cli
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked
+      - working-directory: essentials/vault/desktop/host
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked
+      - working-directory: essentials/vault/desktop/ssh-sign
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vault-rust-vectors
+          path: essentials/vault/desktop/vectors/rust.json
+          retention-days: 14
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: openbase/package-lock.json
+      - name: The platform's dependencies
+        working-directory: openbase
+        run: npm ci --no-audit --no-fund
+      - name: This checkout has no node_modules of its own; the app's imports resolve from the platform's
+        run: ln -s openbase/node_modules node_modules
+      - run: node essentials/vault/desktop/strings.mjs
+      - name: The SDK the tests run on
+        working-directory: openbase
+        run: npm run build -w @openbase/app-sdk
+      - name: The shared test vectors
+        working-directory: essentials/vault
+        run: npx vitest run --config "$GITHUB_WORKSPACE/openbase/scripts/essentials/vitest.config.ts" tests/unit/vectors.test.ts
+      - name: Prepare the database the tests run against
+        working-directory: openbase
+        run: node --experimental-strip-types packages/db/scripts/migrate.ts
+      - name: The app's Mac-engine tests
+        run: |
+          cd "$GITHUB_WORKSPACE/essentials/vault"
+          files=(tests/mac-engine/*.test.ts)
+          cd "$GITHUB_WORKSPACE/openbase"
+          npx tsx scripts/essentials/test.ts vault -- "${files[@]}"
+
+  app:
+    name: Vault for Mac (macos-universal)
+    needs: changed
+    if: >-
+      !cancelled() && (github.event_name != 'schedule' || needs.changed.outputs.vault == 'true') &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: macos-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      OPENBASE_DESKTOP_SDK: ${{ github.workspace }}/openbase/desktop
+      OPENBASE_SCRIPTS: ${{ github.workspace }}/openbase/scripts
+    steps:
+      - name: This repository
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: The platform
+        uses: actions/checkout@v5
+        with:
+          repository: The-Nexus-Collective/openbase
+          path: openbase
+          ssh-key: ${{ secrets.OPENBASE_DEPLOY_KEY }}
+      - uses: ./openbase/.github/actions/xcode
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+          components: clippy
+      - run: essentials/vault/desktop/sdk.sh
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: essentials/vault/desktop/engine
+          key: vault-macos-universal
+          cache-on-failure: true
+      - working-directory: essentials/vault/desktop/engine
+        run: cargo clippy --locked -p vault-engine --all-targets --all-features -- -D warnings
+      - name: Build
+        run: |
+          essentials/vault/desktop/build.sh macos-universal "$RUNNER_TEMP/out"
+          ls -l "$RUNNER_TEMP/out"
+          test -f "$RUNNER_TEMP/out/vault-$OPENBASE_DESKTOP_VERSION-macos-universal.dmg"
+      - name: Vault.app and its AutoFill extension
+        run: |
+          mount="$(mktemp -d)"
+          hdiutil attach -nobrowse -readonly -mountpoint "$mount" "$RUNNER_TEMP/out/vault-$OPENBASE_DESKTOP_VERSION-macos-universal.dmg"
+          app="$mount/Vault.app"
+          for b in "$app/Contents/PlugIns/VaultAutoFill.appex" "$app"; do
+            echo "== $(basename "$b")"
+            codesign -dvv "$b" 2>&1
+            codesign -d --entitlements - "$b" 2>&1
+          done
+          essentials/vault/desktop/packaging/macos/check.sh "$app" one.openbase.vault ""
+          hdiutil detach "$mount"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vault-macos-universal
+          path: ${{ runner.temp }}/out/*
+          retention-days: 14
+
+  signed:
+    name: Vault for Mac (signed and notarised)
+    if: github.event_name == 'workflow_dispatch' && inputs.signed
+    runs-on: macos-latest
+    timeout-minutes: 60
+    environment: app-release
+    defaults:
+      run:
+        shell: bash
+    env:
+      OPENBASE_DESKTOP_SDK: ${{ github.workspace }}/openbase/desktop
+      OPENBASE_SCRIPTS: ${{ github.workspace }}/openbase/scripts
+    steps:
+      - name: This repository
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: The platform
+        uses: actions/checkout@v5
+        with:
+          repository: The-Nexus-Collective/openbase
+          path: openbase
+          ssh-key: ${{ secrets.OPENBASE_DEPLOY_KEY }}
+      - uses: ./openbase/.github/actions/xcode
+      - name: Signing keychain
+        uses: ./openbase/.github/actions/mac-signing
+        with:
+          certificate: ${{ secrets.OPENBASE_MAC_CERT_P12 }}
+          password: ${{ secrets.OPENBASE_MAC_CERT_PASSWORD }}
+          identity: ${{ secrets.OPENBASE_SIGN_MAC_IDENTITY }}
+          notary-profile: ${{ secrets.OPENBASE_SIGN_MAC_NOTARY_PROFILE }}
+          notary-key: ${{ secrets.OPENBASE_NOTARY_KEY }}
+          notary-key-id: ${{ secrets.OPENBASE_NOTARY_KEY_ID }}
+          notary-issuer: ${{ secrets.OPENBASE_NOTARY_ISSUER }}
+      - name: Provisioning profiles
+        env:
+          IDENTITY: ${{ secrets.OPENBASE_SIGN_MAC_IDENTITY }}
+          NOTARY: ${{ secrets.OPENBASE_SIGN_MAC_NOTARY_PROFILE }}
+          PROFILE_APP_B64: ${{ secrets.OPENBASE_MAC_PROFILE_VAULT }}
+          PROFILE_AUTOFILL_B64: ${{ secrets.OPENBASE_MAC_PROFILE_VAULT_AUTOFILL }}
+        run: |
+          test -n "$PROFILE_APP_B64" && test -n "$PROFILE_AUTOFILL_B64" || { echo "set OPENBASE_MAC_PROFILE_VAULT and OPENBASE_MAC_PROFILE_VAULT_AUTOFILL in the app-release environment" >&2; exit 1; }
+          printf '%s' "$PROFILE_APP_B64" | base64 --decode >"$RUNNER_TEMP/vault.provisionprofile"
+          printf '%s' "$PROFILE_AUTOFILL_B64" | base64 --decode >"$RUNNER_TEMP/vault-autofill.provisionprofile"
+          {
+            echo "OPENBASE_SIGN_MAC_IDENTITY=$IDENTITY"
+            echo "OPENBASE_SIGN_MAC_NOTARY_PROFILE=$NOTARY"
+            echo "OPENBASE_SIGN_MAC_PROFILE_VAULT=$RUNNER_TEMP/vault.provisionprofile"
+            echo "OPENBASE_SIGN_MAC_PROFILE_VAULT_AUTOFILL=$RUNNER_TEMP/vault-autofill.provisionprofile"
+          } >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - run: essentials/vault/desktop/sdk.sh
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: essentials/vault/desktop/engine
+          key: vault-macos-signed
+          cache-on-failure: true
+      - name: Build
+        run: |
+          essentials/vault/desktop/build.sh macos-universal "$RUNNER_TEMP/out"
+          ls -l "$RUNNER_TEMP/out"
+      - name: Vault.app and its AutoFill extension
+        run: |
+          mount="$(mktemp -d)"
+          hdiutil attach -nobrowse -readonly -mountpoint "$mount" "$RUNNER_TEMP/out/vault-$OPENBASE_DESKTOP_VERSION-macos-universal.dmg"
+          app="$mount/Vault.app"
+          team="$(security cms -D -i "$OPENBASE_SIGN_MAC_PROFILE_VAULT" | plutil -extract Entitlements.com\\.apple\\.developer\\.team-identifier raw -o - -)"
+          spctl -a -vv "$app"
+          essentials/vault/desktop/packaging/macos/check.sh "$app" one.openbase.vault "$team"
+          hdiutil detach "$mount"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vault-macos-universal-signed
+          path: ${{ runner.temp }}/out/*
+          retention-days: 30
+
+  walkthrough:
+    name: Vault for Mac walkthrough
+    needs: changed
+    if: "!cancelled() && (needs.changed.outputs.vault == 'true' || github.event_name == 'workflow_dispatch')"
+    runs-on: macos-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      OPENBASE_DESKTOP_SDK: ${{ github.workspace }}/openbase/desktop
+      OPENBASE_SCRIPTS: ${{ github.workspace }}/openbase/scripts
+    steps:
+      - name: This repository
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: The platform
+        uses: actions/checkout@v5
+        with:
+          repository: The-Nexus-Collective/openbase
+          path: openbase
+          ssh-key: ${{ secrets.OPENBASE_DEPLOY_KEY }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - run: essentials/vault/desktop/sdk.sh
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: essentials/vault/desktop/engine
+          key: vault-macos-walkthrough
+          cache-on-failure: true
+      - name: Walk through every screen
+        run: essentials/vault/desktop/walkthrough.sh "$RUNNER_TEMP/walkthrough"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vault-macos-walkthrough-log
+          path: |
+            ${{ runner.temp }}/walkthrough/walkthrough.log
+            ${{ runner.temp }}/walkthrough/shots/
+          if-no-files-found: ignore
+          retention-days: 14
