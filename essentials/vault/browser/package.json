@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "deps": "npm ci --prefix .. --ignore-scripts && npm ci --ignore-scripts",
+    "deps": "npm install --prefix .. --ignore-scripts --no-audit --no-fund && npm ci --ignore-scripts",
     "build": "vite build && vite build -c vite.content.config.ts && VAULT_SCRIPT=page vite build -c vite.content.config.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

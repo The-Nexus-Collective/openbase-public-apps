@@ -1,0 +1,164 @@
+name: "Essential Chrome: Vault"
+
+# Vault's browser extension (essentials/vault/browser): React on the vault's own crypto, which it
+# imports from the app beside it (essentials/vault/src), built with Vite into an unpacked extension.
+# Everything it needs is in this repository, so neither job reads the platform and a pull request
+# from a fork runs in full.
+#
+# On a pull request: typecheck, the unit tests, the build, and the end-to-end run, which drives a
+# real Chromium against the fake workspace server the tests start themselves (browser/e2e/server.ts).
+#
+# Started by hand: the zip, uploaded to the Chrome Web Store and submitted for review. The commit is
+# an input, so what goes to the store is the Vault that was published, not whatever main has reached
+# meanwhile. The version is the extension's own major.minor with the run number as the patch, so no
+# two submissions collide. The tag vault-chrome-released marks the last commit submitted; an
+# extension unchanged since then is not sent again, and the run says so instead of building.
+#
+# The service account lives in the app-release environment, which only main may use; the store's two
+# identifiers are repository variables, since neither is secret. Without them the release stops at
+# its first step and says which one is missing.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - essentials/vault/**
+      - .github/workflows/essential-chrome-vault.yml
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Commit of the published Vault
+        required: true
+
+concurrency:
+  group: essential-chrome-vault-${{ github.event_name == 'pull_request' && github.ref || 'release' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  extension:
+    name: Extension typecheck, unit tests and end-to-end
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: essentials/vault/browser
+    steps:
+      - name: This repository
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm run deps
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
+
+  release:
+    name: Vault for Chrome (Chrome Web Store)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: app-release
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: essentials/vault/browser
+    steps:
+      - name: The store's keys
+        working-directory: .
+        env:
+          SERVICE_ACCOUNT: ${{ secrets.CHROME_WEBSTORE_SERVICE_ACCOUNT }}
+          PUBLISHER_ID: ${{ vars.CHROME_WEBSTORE_PUBLISHER_ID }}
+          ITEM_ID: ${{ vars.CHROME_WEBSTORE_ITEM_ID }}
+        run: |
+          test -n "$SERVICE_ACCOUNT" || { echo "set the CHROME_WEBSTORE_SERVICE_ACCOUNT secret in the app-release environment" >&2; exit 1; }
+          test -n "$PUBLISHER_ID" || { echo "set the CHROME_WEBSTORE_PUBLISHER_ID repository variable" >&2; exit 1; }
+          test -n "$ITEM_ID" || { echo "set the CHROME_WEBSTORE_ITEM_ID repository variable" >&2; exit 1; }
+      - name: This repository
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - id: changed
+        working-directory: .
+        run: |
+          git fetch -q --force origin '+refs/tags/vault-chrome-released:refs/tags/vault-chrome-released' || true
+          if git rev-parse -q --verify vault-chrome-released >/dev/null && git diff --quiet vault-chrome-released HEAD -- essentials/vault/browser; then
+            echo "::notice::Vault for Chrome is unchanged since the last release"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.changed.outputs.changed == 'true'
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - if: steps.changed.outputs.changed == 'true'
+        run: npm run deps
+      - if: steps.changed.outputs.changed == 'true'
+        run: npm run typecheck
+      - if: steps.changed.outputs.changed == 'true'
+        run: npm test
+      - if: steps.changed.outputs.changed == 'true'
+        name: Build
+        run: |
+          version="$(jq -r .version package.json | cut -d. -f1,2).${{ github.run_number }}"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          VAULT_VERSION="$version" npm run build
+          (cd dist && zip -qrX "$RUNNER_TEMP/vault-for-chrome-$version.zip" .)
+          echo "Vault for Chrome $version from ${INPUT_SHA:0:9}" >> "$GITHUB_STEP_SUMMARY"
+        env:
+          INPUT_SHA: ${{ inputs.sha }}
+      - if: steps.changed.outputs.changed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: vault-for-chrome-${{ env.VERSION }}
+          path: ${{ runner.temp }}/vault-for-chrome-${{ env.VERSION }}.zip
+          retention-days: 90
+      - if: steps.changed.outputs.changed == 'true'
+        id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.CHROME_WEBSTORE_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/chromewebstore
+      - if: steps.changed.outputs.changed == 'true'
+        name: Upload and submit
+        env:
+          TOKEN: ${{ steps.auth.outputs.access_token }}
+          ITEM: publishers/${{ vars.CHROME_WEBSTORE_PUBLISHER_ID }}/items/${{ vars.CHROME_WEBSTORE_ITEM_ID }}
+        run: |
+          api=https://chromewebstore.googleapis.com
+          auth=(-H "Authorization: Bearer $TOKEN")
+          state=$(curl -fsS -X POST "${auth[@]}" -T "$RUNNER_TEMP/vault-for-chrome-$VERSION.zip" "$api/upload/v2/$ITEM:upload" | jq -r .uploadState)
+          for _ in $(seq 1 30); do
+            case "$state" in
+              IN_PROGRESS|UPLOAD_IN_PROGRESS) sleep 10; state=$(curl -fsS "${auth[@]}" "$api/v2/$ITEM:fetchStatus" | jq -r .lastAsyncUploadState) ;;
+              *) break ;;
+            esac
+          done
+          if [ "$state" != SUCCEEDED ]; then echo "::error::upload ended in $state"; exit 1; fi
+          curl -fsS -X POST "${auth[@]}" -H 'Content-Type: application/json' -d '{"publishType":"DEFAULT_PUBLISH"}' "$api/v2/$ITEM:publish" | jq '{state, warningInfo}'
+          echo "Submitted $VERSION for review" >> "$GITHUB_STEP_SUMMARY"
+      - if: steps.changed.outputs.changed == 'true'
+        name: Mark the commit as released
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ inputs.sha }}
+        run: |
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/vault-chrome-released" >/dev/null 2>&1; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/vault-chrome-released" -f sha="$SHA" -F force=true >/dev/null
+          else
+            gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref=refs/tags/vault-chrome-released -f sha="$SHA" >/dev/null
+          fi
