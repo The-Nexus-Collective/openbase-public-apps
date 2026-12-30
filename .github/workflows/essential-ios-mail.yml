@@ -51,6 +51,8 @@ jobs:
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      OPENBASE_DESKTOP_SDK: ${{ github.workspace }}/openbase/desktop
     steps:
       - name: This repository
         uses: actions/checkout@v5
@@ -87,6 +89,7 @@ jobs:
     timeout-minutes: 90
     env:
       OPENBASE_DESKTOP_SDK: ${{ github.workspace }}/openbase/desktop
+      OPENBASE_SCRIPTS: ${{ github.workspace }}/openbase/scripts
     steps:
       - name: This repository
         uses: actions/checkout@v5
@@ -128,6 +131,7 @@ jobs:
       build: ${{ steps.build.outputs.build }}
     env:
       OPENBASE_DESKTOP_SDK: ${{ github.workspace }}/openbase/desktop
+      OPENBASE_SCRIPTS: ${{ github.workspace }}/openbase/scripts
       OPENBASE_IOS_TEAM: ${{ secrets.OPENBASE_IOS_TEAM_ID }}
       OPENBASE_ASC_KEY_ID: ${{ secrets.OPENBASE_ASC_KEY_ID }}
       OPENBASE_ASC_ISSUER: ${{ secrets.OPENBASE_ASC_ISSUER }}

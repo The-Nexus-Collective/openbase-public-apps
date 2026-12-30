@@ -46,6 +46,7 @@ jobs:
       build: ${{ steps.build.outputs.build }}
     env:
       OPENBASE_DESKTOP_SDK: ${{ github.workspace }}/openbase/desktop
+      OPENBASE_SCRIPTS: ${{ github.workspace }}/openbase/scripts
       OPENBASE_IOS_TEAM: ${{ secrets.OPENBASE_IOS_TEAM_ID }}
       OPENBASE_ASC_KEY_ID: ${{ secrets.OPENBASE_ASC_KEY_ID }}
       OPENBASE_ASC_ISSUER: ${{ secrets.OPENBASE_ASC_ISSUER }}
