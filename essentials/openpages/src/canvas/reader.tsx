@@ -10,15 +10,16 @@ import type { CanvasComponentProps } from '@openbase/app-sdk/canvas'
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { parseEnvelope } from '../../shared/blocks/envelope'
 import type { Block } from '../../shared/blocks/types'
+import { cardFile, isPageLink, linkedFile, type PageFile } from './downloads'
 import { pageFiles } from './files'
 import { useBlockFocus } from './focus'
 import { knownBlocks } from './newer'
-import { schema } from './schema'
+import { schema, type PageEditor } from './schema'
 import { WordsContext, wordsFor } from './words'
 import { CloudFilesContext } from './cloud-file'
 
 export type ReaderProps = { content: FileRef; fullWidth?: boolean; smallText?: boolean; font?: 'default' | 'serif' | 'mono'; focus?: { block: string; at: number } | null; outlined?: string[] }
-export type ReaderMessage = { type: 'open'; slug: string }
+export type ReaderMessage = { type: 'open'; slug: string } | { type: 'download'; file: PageFile }
 
 type Props = CanvasComponentProps<ReaderProps, ReaderMessage>
 
@@ -63,6 +64,7 @@ function ReadOnly({ props, emit, context, files, readFile, blocks }: Props & { b
     dictionary: dictionaryOf(context.locale),
     initialContent: blocks.length ? (blocks as never) : undefined,
     resolveFileUrl: (url: string) => held.resolve(url),
+    links: { isValidLink: isPageLink },
   })
   const frame = useRef<HTMLDivElement>(null)
   useBlockFocus(frame, props?.focus ?? null)
@@ -78,7 +80,11 @@ function ReadOnly({ props, emit, context, files, readFile, blocks }: Props & { b
   }, [outlined])
   const follow = (event: MouseEvent<HTMLDivElement>) => {
     const slug = (event.target as HTMLElement).closest<HTMLElement>('[data-page]')?.dataset.page
-    if (slug) emit({ type: 'open', slug })
+    if (slug) return emit({ type: 'open', slug })
+    const file = linkedFile(event.target) ?? cardFile(event.target, editor as unknown as PageEditor)
+    if (!file) return
+    event.preventDefault()
+    emit({ type: 'download', file })
   }
   return (
     <WordsContext.Provider value={wordsFor(context.locale)}>

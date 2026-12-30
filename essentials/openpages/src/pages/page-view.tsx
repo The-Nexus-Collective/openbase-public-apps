@@ -53,6 +53,7 @@ import type { FoundPages } from '../canvas/find-pages'
 import { useFoundPages, usePlaces, usePlaceTree } from '../places'
 import { countMarkdown } from '../../shared/blocks/count'
 import type { EditorMessage, EditorProps, MentionAnswer } from '../canvas/editor'
+import { downloadFile } from './download'
 import { useSuggesting } from './suggesting'
 import { useEditorExtras } from './editor-extras'
 import { needsOf, othersVisiting, personMentions, type Needs } from './page-reads'
@@ -611,6 +612,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       else void client.action<FindPagesResult>('findPages', { slugs: [message.slug], kinds: ['page', 'database', 'space'] }).then((res) => res.pages[0] && navigate(`/pages/${res.pages[0].id}`), () => {})
     } else if (message.type === 'asset') void run(() => attach.run({ page: page.id, file: message.file }))
     else if (message.type === 'missing') void view.refresh()
+    else if (message.type === 'download') void downloadFile(message.file, t)
     else if (message.type === 'preview') {
       const url = message.url
       if (askedCards.current.has(url) || !writes) return

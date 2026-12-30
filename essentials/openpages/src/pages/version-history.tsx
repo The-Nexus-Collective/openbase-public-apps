@@ -7,6 +7,7 @@ import { useCall } from '../call'
 import type { PageVersion, VersionDiff } from '../../server/versions'
 import type { ReaderMessage, ReaderProps } from '../canvas/reader'
 import { fill, useDate, useStrings } from '../i18n'
+import { downloadFile } from './download'
 import { errorText } from '../shared'
 import { aboutPages } from '../live-touches'
 
@@ -169,6 +170,7 @@ export function VersionHistory(props: { open: boolean; page: string; start: stri
                 label={t.versionShown}
                 props={{ content: file, outlined: changed, focus: changed[at] ? { block: changed[at]!, at } : null }}
                 files={[file, ...props.files]}
+                onMessage={(message) => message.type === 'download' && void downloadFile(message.file, t)}
               />
             ) : (
               <Text tone="muted">{t.loading}</Text>

@@ -90,7 +90,7 @@ describe('the controls of an image', () => {
   it('offers alt text, a link, full screen and the three alignments for a selected picture, each checked when set', async () => {
     const editor = editorWith([{ ...IMAGE, props: { ...IMAGE.props, textAlignment: 'center' } }])
     const frame = createRef<HTMLDivElement>()
-    const menu = createElement(SelectionMenu, { words, frame, page: null, onComment: () => {}, onReact: () => {}, onMore: () => {}, onAsk: () => {} })
+    const menu = createElement(SelectionMenu, { words, frame, page: null, onComment: () => {}, onReact: () => {}, onMore: () => {}, onDownload: () => {}, onAsk: () => {} })
     const host = await render(createElement('div', { ref: frame }, view(editor, menu)))
     await act(async () => selectImage(editor))
     const toolbar = host.querySelector('.bn-formatting-toolbar')!
