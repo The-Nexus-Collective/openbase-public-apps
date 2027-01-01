@@ -109,10 +109,13 @@ export const mailLink = defineAction(
     const reason = blocked(doc, signer, await signersOf(ctx, doc.id))
     if (reason) refuse(reason)
     const now = Date.now()
-    if (signer.remindAt && now - new Date(signer.remindAt).getTime() < MAIL_LINK_WAIT_MS) return { sent: true }
-    await ctx.db.collection('signers').update(signer.id, { remindAt: new Date(now).toISOString() })
-    await syncMail(ctx, doc.id)
-    if ((await ctx.db.collection('signers').get(signer.id))?.mailState !== 'sent') throw conflict('The link could not be mailed; try again later', 'mail_failed')
+    let state = signer.mailState
+    if (!signer.remindAt || now - new Date(signer.remindAt).getTime() >= MAIL_LINK_WAIT_MS) {
+      await ctx.db.collection('signers').update(signer.id, { remindAt: new Date(now).toISOString() })
+      const mailed = (await syncMail(ctx, doc.id)).get(signer.id)
+      state = mailed === 'busy' ? 'sent' : (mailed ?? (await ctx.db.collection('signers').get(signer.id))?.mailState)
+    }
+    if (state !== 'sent') throw conflict('The link could not be mailed; try again later', 'mail_failed')
     return { sent: true }
   },
 )

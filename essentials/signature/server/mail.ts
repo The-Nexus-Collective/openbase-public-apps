@@ -194,10 +194,14 @@ async function notifyMember(ctx: Ctx, doc: DocumentRecord, s: SignerRecord, o: O
   }
 }
 
-/** Sends every signer of the document (external and workspace members) the mail or notification they are owed, once. Runs as the app. */
-export async function syncMail(ctx: Ctx, documentId: string): Promise<void> {
+/**
+ * Sends every signer of the document (external and workspace members) the mail or notification they are owed, once. Runs as the app.
+ * Answers what came of each signer's mail in this run; `busy` while another run is sending it.
+ */
+export async function syncMail(ctx: Ctx, documentId: string): Promise<Map<string, Sent | 'busy'>> {
+  const outcome = new Map<string, Sent | 'busy'>()
   const doc = await ctx.db.collection('documents').get(documentId)
-  if (!doc || doc.kind !== 'document' || doc.status === 'draft') return
+  if (!doc || doc.kind !== 'document' || doc.status === 'draft') return outcome
   const signers = await signersOf(ctx, doc.id)
   const current = new Set(turn(doc, signers).map((s) => s.id))
   let sender: string | null = null
@@ -242,6 +246,7 @@ export async function syncMail(ctx: Ctx, documentId: string): Promise<void> {
       })
       state = await deliver(ctx, s.address!, mail, `${s.id}:${o.key}`, o.kind === 'completed' ? (files?.attachments ?? []) : [])
     }
+    outcome.set(s.id, state)
     if (state === 'busy') continue
     if (state === 'sent' || state === 'suppressed' || state === 'notified') {
       // Triggers can run side by side; the send is idempotent, so the run that records it first logs it.
@@ -253,6 +258,7 @@ export async function syncMail(ctx: Ctx, documentId: string): Promise<void> {
       await log(ctx, { document: doc.id, kind: 'mail_failed', signer: s, detail: state })
     }
   }
+  return outcome
 }
 
 async function deliverOwnerMail(ctx: Ctx, doc: DocumentRecord, mail: { subject: string; text: string; html: string }, idempotencyKey: string, attachments: Attachment[] = []): Promise<void> {
