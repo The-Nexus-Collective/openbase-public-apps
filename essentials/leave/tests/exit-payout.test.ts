@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { as, company, hr, people, plannedDayByDay, plannedEveryDay, settle, type Company, type Made } from './helpers'
+import { as, company, hr, LAST_YEAR, people, plannedDayByDay, plannedEveryDay, settle, type Company, type Made } from './helpers'
 
 type Entry = { id: string; year: number; part: string; kind: string; amount: number; rule: string | null; on: string | null; reverses?: string | null }
 type Line = { year: number; part: string; granted: number; taken: number; paidOut: number; left: number }
@@ -10,19 +10,19 @@ const sum = (list: { amount: number }[]) => Math.round(list.reduce((s, e) => s +
 
 let c: Company
 beforeAll(async () => {
-  // The employee left on 30 June 2026, a day already past: what is left is paid out (§ 7 (4) BUrlG).
-  c = await company('DE', { exitDate: '2026-06-30' })
+  // The employee left on 30 June of last year: what is left is paid out (§ 7 (4) BUrlG).
+  c = await company('DE', { exitDate: `${LAST_YEAR}-06-30` })
 })
 
 describe('payout at the exit (OPEN-232)', () => {
   it('[S103] Leave books what is left at the last day as paid out, once; the account shows it, and Payroll data reads it as paid in lieu', async () => {
-    await hr.action('requestAbsence', { type: 'vacation', startDate: '2026-02-16', endDate: '2026-02-18', person: people.employee.id, employment: c.eEmployee })
+    await hr.action('requestAbsence', { type: 'vacation', startDate: `${LAST_YEAR}-02-16`, endDate: `${LAST_YEAR}-02-18`, person: people.employee.id, employment: c.eEmployee })
     await settle()
     await hr.action('recalculate', { employment: c.eEmployee })
     await settle()
     const paid = standing(await entriesOf(c.eEmployee)).filter((e) => e.kind === 'payout')
     expect(paid.length).toBeGreaterThan(0)
-    expect(paid.every((e) => e.rule === 'core.L11.payout' && e.on === '2026-06-30')).toBe(true)
+    expect(paid.every((e) => e.rule === 'core.L11.payout' && e.on === `${LAST_YEAR}-06-30`)).toBe(true)
     const total = -sum(paid)
     expect(total).toBeGreaterThan(0)
 
@@ -31,15 +31,15 @@ describe('payout at the exit (OPEN-232)', () => {
     expect(-sum(standing(await entriesOf(c.eEmployee)).filter((e) => e.kind === 'payout'))).toBe(total)
 
     const account = await hr.action<{ lines: Line[] }>('account', { person: people.employee.id, employment: c.eEmployee })
-    const of2026 = account.lines.filter((l) => l.year === 2026)
-    expect(sum(of2026.map((l) => ({ amount: l.paidOut })))).toBe(total)
-    expect(sum(of2026.map((l) => ({ amount: l.taken })))).toBe(3)
-    expect(sum(of2026.map((l) => ({ amount: l.left })))).toBe(0)
+    const ofYear = account.lines.filter((l) => l.year === LAST_YEAR)
+    expect(sum(ofYear.map((l) => ({ amount: l.paidOut })))).toBe(total)
+    expect(sum(ofYear.map((l) => ({ amount: l.taken })))).toBe(3)
+    expect(sum(ofYear.map((l) => ({ amount: l.left })))).toBe(0)
 
     // absence-payroll@1: `exit` answers what was paid in lieu; `balance` at the last day counts it as paid out, not taken.
     const exit = await hr.action<{ left: number; inLieu: number }>('payrollExit', { employment: c.eEmployee })
     expect(exit).toMatchObject({ left: total, inLieu: total })
-    const balance = await hr.action<{ available: number; lines: Line[] }>('payrollBalance', { employment: c.eEmployee, on: '2026-06-30' })
+    const balance = await hr.action<{ available: number; lines: Line[] }>('payrollBalance', { employment: c.eEmployee, on: `${LAST_YEAR}-06-30` })
     expect(balance.available).toBe(0)
     expect(sum(balance.lines.map((l) => ({ amount: l.taken })))).toBe(3)
     expect(sum(balance.lines.map((l) => ({ amount: l.paidOut })))).toBe(total)

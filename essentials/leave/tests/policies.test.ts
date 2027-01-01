@@ -3,7 +3,7 @@ import { createSettings, type Facts } from '../rules/core'
 import type { LeavePack } from '../rules/leave'
 import { neutralPack } from '../rules/neutral'
 import { planAccount, policyIn, type AccountState } from '../server/account'
-import { as, company, hr, people, settle, type Company, type Made } from './helpers'
+import { as, company, hr, LAST_YEAR, people, settle, YEAR, type Company, type Made } from './helpers'
 
 let c: Company
 beforeAll(async () => {
@@ -16,13 +16,13 @@ const companyDays = async (person: string, year: number) =>
 
 describe('policies (L1, L7, L20)', () => {
   it('[S55] HR names policies per legal entity and per person, copies, archives and deletes them; a company type gets its yearly days by policy', async () => {
-    const own = await hr.action<{ id: string }>('savePolicy', { legalEntity: c.entity, fromYear: 2027, name: 'Acme standard', description: 'Agreed with the works council', extraDays: 3, negativeDays: 1 })
-    const ada = await hr.action<{ id: string }>('savePolicy', { employment: c.eEmployee, fromYear: 2027, name: 'Senior', extraDays: 5 })
-    await expect(as('employee').action('savePolicy', { legalEntity: c.entity, fromYear: 2028 })).rejects.toMatchObject({ status: 403 })
+    const own = await hr.action<{ id: string }>('savePolicy', { legalEntity: c.entity, fromYear: YEAR, name: 'Acme standard', description: 'Agreed with the works council', extraDays: 3, negativeDays: 1 })
+    const ada = await hr.action<{ id: string }>('savePolicy', { employment: c.eEmployee, fromYear: YEAR, name: 'Senior', extraDays: 5 })
+    await expect(as('employee').action('savePolicy', { legalEntity: c.entity, fromYear: YEAR + 1 })).rejects.toMatchObject({ status: 403 })
     for (const e of [c.eEmployee, c.eColleague]) await hr.action('recalculate', { employment: e })
     await settle()
-    expect(await companyDays(people.employee.id, 2027)).toBe(5)
-    expect(await companyDays(people.colleague.id, 2027)).toBe(3)
+    expect(await companyDays(people.employee.id, YEAR)).toBe(5)
+    expect(await companyDays(people.colleague.id, YEAR)).toBe(3)
     const seen = await as('employee').collection('policies').get(own.id)
     expect(seen?.name).toBe('Acme standard')
     expect(seen?.description ?? null).toBeNull()
@@ -30,18 +30,18 @@ describe('policies (L1, L7, L20)', () => {
 
     await hr.action('archivePolicy', { policy: ada.id, archived: true })
     await settle()
-    expect(await companyDays(people.employee.id, 2027)).toBe(3)
+    expect(await companyDays(people.employee.id, YEAR)).toBe(3)
     await hr.action('archivePolicy', { policy: ada.id, archived: false })
 
-    const copy = await hr.action<{ id: string }>('copyPolicy', { policy: own.id, fromYear: 2028, name: 'Acme 2028' })
-    expect(await hr.collection('policies').get(copy.id)).toMatchObject({ name: 'Acme 2028', fromYear: 2028, extraDays: 3, legalEntity: c.entity })
-    await expect(hr.action('copyPolicy', { policy: own.id, fromYear: 2028 })).rejects.toMatchObject({ status: 409 })
+    const copy = await hr.action<{ id: string }>('copyPolicy', { policy: own.id, fromYear: YEAR + 1, name: 'Acme next year' })
+    expect(await hr.collection('policies').get(copy.id)).toMatchObject({ name: 'Acme next year', fromYear: YEAR + 1, extraDays: 3, legalEntity: c.entity })
+    await expect(hr.action('copyPolicy', { policy: own.id, fromYear: YEAR + 1 })).rejects.toMatchObject({ status: 409 })
     await hr.action('deletePolicy', { policy: copy.id })
     expect(await hr.collection('policies').get(copy.id)).toBeNull()
-    const applied = await hr.action<{ id: string }>('savePolicy', { employment: c.eColleague, fromYear: 2026, name: 'Since start' })
+    const applied = await hr.action<{ id: string }>('savePolicy', { employment: c.eColleague, fromYear: LAST_YEAR, name: 'Since start' })
     await expect(hr.action('deletePolicy', { policy: applied.id })).rejects.toMatchObject({ status: 409 })
-    await expect(hr.action('savePolicy', { employment: c.eColleague, fromYear: 2026, name: 'Again', extraDays: 1 })).rejects.toMatchObject({ status: 400 })
-    await expect(hr.action('savePolicy', { employment: c.eColleague, fromYear: 2026, name: 'Again', extraDays: 1, changeNote: 'One more day agreed' })).resolves.toBeTruthy()
+    await expect(hr.action('savePolicy', { employment: c.eColleague, fromYear: LAST_YEAR, name: 'Again', extraDays: 1 })).rejects.toMatchObject({ status: 400 })
+    await expect(hr.action('savePolicy', { employment: c.eColleague, fromYear: LAST_YEAR, name: 'Again', extraDays: 1, changeNote: 'One more day agreed' })).resolves.toBeTruthy()
     await expect(hr.action('savePolicy', { employment: c.eColleague, fromYear: 2025, name: 'Earlier' })).rejects.toMatchObject({ status: 409 })
     await hr.action('archivePolicy', { policy: applied.id, archived: true })
 
