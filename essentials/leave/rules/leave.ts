@@ -20,6 +20,11 @@ export type Grant = {
   rule: string
   /** The value keys it used, kept on the ledger entry. */
   keys: readonly string[]
+  /**
+   * Certain from the start of its year, though only days from `on` on may use it: the year is planned with it.
+   * Without this, a grant of the running year counts once its day has come, as what is earned month by month does.
+   */
+  ahead?: true
 }
 
 export type LongAbsence = { type: string; span: Span; partTimeWork: boolean }

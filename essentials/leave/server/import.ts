@@ -8,7 +8,7 @@ import { ANNUAL, PARTS, typesFor, type Part, type TypeDef } from '../shared/cata
 import { PERSONIO_COLUMNS as P, PERSONIO_TYPES, folded, personioStatus } from '../shared/personio'
 import { inDate, strings, type Key } from '../shared/strings'
 import { prepareAbsence, queueSync, type AbsenceReads } from './absences'
-import { accountLines, stateOf } from './account'
+import { accountLines, leftSoFar, stateOf } from './account'
 import { accountOf, countryOf, employmentsOf, factsOf, formats, getEmployment, plannedDays, type Employment } from './hr'
 import { conflict, forbidden, invalid, isHr, isPerson, listAll, notFound, type Collections, type Ctx, type Rec } from './model'
 import { dayOf } from './zones'
@@ -398,7 +398,7 @@ async function balance(row: Row, ctx: Ctx, step: StepReads) {
   const left = Number(row.values.left)
   if (!Number.isFinite(left)) throw new OpenBaseError(400, 'invalid', 'Not a number', ['left'])
   const { lines } = accountLines(state)
-  const leftOf = (part: Part) => lines.find((l) => l.year === year && l.part === part)?.left ?? 0
+  const leftOf = (part: Part) => leftSoFar(state, lines, year, part)
   const opened = state.posted.some((x) => x.year === year && (!given || x.part === given) && x.kind === 'adjustment' && x.rule === 'core.L23.opening')
   const base = { ref, person: account, year, unit: state.unit.unit, opened }
   if (given) {

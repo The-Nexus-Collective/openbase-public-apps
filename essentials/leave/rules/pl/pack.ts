@@ -143,7 +143,7 @@ function entitlement({ facts, year, bookings }: { facts: Facts; year: number; bo
   const ten = tenYearsOn(facts, employed.from)
   if (ten && ten > employed.from && ten <= employed.to) {
     const higher = daysFor(facts, values.get<number>('pl.leave.base.from10y', ten), employed, whole)
-    if (higher > days) grants.push({ year, on: ten, amount: round((higher - days) * hours, 4), kind: 'supplementary', rule: 'pl.PL4.supplementary', keys })
+    if (higher > days) grants.push({ year, on: ten, amount: round((higher - days) * hours, 4), kind: 'supplementary', rule: 'pl.PL4.supplementary', keys, ahead: true })
   }
   return grants
 }
