@@ -25,7 +25,8 @@ OpenSign; the manifest names it as `upstream`, so the app's notices credit it.
    their turn, with their personal link `/s/<token>`: it opens the document
    without signing in, for colleagues as for people outside. Members are also
    notified and see it under "To sign". Someone who signs alone gets no mail to
-   sign.
+   sign; the mail that the document went out opens their signing page. Other
+   status mails lead the creator to the document, which needs a sign-in.
 3. Signers fill their fields and sign (`sign` through a link, `signAsMember`
    for members in the app). With "ask for a code", people outside confirm a
    code mailed to them first (`sendCode`). The certificate says for each signer
@@ -141,6 +142,11 @@ sign as a colleague from inside the app. Whoever holds a link can sign with it,
 as with any signing link sent by mail. Visitors reach the app only through the
 `signing`, `markViewed`, `sendCode`, `sign` and `decline` actions with that
 token.
+
+Mails sent before members had such links carry `/sign/<signer id>`, the page in
+the app. Opened without a sign-in it offers to mail the link (`mailLink`): only
+to the member's own address, at most once in five minutes, and the answer never
+carries the link.
 
 Once the document is completed, the page opens the signed PDF and the
 certificate through addresses that work for 15 minutes (`ctx.files.link`), so

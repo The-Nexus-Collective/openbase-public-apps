@@ -3,13 +3,15 @@ import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { sha256Hex, toBase64 } from '../shared/bytes'
 import type { FieldValue } from '../shared/types'
-import { compose, deliver } from './mail'
+import { compose, deliver, syncMail } from './mail'
 import { byToken, conflict, fieldsOf, fileUrl, invalid, log, notFound, personName, signerName, signersOf } from './model'
 import type { Ctx, DocumentRecord, SignerRecord } from './model'
 import { applyDecline, applySignature, blocked, refuse, signingField } from './sign'
 
 const CODE_MINUTES = 10
 const CODE_TRIES = 5
+/** How long a link asked for again counts as on its way, so nobody fills a colleague's mailbox. */
+const MAIL_LINK_WAIT_MS = 5 * 60_000
 /** Guests get the PDF inside the answer; larger ones they get by mail once signed. */
 const MAX_INLINE = 20 * 1024 * 1024
 
@@ -89,6 +91,32 @@ export const sendCode = defineAction(
     await ctx.db.collection('signers').update(signer.id, { codeHash: await codeHash(signer.id, code), codeUntil: until, codeTries: 0 })
     await log(ctx, { document: doc.id, kind: 'code_sent', signer })
     return { sent: true, until }
+  },
+)
+
+export const mailLink = defineAction(
+  app,
+  {
+    description: 'Mails a member the personal link of a document they are to sign, to their own address only; for earlier links that open only after signing in',
+    effect: 'write',
+    public: true,
+    input: { signer: f.string({ required: true, maxLength: 40 }) },
+  },
+  async (input, ctx) => {
+    const signer = await ctx.db.collection('signers').get(input.signer)
+    const doc = signer?.person ? await ctx.db.collection('documents').get(signer.document) : null
+    if (!signer || !doc || doc.kind !== 'document') throw notFound('Signature request')
+    const reason = blocked(doc, signer, await signersOf(ctx, doc.id))
+    if (reason) refuse(reason)
+    const now = Date.now()
+    let state = signer.mailState
+    if (!signer.remindAt || now - new Date(signer.remindAt).getTime() >= MAIL_LINK_WAIT_MS) {
+      await ctx.db.collection('signers').update(signer.id, { remindAt: new Date(now).toISOString() })
+      const mailed = (await syncMail(ctx, doc.id)).get(signer.id)
+      state = mailed === 'busy' ? 'sent' : (mailed ?? (await ctx.db.collection('signers').get(signer.id))?.mailState)
+    }
+    if (state !== 'sent') throw conflict('The link could not be mailed; try again later', 'mail_failed')
+    return { sent: true }
   },
 )
 

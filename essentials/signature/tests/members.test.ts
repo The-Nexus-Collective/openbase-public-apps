@@ -80,6 +80,23 @@ describe('members sign in the app', () => {
     expect(doc.signers.map((s) => s.mailState)).toEqual(['sent'])
   })
 
+  it('[S52] the address of the page in the app mails a colleague who is not signed in their link, once', async () => {
+    const { id, signers } = await draft([{ person: people.colleague.id }])
+    await send(id)
+    const signer = signers[0]!.id
+    for (let i = 0; i < 2; i++) expect(await visitor.action('mailLink', { signer })).toEqual({ sent: true })
+    await settle()
+    const doc = await client.action<Read>('readDocument', { document: id })
+    expect(doc.activity.filter((a) => a.kind === 'reminded')).toHaveLength(1)
+  })
+
+  it('nobody gets a link for someone outside, or before it is their turn', async () => {
+    const { id, signers } = await draft([{ name: 'Ada', address: email() }, { person: people.colleague.id }])
+    await send(id)
+    await expect(visitor.action('mailLink', { signer: signers[0]!.id })).rejects.toMatchObject({ status: 404 })
+    await expect(visitor.action('mailLink', { signer: signers[1]!.id })).rejects.toMatchObject({ status: 409, code: 'not_your_turn' })
+  })
+
   it('[S51] the owner gets no link of a colleague and does not see its key', async () => {
     const { id, signers } = await draft([{ person: people.colleague.id }])
     await send(id)

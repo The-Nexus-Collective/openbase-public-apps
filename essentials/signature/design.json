@@ -873,6 +873,10 @@
       "effect": "write",
       "description": "Mails a guest signer the one-time code that confirms their address before they sign, when the document asks for it"
     },
+    "mailLink": {
+      "effect": "write",
+      "description": "Mails a member the personal link of a document they are to sign, to their own address only; for earlier links that open only after signing in"
+    },
     "sign": {
       "effect": "write",
       "description": "Signs through the link of a signer with the values for their fields; needs their consent and, when the document asks for it, the code mailed to a signer outside the workspace"
@@ -1020,7 +1024,8 @@
         "renewLink",
         "documents.linkKey",
         "signers.linkKey",
-        "signingLink"
+        "signingLink",
+        "mailLink"
       ]
     },
     {
@@ -1794,6 +1799,17 @@
         "signingLink",
         "renewLink",
         "signing"
+      ]
+    },
+    {
+      "id": "S52",
+      "rule": "R3",
+      "expect": "allowed",
+      "given": "a sent document with a member as its signer, and the address of their page in the app from an earlier mail",
+      "when": "someone opens it without signing in and asks for the link, twice",
+      "then": "the member gets one mail with their personal link at their own address, and the answer carries no link",
+      "covers": [
+        "mailLink"
       ]
     }
   ],

@@ -1,4 +1,6 @@
+import { OpenBaseError } from '@openbase/app-sdk/server'
 import { describe, expect, it } from 'vitest'
+import { mailLink } from '../server/guest'
 import { compose, mailOwnerCompleted, mailOwnerDeclined, mailOwnerExpired, mailOwnerSent, mailOwnerSigned, syncMail } from '../server/mail'
 import { byToken, signerToken } from '../server/model'
 import type { Ctx, DocumentRecord, SignerRecord } from '../server/model'
@@ -261,6 +263,13 @@ describe('OpenSignature mail notifications', () => {
     expect(tokenIn(env.mails[1]!)).toBe(invite)
   })
 
+  it('the mail to a creator who signs alone opens their signing page without signing in', async () => {
+    const own = makeSigner({ id: '22222222-2222-4222-8222-222222222222', person: OWNER })
+    const env = fakeCtx({ doc: makeDoc(), signers: [own] })
+    await mailOwnerSent(env.ctx, makeDoc())
+    expect((await byToken(env.ctx, tokenIn(env.mails[0]!)))?.signer.id).toBe(own.id)
+  })
+
   it('[S51] a link built with the key the owner can read does not open a colleague’s signer', async () => {
     const max = makeSigner({ id: '22222222-2222-4222-8222-222222222222', person: COLLEAGUE })
     const env = fakeCtx({ doc: makeDoc(), signers: [max] })
@@ -310,6 +319,25 @@ describe('OpenSignature mail notifications', () => {
       subject: 'Abgelaufen: Salesforce-Vertrag',
       idempotencyKey: 'owner:doc-1:expired',
     })
+  })
+
+  it('a colleague asking again for a link that could not be mailed is not told it is on its way', async () => {
+    const max = makeSigner({ person: COLLEAGUE, mailState: 'sent', mailedKey: 'invite:nonce1234567' })
+    const env = fakeCtx({ doc: makeDoc({ expiresAt: '2099-12-31T10:00:00.000Z' }), signers: [max] })
+    env.ctx.mailboxes.send = async () => {
+      throw new Error('mail is down')
+    }
+    for (let i = 0; i < 2; i++) await expect(mailLink({ signer: max.id }, env.ctx)).rejects.toMatchObject({ code: 'mail_failed' })
+    expect(env.notifications).toHaveLength(1)
+  })
+
+  it('a colleague asking for a link another run is mailing right now is told it is on its way', async () => {
+    const max = makeSigner({ person: COLLEAGUE, mailState: 'notified', mailedKey: 'invite:nonce1234567' })
+    const env = fakeCtx({ doc: makeDoc({ expiresAt: '2099-12-31T10:00:00.000Z' }), signers: [max] })
+    env.ctx.mailboxes.send = async () => {
+      throw new OpenBaseError(409, 'conflict', 'being sent')
+    }
+    await expect(mailLink({ signer: max.id }, env.ctx)).resolves.toEqual({ sent: true })
   })
 
   it('composes localized creator status mails in all supported locales', () => {

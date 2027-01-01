@@ -33,7 +33,7 @@ import {
   updateDocument,
   sendDraft,
 } from './documents'
-import { decline, sendCode, sign, signing } from './guest'
+import { decline, mailLink, sendCode, sign, signing } from './guest'
 import { compose, deliver, finishedFiles, mailOwnerCompleted, mailOwnerDeclined, mailOwnerExpired, mailOwnerSent, mailOwnerSigned, syncMail } from './mail'
 import { forbidden, invalid, loadSettings, log, notFound, personName, signerName, signersOf, syncProgress, turn } from './model'
 import type { Ctx, DocumentRecord } from './model'
@@ -275,6 +275,7 @@ export default createWorker(app, {
     signing,
     markViewed,
     sendCode,
+    mailLink,
     sign,
     decline,
     createDocument,

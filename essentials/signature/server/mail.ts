@@ -194,10 +194,14 @@ async function notifyMember(ctx: Ctx, doc: DocumentRecord, s: SignerRecord, o: O
   }
 }
 
-/** Sends every signer of the document (external and workspace members) the mail or notification they are owed, once. Runs as the app. */
-export async function syncMail(ctx: Ctx, documentId: string): Promise<void> {
+/**
+ * Sends every signer of the document (external and workspace members) the mail or notification they are owed, once. Runs as the app.
+ * Answers what came of each signer's mail in this run; `busy` while another run is sending it.
+ */
+export async function syncMail(ctx: Ctx, documentId: string): Promise<Map<string, Sent | 'busy'>> {
+  const outcome = new Map<string, Sent | 'busy'>()
   const doc = await ctx.db.collection('documents').get(documentId)
-  if (!doc || doc.kind !== 'document' || doc.status === 'draft') return
+  if (!doc || doc.kind !== 'document' || doc.status === 'draft') return outcome
   const signers = await signersOf(ctx, doc.id)
   const current = new Set(turn(doc, signers).map((s) => s.id))
   let sender: string | null = null
@@ -242,6 +246,7 @@ export async function syncMail(ctx: Ctx, documentId: string): Promise<void> {
       })
       state = await deliver(ctx, s.address!, mail, `${s.id}:${o.key}`, o.kind === 'completed' ? (files?.attachments ?? []) : [])
     }
+    outcome.set(s.id, state)
     if (state === 'busy') continue
     if (state === 'sent' || state === 'suppressed' || state === 'notified') {
       // Triggers can run side by side; the send is idempotent, so the run that records it first logs it.
@@ -253,6 +258,7 @@ export async function syncMail(ctx: Ctx, documentId: string): Promise<void> {
       await log(ctx, { document: doc.id, kind: 'mail_failed', signer: s, detail: state })
     }
   }
+  return outcome
 }
 
 async function deliverOwnerMail(ctx: Ctx, doc: DocumentRecord, mail: { subject: string; text: string; html: string }, idempotencyKey: string, attachments: Attachment[] = []): Promise<void> {
@@ -260,6 +266,12 @@ async function deliverOwnerMail(ctx: Ctx, doc: DocumentRecord, mail: { subject: 
   if (state !== 'sent' && state !== 'suppressed' && state !== 'busy') {
     await log(ctx, { document: doc.id, kind: 'mail_failed', actor: doc.owner, detail: state })
   }
+}
+
+/** Where a status mail leads the creator: to their own signing page while they still have to sign, which needs no sign-in, else to the document. */
+async function ownerLink(ctx: Ctx, doc: DocumentRecord, signers: readonly SignerRecord[]): Promise<string | null> {
+  const own = signers.find((s) => s.person === doc.owner && s.status === 'pending')
+  return own ? memberSigningLink(ctx, doc, own) : documentLink(ctx, doc)
 }
 
 /** Mails the document creator once the document has been sent out for signing. Runs as the app. */
@@ -274,7 +286,7 @@ export async function mailOwnerSent(ctx: Ctx, doc: DocumentRecord): Promise<void
     title: doc.title,
     signers: names,
     until: doc.expiresAt ?? null,
-    link: await documentLink(ctx, doc),
+    link: await ownerLink(ctx, doc, signers),
   })
   await deliverOwnerMail(ctx, doc, mail, `owner:${doc.id}:sent`)
 }
@@ -295,7 +307,7 @@ export async function mailOwnerSigned(ctx: Ctx, documentId: string, signer: Sign
     signed: signers.filter((s) => s.status === 'signed').length,
     total: signers.length,
     waiting: (await Promise.all(pending.map((s) => signerName(ctx, s)))).join(', '),
-    link: await documentLink(ctx, doc),
+    link: await ownerLink(ctx, doc, signers),
   })
   await deliverOwnerMail(ctx, doc, mail, `owner:${doc.id}:signed:${signer.id}`)
 }
