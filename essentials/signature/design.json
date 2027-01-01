@@ -827,7 +827,8 @@
             "cancelled",
             "expired",
             "forwarded",
-            "mail_failed"
+            "mail_failed",
+            "finish_failed"
           ]
         },
         "actor": {
@@ -916,6 +917,10 @@
     "remindSigners": {
       "effect": "write",
       "description": "Reminds the signers whose turn it is, by mail or notification"
+    },
+    "finishDocument": {
+      "effect": "write",
+      "description": "Has the app finish a document again that everyone signed but whose finished PDF was not made"
     },
     "renewLink": {
       "effect": "write",
@@ -1238,6 +1243,14 @@
         "sendDocument",
         "sendFromTemplate",
         "documents.send",
+        "documents.complete"
+      ]
+    },
+    {
+      "id": "R25",
+      "text": "A document everyone signed is always finished: when making the finished PDF fails or is cut off, the app tries again by itself after minutes and then every hour, the trail says why, and the owner can have it tried at once.",
+      "enforcedBy": [
+        "finishDocument",
         "documents.complete"
       ]
     }
@@ -1810,6 +1823,28 @@
       "then": "the member gets one mail with their personal link at their own address, and the answer carries no link",
       "covers": [
         "mailLink"
+      ]
+    },
+    {
+      "id": "S53",
+      "rule": "R25",
+      "expect": "allowed",
+      "given": "a document everyone signed whose finished PDF could not be made",
+      "when": "the next try runs",
+      "then": "the document is completed, and its certificate does not mention the failed try",
+      "covers": [
+        "documents.complete"
+      ]
+    },
+    {
+      "id": "S54",
+      "rule": "R25",
+      "expect": "refused",
+      "given": "a sent document one signer has not signed yet",
+      "when": "the owner asks to finish it",
+      "then": "it is refused as not signed and stays out for signing",
+      "covers": [
+        "finishDocument"
       ]
     }
   ],

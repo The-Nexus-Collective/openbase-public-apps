@@ -124,6 +124,7 @@ const en = {
     expired: 'Signing period ended',
     forwarded: 'Signed copy sent',
     mail_failed: 'Mail could not be sent',
+    finish_failed: 'The finished PDF could not be made yet; OpenSignature tries again',
     word_failed: 'The Word file could not be turned into a PDF; nothing was sent',
   },
 }
@@ -253,6 +254,7 @@ const de: PublicStrings = {
     expired: 'Frist abgelaufen',
     forwarded: 'Unterschriebene Kopie gesendet',
     mail_failed: 'Mail konnte nicht gesendet werden',
+    finish_failed: 'Das fertige PDF konnte noch nicht erstellt werden; OpenSignature versucht es erneut',
     word_failed: 'Die Word-Datei konnte nicht in ein PDF umgewandelt werden; nichts wurde gesendet',
   },
 }
@@ -380,6 +382,7 @@ const pl: PublicStrings = {
     expired: 'Termin minął',
     forwarded: 'Wysłano podpisaną kopię',
     mail_failed: 'Nie udało się wysłać maila',
+    finish_failed: 'Gotowego pliku PDF nie udało się jeszcze utworzyć; OpenSignature spróbuje ponownie',
     word_failed: 'Nie udało się zamienić pliku Word na PDF; nic nie wysłano',
   },
 }
@@ -507,6 +510,7 @@ const nb: PublicStrings = {
     expired: 'Fristen gikk ut',
     forwarded: 'Signert kopi sendt',
     mail_failed: 'E-post kunne ikke sendes',
+    finish_failed: 'Den ferdige PDF-en kunne ikke lages ennå; OpenSignature prøver igjen',
     word_failed: 'Word-filen kunne ikke gjøres om til PDF; ingenting ble sendt',
   },
 }

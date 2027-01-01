@@ -21,6 +21,7 @@ export const ACTIVITY_KINDS = [
   'expired',
   'forwarded',
   'mail_failed',
+  'finish_failed',
 ] as const
 
 /** Workspace-wide settings: one record, kept under the key `site`. */
