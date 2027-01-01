@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { pauseSeniority, seniorityOf } from '../shared/seniority'
-import { company, hr, people, settle, type Company } from './helpers'
+import { company, hr, people, settle, YEAR, type Company } from './helpers'
 
 describe('leave seniority (PQ3)', () => {
   it('reads HR Core’s day first, HR’s interim figure without one, the start when nothing was credited', () => {
@@ -20,7 +20,7 @@ describe('leave seniority (PQ3)', () => {
 
 let c: Company
 beforeAll(async () => {
-  c = await company('PL', { leaveSeniorityFrom: '2017-03-01' })
+  c = await company('PL', { leaveSeniorityFrom: `${YEAR - 9}-03-01` })
 })
 
 describe('Poland with HR Core’s seniority', () => {
@@ -28,17 +28,17 @@ describe('Poland with HR Core’s seniority', () => {
     await hr.action('recalculate', { employment: c.eEmployee })
     await settle()
     const supplementary = async () =>
-      ((await hr.collection('ledger').list({ where: { employment: c.eEmployee, year: 2027, label: 'supplementary' }, limit: 10 })) as { amount: number; on: string }[]).reduce(
+      ((await hr.collection('ledger').list({ where: { employment: c.eEmployee, year: YEAR + 1, label: 'supplementary' }, limit: 10 })) as { amount: number; on: string }[]).reduce(
         (s, e) => ({ amount: s.amount + e.amount, on: e.amount > 0 ? e.on : s.on }),
         { amount: 0, on: '' },
       )
-    expect(await supplementary()).toEqual({ amount: 48, on: '2027-03-01' })
-    await hr.action('requestAbsence', { type: 'unpaid', startDate: '2026-03-02', endDate: '2026-03-31', person: people.employee.id })
+    expect(await supplementary()).toEqual({ amount: 48, on: `${YEAR + 1}-03-01` })
+    await hr.action('requestAbsence', { type: 'unpaid', startDate: `${YEAR}-03-02`, endDate: `${YEAR}-03-31`, person: people.employee.id })
     await settle()
     await hr.action('recalculate', { employment: c.eEmployee })
     await settle()
-    const rows = (await hr.collection('ledger').list({ where: { employment: c.eEmployee, year: 2027, label: 'supplementary' }, limit: 10 })) as { amount: number; on: string }[]
+    const rows = (await hr.collection('ledger').list({ where: { employment: c.eEmployee, year: YEAR + 1, label: 'supplementary' }, limit: 10 })) as { amount: number; on: string }[]
     expect(rows.reduce((s, e) => s + e.amount, 0)).toBe(48)
-    expect(rows.find((e) => e.amount > 0 && e.on === '2027-03-31')).toBeTruthy()
+    expect(rows.find((e) => e.amount > 0 && e.on === `${YEAR + 1}-03-31`)).toBeTruthy()
   })
 })

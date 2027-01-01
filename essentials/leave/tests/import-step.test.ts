@@ -5,7 +5,7 @@ import { fakeHolder } from '@openbase/app-sdk/testing'
 import { absencesTarget, balancesTarget } from '../server/import'
 import type { Ctx } from '../server/model'
 import { strings } from '../shared/strings'
-import { company, hr, plannedEveryDay, settle, type Company } from './helpers'
+import { company, hr, plannedEveryDay, settle, YEAR, type Company } from './helpers'
 
 type Run = { id: string; state: string; counts: Record<string, number>; rows: { line: number; status: string; reason: string | null }[] }
 
@@ -153,13 +153,13 @@ describe('import step safety against Postgres', () => {
   let c: Company
   beforeAll(async () => {
     c = await company('DE')
-    await plannedEveryDay(c, '2029-01-01', '2029-12-31')
+    await plannedEveryDay(c, `${YEAR + 2}-01-01`, `${YEAR + 2}-12-31`)
   })
 
   const upload = (name: string, body: string): Promise<FileRef> => hr.files.upload(new Blob([body], { type: 'text/csv' }), { collection: 'importRuns', field: 'source', name })
 
   it('refuses an overlapping absence written in the same import step', async () => {
-    const file = await upload('overlap.csv', ['person;type;from;until', 'P-1;vacation;2029-05-03;2029-05-07', 'P-1;vacation;2029-05-05;2029-05-10'].join('\n'))
+    const file = await upload('overlap.csv', ['person;type;from;until', `P-1;vacation;${YEAR + 2}-05-03;${YEAR + 2}-05-07`, `P-1;vacation;${YEAR + 2}-05-05;${YEAR + 2}-05-10`].join('\n'))
     const run = await hr.action<Run>('importStart', { target: 'absences', file })
     await hr.action('importCheck', { run: run.id })
     await settle()
@@ -171,12 +171,12 @@ describe('import step safety against Postgres', () => {
   })
 
   it('sees HR Core changes made between check and run', async () => {
-    const file = await upload('changed.csv', ['person;type;from;until', 'P-1;vacation;2029-09-03;2029-09-04', 'P-1;vacation;2029-02-05;2029-02-06'].join('\n'))
+    const file = await upload('changed.csv', ['person;type;from;until', `P-1;vacation;${YEAR + 2}-09-03;${YEAR + 2}-09-04`, `P-1;vacation;${YEAR + 2}-02-05;${YEAR + 2}-02-06`].join('\n'))
     const run = await hr.action<Run>('importStart', { target: 'absences', file })
     await hr.action('importCheck', { run: run.id })
     await settle()
     await fakeHolder('employment@1', {
-      records: [{ id: c.eEmployee.split(':').pop(), employee: c.employee, legalEntity: c.entity, startDate: '2026-01-01', exitDate: '2029-06-30', relationship: 'employee', manager: c.manager, personnelNumber: 'P-1' }],
+      records: [{ id: c.eEmployee.split(':').pop(), employee: c.employee, legalEntity: c.entity, startDate: '2026-01-01', exitDate: `${YEAR + 2}-06-30`, relationship: 'employee', manager: c.manager, personnelNumber: 'P-1' }],
     })
     await hr.action('importRun', { run: run.id, create: [] })
     await settle()

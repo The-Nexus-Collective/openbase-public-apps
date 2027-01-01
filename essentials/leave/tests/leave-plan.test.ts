@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { as, company, hr, type Made } from './helpers'
+import { as, company, hr, YEAR, type Made } from './helpers'
 
 type Entities = { entities: { ref: string; plan: boolean }[] }
 const planOf = async (ref: string) => (await hr.action<Entities>('legalEntities', {})).entities.find((e) => e.ref === ref)?.plan
@@ -10,14 +10,14 @@ describe('the leave plan per legal entity (Till, 2026-12-10)', () => {
     const c = await company('DE')
     expect(await planOf(c.entity)).toBe(false)
     expect((await employee().action<{ plan: boolean }>('account', {})).plan).toBe(false)
-    const before = await employee().action<Made>('requestAbsence', { type: 'vacation', startDate: '2027-02-17', endDate: '2027-02-17', planned: true })
+    const before = await employee().action<Made>('requestAbsence', { type: 'vacation', startDate: `${YEAR + 1}-02-17`, endDate: `${YEAR + 1}-02-17`, planned: true })
     expect((await hr.collection('absences').get(before.id))?.planned ?? null).toBeNull()
 
     await expect(employee().action('setLeavePlan', { legalEntity: c.entity, on: true })).rejects.toMatchObject({ status: 403 })
     expect(await hr.action('setLeavePlan', { legalEntity: c.entity, on: true })).toEqual({ plan: true })
     expect(await planOf(c.entity)).toBe(true)
     expect((await employee().action<{ plan: boolean }>('account', {})).plan).toBe(true)
-    const after = await employee().action<Made>('requestAbsence', { type: 'vacation', startDate: '2027-02-24', endDate: '2027-02-24', planned: true })
+    const after = await employee().action<Made>('requestAbsence', { type: 'vacation', startDate: `${YEAR + 1}-02-24`, endDate: `${YEAR + 1}-02-24`, planned: true })
     expect((await hr.collection('absences').get(after.id))?.planned).toBe(true)
     const listed = (await hr.collection('absences').list({ where: { planned: true, employment: c.eEmployee }, limit: 10 })) as { id: string }[]
     expect(listed.map((a) => a.id)).toEqual([after.id])
@@ -34,7 +34,7 @@ describe('the leave plan per legal entity (Till, 2026-12-10)', () => {
     await hr.action('setLeavePlan', { legalEntity: c.entity, on: false })
     expect(await planOf(c.entity)).toBe(false)
     expect((await employee().action<{ plan: boolean }>('account', {})).plan).toBe(false)
-    const made = await employee().action<Made>('requestAbsence', { type: 'vacation', startDate: '2027-11-17', endDate: '2027-11-17', planned: true })
+    const made = await employee().action<Made>('requestAbsence', { type: 'vacation', startDate: `${YEAR + 1}-11-17`, endDate: `${YEAR + 1}-11-17`, planned: true })
     expect((await hr.collection('absences').get(made.id))?.planned ?? null).toBeNull()
   })
 })

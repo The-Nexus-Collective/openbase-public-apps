@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { as, company, day, hr, people, settle, type Company, type Made } from './helpers'
+import { as, company, day, hr, people, settle, YEAR, type Company, type Made } from './helpers'
 
 let c: Company
 beforeAll(async () => {
@@ -34,14 +34,14 @@ describe('HR desk', () => {
   })
 
   it('[S21] HR exports a month, reads the findings and the figures at exit; an employee may not', async () => {
-    await expect(employee().action('monthExport', { month: '2028-03' })).rejects.toMatchObject({ status: 403 })
+    await expect(employee().action('monthExport', { month: `${YEAR + 1}-03` })).rejects.toMatchObject({ status: 403 })
     await expect(employee().action('findings', {})).rejects.toMatchObject({ status: 403 })
     await expect(employee().action('exitFigures', { employment: c.eEmployee })).rejects.toMatchObject({ status: 403 })
-    await hr.action('requestAbsence', { type: 'vacation', startDate: day(609), endDate: day(613), person: people.employee.id })
+    await hr.action('requestAbsence', { type: 'vacation', startDate: `${YEAR + 1}-10-30`, endDate: `${YEAR + 1}-11-03`, person: people.employee.id })
     await settle()
-    const rows = await hr.action<{ rows: { category: string; amount: number; from: string; to: string }[] }>('monthExport', { month: '2028-11' })
-    expect(rows.rows.some((r) => r.category === 'paid-vacation' && r.from === '2028-11-01' && r.to === day(613) && r.amount === 3)).toBe(true)
-    await expect(hr.action('monthExport', { month: '2027-13' })).rejects.toMatchObject({ status: 400 })
+    const rows = await hr.action<{ rows: { category: string; amount: number; from: string; to: string }[] }>('monthExport', { month: `${YEAR + 1}-11` })
+    expect(rows.rows.some((r) => r.category === 'paid-vacation' && r.from === `${YEAR + 1}-11-01` && r.to === `${YEAR + 1}-11-03` && r.amount === 3)).toBe(true)
+    await expect(hr.action('monthExport', { month: `${YEAR}-13` })).rejects.toMatchObject({ status: 400 })
     const found = await hr.action<{ findings: { rule: string }[] }>('findings', { employment: c.eEmployee })
     expect(found.findings.map((f) => f.rule)).toContain('core.rules.no-rules')
     const exit = await hr.action<{ unit: string; inLieu: number }>('exitFigures', { employment: c.eEmployee })

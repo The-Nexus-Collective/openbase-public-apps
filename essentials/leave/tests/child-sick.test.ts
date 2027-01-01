@@ -3,7 +3,8 @@ import { as, company, hr, type Company } from './helpers'
 
 let c: Company
 beforeAll(async () => {
-  c = await company('DE')
+  // The days per child are the law's for 2026; later years have their own.
+  c = await company('DE', { startDate: '2026-01-01' })
 })
 
 const ask = (startDate: string, endDate: string, child: number) => as('employee').action('requestAbsence', { type: 'de.child-sick', startDate, endDate, child })

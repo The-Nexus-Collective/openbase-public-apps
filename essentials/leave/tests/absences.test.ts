@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { fakeHolder, TEST_APPS } from '@openbase/app-sdk/testing'
-import { as, caller, company, day, hr, people, plannedDayByDay, plannedEveryDay, settle, type Company, type Made } from './helpers'
+import { as, caller, company, day, hr, people, plannedDayByDay, plannedEveryDay, settle, YEAR, type Company, type Made } from './helpers'
 
 let c: Company
 beforeAll(async () => {
@@ -60,9 +60,10 @@ describe('requests', () => {
   })
 
   it('[S7] more leave than the account holds is refused for the person; HR books it with a warning (L20)', async () => {
-    await plannedEveryDay(c, '2029-01-01', '2029-12-31')
-    await expect(employee().action('requestAbsence', { type: 'vacation', startDate: '2029-01-01', endDate: '2029-03-05' })).rejects.toMatchObject({ status: 409 })
-    const booked = await hr.action<Made>('requestAbsence', { type: 'vacation', startDate: '2029-01-01', endDate: '2029-03-05', person: people.employee.id })
+    // The account holds 30 days for each of three years by then; the request takes 120.
+    await plannedEveryDay(c, `${YEAR + 2}-01-01`, `${YEAR + 2}-12-31`)
+    await expect(employee().action('requestAbsence', { type: 'vacation', startDate: `${YEAR + 2}-01-01`, endDate: `${YEAR + 2}-04-30` })).rejects.toMatchObject({ status: 409 })
+    const booked = await hr.action<Made>('requestAbsence', { type: 'vacation', startDate: `${YEAR + 2}-01-01`, endDate: `${YEAR + 2}-04-30`, person: people.employee.id })
     expect(booked.warning).toBe('below-zero')
     await settle()
     expect((await hr.collection('absences').get(booked.id))?.state).toBe('approved')
@@ -182,7 +183,7 @@ describe('account', () => {
     await settle()
     const acc = await employee().action<{ unit: string; rules: string; lines: { year: number; part: string; granted: number }[]; pending: number; types: { key: string }[] }>('account', {})
     expect(acc).toMatchObject({ unit: 'days', rules: 'no-rules' })
-    expect(acc.lines.find((l) => l.year === 2027 && l.part === 'contractual')?.granted).toBe(30)
+    expect(acc.lines.find((l) => l.year === YEAR && l.part === 'contractual')?.granted).toBe(30)
     expect(acc.pending).toBeGreaterThanOrEqual(5)
     expect(acc.types.map((t) => t.key)).toContain('vacation')
     await expect(as('colleague').action('account', { person: people.employee.id })).rejects.toMatchObject({ status: 403 })

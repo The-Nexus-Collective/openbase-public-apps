@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { fakeHolder } from '@openbase/app-sdk/testing'
 import { readXlsx } from '@openbase/app-sdk/import'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { hr, people, settle } from './helpers'
+import { hr, people, settle, YEAR } from './helpers'
 
 type Run = { id: string; state: string; columns: string[]; mapping: Record<string, number>; counts: Record<string, number>; rows: { line: number; status: string; reason: string | null }[] }
 
@@ -60,7 +60,7 @@ describe('Personio migration: the vacation balance of the people list', () => {
     expect(done.counts).toMatchObject({ created: 7, skipped: 1 })
     expect(done.rows.filter((r) => r.status === 'skipped').map((r) => r.reason)).toEqual([expect.stringMatching(/No balance in this row/)])
     const acc = await hr.action<{ lines: { year: number; left: number }[] }>('account', { person: people.member.id })
-    expect(acc.lines.filter((l) => l.year === 2026).reduce((sum, l) => sum + l.left, 0)).toBeCloseTo(12.5)
+    expect(acc.lines.filter((l) => l.year === YEAR).reduce((sum, l) => sum + l.left, 0)).toBeCloseTo(12.5)
     // Jakob's remaining cell is empty: 1 day before planned days, 1 planned, so none left; he has no account yet, so it waits.
     const [jakob] = await hr.collection('importWaits').list({ where: { employment: jobs.get('jakob.lindner')! }, limit: 1 })
     expect(jakob?.values).toMatchObject({ left: 0 })

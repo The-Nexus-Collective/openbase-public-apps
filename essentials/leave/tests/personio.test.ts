@@ -1,7 +1,7 @@
 import { fakeHolder } from '@openbase/app-sdk/testing'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { FileRef } from '@openbase/app-sdk'
-import { hr, people, settle } from './helpers'
+import { hr, LAST_YEAR, people, settle, YEAR } from './helpers'
 import absencesDe from './fixtures/personio/abwesenheiten-de.csv?raw'
 import absencesEn from './fixtures/personio/absences-en.csv?raw'
 import balancesDe from './fixtures/personio/salden-de.csv?raw'
@@ -9,8 +9,11 @@ import balancesEn from './fixtures/personio/balances-en.csv?raw'
 
 type Run = { id: string; state: string; columns: string[]; mapping: Record<string, number>; counts: Record<string, number>; rows: { line: number; status: string; reason: string | null; issues: string[] }[] }
 
+/** The files are written for 2026 and 2027: their absences are read as last year's and this year's, their balances as this year's, which have not expired. */
+const from2026 = (text: string, first: number) => text.replace(/\b202[67]\b/g, (year) => String(Number(year) - 2026 + first))
+
 /** The synthetic Personio exports (tests/fixtures/personio/README.md): made up, no real person. */
-const FIXTURES: Record<string, string> = { 'abwesenheiten-de.csv': absencesDe, 'absences-en.csv': absencesEn, 'salden-de.csv': balancesDe, 'balances-en.csv': balancesEn }
+const FIXTURES: Record<string, string> = { 'abwesenheiten-de.csv': from2026(absencesDe, LAST_YEAR), 'absences-en.csv': from2026(absencesEn, LAST_YEAR), 'salden-de.csv': from2026(balancesDe, YEAR), 'balances-en.csv': from2026(balancesEn, YEAR) }
 
 async function dryRun(target: string, name: string): Promise<Run> {
   const file: FileRef = await hr.files.upload(new Blob([FIXTURES[name]!], { type: 'text/csv' }), { collection: 'importRuns', field: 'source', name })
@@ -28,11 +31,11 @@ async function runIt(run: Run): Promise<Run> {
 
 const MAIL = '@lindenhof-demo.test'
 
-/** Every day from June 2026 to May 2027, the synthetic absences' span, as HR Core plans it for a full-time week without holidays. */
+/** Every day from June 2026 to May 2027, the synthetic absences' span, as HR Core plans it for a full-time week without holidays; the weekdays of 2026 keep the files' days. */
 const WEEKDAYS = Array.from({ length: 365 }, (_, i) => {
   const date = new Date(Date.UTC(2026, 5, 1 + i))
   const work = date.getUTCDay() !== 0 && date.getUTCDay() !== 6
-  return { date: date.toISOString().slice(0, 10), hours: work ? 8 : 0, scheduled: work ? 8 : 0, reason: work ? 'working' : 'day-off' }
+  return { date: from2026(date.toISOString().slice(0, 10), LAST_YEAR), hours: work ? 8 : 0, scheduled: work ? 8 : 0, reason: work ? 'working' : 'day-off' }
 })
 const left = (run: Run) => run.columns.filter((_, i) => !Object.values(run.mapping).includes(i))
 const byLine = (run: Run) => Object.fromEntries(run.rows.map((r) => [r.line, `${r.status}${r.reason ? `: ${r.reason}` : ''}`]))
@@ -59,7 +62,7 @@ beforeAll(async () => {
   await fakeHolder('working-time@1', {
     records: employments.refs.map((employment) => ({ employment, validFrom: '2018-01-01', weeklyHours: 40, fullTimeHours: 40, fte: 1, daysPerWeek: 5, leaveEntitlement: 30 })),
     // HR Core answers a range of days in one call; a fake answers the same days for every range, Monday to Friday 8 hours.
-    answers: { plannedHours: { result: { date: '2026-08-03', hours: 8, scheduled: 8, reason: 'working' } }, personDays: { result: { employment: employments.refs[0]!, from: WEEKDAYS[0]!.date, to: WEEKDAYS[WEEKDAYS.length - 1]!.date, total: WEEKDAYS.reduce((t, d) => t + d.hours, 0), days: WEEKDAYS } } },
+    answers: { plannedHours: { result: { date: `${LAST_YEAR}-08-03`, hours: 8, scheduled: 8, reason: 'working' } }, personDays: { result: { employment: employments.refs[0]!, from: WEEKDAYS[0]!.date, to: WEEKDAYS[WEEKDAYS.length - 1]!.date, total: WEEKDAYS.reduce((t, d) => t + d.hours, 0), days: WEEKDAYS } } },
   })
 })
 
@@ -94,10 +97,10 @@ describe('Personio migration: absences', () => {
   it('[S123] types by their Personio names and half days from two columns, approved and booked by HR', async () => {
     const juergen = await hr.collection('absences').list({ where: { employment: jobs['juergen.weiss']! }, limit: 10 })
     expect(juergen.map((a) => [a.startDate, a.endDate, a.half, a.state, a.type]).sort()).toEqual([
-      ['2026-08-03', '2026-08-14', 'none', 'approved', 'vacation'],
-      ['2026-12-23', '2026-12-24', 'end', 'approved', 'vacation'],
+      [`${LAST_YEAR}-08-03`, `${LAST_YEAR}-08-14`, 'none', 'approved', 'vacation'],
+      [`${LAST_YEAR}-12-23`, `${LAST_YEAR}-12-24`, 'end', 'approved', 'vacation'],
     ])
-    const [zoeHalf] = await hr.collection('absences').list({ where: { employment: jobs['zoe.lukasiewicz']!, startDate: '2027-01-07' }, limit: 1 })
+    const [zoeHalf] = await hr.collection('absences').list({ where: { employment: jobs['zoe.lukasiewicz']!, startDate: `${YEAR}-01-07` }, limit: 1 })
     expect(zoeHalf).toMatchObject({ half: 'start', amount: 0.5 })
     const [kai] = await hr.collection('absences').list({ where: { employment: jobs['kai.neumann']! }, limit: 1 })
     expect(kai?.type).toBe('de.parental')
@@ -122,7 +125,7 @@ describe('Personio migration: balances, and the English export of both', () => {
     expect(byLine(booked)[5]).toMatch(/skipped: A balance of Überstundenausgleich/)
     expect(booked.counts).toMatchObject({ created: 3 })
     const acc = await hr.action<{ lines: { year: number; part: string; left: number }[] }>('account', { person: people.member.id })
-    expect(acc.lines.filter((l) => l.year === 2026).reduce((sum, l) => sum + l.left, 0)).toBeCloseTo(8.5)
+    expect(acc.lines.filter((l) => l.year === YEAR).reduce((sum, l) => sum + l.left, 0)).toBeCloseTo(8.5)
   })
 
   it('[S124] the English export of both maps to the same fields and brings nothing twice', () => {
