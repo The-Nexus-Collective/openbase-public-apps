@@ -5,7 +5,8 @@ import app from '../../openbase.app'
 import { fill, useStrings } from '../i18n'
 import { problem, type FieldRow, type SignerRow } from '../model'
 import { GENDER_KEY, OPTIONAL_WORD_KEYS } from '../../shared/types'
-import { blankSigner, SignerFields, toInput, type SignerDraft } from './signers'
+import { blankSigner, toInput, type SignerDraft } from '../signer-draft'
+import { SignerFields } from './signers'
 
 type ValueKey = { key: string; required: boolean; label: string | null }
 
