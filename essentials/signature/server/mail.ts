@@ -262,6 +262,12 @@ async function deliverOwnerMail(ctx: Ctx, doc: DocumentRecord, mail: { subject: 
   }
 }
 
+/** Where a status mail leads the creator: to their own signing page while they still have to sign, which needs no sign-in, else to the document. */
+async function ownerLink(ctx: Ctx, doc: DocumentRecord, signers: readonly SignerRecord[]): Promise<string | null> {
+  const own = signers.find((s) => s.person === doc.owner && s.status === 'pending')
+  return own ? memberSigningLink(ctx, doc, own) : documentLink(ctx, doc)
+}
+
 /** Mails the document creator once the document has been sent out for signing. Runs as the app. */
 export async function mailOwnerSent(ctx: Ctx, doc: DocumentRecord): Promise<void> {
   const signers = await signersOf(ctx, doc.id)
@@ -274,7 +280,7 @@ export async function mailOwnerSent(ctx: Ctx, doc: DocumentRecord): Promise<void
     title: doc.title,
     signers: names,
     until: doc.expiresAt ?? null,
-    link: await documentLink(ctx, doc),
+    link: await ownerLink(ctx, doc, signers),
   })
   await deliverOwnerMail(ctx, doc, mail, `owner:${doc.id}:sent`)
 }
@@ -295,7 +301,7 @@ export async function mailOwnerSigned(ctx: Ctx, documentId: string, signer: Sign
     signed: signers.filter((s) => s.status === 'signed').length,
     total: signers.length,
     waiting: (await Promise.all(pending.map((s) => signerName(ctx, s)))).join(', '),
-    link: await documentLink(ctx, doc),
+    link: await ownerLink(ctx, doc, signers),
   })
   await deliverOwnerMail(ctx, doc, mail, `owner:${doc.id}:signed:${signer.id}`)
 }

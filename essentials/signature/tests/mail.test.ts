@@ -261,6 +261,13 @@ describe('OpenSignature mail notifications', () => {
     expect(tokenIn(env.mails[1]!)).toBe(invite)
   })
 
+  it('the mail to a creator who signs alone opens their signing page without signing in', async () => {
+    const own = makeSigner({ id: '22222222-2222-4222-8222-222222222222', person: OWNER })
+    const env = fakeCtx({ doc: makeDoc(), signers: [own] })
+    await mailOwnerSent(env.ctx, makeDoc())
+    expect((await byToken(env.ctx, tokenIn(env.mails[0]!)))?.signer.id).toBe(own.id)
+  })
+
   it('[S51] a link built with the key the owner can read does not open a colleague’s signer', async () => {
     const max = makeSigner({ id: '22222222-2222-4222-8222-222222222222', person: COLLEAGUE })
     const env = fakeCtx({ doc: makeDoc(), signers: [max] })

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { FileRef } from '@openbase/app-sdk'
+import { OpenBaseError, type FileRef } from '@openbase/app-sdk'
 import { useAction, useReadAction } from '@openbase/app-sdk/react'
 import { Banner, Button, Canvas, Checkbox, Dialog, EmptyState, Page, Stack, Text, TextField, notify, useNavigate, useShellContext } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
@@ -8,6 +8,7 @@ import type { FieldValue, SigningField } from '../../shared/types'
 import { useStrings } from '../i18n'
 import { problem } from '../model'
 import type { FillMessage, FillProps } from '../canvas/types'
+import { MailLink } from './mail-link'
 
 type Task = {
   document: { id: string; title: string; status: string; message: string | null; file: FileRef; signed: FileRef | null; language: string; expiresAt: string | null; sender: string | null }
@@ -17,7 +18,7 @@ type Task = {
   prefill: { name: string }
 }
 
-/** A member signs in the app: the PDF with their fields, consent and the button to sign. */
+/** A member signs in the app: the PDF with their fields, consent and the button to sign. Not signed in, they get their personal link by mail instead. */
 export function SignPage({ params }: { params: Record<string, string> }) {
   const t = useStrings()
   const { locale } = useShellContext()
@@ -53,6 +54,7 @@ export function SignPage({ params }: { params: Record<string, string> }) {
     [data, locale, open],
   )
 
+  if (error instanceof OpenBaseError && error.status === 401) return <MailLink signer={signer} />
   if (error) return <Page title={t.titles.sign}><EmptyState title={s.page.notFound} icon="pen" /></Page>
   if (!data || !props) return <Page title={t.titles.sign} width="full" />
 

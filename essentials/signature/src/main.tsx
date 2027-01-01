@@ -18,7 +18,7 @@ mountApp({
     '/settings': { title: 'Settings', titles: titles('settings'), icon: 'settings', component: SettingsPage, visitors: false },
     '/documents/:id': { title: 'Document', titles: titles('document'), component: DocumentPage, visitors: false },
     '/documents/:id/prepare': { title: 'Place fields', titles: titles('prepare'), component: PreparePage, visitors: false, sidebar: false, mobile: false },
-    '/sign/:signer': { title: 'Sign', titles: titles('sign'), component: SignPage, visitors: false, sidebar: false },
+    '/sign/:signer': { title: 'Sign', titles: titles('sign'), component: SignPage, sidebar: false },
     '/s/:token': { title: 'Sign document', titles: titles('guest'), component: GuestPage, sidebar: false },
     '/licenses': { title: 'Open-source licenses', titles: titles('licenses'), icon: 'code', nav: false, component: LicensesPage, visitors: false },
   },
