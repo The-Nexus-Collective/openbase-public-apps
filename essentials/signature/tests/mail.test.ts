@@ -323,7 +323,7 @@ describe('OpenSignature mail notifications', () => {
 
   it('a colleague asking again for a link that could not be mailed is not told it is on its way', async () => {
     const max = makeSigner({ person: COLLEAGUE, mailState: 'sent', mailedKey: 'invite:nonce1234567' })
-    const env = fakeCtx({ doc: makeDoc({ expiresAt: null }), signers: [max] })
+    const env = fakeCtx({ doc: makeDoc({ expiresAt: '2099-12-31T10:00:00.000Z' }), signers: [max] })
     env.ctx.mailboxes.send = async () => {
       throw new Error('mail is down')
     }
@@ -333,7 +333,7 @@ describe('OpenSignature mail notifications', () => {
 
   it('a colleague asking for a link another run is mailing right now is told it is on its way', async () => {
     const max = makeSigner({ person: COLLEAGUE, mailState: 'notified', mailedKey: 'invite:nonce1234567' })
-    const env = fakeCtx({ doc: makeDoc({ expiresAt: null }), signers: [max] })
+    const env = fakeCtx({ doc: makeDoc({ expiresAt: '2099-12-31T10:00:00.000Z' }), signers: [max] })
     env.ctx.mailboxes.send = async () => {
       throw new OpenBaseError(409, 'conflict', 'being sent')
     }
