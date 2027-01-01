@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { compose, mailOwnerCompleted, mailOwnerDeclined, mailOwnerExpired, mailOwnerSent, mailOwnerSigned, syncMail } from '../server/mail'
+import { byToken, signerToken } from '../server/model'
 import type { Ctx, DocumentRecord, SignerRecord } from '../server/model'
+import { applyDecline } from '../server/sign'
 
 type SentMail = {
   account?: string
@@ -77,6 +79,7 @@ function fakeCtx(initial: { doc: DocumentRecord; signers: SignerRecord[] }) {
         if (name === 'documents') {
           return {
             get: async (id: string) => (id === doc.id ? doc : null),
+            transition: async (_id: string, _to: string, opts: { data: Partial<DocumentRecord> }) => (doc = { ...doc, ...opts.data, status: 'declined' }),
           }
         }
         if (name === 'signers') {
@@ -141,6 +144,8 @@ function fakeCtx(initial: { doc: DocumentRecord; signers: SignerRecord[] }) {
     getSigner: (id: string) => signers.get(id)!,
   }
 }
+
+const tokenIn = (mail: SentMail) => /\/s\/([\w-]+)/.exec(mail.text ?? '')![1]!
 
 describe('OpenSignature mail notifications', () => {
   it('mails the creator on send and completion (with signed PDF + certificate) even when the creator is not a signer', async () => {
@@ -224,7 +229,7 @@ describe('OpenSignature mail notifications', () => {
       toPeople: [COLLEAGUE],
       subject: 'Bitte unterschreiben: Salesforce-Vertrag',
     })
-    expect(maxInvite.text).toContain(`https://sign.example.com/sign/${max.id}`)
+    expect(maxInvite.text).toContain(`https://sign.example.com/s/${max.id}_`)
     expect(env.notifications).toHaveLength(1)
     expect(env.notifications[0]!.to).toEqual([COLLEAGUE])
 
@@ -242,6 +247,35 @@ describe('OpenSignature mail notifications', () => {
       expect(m.subject).toBe('Von allen unterschrieben: Salesforce-Vertrag')
       expect(m.attachments).toHaveLength(2)
     }
+  })
+
+  it('[S50] the mail to a colleague carries a link that opens their signer without signing in', async () => {
+    const max = makeSigner({ id: '22222222-2222-4222-8222-222222222222', person: COLLEAGUE })
+    const env = fakeCtx({ doc: makeDoc(), signers: [max] })
+    await syncMail(env.ctx, 'doc-1')
+    const invite = tokenIn(env.mails[0]!)
+    expect((await byToken(env.ctx, invite))?.signer.id).toBe(max.id)
+
+    env.setSigner(max.id, { remindAt: '2026-12-05T10:00:00.000Z' })
+    await syncMail(env.ctx, 'doc-1')
+    expect(tokenIn(env.mails[1]!)).toBe(invite)
+  })
+
+  it('[S51] a link built with the key the owner can read does not open a colleague’s signer', async () => {
+    const max = makeSigner({ id: '22222222-2222-4222-8222-222222222222', person: COLLEAGUE })
+    const env = fakeCtx({ doc: makeDoc(), signers: [max] })
+    const forged = (await signerToken(makeDoc(), { ...max, person: undefined }))!
+    expect(await byToken(env.ctx, forged)).toBeNull()
+    await syncMail(env.ctx, 'doc-1')
+    expect(await byToken(env.ctx, forged)).toBeNull()
+  })
+
+  it('a colleague who declines by link is named in the trail, but not as someone signed in', async () => {
+    const max = makeSigner({ id: '22222222-2222-4222-8222-222222222222', person: COLLEAGUE })
+    const env = fakeCtx({ doc: makeDoc(), signers: [max] })
+    await applyDecline(env.ctx, max.id, 'Falscher Betrag', { byLink: true })
+    expect(env.activities[0]).toMatchObject({ kind: 'declined', name: 'Max Colleague' })
+    expect(env.activities[0]).not.toHaveProperty('actor')
   })
 
   it('does not double-email the creator on completion when the creator is also one of the signers', async () => {

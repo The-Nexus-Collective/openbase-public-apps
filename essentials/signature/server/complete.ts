@@ -58,7 +58,7 @@ export async function complete(ctx: Ctx, doc: DocumentRecord, signers: SignerRec
     people.push({
       name: await signerName(ctx, s),
       contact: s.address ?? null,
-      via: s.person ? t.cert.viaApp : codeUsed.has(s.id) ? t.cert.viaCode : t.cert.viaLink,
+      via: s.person && !s.byLink ? t.cert.viaApp : codeUsed.has(s.id) ? t.cert.viaCode : t.cert.viaLink,
       signedAt: s.signedAt ? formatMoment(s.signedAt) : null,
       viewedAt: s.viewedAt ? formatMoment(s.viewedAt) : null,
       drawing: drawn,

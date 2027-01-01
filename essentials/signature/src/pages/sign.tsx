@@ -48,7 +48,6 @@ export function SignPage({ params }: { params: Record<string, string> }) {
             locale,
             prefill: { name: data.prefill.name, email: '' },
             mode: open ? 'sign' : 'view',
-            downloads: [],
           }
         : null,
     [data, locale, open],

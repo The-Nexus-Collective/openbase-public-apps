@@ -1,6 +1,6 @@
 {
   "name": "OpenSignature",
   "subtitle": "PDFs im Team und mit allen per Mail unterschreiben",
-  "description": "Lade ein PDF hoch, wähle, wer unterschreibt - Kollegen oder Personen außerhalb - und setze Felder für Unterschrift, Initialen, Datum und Text auf die Seiten. Unterzeichnende unterschreiben nacheinander oder gleichzeitig; Gäste bekommen einen persönlichen Link per Mail aus eurem gemeinsamen Postfach und unterschreiben ohne Konto. Ablehnen, Erinnerungen, Vorlagen und ein Prüfprotokoll gehören dazu. Haben alle unterschrieben, wird das PDF digital signiert und mit einem Abschlusszertifikat versehen.",
+  "description": "Lade ein PDF hoch, wähle, wer unterschreibt - Kollegen oder Personen außerhalb - und setze Felder für Unterschrift, Initialen, Datum und Text auf die Seiten. Unterzeichnende unterschreiben nacheinander oder gleichzeitig; alle bekommen einen persönlichen Link per Mail und unterschreiben ohne Anmeldung. Ablehnen, Erinnerungen, Vorlagen und ein Prüfprotokoll gehören dazu. Haben alle unterschrieben, wird das PDF digital signiert und mit einem Abschlusszertifikat versehen.",
   "releaseNotes": "OpenSignature als App: Unterschreiben nacheinander oder gleichzeitig, Gastlinks per Mail, Code-Prüfung, Ablehnen, Erinnerungen, Vorlagen, Prüfprotokoll, Abschlusszertifikat und digital signierte PDFs."
 }

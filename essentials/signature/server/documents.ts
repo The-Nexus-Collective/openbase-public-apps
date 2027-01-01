@@ -480,7 +480,7 @@ export const renewLink = defineAction(
     if (doc.status !== 'sent') throw conflict('Only a document out for signing has links', 'not_sent')
     const s = await ctx.db.collection('signers').get(input.signer)
     if (!s || s.document !== doc.id) throw notFound('Signer')
-    if (s.person) throw invalid('Members sign in the app and have no link')
+    if (s.person) throw invalid('A member’s link goes only to their own mail')
     if (s.status !== 'pending') throw conflict('The signer is done', 'done')
     const address = input.address ? normalizeEmail(input.address) : null
     if (address && !EMAIL.test(address)) throw invalid('Not a mail address')
@@ -500,7 +500,7 @@ export const signingLinkAction = defineAction(
     if (doc.status !== 'sent') throw conflict('Only a document out for signing has links', 'not_sent')
     const s = await ctx.db.collection('signers').get(input.signer)
     if (!s || s.document !== doc.id) throw notFound('Signer')
-    if (s.person) throw invalid('Members sign in the app and have no link')
+    if (s.person) throw invalid('A member’s link goes only to their own mail')
     return { link: await signingLink(ctx, doc, s) }
   },
 )
@@ -557,7 +557,7 @@ export const declineAsMember = defineAction(
 
 export const markViewed = defineAction(
   app,
-  { description: 'Notes that a signer opened the document, once, for the audit trail; members name their signer, guests their link', effect: 'write', public: true, input: { signer: f.string({ maxLength: 40 }), token: f.string({ maxLength: 80 }) } },
+  { description: 'Notes that a signer opened the document, once, for the audit trail; members in the app name their signer, everyone else their link', effect: 'write', public: true, input: { signer: f.string({ maxLength: 40 }), token: f.string({ maxLength: 80 }) } },
   async (input, ctx) => {
     let signer: SignerRecord | null = null
     if (input.token) signer = (await byToken(ctx, input.token))?.signer ?? null

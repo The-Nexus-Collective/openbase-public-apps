@@ -4,8 +4,8 @@ import app from '../openbase.app'
 import { sha256Hex, toBase64 } from '../shared/bytes'
 import type { FieldValue } from '../shared/types'
 import { compose, deliver } from './mail'
-import { byToken, conflict, fieldsOf, invalid, log, notFound, personName, signerName, signersOf } from './model'
-import type { Ctx } from './model'
+import { byToken, conflict, fieldsOf, fileUrl, invalid, log, notFound, personName, signerName, signersOf } from './model'
+import type { Ctx, DocumentRecord, SignerRecord } from './model'
 import { applyDecline, applySignature, blocked, refuse, signingField } from './sign'
 
 const CODE_MINUTES = 10
@@ -26,12 +26,15 @@ async function inline(ctx: Ctx, ref: { id: string; size: number } | null | undef
   return toBase64((await ctx.files.read(ref.id)).bytes)
 }
 
+/** The code is for signers outside the workspace, as the setting says. */
+const asksCode = (doc: DocumentRecord, signer: SignerRecord) => !!doc.verifyEmail && !signer.person
+
 const codeHash = (signer: string, code: string) => sha256Hex(new TextEncoder().encode(`${signer}:${code}`))
 
 export const signing = defineAction(
   app,
   {
-    description: 'What a guest signer sees on the page of their link: the document, its PDF, their fields and whose turn it is',
+    description: 'What a signer sees on the page of their link: the document, its PDF, their fields and whose turn it is',
     effect: 'read',
     public: true,
     input: TOKEN_INPUT,
@@ -50,15 +53,15 @@ export const signing = defineAction(
         language: doc.language,
         expiresAt: doc.expiresAt ?? null,
         sender: (await personName(ctx, doc.owner)) ?? null,
-        verifyEmail: !!doc.verifyEmail,
+        verifyEmail: asksCode(doc, signer),
       },
-      signer: { name: signer.name ?? null, address: signer.address ?? null, status: signer.status, viewed: !!signer.viewedAt, codeSent: !!signer.codeHash && !!signer.codeUntil && new Date(signer.codeUntil).getTime() > Date.now() },
+      signer: { name: signer.person ? await personName(ctx, signer.person) : (signer.name ?? null), address: signer.address ?? null, status: signer.status, viewed: !!signer.viewedAt, codeSent: !!signer.codeHash && !!signer.codeUntil && new Date(signer.codeUntil).getTime() > Date.now() },
       blocked: blocked(doc, signer, signers),
       signers: await Promise.all(signers.map(async (s) => ({ name: await signerName(ctx, s), status: s.status, me: s.id === signer.id }))),
       fields,
       pdf: await inline(ctx, completed ? doc.signed : doc.file),
-      certificate: completed ? await inline(ctx, doc.certificate) : null,
-      names: { file: completed && doc.signed ? doc.signed.name : doc.file.name, certificate: doc.certificate?.name ?? null },
+      name: completed && doc.signed ? doc.signed.name : doc.file.name,
+      links: completed ? { signed: await fileUrl(ctx, doc.signed), certificate: await fileUrl(ctx, doc.certificate) } : null,
     }
   },
 )
@@ -92,7 +95,7 @@ export const sendCode = defineAction(
 export const sign = defineAction(
   app,
   {
-    description: 'Signs as a guest signer with the values for their fields; needs their consent and, when the document asks for it, the code from their mail',
+    description: 'Signs through the link of a signer with the values for their fields; needs their consent and, when the document asks for it, the code mailed to a signer outside the workspace',
     effect: 'write',
     public: true,
     input: {
@@ -107,7 +110,8 @@ export const sign = defineAction(
     const { signer, doc } = await guest(ctx, input.token)
     const reason = blocked(doc, signer, await signersOf(ctx, doc.id))
     if (reason) refuse(reason)
-    if (doc.verifyEmail) {
+    if (signer.submission) throw conflict('Your signature is being written into the document', 'waiting')
+    if (asksCode(doc, signer)) {
       const valid = !!signer.codeHash && !!signer.codeUntil && new Date(signer.codeUntil).getTime() > Date.now() && (signer.codeTries ?? 0) < CODE_TRIES
       if (!valid || !input.code || (await codeHash(signer.id, input.code.trim())) !== signer.codeHash) {
         if (valid) {
@@ -117,18 +121,18 @@ export const sign = defineAction(
         throw conflict('The code is wrong or no longer valid', 'wrong_code')
       }
     }
-    const signed = await applySignature(ctx, signer.id, input.values ?? {})
-    if (doc.verifyEmail) await ctx.db.collection('signers').update(signed.id, { codeHash: null, codeUntil: null })
+    const signed = await applySignature(ctx, signer.id, input.values ?? {}, { byLink: true })
+    if (asksCode(doc, signer)) await ctx.db.collection('signers').update(signed.id, { codeHash: null, codeUntil: null })
     return { status: signed.status }
   },
 )
 
 export const decline = defineAction(
   app,
-  { description: 'Declines to sign as a guest signer, with a reason; the document ends for everyone', effect: 'write', public: true, input: { ...TOKEN_INPUT, reason: f.string({ maxLength: 500 }) } },
+  { description: 'Declines to sign through the link of a signer, with a reason; the document ends for everyone', effect: 'write', public: true, input: { ...TOKEN_INPUT, reason: f.string({ maxLength: 500 }) } },
   async (input, ctx) => {
     const { signer } = await guest(ctx, input.token)
-    await applyDecline(ctx, signer.id, input.reason ?? '')
+    await applyDecline(ctx, signer.id, input.reason ?? '', { byLink: true })
     return { status: 'declined' }
   },
 )

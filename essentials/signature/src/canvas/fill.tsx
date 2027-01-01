@@ -3,7 +3,7 @@ import type { CanvasComponentProps } from '@openbase/app-sdk/canvas'
 import { DRAWN, type FieldValue, type SigningField } from '../../shared/types'
 import { publicStrings, fill as fillText } from '../../shared/strings'
 import { stringsFor } from '../strings'
-import { decodeBase64, Notice, PdfPages, usePdf } from './pdfview'
+import { Notice, PdfPages, usePdf } from './pdfview'
 import { SignaturePad, SignaturePreview } from './pad'
 import type { FillMessage, FillProps } from './types'
 
@@ -66,13 +66,6 @@ export function Fill({ props, emit, readFile }: CanvasComponentProps<FillProps, 
     el?.querySelector<HTMLElement>('input,select')?.focus()
     if (DRAWN.includes(f.type)) setPad(f)
   }
-
-  const downloads = useMemo(
-    () =>
-      (props?.downloads ?? []).map((d) => ({ ...d, url: URL.createObjectURL(new Blob([decodeBase64(d.base64) as Uint8Array<ArrayBuffer>], { type: 'application/pdf' })) })),
-    [props?.downloads],
-  )
-  useEffect(() => () => downloads.forEach((d) => URL.revokeObjectURL(d.url)), [downloads])
 
   if (!props) return <Notice>{s.pad.loading}</Notice>
   if (error) return <Notice>{s.pad.failed}</Notice>
@@ -146,23 +139,12 @@ export function Fill({ props, emit, readFile }: CanvasComponentProps<FillProps, 
 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column', background: 'var(--ob-muted, #f4f4f6)', font: '14px var(--ob-font, system-ui)', color: 'var(--ob-foreground, #111)' }}>
-      {mine.length || downloads.length ? (
+      {mine.length ? (
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 16px', borderBottom: '1px solid var(--ob-border, #e5e5e5)', background: 'var(--ob-background, #fff)', flexWrap: 'wrap' }}>
-          {mine.length ? (
-            <>
-              <span style={{ flex: 1, color: 'var(--ob-muted-foreground, #666)' }}>{missing ? fillText(s.page.missing, { count: missing }) : fillText(s.page.fields, { count: mine.length })}</span>
-              <button type="button" onClick={next} style={{ font: '500 14px var(--ob-font, system-ui)', padding: '6px 12px', borderRadius: 8, border: '1px solid var(--ob-border, #ddd)', background: 'var(--ob-background, #fff)', color: 'inherit', cursor: 'pointer' }}>
-                {s.pad.next}
-              </button>
-            </>
-          ) : (
-            <span style={{ flex: 1 }} />
-          )}
-          {downloads.map((d) => (
-            <a key={d.name} href={d.url} download={d.name} style={{ font: '500 14px var(--ob-font, system-ui)', padding: '6px 12px', borderRadius: 8, background: 'var(--ob-primary, #7c3aed)', color: 'var(--ob-primary-foreground, #fff)', textDecoration: 'none' }}>
-              {d.label}
-            </a>
-          ))}
+          <span style={{ flex: 1, color: 'var(--ob-muted-foreground, #666)' }}>{missing ? fillText(s.page.missing, { count: missing }) : fillText(s.page.fields, { count: mine.length })}</span>
+          <button type="button" onClick={next} style={{ font: '500 14px var(--ob-font, system-ui)', padding: '6px 12px', borderRadius: 8, border: '1px solid var(--ob-border, #ddd)', background: 'var(--ob-background, #fff)', color: 'inherit', cursor: 'pointer' }}>
+            {s.pad.next}
+          </button>
         </div>
       ) : null}
       <div ref={scroller} style={{ flex: 1, overflow: 'auto' }}>

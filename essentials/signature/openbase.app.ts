@@ -128,10 +128,12 @@ export const documents = defineCollection({
 })
 
 /**
- * Who signs a document, in `position` order. People of the workspace (`person`)
- * sign in the app; everyone else (`name`, `address`) signs on the page their
- * mailed link opens. A member's signature waits in `submission` until the app
- * puts it into the PDF. In a template, `role` names the signer to be.
+ * Who signs a document, in `position` order. Everyone signs on the page their
+ * mailed link opens; people of the workspace (`person`) may also sign in the
+ * app, where their signature waits in `submission` until the app puts it into
+ * the PDF. A member's link is made with their own `linkKey`, which only the app
+ * reads: the document's key is readable by its owner, who must not be able to
+ * sign as a colleague. In a template, `role` names the signer to be.
  */
 export const signers = defineCollection({
   label: 'Signers', titles: { de: 'Unterzeichnende', pl: 'Podpisujący', nb: 'Signerende' },
@@ -151,6 +153,8 @@ export const signers = defineCollection({
     person: f.person({ label: 'Member' }),
     status: f.enum(SIGNER_STATUSES, { required: true, label: 'Status' }),
     nonce: f.string({ maxLength: 32, label: 'Link version', description: 'A new value makes earlier links stop working.' }),
+    linkKey: f.string({ maxLength: 64, sensitive: 'personal', label: 'Link key', description: 'Members only; the app alone reads it.' }),
+    byLink: f.boolean({ label: 'Signed by link', description: 'A member who signed through their mailed link, not signed in.' }),
     viewedAt: f.datetime({ label: 'Opened' }),
     signedAt: f.datetime({ label: 'Signed' }),
     declinedAt: f.datetime({ label: 'Declined' }),
@@ -237,7 +241,7 @@ export const activities = defineCollection({
 export default defineApp({
   name: 'OpenSignature',
   description:
-    'Sign PDFs yourself or send them to several signers, in order or all at once. Guests sign on a page their mail opens; the finished PDF carries a digital signature and comes with a completion certificate and audit trail.',
+    'Sign PDFs yourself or send them to several signers, in order or all at once. Signers sign on a page their mail opens, without signing in; the finished PDF carries a digital signature and comes with a completion certificate and audit trail.',
   subtitle: 'Sign documents and collect signatures',
   icon: 'pen',
   color: 'purple',

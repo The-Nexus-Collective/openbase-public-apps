@@ -1,6 +1,6 @@
 {
   "name": "OpenSignature",
   "subtitle": "Signer PDF-er med teamet og med alle via e-post",
-  "description": "Last opp en PDF, velg hvem som skal signere - kolleger eller personer utenfor - og plasser felt for signatur, initialer, dato og tekst på sidene. Signatarene signerer i rekkefølge eller samtidig; gjester får en personlig lenke på e-post fra deres felles postkasse og signerer uten konto. Avslå, påminnelser, maler og revisjonslogg er med. Når alle har signert, får PDF-en en digital signatur og et fullføringssertifikat.",
+  "description": "Last opp en PDF, velg hvem som skal signere - kolleger eller personer utenfor - og plasser felt for signatur, initialer, dato og tekst på sidene. Signatarene signerer i rekkefølge eller samtidig; alle får en personlig lenke på e-post og signerer uten å logge inn. Avslå, påminnelser, maler og revisjonslogg er med. Når alle har signert, får PDF-en en digital signatur og et fullføringssertifikat.",
   "releaseNotes": "OpenSignature som app: signering i rekkefølge eller parallelt, gjestelenker på e-post, kodekontroll, avslå, påminnelser, maler, revisjonslogg, fullføringssertifikat og digitalt signerte PDF-er."
 }

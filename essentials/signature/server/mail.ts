@@ -219,7 +219,7 @@ export async function syncMail(ctx: Ctx, documentId: string): Promise<void> {
           sender,
           title: doc.title,
           message: doc.message ?? null,
-          link: o.kind === 'invite' || o.kind === 'reminder' ? await memberSigningLink(ctx, s) : await documentLink(ctx, doc),
+          link: o.kind === 'cancelled' ? null : await memberSigningLink(ctx, doc, s),
           until: doc.expiresAt ?? null,
           tooLarge: o.kind === 'completed' && !!files?.tooLarge,
         })
