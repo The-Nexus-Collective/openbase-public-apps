@@ -142,6 +142,10 @@ as with any signing link sent by mail. Visitors reach the app only through the
 `signing`, `markViewed`, `sendCode`, `sign` and `decline` actions with that
 token.
 
+Once the document is completed, the page opens the signed PDF and the
+certificate through addresses that work for 15 minutes (`ctx.files.link`), so
+files too large for the mail reach signers as well.
+
 ## Signatures
 
 The app creates an RSA-2048 key and a self-issued certificate for the

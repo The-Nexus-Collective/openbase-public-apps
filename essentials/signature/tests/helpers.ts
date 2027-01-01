@@ -90,7 +90,7 @@ export type Guest = {
   signers: Array<{ name: string; status: string; me: boolean }>
   fields: Array<{ id: string; type: string; required: boolean; options: string[] }>
   pdf: string | null
-  certificate: string | null
+  links: { signed: string | null; certificate: string | null } | null
 }
 
 export const signature: FieldValue = { drawing: { d: 'M10 60 C 40 10, 80 10, 110 60 S 180 110, 210 40', w: 220, h: 100 } }

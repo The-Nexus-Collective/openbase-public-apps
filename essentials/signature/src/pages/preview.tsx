@@ -12,7 +12,7 @@ export function PreviewDialog({ file, title, onClose }: { file: FileRef | null; 
   const t = useStrings()
   const { locale } = useShellContext()
   const props = useMemo<FillProps | null>(
-    () => (file ? { source: { file }, fields: [], locale, prefill: { name: '', email: '' }, mode: 'view', downloads: [] } : null),
+    () => (file ? { source: { file }, fields: [], locale, prefill: { name: '', email: '' }, mode: 'view' } : null),
     [file, locale],
   )
   return (

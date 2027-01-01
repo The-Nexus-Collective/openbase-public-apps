@@ -4,7 +4,7 @@ import app from '../openbase.app'
 import { sha256Hex, toBase64 } from '../shared/bytes'
 import type { FieldValue } from '../shared/types'
 import { compose, deliver } from './mail'
-import { byToken, conflict, fieldsOf, invalid, log, notFound, personName, signerName, signersOf } from './model'
+import { byToken, conflict, fieldsOf, fileUrl, invalid, log, notFound, personName, signerName, signersOf } from './model'
 import type { Ctx, DocumentRecord, SignerRecord } from './model'
 import { applyDecline, applySignature, blocked, refuse, signingField } from './sign'
 
@@ -60,8 +60,8 @@ export const signing = defineAction(
       signers: await Promise.all(signers.map(async (s) => ({ name: await signerName(ctx, s), status: s.status, me: s.id === signer.id }))),
       fields,
       pdf: await inline(ctx, completed ? doc.signed : doc.file),
-      certificate: completed ? await inline(ctx, doc.certificate) : null,
-      names: { file: completed && doc.signed ? doc.signed.name : doc.file.name, certificate: doc.certificate?.name ?? null },
+      name: completed && doc.signed ? doc.signed.name : doc.file.name,
+      links: completed ? { signed: await fileUrl(ctx, doc.signed), certificate: await fileUrl(ctx, doc.certificate) } : null,
     }
   },
 )

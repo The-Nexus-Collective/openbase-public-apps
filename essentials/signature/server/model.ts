@@ -110,6 +110,10 @@ export async function siteUrl(ctx: Ctx): Promise<string | null> {
   const settings = await loadSettings(ctx)
   const configured = settings?.siteUrl?.trim()
   if (configured && /^https:\/\//i.test(configured)) return configured.replace(/\/+$/, '')
+  return appUrl(ctx)
+}
+
+async function appUrl(ctx: Ctx): Promise<string | null> {
   try {
     const { apiUrl } = await ctx.apiKeys.address()
     const base = apiUrl.replace(/\/api\/v1\/?$/, '').replace(/\/+$/, '')
@@ -117,6 +121,15 @@ export async function siteUrl(ctx: Ctx): Promise<string | null> {
   } catch {
     return null
   }
+}
+
+/** An address that opens the file for a few minutes without signing in. The platform answers one relative to the app where its file store signs none. */
+export async function fileUrl(ctx: Ctx, file: { id: string } | null | undefined): Promise<string | null> {
+  if (!file) return null
+  const { url } = await ctx.files.link(file.id)
+  if (/^https?:\/\//.test(url)) return url
+  const base = await appUrl(ctx)
+  return base ? `${base}/${url.replace(/^\/+/, '')}` : null
 }
 
 export async function signingLink(ctx: Ctx, doc: DocumentRecord, signer: SignerRecord): Promise<string | null> {

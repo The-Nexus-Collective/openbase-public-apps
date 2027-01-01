@@ -5,7 +5,7 @@ import { Banner, Button, Canvas, Checkbox, Dialog, EmptyState, Page, Stack, Text
 import app from '../../openbase.app'
 import { fill, publicStrings } from '../../shared/strings'
 import type { FieldValue, SigningField } from '../../shared/types'
-import type { Download, FillMessage, FillProps } from '../canvas/types'
+import type { FillMessage, FillProps } from '../canvas/types'
 
 type Guest = {
   document: { title: string; message: string | null; status: string; language: string; expiresAt: string | null; sender: string | null; verifyEmail: boolean }
@@ -14,9 +14,12 @@ type Guest = {
   signers: Array<{ name: string; status: string; me: boolean }>
   fields: SigningField[]
   pdf: string | null
-  certificate: string | null
-  names: { file: string; certificate: string | null }
+  name: string
+  links: { signed: string | null; certificate: string | null } | null
 }
+
+/** The files' addresses work for 15 minutes; a page left open fetches new ones before that. */
+const LINK_REFRESH_MS = 10 * 60_000
 
 /** The page a signer opens from their mail, in the workspace or outside: no sign-in, the link is the key. */
 export function GuestPage({ params }: { params: Record<string, string> }) {
@@ -41,17 +44,18 @@ export function GuestPage({ params }: { params: Record<string, string> }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, token])
 
+  const finished = !!data?.links
+  useEffect(() => {
+    if (!finished) return
+    const timer = setInterval(() => void refresh(), LINK_REFRESH_MS)
+    return () => clearInterval(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [finished, token])
+
   const props = useMemo<FillProps | null>(() => {
     if (!data?.pdf) return null
-    const downloads: Download[] =
-      data.document.status === 'completed'
-        ? [
-            { name: data.names.file, base64: data.pdf, label: s.page.download },
-            ...(data.certificate && data.names.certificate ? [{ name: data.names.certificate, base64: data.certificate, label: s.page.downloadCertificate }] : []),
-          ]
-        : []
-    return { source: { base64: data.pdf, name: data.names.file }, fields: data.fields, locale: data.document.language, prefill: { name: data.signer.name ?? '', email: data.signer.address ?? '' }, mode: open ? 'sign' : 'view', downloads }
-  }, [data, open, s])
+    return { source: { base64: data.pdf, name: data.name }, fields: data.fields, locale: data.document.language, prefill: { name: data.signer.name ?? '', email: data.signer.address ?? '' }, mode: open ? 'sign' : 'view' }
+  }, [data, open])
 
   if (error) return <Page title={s.page.title}><EmptyState title={s.page.notFound} icon="pen" /></Page>
   if (!data) return <Page title={s.page.title} width="full" />
@@ -92,6 +96,12 @@ export function GuestPage({ params }: { params: Record<string, string> }) {
     <Page title={doc.title} subtitle={data.document.sender ? fill(s.page.from, { sender: data.document.sender }) : undefined} width="full">
       <Stack gap="sm">
         {status ? <Banner tone={data.document.status === 'completed' || data.signer.status === 'signed' ? 'success' : 'info'}>{status}</Banner> : null}
+        {data.links ? (
+          <Stack direction="horizontal" gap="sm" wrap>
+            {data.links.signed ? <Button icon="download" href={data.links.signed}>{s.page.download}</Button> : null}
+            {data.links.certificate ? <Button icon="download" href={data.links.certificate}>{s.page.downloadCertificate}</Button> : null}
+          </Stack>
+        ) : null}
         {failure ? <Banner tone="danger">{failure}</Banner> : null}
         {open && data.document.message ? <Text tone="muted">{data.document.message}</Text> : null}
         {data.signers.length > 1 ? (

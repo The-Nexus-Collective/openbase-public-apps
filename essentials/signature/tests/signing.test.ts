@@ -58,7 +58,7 @@ describe('guests sign by mail link', () => {
     const pdf = bytesOf(after.pdf!)
     const [sig] = await verifyBytes(pdf)
     expect(sig).toMatchObject({ valid: true, digestMatches: true, signatureMatches: true })
-    expect(after.certificate).toBeTruthy()
+    expect(after.links).toEqual({ signed: expect.any(String), certificate: expect.any(String) })
   })
 
   it('[S2] in signing order a later guest cannot sign before the earlier ones', async () => {
