@@ -73,6 +73,13 @@ describe('members sign in the app', () => {
     expect((await colleague.action<Read>('readDocument', { document: id })).document.status).toBe('completed')
   })
 
+  it('a colleague asked to sign gets a mail', async () => {
+    const { id } = await draft([{ person: people.colleague.id }])
+    await send(id)
+    const doc = await client.action<{ signers: Array<{ mailState: string | null }> }>('readDocument', { document: id })
+    expect(doc.signers.map((s) => s.mailState)).toEqual(['sent'])
+  })
+
   it('[S15] a colleague who declines ends the document', async () => {
     const { id, signers } = await draft([{ person: people.colleague.id }])
     await send(id)

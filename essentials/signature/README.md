@@ -21,8 +21,10 @@ OpenSign; the manifest names it as `upstream`, so the app's notices credit it.
 1. A member creates a draft (`createDocument`, `createFromTemplate`), adds
    signers (`setSigners`) and places fields on the pages in the prepare canvas
    (`saveFields`).
-2. `sendDocument` runs `documents.send`. Members see the document under "To
-   sign"; people outside get a mail with their personal link `/s/<token>`.
+2. `sendDocument` runs `documents.send`. Every signer gets a mail when it is
+   their turn: people outside with their personal link `/s/<token>`, members
+   with the link to the document in the app. Members are also notified and see
+   it under "To sign". Someone who signs alone gets no mail to sign.
 3. Signers fill their fields and sign (`sign` for guests, `signAsMember` for
    members). With "ask for a code", guests confirm a code mailed to them first
    (`sendCode`).
@@ -118,11 +120,13 @@ Not yet in the contract: requests with a finished PDF the caller made.
 
 ## Mail
 
-Every mail goes through the OpenBase.one mail service (`ctx.mailboxes`), from a
-shared mailbox the app is a member of. An admin adds OpenSignature to a shared
-mailbox under Manage; the settings page shows which mailboxes it may send from
-and checks them again (`checkMail`). Without a mailbox, members are still
-notified in the app, and guests' links can be copied by hand (`signingLink`).
+Every mail goes through the OpenBase.one mail service (`ctx.mailboxes`), to
+people outside and to members alike. It leaves from the workspace's default
+`noreply` address, or from a shared mailbox once an admin adds OpenSignature to
+one under Manage; the settings page shows which mailboxes it may send from and
+checks them again (`checkMail`). Where the workspace has no mail, members are
+still notified in the app, and guests' links can be copied by hand
+(`signingLink`).
 
 ## Guest links
 

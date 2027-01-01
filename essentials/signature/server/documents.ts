@@ -367,7 +367,7 @@ async function addSignatureFields(ctx: Ctx, doc: DocumentRecord, missing: Signer
 export const sendDocument = defineAction(
   app,
   {
-    description: 'Sends a draft document for signing: signers outside the workspace get a mail with their link, members a notification, in signing order. With addSignatureFields, signers without fields get a signature field at the foot of the last page',
+    description: 'Sends a draft document for signing: every signer gets a mail with their link when it is their turn, members of the workspace a notification as well. With addSignatureFields, signers without fields get a signature field at the foot of the last page',
     effect: 'write',
     input: { document: f.string({ required: true, maxLength: 40 }), addSignatureFields: f.boolean() },
   },
@@ -455,7 +455,7 @@ async function withdraw(ctx: Ctx, id: string, why: string | null | undefined): P
 
 export const remindSigners = defineAction(
   app,
-  { description: 'Reminds the signers whose turn it is, by mail or notification', effect: 'write', input: { document: f.string({ required: true, maxLength: 40 }) } },
+  { description: 'Reminds the signers whose turn it is by mail, members of the workspace also by notification', effect: 'write', input: { document: f.string({ required: true, maxLength: 40 }) } },
   async (input, ctx) => {
     const doc = await requireDocument(ctx, input.document)
     requireOwner(ctx, doc)

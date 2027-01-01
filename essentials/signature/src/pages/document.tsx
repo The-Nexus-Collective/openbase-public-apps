@@ -282,7 +282,7 @@ export function DocumentPage({ params }: { params: Record<string, string> }) {
       <Dialog
         open={ask === 'send'}
         title={t.doc.sendTitle}
-        description={fill(t.doc.sendText, { n: signers.length })}
+        description={signers.length === 1 && signers[0]!.person === doc.owner ? t.doc.sendSelfText : t.doc.sendText}
         size="sm"
         onClose={close}
         actions={
