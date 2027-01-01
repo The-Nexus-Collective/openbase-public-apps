@@ -1,6 +1,6 @@
 {
   "name": "OpenSignature",
   "subtitle": "Sign PDFs with your team and with anyone by mail",
-  "description": "Upload a PDF, choose who signs - colleagues or people outside - and place signature, initials, date and text fields on the pages. Signers sign in order or all at once; guests get a personal link by mail from your shared mailbox and sign without an account. Decline, reminders, templates and an audit trail are included. When everyone signed, the PDF is sealed with a digital signature and a completion certificate.",
+  "description": "Upload a PDF, choose who signs - colleagues or people outside - and place signature, initials, date and text fields on the pages. Signers sign in order or all at once; everyone gets a personal link by mail and signs without signing in. Decline, reminders, templates and an audit trail are included. When everyone signed, the PDF is sealed with a digital signature and a completion certificate.",
   "releaseNotes": "OpenSignature as an app: signing in order or in parallel, guest links by mail, code check, decline, reminders, templates, audit trail, completion certificate and digitally signed PDFs."
 }

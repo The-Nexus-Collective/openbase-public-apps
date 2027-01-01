@@ -1,5 +1,5 @@
 {
-  "summary": "OpenSignature: people of the workspace upload a PDF (or pick one from their files), choose who signs - members of the workspace or people outside it - and place signature, initials, name, date, text, checkbox and choice fields for each signer on the pages. They send it for signing in order or all at once. Members sign in the app; people outside get a mail with a personal link from a shared mailbox the app is a member of (the OpenBase.one mail service) and sign on a page without an account, optionally after confirming a code mailed to them. Anyone may decline with a reason, which ends the document; the owner can withdraw it, remind signers or renew a link; unsigned documents expire. Once everyone signed, the app writes the values into the PDF, appends a completion certificate with the audit trail and signs the whole file digitally (PAdES, PKCS#7) with the workspace's own certificate; everyone gets the signed PDF by mail or notification. Documents can be saved as templates, forwarded, saved to the person's files and checked for changes after signing. A native port of the features of OpenSign (github.com/OpenSignLabs/OpenSign, AGPL-3.0); no code is taken from it.",
+  "summary": "OpenSignature: people of the workspace upload a PDF (or pick one from their files), choose who signs - members of the workspace or people outside it - and place signature, initials, name, date, text, checkbox and choice fields for each signer on the pages. They send it for signing in order or all at once. Every signer gets a mail with a personal link (the OpenBase.one mail service) and signs on a page without signing in, people outside optionally after confirming a code mailed to them; members may also sign in the app. Anyone may decline with a reason, which ends the document; the owner can withdraw it, remind signers or renew a link; unsigned documents expire. Once everyone signed, the app writes the values into the PDF, appends a completion certificate with the audit trail and signs the whole file digitally (PAdES, PKCS#7) with the workspace's own certificate; everyone gets the signed PDF by mail or notification. Documents can be saved as templates, forwarded, saved to the person's files and checked for changes after signing. A native port of the features of OpenSign (github.com/OpenSignLabs/OpenSign, AGPL-3.0); no code is taken from it.",
   "collections": {
     "settings": {
       "label": "Settings",
@@ -522,6 +522,18 @@
           "description": "A new value makes earlier links stop working.",
           "maxLength": 32
         },
+        "linkKey": {
+          "type": "string",
+          "label": "Link key",
+          "description": "Members only; the app alone reads it.",
+          "sensitive": "personal",
+          "maxLength": 64
+        },
+        "byLink": {
+          "type": "boolean",
+          "label": "Signed by link",
+          "description": "A member who signed through their mailed link, not signed in."
+        },
         "viewedAt": {
           "type": "datetime",
           "label": "Opened"
@@ -851,11 +863,11 @@
   "actions": {
     "signing": {
       "effect": "read",
-      "description": "What a guest signer sees on the page of their link: the document, its PDF, their fields and whose turn it is"
+      "description": "What a signer sees on the page of their link: the document, its PDF, their fields and whose turn it is"
     },
     "markViewed": {
       "effect": "write",
-      "description": "Notes that a signer opened the document, once, for the audit trail; members name their signer, guests their link"
+      "description": "Notes that a signer opened the document, once, for the audit trail; members in the app name their signer, everyone else their link"
     },
     "sendCode": {
       "effect": "write",
@@ -863,11 +875,11 @@
     },
     "sign": {
       "effect": "write",
-      "description": "Signs as a guest signer with the values for their fields; needs their consent and, when the document asks for it, the code from their mail"
+      "description": "Signs through the link of a signer with the values for their fields; needs their consent and, when the document asks for it, the code mailed to a signer outside the workspace"
     },
     "decline": {
       "effect": "write",
-      "description": "Declines to sign as a guest signer, with a reason; the document ends for everyone"
+      "description": "Declines to sign through the link of a signer, with a reason; the document ends for everyone"
     },
     "createDocument": {
       "effect": "write",
@@ -1000,13 +1012,15 @@
     },
     {
       "id": "R3",
-      "text": "People outside the workspace sign only through their personal link. A link is a secret per signer and document; renewing it ends the old one, and the key behind the links is read only by the document's owner and the app.",
+      "text": "A personal link opens one signer's page without signing in. A link is a secret per signer and document. People outside the workspace sign only through theirs; renewing it ends the old one, and its key is read only by the document's owner and the app. A member's link goes only to their own mail, and its key is read only by the app, so nobody else in the workspace can sign as them.",
       "enforcedBy": [
         "signing",
         "sign",
         "markViewed",
         "renewLink",
-        "documents.linkKey"
+        "documents.linkKey",
+        "signers.linkKey",
+        "signingLink"
       ]
     },
     {
@@ -1031,7 +1045,7 @@
     },
     {
       "id": "R6",
-      "text": "Mails to people outside the workspace go out only from a shared mailbox the app is a member of, through the OpenBase.one mail service; members are notified in the app. Reminders go to the signers whose turn it is, by hand or every few days.",
+      "text": "Every signer gets their mails through the OpenBase.one mail service; members are notified in the app as well. Reminders go to the signers whose turn it is, by hand or every few days.",
       "enforcedBy": [
         "sendDocument",
         "remindSigners",
@@ -1050,7 +1064,7 @@
     },
     {
       "id": "R8",
-      "text": "A document is seen only by its owner, the colleagues it is shared with and its signers; other members and visitors see nothing of it. Signers outside the workspace see only what their link shows.",
+      "text": "A document is seen only by its owner, the colleagues it is shared with and its signers; other members and visitors see nothing of it. A link shows only its document to whoever opens it.",
       "enforcedBy": [
         "documents.access",
         "signers.access",
@@ -1122,11 +1136,12 @@
     },
     {
       "id": "R15",
-      "text": "Members sign in the app; the app writes their signature into the PDF as they asked, or tells them when it could not.",
+      "text": "Members sign through their mailed link or in the app. In the app, the app writes their signature into the PDF as they asked, or tells them when it could not. The certificate says which way they signed.",
       "enforcedBy": [
         "signAsMember",
         "signers.submission",
-        "signingTask"
+        "signingTask",
+        "signers.byLink"
       ]
     },
     {
@@ -1752,6 +1767,34 @@
       "covers": [
         "sendDocument",
         "sign"
+      ]
+    },
+    {
+      "id": "S50",
+      "rule": "R15",
+      "expect": "allowed",
+      "given": "a sent document with a member as its signer",
+      "when": "they open the link from their mail without signing in, and sign",
+      "then": "the document is completed, and its certificate says they signed by personal link",
+      "covers": [
+        "signing",
+        "markViewed",
+        "sign",
+        "documents.complete"
+      ]
+    },
+    {
+      "id": "S51",
+      "rule": "R3",
+      "expect": "refused",
+      "given": "a sent document with a member as its signer",
+      "when": "the owner asks for the member's link, reads its key, or builds a link with the document's key",
+      "then": "the link is refused, the key stays hidden and the built link leads nowhere",
+      "covers": [
+        "signingLink",
+        "renewLink",
+        "signing",
+        "signers.linkKey"
       ]
     }
   ],

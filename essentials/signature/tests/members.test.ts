@@ -80,6 +80,17 @@ describe('members sign in the app', () => {
     expect(doc.signers.map((s) => s.mailState)).toEqual(['sent'])
   })
 
+  it('[S51] the owner gets no link of a colleague and does not see its key', async () => {
+    const { id, signers } = await draft([{ person: people.colleague.id }])
+    await send(id)
+    const signer = signers[0]!.id
+    await expect(client.action('signingLink', { document: id, signer })).rejects.toMatchObject({ status: 422 })
+    await expect(client.action('renewLink', { document: id, signer })).rejects.toMatchObject({ status: 422 })
+    const seen = await client.collection('signers').get(signer)
+    expect(seen?.mailState).toBe('sent')
+    expect(seen?.linkKey ?? null).toBeNull()
+  })
+
   it('[S15] a colleague who declines ends the document', async () => {
     const { id, signers } = await draft([{ person: people.colleague.id }])
     await send(id)

@@ -88,9 +88,11 @@ export async function fieldsFor(ctx: Pick<Ctx, 'db'>, doc: string, signer: strin
 /**
  * Puts a signature into the PDF: checks the turn and the values, writes them
  * onto a new version of the working copy and marks the signer signed.
- * Retried when someone else signed in between. Runs as the app.
+ * Retried when someone else signed in between. `byLink` when the signer came
+ * through their link: then nobody was signed in, and the trail names no actor.
+ * Runs as the app.
  */
-export async function applySignature(ctx: Ctx, signerId: string, values: Record<string, FieldValue>, now = new Date()): Promise<SignerRecord> {
+export async function applySignature(ctx: Ctx, signerId: string, values: Record<string, FieldValue>, opts: { byLink?: boolean } = {}, now = new Date()): Promise<SignerRecord> {
   for (let attempt = 1; ; attempt++) {
     const signer = await ctx.db.collection('signers').get(signerId)
     if (!signer) throw conflict('No such signer', 'not_found')
@@ -119,7 +121,7 @@ export async function applySignature(ctx: Ctx, signerId: string, values: Record<
       if (isStale(err) && attempt < ATTEMPTS) continue
       throw err
     }
-    await ctx.db.collection('signers').update(signer.id, { status: 'signed', signedAt: at, submission: null })
+    await ctx.db.collection('signers').update(signer.id, { status: 'signed', signedAt: at, submission: null, ...(signer.person && opts.byLink ? { byLink: true } : {}) })
     for (const u of checked.updates) await ctx.db.collection('fields').update(u.field.id, { value: u.value, drawing: u.drawing, filledAt: at })
     await ctx.db.collection('activities').insert({
       document: doc.id,
@@ -127,7 +129,7 @@ export async function applySignature(ctx: Ctx, signerId: string, values: Record<
       kind: 'signed',
       name,
       ...(signer.address ? { address: signer.address } : {}),
-      ...(signer.person ? { actor: signer.person } : {}),
+      ...(signer.person && !opts.byLink ? { actor: signer.person } : {}),
       sha256: sha,
     })
     return (await ctx.db.collection('signers').get(signer.id))!
@@ -135,7 +137,7 @@ export async function applySignature(ctx: Ctx, signerId: string, values: Record<
 }
 
 /** A signer declines: the document ends for everyone. Runs as the app. */
-export async function applyDecline(ctx: Ctx, signerId: string, reason: string, now = new Date()): Promise<void> {
+export async function applyDecline(ctx: Ctx, signerId: string, reason: string, opts: { byLink?: boolean } = {}, now = new Date()): Promise<void> {
   const signer = await ctx.db.collection('signers').get(signerId)
   if (!signer) throw conflict('No such signer', 'not_found')
   const doc = await ctx.db.collection('documents').get(signer.document)
@@ -152,7 +154,7 @@ export async function applyDecline(ctx: Ctx, signerId: string, reason: string, n
     kind: 'declined',
     name: (await signerName(ctx, signer)).slice(0, 120),
     ...(signer.address ? { address: signer.address } : {}),
-    ...(signer.person ? { actor: signer.person } : {}),
+    ...(signer.person && !opts.byLink ? { actor: signer.person } : {}),
     ...(text ? { detail: text } : {}),
   })
 }

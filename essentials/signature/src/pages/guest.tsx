@@ -18,7 +18,7 @@ type Guest = {
   names: { file: string; certificate: string | null }
 }
 
-/** The page a signer outside the workspace opens from their mail: no account, the link is the key. */
+/** The page a signer opens from their mail, in the workspace or outside: no sign-in, the link is the key. */
 export function GuestPage({ params }: { params: Record<string, string> }) {
   const token = params.token!
   const { data, error, refresh } = useReadAction<Guest>(app, 'signing', { token }, { collections: [] })

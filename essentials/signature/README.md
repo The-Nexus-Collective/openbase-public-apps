@@ -22,12 +22,14 @@ OpenSign; the manifest names it as `upstream`, so the app's notices credit it.
    signers (`setSigners`) and places fields on the pages in the prepare canvas
    (`saveFields`).
 2. `sendDocument` runs `documents.send`. Every signer gets a mail when it is
-   their turn: people outside with their personal link `/s/<token>`, members
-   with the link to the document in the app. Members are also notified and see
-   it under "To sign". Someone who signs alone gets no mail to sign.
-3. Signers fill their fields and sign (`sign` for guests, `signAsMember` for
-   members). With "ask for a code", guests confirm a code mailed to them first
-   (`sendCode`).
+   their turn, with their personal link `/s/<token>`: it opens the document
+   without signing in, for colleagues as for people outside. Members are also
+   notified and see it under "To sign". Someone who signs alone gets no mail to
+   sign.
+3. Signers fill their fields and sign (`sign` through a link, `signAsMember`
+   for members in the app). With "ask for a code", people outside confirm a
+   code mailed to them first (`sendCode`). The certificate says for each signer
+   whether they signed by link, by link and code, or signed in.
 4. After the last signature the app writes the values into the PDF, appends a
    completion certificate with the audit trail, signs the file and runs
    `documents.complete`. Everyone gets the signed PDF.
@@ -128,11 +130,15 @@ checks them again (`checkMail`). Where the workspace has no mail, members are
 still notified in the app, and guests' links can be copied by hand
 (`signingLink`).
 
-## Guest links
+## Personal links
 
-A link is `<signer id>.<HMAC>` over the signer's nonce with the document's
-`linkKey`, which only the owner and the app read. `renewLink` rolls the nonce,
-so the old link stops working. Visitors reach the app only through the
+A link is `<signer id>_<HMAC>` over the signer's nonce. For people outside the
+key is the document's `linkKey`, which only the owner and the app read;
+`renewLink` rolls the nonce, so the old link stops working. A member's link has
+a key of its own (`signers.linkKey`), made with their first mail and read only
+by the app: the owner gets no such link and cannot build one, so nobody can
+sign as a colleague from inside the app. Whoever holds a link can sign with it,
+as with any signing link sent by mail. Visitors reach the app only through the
 `signing`, `markViewed`, `sendCode`, `sign` and `decline` actions with that
 token.
 

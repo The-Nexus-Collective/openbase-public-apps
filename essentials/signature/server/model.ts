@@ -71,10 +71,16 @@ async function mac(linkKey: string, signer: string, nonce: string): Promise<stri
   return toBase64Url(sig.subarray(0, 24))
 }
 
-/** The secret part of a signer's link: the signer's id and a MAC over it and the link version, keyed by the document. */
-export async function signerToken(doc: Pick<DocumentRecord, 'linkKey'>, signer: Pick<SignerRecord, 'id' | 'nonce'>): Promise<string | null> {
-  if (!doc.linkKey || !signer.nonce) return null
-  return `${signer.id}_${await mac(doc.linkKey, signer.id, signer.nonce)}`
+type LinkOf = Pick<SignerRecord, 'id' | 'nonce' | 'person' | 'linkKey'>
+
+/** A member's link has a key of their own that only the app reads; the document's key is readable by its owner. */
+const linkKeyOf = (doc: Pick<DocumentRecord, 'linkKey'>, signer: LinkOf) => (signer.person ? signer.linkKey : doc.linkKey)
+
+/** The secret part of a signer's link: the signer's id and a MAC over it and the link version. */
+export async function signerToken(doc: Pick<DocumentRecord, 'linkKey'>, signer: LinkOf): Promise<string | null> {
+  const key = linkKeyOf(doc, signer)
+  if (!key || !signer.nonce) return null
+  return `${signer.id}_${await mac(key, signer.id, signer.nonce)}`
 }
 
 /** The app host serves a path ending in `.<letters>` as a file rather than the app, so new links join with `_`; links sent with `.` still open. */
@@ -92,10 +98,11 @@ export async function byToken(ctx: Pick<Ctx, 'db'>, token: string): Promise<{ si
   const m = TOKEN.exec(token)
   if (!m) return null
   const signer = await ctx.db.collection('signers').get(m[1]!)
-  if (!signer?.nonce || signer.person) return null
+  if (!signer?.nonce) return null
   const doc = await ctx.db.collection('documents').get(signer.document)
-  if (!doc?.linkKey || doc.kind !== 'document') return null
-  return same(await mac(doc.linkKey, signer.id, signer.nonce), m[2]!) ? { signer, doc } : null
+  const key = doc?.kind === 'document' ? linkKeyOf(doc, signer) : null
+  if (!doc || !key) return null
+  return same(await mac(key, signer.id, signer.nonce), m[2]!) ? { signer, doc } : null
 }
 
 /** Where signers' links point: the configured public address, else the app's own. */
@@ -118,9 +125,16 @@ export async function signingLink(ctx: Ctx, doc: DocumentRecord, signer: SignerR
   return token && base ? `${base}/s/${token}` : null
 }
 
-export async function memberSigningLink(ctx: Ctx, signer: Pick<SignerRecord, 'id'>): Promise<string | null> {
-  const base = await siteUrl(ctx)
-  return base ? `${base}/sign/${signer.id}` : null
+/** A member's link, for their own mail only. Makes their key the first time; runs as the app. */
+export async function memberSigningLink(ctx: Ctx, doc: DocumentRecord, signer: SignerRecord): Promise<string | null> {
+  if (signer.linkKey) return signingLink(ctx, doc, signer)
+  try {
+    return await signingLink(ctx, doc, await ctx.db.collection('signers').update(signer.id, { linkKey: newSecret(32) }, { expectedVersion: signer.version }))
+  } catch (err) {
+    if (!isStale(err)) throw err
+    const fresh = await ctx.db.collection('signers').get(signer.id)
+    return fresh ? memberSigningLink(ctx, doc, fresh) : null
+  }
 }
 
 export async function documentLink(ctx: Ctx, doc: Pick<DocumentRecord, 'id'>): Promise<string | null> {
