@@ -130,8 +130,19 @@ export function grantEntries(input: { year: number; grants: readonly Grant[]; co
   return out
 }
 
+/** What days before `before` may still take of a part whose leave partly counts from that day on. */
+export type Cap = { before: Day; left: number }
+
 /** One part of one year of the account, with what is left and when it expires. */
-export type Bucket = { year: number; part: Part; left: number; expiresOn: Day | null }
+export type Bucket = { year: number; part: Part; left: number; expiresOn: Day | null; caps?: readonly Cap[] }
+
+/** What a day may take of a part: what is left, without what counts only from a later day on. Below zero when too much was taken. */
+export const usableOn = (b: Bucket, on: Day): number => Math.min(b.left, ...(b.caps ?? []).filter((c) => c.before > on).map((c) => c.left))
+
+function takeOn(b: Bucket, amount: number, on: Day): void {
+  b.left = round(b.left - amount, 6)
+  if (b.caps) b.caps = b.caps.map((c) => (c.before > on ? { ...c, left: round(c.left - amount, 6) } : c))
+}
 
 /** What is left per year and part. */
 export function bucketsOf(entries: readonly Entry[], expiresOn: (year: number, part: Part) => Day | null): Bucket[] {
@@ -164,30 +175,30 @@ export function draw(buckets: Bucket[], days: readonly CountedDay[], yearStart: 
     const year = leaveYearOf(d.date, yearStart)
     const rank = RANK[orderOf(year)]
     const usable = buckets
-      .filter((b) => b.year <= year && b.left > 1e-9 && (b.expiresOn === null || b.expiresOn >= d.date))
+      .filter((b) => b.year <= year && usableOn(b, d.date) > 1e-9 && (b.expiresOn === null || b.expiresOn >= d.date))
       .sort((a, b) => a.year - b.year || rank.indexOf(a.part) - rank.indexOf(b.part) || (a.expiresOn ?? '9999-12-31').localeCompare(b.expiresOn ?? '9999-12-31'))
     for (const b of usable) {
       if (need <= 1e-9) break
-      const n = Math.min(b.left, need)
-      b.left = round(b.left - n, 6)
+      const n = Math.min(usableOn(b, d.date), need)
+      takeOn(b, n, d.date)
       need = round(need - n, 6)
       take(b.year, b.part, n, d.date)
     }
     if (need > 1e-9) {
       take(year, 'statutory', need, d.date)
       const own = buckets.find((b) => b.year === year && b.part === 'statutory')
-      if (own) own.left = round(own.left - need, 6)
+      if (own) takeOn(own, need, d.date)
       else buckets.push({ year, part: 'statutory', left: -need, expiresOn: null })
     }
   }
   return [...taken.values()].map((t) => ({ ...t, amount: round(t.amount, 4) }))
 }
 
-/** What is left now to book from, for a day: usable parts not expired on that day, net of what is pending. */
+/** What is left now to book from, for a day: usable parts not expired on that day, net of what is pending and without leave that counts from a later day on. */
 export function available(buckets: readonly Bucket[], on: Day, yearStart: string): number {
   const year = leaveYearOf(on, yearStart)
   return round(
-    buckets.filter((b) => b.year <= year && (b.expiresOn === null || b.expiresOn >= on)).reduce((s, b) => s + b.left, 0),
+    buckets.filter((b) => b.year <= year && (b.expiresOn === null || b.expiresOn >= on)).reduce((s, b) => s + usableOn(b, on), 0),
     4,
   )
 }

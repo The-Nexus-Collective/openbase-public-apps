@@ -9,7 +9,7 @@ import { findingText } from '../../shared/findings'
 import type { Key } from '../../shared/strings'
 import { Help, NoPeople, usePeopleReady } from '../help'
 import { attempt, formatDate, formatNumber, useAccess, useT, useZones } from '../i18n'
-import { RequestDialog, type Account } from './mine'
+import { LaterLeave, RequestDialog, type Account } from './mine'
 import { CSV_TYPE, csvDayName, csvFileName } from '../../shared/table-csv'
 import { balancesCsv, monthCsv, type BalanceRow, type MonthRow } from '../export'
 
@@ -219,6 +219,7 @@ function PersonAccount() {
             ]}
             rows={data.lines.map((l) => ({ id: `${l.year}:${l.part}`, year: String(l.year), part: t(`part_${l.part}` as Key), granted: formatNumber(l.granted, locale), taken: formatNumber(l.taken, locale), expired: formatNumber(l.expired ?? 0, locale), paidOut: formatNumber(l.paidOut ?? 0, locale), left: `${formatNumber(l.left, locale)} ${unit}`, expires: l.expiresOn ? formatDate(l.expiresOn, locale) : t('never') }))}
           />
+          <LaterLeave account={data} />
           <Stack direction="horizontal" gap="sm" wrap>
             <Button variant="secondary" icon="edit" onPress={() => setAdjusting(true)}>
               {t('adjust')}

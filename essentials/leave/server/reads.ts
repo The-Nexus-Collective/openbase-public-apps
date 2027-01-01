@@ -30,7 +30,7 @@ export const account = defineAction(
   app,
   {
     description:
-      'The leave account of a person (the caller when left out; the manager reads their reports’, HR everyone’s): per leave year and part (statutory, contractual, company) what is granted, taken, expired and left, when it expires, what open requests hold and what is available today, in the account’s unit (days or hours, by the country pack). Also the country rules that apply, the types the person may ask for and whether their legal entity keeps a leave plan.',
+      'The leave account of a person (the caller when left out; the manager reads their reports’, HR everyone’s): per leave year and part (statutory, contractual, company) what is granted, taken, expired and left, when it expires and, as later, what of it only days from a later day on may use, what open requests hold and what is available today, in the account’s unit (days or hours, by the country pack). Also the country rules that apply, the types the person may ask for and whether their legal entity keeps a leave plan.',
     effect: 'read',
     api: true,
     input: {

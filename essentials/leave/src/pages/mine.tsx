@@ -7,10 +7,23 @@ import { Help, NoPeople, usePeopleReady } from '../help'
 import { attempt, countryName, formatDate, formatNumber, periodText, typeName, useAccess, useT } from '../i18n'
 
 type TypeInfo = { key: string; name: string | null; counts: string; approval: string; halfDays: boolean; source: string; health: boolean; bookedBy?: 'hr'; perChild?: boolean; inHours?: boolean }
-type Line = { year: number; part: string; granted: number; taken: number; expired?: number; paidOut?: number; left: number; expiresOn: string | null }
+type Line = { year: number; part: string; granted: number; taken: number; expired?: number; paidOut?: number; left: number; expiresOn: string | null; later?: { on: string; amount: number } }
 export type Account = { employment: string | null; unit: 'days' | 'hours' | null; rules: string; country: string | null; plan?: boolean; lines: Line[]; pending: number; available: number; types: TypeInfo[]; timeZone?: string }
 
 const TONE = { requested: 'warning', approved: 'success', rejected: 'danger', withdrawn: 'neutral', cancelled: 'neutral' } as const
+
+/** Leave of a year that only days from a later day on may use, such as Polish supplementary leave. */
+export function LaterLeave({ account }: { account: Account }) {
+  const { t, locale } = useT()
+  const unit = t(account.unit === 'hours' ? 'unit_hours' : 'unit_days')
+  return account.lines.map((l) =>
+    l.later ? (
+      <Text key={`${l.year}:${l.part}`} tone="muted">
+        {t('laterLeave', { year: String(l.year), amount: t('amountUnit', { amount: formatNumber(l.later.amount, locale), unit }), date: formatDate(l.later.on, locale) })}
+      </Text>
+    ) : null,
+  )
+}
 
 /** An absence being edited: the request's values to start from. */
 export type Editing = { id: string; type: string; startDate: string; endDate: string; half?: string | null; comment?: string | null; planned?: boolean | null; child?: number | null; openEnd?: boolean | null }
@@ -220,6 +233,7 @@ export function MinePage() {
         ) : (
           <EmptyState icon="calendar" title={t('noAccountLines')} description={t('noAccountLinesHint')} />
         )}
+        <LaterLeave account={data} />
       </Section>
       <Section title={t('myAbsences')} description={t('myAbsencesHint')}>
         {mine.items.length ? (
