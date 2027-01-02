@@ -6,7 +6,8 @@ import app from '../../openbase.app'
 import { useStrings } from '../i18n'
 import { DOCX, LOCALES, type Locale } from '../../shared/types'
 import { problem } from '../model'
-import { SignerList, blankSigner, signerReady, toInput, type SignerDraft } from './signers'
+import { blankSigner, signerReady, toInput, type SignerDraft } from '../signer-draft'
+import { SignerList } from './signers'
 
 const titleFromFile = (name: string) => name.replace(/\.(pdf|docx)$/i, '')
 
