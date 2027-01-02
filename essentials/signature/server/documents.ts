@@ -31,6 +31,7 @@ import {
   signingLink,
   turn,
 } from './model'
+import { finishAt } from './complete'
 import type { Ctx, DocumentRecord, FieldRecord, SignerRecord } from './model'
 
 const PDF = 'application/pdf'
@@ -464,6 +465,19 @@ export const remindSigners = defineAction(
     const at = new Date().toISOString()
     for (const s of due) await ctx.db.collection('signers').update(s.id, { remindAt: at })
     return { reminded: due.length }
+  },
+)
+
+export const finishDocument = defineAction(
+  app,
+  { description: 'Has the app finish a document again that everyone signed but whose finished PDF was not made', effect: 'write', input: { document: f.string({ required: true, maxLength: 40 }) } },
+  async (input, ctx) => {
+    const doc = await requireDocument(ctx, input.document)
+    requireOwner(ctx, doc)
+    const signers = await signersOf(ctx, doc.id)
+    if (doc.status !== 'sent' || !signers.length || signers.some((s) => s.status !== 'signed')) throw conflict('Only a document everyone signed can be finished', 'not_signed')
+    await finishAt(ctx, doc.id, new Date(), 0)
+    return { finishing: true }
   },
 )
 

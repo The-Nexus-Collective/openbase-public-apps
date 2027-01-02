@@ -3,7 +3,7 @@ import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { parseSenders } from '../shared/settings'
 import { fill, publicStrings } from '../shared/strings'
-import { advance, ensureKey } from './complete'
+import { advance, ensureKey, finishWaiting } from './complete'
 import { recordCrmActivity } from './crm'
 import {
   cancelDocument,
@@ -12,6 +12,7 @@ import {
   createFromTemplate,
   declineAsMember,
   deleteDocument,
+  finishDocument,
   forwardDocument,
   listDocuments,
   listTemplates,
@@ -264,6 +265,16 @@ const expire = defineTrigger(app, { on: { timer: true }, as: 'app', description:
   await log(ctx, { document: doc.id, kind: 'expired' })
 })
 
+const finish = defineTrigger(app, { on: { timer: true }, as: 'app', description: 'Tries again to finish a document everyone signed' }, async (event, ctx) => {
+  if (event.kind !== 'timer') return
+  const { document, tried } = (event.data ?? {}) as { document?: unknown; tried?: unknown }
+  if (typeof document === 'string') await advance(ctx, document, typeof tried === 'number' ? tried : 0)
+})
+
+const finishOverdue = defineTrigger(app, { on: { schedule: 'hourly', minute: 10 }, as: 'app', description: 'Finishes documents that are still out although everyone signed' }, async (_event, ctx) => {
+  await finishWaiting(ctx)
+})
+
 const dropPreview = defineTrigger(app, { on: { timer: true }, as: 'app', description: 'Deletes a preview an hour after it was made' }, async (event, ctx) => {
   if (event.kind !== 'timer') return
   const id = (event.data as { preview?: unknown } | null)?.preview
@@ -286,6 +297,7 @@ export default createWorker(app, {
     deleteDocument,
     cancelDocument,
     remindSigners,
+    finishDocument,
     renewLink,
     signingLink: signingLinkAction,
     signingTask,
@@ -306,5 +318,5 @@ export default createWorker(app, {
     settings: settingsAction,
     checkMail,
   },
-  triggers: { sendersOnCreate, sendersOnUpdate, documentMoved, signerChanged, forwarded, remind, expire, wordConverted, dropPreview },
+  triggers: { sendersOnCreate, sendersOnUpdate, documentMoved, signerChanged, forwarded, remind, expire, finish, finishOverdue, wordConverted, dropPreview },
 })

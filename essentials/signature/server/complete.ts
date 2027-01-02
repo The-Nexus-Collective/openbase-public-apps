@@ -3,7 +3,7 @@ import { fill, formatMoment, publicStrings } from '../shared/strings'
 import { appendPdf, certificatePdf, embed, pageCount, type CertificateSigner } from './pdf'
 import { signPdf } from './pdfsign'
 import { createCertificate } from './pkcs7'
-import { fieldsOf, isUnique, listAll, personName, signerName, signersOf } from './model'
+import { fieldsOf, isUnique, listAll, log, personName, signerName, signersOf } from './model'
 import type { Ctx, DocumentRecord, KeyRecord, SignerRecord } from './model'
 
 const DAY = 86_400_000
@@ -47,7 +47,7 @@ export async function complete(ctx: Ctx, doc: DocumentRecord, signers: SignerRec
   const { bytes } = await ctx.files.read(doc.file.id)
   const flat = await embed(bytes, [], { flatten: true })
   const fields = await fieldsOf(ctx, doc.id)
-  const trail = await listAll(ctx, 'activities', { document: doc.id })
+  const trail = (await listAll(ctx, 'activities', { document: doc.id })).filter((a) => a.kind !== 'finish_failed')
   const sender = (await personName(ctx, doc.owner)) ?? '—'
   const at = now.toISOString()
   const codeUsed = new Set(trail.filter((a) => a.kind === 'code_sent' && a.signer).map((a) => a.signer!))
@@ -113,10 +113,39 @@ export async function complete(ctx: Ctx, doc: DocumentRecord, signers: SignerRec
   await ctx.db.collection('activities').insert({ document: doc.id, kind: 'completed', sha256 })
 }
 
-/** Moves a sent document on once everyone signed. Runs as the app. */
-export async function advance(ctx: Ctx, documentId: string): Promise<void> {
+/** Minutes until the next try, by how often finishing was tried. After the last one the hourly `finishWaiting` takes over. */
+const RETRY_MINUTES = [3, 10, 30]
+
+/**
+ * Finishes a sent document once everyone signed. Runs as the app. The platform
+ * runs a trigger at most once, so a run that dies halfway would leave the
+ * document out for signing for good: the timer for the next try is set before
+ * this one starts. A failed try is noted in the trail, each reason once.
+ */
+export async function advance(ctx: Ctx, documentId: string, tried = 0): Promise<void> {
   const doc = await ctx.db.collection('documents').get(documentId)
-  if (!doc || doc.status !== 'sent') return
+  if (!doc || doc.kind !== 'document' || doc.status !== 'sent') return
   const signers = await signersOf(ctx, doc.id)
-  if (signers.length && signers.every((s) => s.status === 'signed')) await complete(ctx, doc, signers)
+  if (!signers.length || !signers.every((s) => s.status === 'signed')) return
+  const minutes = RETRY_MINUTES[tried]
+  if (minutes) await finishAt(ctx, doc.id, new Date(Date.now() + minutes * 60_000), tried + 1)
+  try {
+    await complete(ctx, doc, signers)
+  } catch (err) {
+    const detail = (err instanceof Error ? err.message : String(err)).slice(0, 500)
+    if (!(await ctx.db.collection('activities').count({ document: doc.id, kind: 'finish_failed', detail }))) await log(ctx, { document: doc.id, kind: 'finish_failed', detail })
+  }
+}
+
+export async function finishAt(ctx: Ctx, document: string, at: Date, tried: number): Promise<void> {
+  await ctx.timers.set({ trigger: 'finish', key: `finish:${document}`, at, data: { document, tried } })
+}
+
+/** Has documents finished that are still out although everyone signed, each in a run of its own. Runs as the app. */
+export async function finishWaiting(ctx: Ctx): Promise<void> {
+  const sent = await listAll(ctx, 'documents', { kind: 'document', status: 'sent' }, { field: 'updatedAt', direction: 'asc' })
+  if (!sent.length) return
+  const open = new Set((await listAll(ctx, 'signers', { status: 'pending' })).map((s) => s.document))
+  const waiting = sent.filter((d) => !open.has(d.id) && d.signerCount !== 0)
+  await Promise.all(waiting.slice(0, 50).map((d, i) => finishAt(ctx, d.id, new Date(Date.now() + i * 5_000), RETRY_MINUTES.length)))
 }

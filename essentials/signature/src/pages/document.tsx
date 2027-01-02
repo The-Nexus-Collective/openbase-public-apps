@@ -43,6 +43,7 @@ export function DocumentPage({ params }: { params: Record<string, string> }) {
   const send = useAction<{ status: string; signNow: string | null }>(app, 'sendDocument')
   const cancel = useAction(app, 'cancelDocument')
   const remind = useAction<{ reminded: number }>(app, 'remindSigners')
+  const finish = useAction(app, 'finishDocument')
   const remove = useAction(app, 'deleteDocument')
   const asTemplate = useAction<{ id: string }>(app, 'saveAsTemplate')
   const forward = useAction(app, 'forwardDocument')
@@ -63,6 +64,7 @@ export function DocumentPage({ params }: { params: Record<string, string> }) {
   const template = doc.kind === 'template'
   const draft = doc.status === 'draft'
   const editable = doc.mine && draft
+  const allSigned = doc.status === 'sent' && signers.length > 0 && signers.every((s) => s.status === 'signed')
   const activityText = publicStrings(f.locale).activity as Record<string, string>
   const files = [
     doc.signedFile ? { file: doc.signedFile, label: t.doc.signedPdf } : { file: doc.file, label: t.doc.currentPdf },
@@ -129,9 +131,15 @@ export function DocumentPage({ params }: { params: Record<string, string> }) {
       ) : null}
       {doc.mine && doc.status === 'sent' ? (
         <>
-          <Button variant="secondary" icon="bell" loading={remind.loading} onPress={() => void run(async () => notify(fill(t.doc.reminded, { n: (await remind.run({ document: id })).reminded })))}>
-            {t.doc.remind}
-          </Button>
+          {allSigned ? (
+            <Button variant="primary" icon="check" loading={finish.loading} onPress={() => void run(() => finish.run({ document: id }), t.doc.finishing)}>
+              {t.doc.finish}
+            </Button>
+          ) : (
+            <Button variant="secondary" icon="bell" loading={remind.loading} onPress={() => void run(async () => notify(fill(t.doc.reminded, { n: (await remind.run({ document: id })).reminded })))}>
+              {t.doc.remind}
+            </Button>
+          )}
           <Button variant="danger" onPress={() => setAsk('withdraw')}>
             {t.doc.withdraw}
           </Button>
@@ -179,6 +187,8 @@ export function DocumentPage({ params }: { params: Record<string, string> }) {
         {doc.status === 'sent' && signers.some((s) => s.mailState && s.mailState !== 'sent' && s.mailState !== 'notified' && s.status === 'pending') ? (
           <Banner tone="warning">{signers.filter((s) => s.mailState && !['sent', 'notified'].includes(s.mailState)).map((s) => `${s.name}: ${t.mailState[s.mailState!]}`).join(' · ')}</Banner>
         ) : null}
+
+        {allSigned ? <Banner tone="info">{t.doc.allSigned}</Banner> : null}
 
         <Section
           title={t.doc.signers}

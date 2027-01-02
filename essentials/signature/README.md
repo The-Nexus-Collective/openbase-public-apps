@@ -35,6 +35,13 @@ OpenSign; the manifest names it as `upstream`, so the app's notices credit it.
    completion certificate with the audit trail, signs the file and runs
    `documents.complete`. Everyone gets the signed PDF.
 
+The platform runs a trigger at most once, so a last step that fails or is cut
+off is not repeated by it. The app does that itself: before each try it sets
+the `finish` timer for the next one (after 3, 10 and 30 minutes), and the
+hourly `finishOverdue` picks up every document still out although everyone
+signed. The trail says why a try failed (`finish_failed`; the certificate
+leaves it out), and the owner can try at once (`finishDocument`).
+
 A decline by any signer runs `documents.decline` and ends the document; the
 owner can withdraw (`cancelDocument`), and the `expire` timer ends documents
 whose signing period ran out. The `remind` timer reminds the signers whose
