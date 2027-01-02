@@ -12,6 +12,7 @@ export function SignerFields({ value, onChange, template, roleLabel }: { value: 
   if (template) return <TextField label={t.doc.role} value={value.role} placeholder={t.doc.rolePlaceholder} onChange={(role) => onChange({ ...value, role })} />
   return (
     <Stack gap="sm">
+      {roleLabel ? <Text weight="semibold">{roleLabel}</Text> : null}
       <SegmentedControl
         label={roleLabel}
         value={value.outside ? 'outside' : 'member'}
@@ -27,7 +28,8 @@ export function SignerFields({ value, onChange, template, roleLabel }: { value: 
           <TextField label={t.doc.email} type="email" value={value.address} onChange={(address) => onChange({ ...value, address })} />
         </Stack>
       ) : (
-        <Property label={t.doc.name} type="person" placeholder={t.doc.chooseMember} value={value.person ?? ''} onChange={(v) => onChange({ ...value, person: (Array.isArray(v) ? v[0] : v) || null })} />
+        // On a phone the list stays open after a choice and covers the buttons below; a new key closes it.
+        <Property key={value.person ?? 'none'} label={t.doc.name} type="person" placeholder={t.doc.chooseMember} value={value.person ?? ''} onChange={(v) => onChange({ ...value, person: (Array.isArray(v) ? v[0] : v) || null })} />
       )}
     </Stack>
   )

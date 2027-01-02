@@ -5,7 +5,7 @@ import app from '../../openbase.app'
 import { fill, useStrings } from '../i18n'
 import { problem, type FieldRow, type SignerRow } from '../model'
 import { GENDER_KEY, OPTIONAL_WORD_KEYS } from '../../shared/types'
-import { blankSigner, toInput, type SignerDraft } from '../signer-draft'
+import { blankSigner, signerReady, toInput, type SignerDraft } from '../signer-draft'
 import { SignerFields } from './signers'
 
 type ValueKey = { key: string; required: boolean; label: string | null }
@@ -65,7 +65,7 @@ export function UseTemplateDialog({ open, template, roles, fields, subject, onCl
           <Button variant="secondary" onPress={onClose}>
             {t.common.cancel}
           </Button>
-          <Button variant="primary" loading={create.loading} onPress={() => void submit()}>
+          <Button variant="primary" loading={create.loading} disabled={!rows.every((r) => signerReady(r, false))} onPress={() => void submit()}>
             {t.doc.create}
           </Button>
         </>
