@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { advance, finishWaiting } from '../server/complete'
 import type { Ctx } from '../server/model'
-import { client, draft, email, guestSigns, samplePdf, send, settle, siteSettings, tokenOf } from './helpers'
+import { client, draft, email, samplePdf, send, settle, siteSettings } from './helpers'
 
 type Row = Record<string, unknown> & { id: string }
 type Timer = { trigger: string; key: string; at: Date; data: { document: string; tried: number } }
@@ -65,6 +65,14 @@ describe('finishing a document everyone signed', () => {
     expect(kinds(store.activities!)).toEqual(['finish_failed', 'completed'])
   })
 
+  it('a finished document is not finished a second time', async () => {
+    const { ctx, store, state } = await signedDocument()
+    state.broken = false
+    await advance(ctx, 'd1')
+    await advance(ctx, 'd1', 1)
+    expect(kinds(store.activities!)).toEqual(['completed'])
+  })
+
   it('the same reason is noted once, however often it is tried', async () => {
     const { ctx, store } = await signedDocument()
     await advance(ctx, 'd1', 3)
@@ -84,15 +92,20 @@ describe('finishing a document everyone signed', () => {
 describe('asking to finish', () => {
   beforeAll(siteSettings)
 
-  it('[S54] is refused while someone still has to sign, and once the document is done', async () => {
-    const { id, signers } = await draft([{ name: 'Ada', address: email() }])
+  it('[S54] is refused while someone still has to sign, and the hourly run leaves the document out', async () => {
+    const { id } = await draft([{ name: 'Ada', address: email() }])
     await send(id)
     await expect(client.action('finishDocument', { document: id })).rejects.toMatchObject({ status: 409 })
-    await guestSigns(await tokenOf(id, signers[0]!.id))
     await client.triggers.fire('finishOverdue')
     await settle()
     const { document } = await client.action<{ document: { status: string } }>('readDocument', { document: id })
-    expect(document.status).toBe('completed')
+    expect(document.status).toBe('sent')
+  })
+
+  it('is refused for a withdrawn document', async () => {
+    const { id } = await draft([{ name: 'Ada', address: email() }])
+    await send(id)
+    await client.action('cancelDocument', { document: id })
     await expect(client.action('finishDocument', { document: id })).rejects.toMatchObject({ status: 409 })
   })
 })
